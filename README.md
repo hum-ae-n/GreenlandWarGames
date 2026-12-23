@@ -21,7 +21,7 @@
 │    ░▒████▓ ░ ████▓▒░▒██▒   ░██▒░██░▒██░   ▓██░░██░░ ████▓▒░▒██░   ▓██░      │
 │                                                                              │
 │                    ══════════════════════════════════                        │
-│                       WAR GAMES SIMULATOR 2030-2050                          │
+│                       WAR GAMES SIMULATOR 2030-2039                          │
 │                    ══════════════════════════════════                        │
 │                                                                              │
 │                      The ice is melting.                                     │
@@ -34,7 +34,8 @@
 ## ❄️ OVERVIEW
 
 **Arctic Dominion** is a turn-based geopolitical strategy simulator set in the
-rapidly transforming Arctic region from 2030 to 2050. As climate change opens
+rapidly transforming Arctic region. A match is 20 turns of half a year each, from
+summer 2030 to winter 2039. As climate change opens
 new shipping routes and reveals untapped resources, the world's great powers
 converge on the High North in a dangerous game of diplomacy, economics, and
 military brinkmanship.
@@ -66,45 +67,42 @@ military brinkmanship.
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Strategic Gameplay
-- **20 turns** spanning a decade of Arctic competition
-- **4 playable factions** (USA, Russia, China, EU) with unique abilities
-- **Hex-based polar map** with realistic Arctic geography
-- **Dynamic tension system** from cooperation to all-out conflict
-- **Active AI opponents** that expand, build military, and react to your moves
-- **Territory control legend** showing real-time faction percentages
+### The turn
+- **20 turns**, from summer 2030 to winter 2039, with 3 action points each
+- **End Turn plays as a film**: the camera follows each rival's move, battle and claim on the map. Step through it, speed it up or skip it
+- **One briefing per turn**: what changed, where you rank, what every rival did, and one true warning of what comes next
+- **The news**: three invented outlets report the same events in their own way, with a front page for every turn
+- **Time-limited offers**: 22 kinds of opportunity turn up during a match, each with two or three answers
+- **Announced attacks**: a rival that wants your zone masses next to it a turn ahead, so you can fortify, talk it down or strike first
 
-### Diplomacy & Politics
-- **Civ V-style leader interactions** - World leaders react to your moves
-- **Diplomatic message system** - Receive threats, proposals, and warnings
-- **Legitimacy mechanics** - Your international standing matters
-- **Crisis events** - Navigate territorial disputes and incidents
-- **Reputation system** - Your decisions affect how the world perceives you across 6 dimensions
+### The map
+- **Animated polar map** of 26 zones with moving sea ice, winter aurora and summer light
+- Marks for zones you can claim, rivals in reach, attacks to expect and zones closed by weather
+- Optional 3D view
 
-### Economic System (NEW in v0.13)
-- **Trade Deals** - 6 types: Resource Exchange, Shipping Rights, Technology Sharing, Joint Development, Military Access, Energy Contracts
-- **Sanctions** - 5 types: Trade Embargo, Sector Sanctions, Financial Sanctions, Technology Ban, Shipping Ban
-- **Supply Chains** - Dependencies and vulnerabilities that can be exploited
-- **Dynamic Market Prices** - Oil, gas, minerals, and shipping prices fluctuate based on world events
+### Diplomacy and politics
+- **4 playable powers**: USA, Russia, China and the EU. Five smaller powers act too
+- **Tension** from cooperation to open conflict, on one scale of 0 to 100
+- **Crises** with the odds and known effects shown before you choose
+- **Legitimacy and reputation**: how you act decides who will deal with you
+- **Nuclear readiness** that always names its cause
 
-### Technology Research (NEW in v0.14)
-- **24 technologies** across 4 categories with 3 tiers of progression
-- **Military Tech** - Arctic Warfare, Submarines, Missile Defense, Hypersonic Weapons, Drones
-- **Economic Tech** - Offshore Drilling, Deep Sea Mining, LNG Infrastructure, Nuclear Icebreakers
-- **Diplomatic Tech** - Arctic Council Influence, Intelligence Networks, Treaty Frameworks
-- **Infrastructure** - Research Stations, Arctic Ports, Satellite Networks, Megastructures
+### Economy and technology
+- **Trade deals, sanctions and joint ventures**, with a forecast of next turn's income
+- **26 technologies** in 4 categories and 3 tiers
 
-### Military Operations
-- **Naval units** - Icebreakers, submarines, patrol vessels, carriers
-- **Special operations** - Covert missions, freedom of navigation patrols
-- **Combat resolution** with tactical surprises and world reactions
-- **Nuclear escalation ladder** - Push too far and face Armageddon
+### Operations
+- Invade, strike, blockade, intercept and more, on land, at sea and in the air
+- **Honest odds**: every order shows its chance, likely losses and the reasons before you commit
+- **Three stances**: cautious, standard and all-out trade losses against odds
+- **Fog**: forces you cannot see are given as a range until you scout them
+- A staged battle report for every fight of yours
 
-### Immersive Experience
-- **16 pixel art world leader portraits** in retro 16x16 style
-- **Procedural chiptune soundtrack** that adapts to tension levels
-- **Strategic advisor** providing contextual guidance
-- **Achievement system** and dramatic discoveries
+### Comfort
+- Works on phones, tablets and desktops
+- Autosave after every order, 3 save slots, and resuming tells you where you left off
+- Settings for reduced motion, shake, flashes, speed, music and effects
+- Procedural chiptune soundtrack and synthesised effects
 
 ---
 
@@ -121,7 +119,9 @@ military brinkmanship.
 ║                                                                           ║
 ║    [4] NAVIGATE TENSIONS  Every action has consequences                   ║
 ║                                                                           ║
-║    [5] ACHIEVE VICTORY    Dominate through power, wealth, or points       ║
+║    [5] END THE TURN       Watch the rivals move, then read the briefing   ║
+║                                                                           ║
+║    [6] ACHIEVE VICTORY    Dominate through power, wealth, or points       ║
 ║                                                                           ║
 ╚═══════════════════════════════════════════════════════════════════════════╝
 ```
@@ -148,9 +148,16 @@ military brinkmanship.
 
 ### Victory Conditions
 
-1. **Hegemonic Victory** - Control 60%+ of Arctic zones
-2. **Economic Victory** - Amass 500+ economic output
-3. **Points Victory** - Highest victory points after 20 turns
+1. **Arctic Hegemony** - Control 13 zones for 2 turns in a row
+2. **Economic Leadership** - Earn at least 230 economy a turn, more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 10 treaties during the match and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 35% of your forces for 2 turns
+5. **Climate Science Leadership** - Complete 2 final-tier technologies with legitimacy at 80 or more
+6. **Arctic Peace** - Stay at cooperation with every major power for 5 turns, counted from turn 8
+7. **Arctic Leadership** - Have the most points of the major powers after turn 20
+
+You lose if your legitimacy reaches zero, if you have no zones and no forces left, or if the ice or the
+nuclear peace does not last. Rivals can win by the same goals.
 
 ---
 
@@ -282,11 +289,15 @@ GreenlandWarGames/
 │   ├── components/     # Panels, dialogs, portraits, title and end screens
 │   ├── data/           # Factions and zones
 │   ├── features/
-│   │   ├── feedback/   # Toasts and the turn log
-│   │   ├── map/        # The animated 2D polar map
-│   │   ├── save/       # Autosave and save slots
-│   │   ├── settings/   # Comfort and sound settings
-│   │   └── zone/       # Zone orders
+│   │   ├── briefing/      # The account of a finished turn
+│   │   ├── feedback/      # Toasts and the turn log
+│   │   ├── juice/         # Counting numbers, bursts and shake
+│   │   ├── map/           # The animated 2D polar map and the turn director
+│   │   ├── news/          # Outlets, headlines, ticker and front page
+│   │   ├── opportunities/ # Time-limited offers
+│   │   ├── save/          # Autosave and save slots
+│   │   ├── settings/      # Comfort and sound settings
+│   │   └── zone/          # Zone orders, previews and the battle stage
 │   ├── game/           # Rules only: no React, no browser. Commands, turns, rivals, victory
 │   ├── types/          # Shared types
 │   └── ui/             # Design tokens, icons, small hooks
@@ -334,12 +345,14 @@ GreenlandWarGames/
 
 | Achievement | Description |
 |-------------|-------------|
-| 🩸 **First Blood** | Win your first military engagement |
-| 🌊 **Ice Breaker** | Control 5 zones simultaneously |
-| 🕊️ **Peacekeeper** | Complete a game without any conflicts |
-| ☢️ **On The Brink** | Reach DEFCON 2 and survive |
-| 🏆 **Arctic Hegemon** | Achieve hegemonic victory |
-| 💰 **Resource Baron** | Control zones with 50+ total resources |
+| **First Blood** | Win your first battle |
+| **Zone Conqueror** | Capture 3 zones from other powers |
+| **Arctic Hegemon** | Control more than half of the Arctic |
+| **Peacemaker** | Keep cooperation with every power for 5 turns |
+| **Nuclear Brinksman** | Reach crisis and step back from it |
+| **Shadow Hunter** | Track an enemy submarine without being noticed |
+
+Five more are won in crises.
 
 ---
 
@@ -349,7 +362,7 @@ GreenlandWarGames/
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
 │                          ARCTIC DOMINION                                     │
-│                      War Games Simulator 2030-2050                           │
+│                      War Games Simulator 2030-2039                           │
 │                                                                              │
 │                              * * *                                           │
 │                                                                              │

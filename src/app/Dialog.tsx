@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Icon } from '../ui/Icon';
 import { useFocusTrap } from '../ui/useFocusTrap';
@@ -17,11 +17,31 @@ interface DialogProps {
 }
 
 const NUDGE_MS = 2600;
+const LEAVE_MS = 180;
+
+const isStill = (): boolean =>
+  document.documentElement.classList.contains('calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Lets a dialog that has just left the page fade out. Panels close themselves in many ways, so the old
+ * element is shown again for a moment as a picture: no clicks, no focus, nothing for a screen reader.
+ */
+const fadeOut = (dialog: HTMLElement, scrolled: number): void => {
+  dialog.className = 'dlg-gone';
+  dialog.setAttribute('inert', '');
+  dialog.setAttribute('aria-hidden', 'true');
+  dialog.querySelector('.dlg__body')?.classList.replace('dlg__body', 'dlg-gone__body');
+  document.body.append(dialog);
+  const content = dialog.querySelector('.dlg__content');
+  if (content) content.scrollTop = scrolled;
+  window.setTimeout(() => dialog.remove(), LEAVE_MS);
+};
 
 /** Backdrop, layer, focus and closing for everything that opens over the game. */
 export const Dialog: React.FC<DialogProps> = ({
   label, children, onClose, width = 640, look = 'panel', dismissible = true,
 }) => {
+  const frame = useRef<HTMLDivElement>(null);
   const ref = useFocusTrap();
   const [nudge, setNudge] = useState(0);
   const pressedOutside = useRef(false);
@@ -40,6 +60,16 @@ export const Dialog: React.FC<DialogProps> = ({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useLayoutEffect(() => {
+    const dialog = frame.current;
+    return () => {
+      if (!dialog || isStill()) return;
+      const scrolled = dialog.querySelector('.dlg__content')?.scrollTop ?? 0;
+      // Still on the page means this was only a rehearsal by strict mode.
+      queueMicrotask(() => { if (!dialog.isConnected) fadeOut(dialog, scrolled); });
+    };
+  }, []);
+
   useEffect(() => {
     if (nudge === 0) return;
     const timer = window.setTimeout(() => setNudge(0), NUDGE_MS);
@@ -51,7 +81,9 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return (
     <div
+      ref={frame}
       className={`dlg dlg--${look}`}
+      data-look={look}
       data-backdrop
       // Dragging out of a slider or a text field must not count as a click outside.
       onPointerDown={e => { pressedOutside.current = isBackdrop(e.target); }}

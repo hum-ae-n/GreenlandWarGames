@@ -9,7 +9,7 @@ import type { Vec } from './util';
 export const HEX = 100;
 export const HEX_H = Math.sqrt(3) * HEX;
 /** Half size of the drawn world. */
-export const WORLD_X = 1400;
+export const WORLD_X = 1700;
 export const WORLD_Y = 1300;
 
 export const hexToWorld = (hex: HexCoord): Vec => ({

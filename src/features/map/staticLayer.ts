@@ -162,6 +162,27 @@ const drawContest = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
   ctx.restore();
 };
 
+/** Closed by weather: a pale hatch over the whole zone. */
+const drawBlocked = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
+  if (!v.blocked) return;
+  const { x, y } = v.geo.c;
+  ctx.save();
+  hexPath(ctx, v.geo.c, 0.95);
+  ctx.fillStyle = 'rgba(196,224,240,0.16)';
+  ctx.fill();
+  ctx.clip();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(226,244,252,0.34)';
+  ctx.beginPath();
+  // Leans the other way from the stripes of a contested zone.
+  for (let k = -8; k <= 8; k++) {
+    ctx.moveTo(x + k * 22 - 60, y - 100);
+    ctx.lineTo(x + k * 22 + 60, y + 100);
+  }
+  ctx.stroke();
+  ctx.restore();
+};
+
 /** Zones, borders and place names. The terrain lies on its own canvas underneath. */
 export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -176,6 +197,7 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
   views.filter(v => !v.owner).forEach(v => {
     drawUnclaimed(ctx, v.geo, px);
     drawContest(ctx, v);
+    drawBlocked(ctx, v);
   });
   // Player zones last, so their brighter border is never covered.
   views
@@ -184,5 +206,6 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     .forEach(v => {
       drawOwned(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
       drawContest(ctx, v);
+      drawBlocked(ctx, v);
     });
 };

@@ -2,6 +2,7 @@ import type { BilateralRelation, FactionId, GameState, MapZone, Resources, Tensi
 import type { ActionCost, Check } from '../rules';
 import { canPay } from '../rules';
 import type { CommandPreview } from '../session';
+import { tensionPercent, tensionStep } from '../drama';
 import { getTensionBetween } from '../state';
 
 /** Small helpers shared by every order a faction can give. */
@@ -23,6 +24,15 @@ export const signed = (n: number): string => (n > 0 ? `+${n}` : `${n}`);
 /** "+10 influence, -5 legitimacy". Empty when nothing changed. */
 export const describeDelta = (delta: Partial<Resources>): string =>
   RESOURCE_KEYS.filter(key => delta[key]).map(key => `${signed(delta[key]!)} ${RESOURCE_LABELS[key]}`).join(', ');
+
+/** The same as a list, rounded to whole numbers. */
+export const deltaParts = (delta: Partial<Resources>): string[] =>
+  RESOURCE_KEYS.filter(key => Math.round(delta[key] ?? 0) !== 0)
+    .map(key => `${signed(Math.round(delta[key]!))} ${RESOURCE_LABELS[key]}`);
+
+/** "a, b and c". */
+export const joinList = (parts: string[]): string =>
+  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 
 /** "25 influence, 10 economy". */
 export const describeCost = (cost: ActionCost): string => {
@@ -76,9 +86,12 @@ export const tensionScore = (state: GameState, a: FactionId, b: FactionId): numb
   return relation ? TENSION_ORDER.indexOf(relation.tensionLevel) * 100 + relation.tensionValue : 0;
 };
 
-/** "+15 tension with Russia (now confrontation)". Call after the change. */
-export const describeTension = (state: GameState, a: FactionId, b: FactionId, change: number): string =>
-  `${signed(change)} tension with ${shortName(state, b)} (now ${relationOf(state, a, b)?.tensionLevel ?? 'none'})`;
+/** "+5 tension with Russia (now 58 of 100, confrontation)", on the 0 to 100 scale. Call after the change. */
+export const describeTension = (state: GameState, a: FactionId, b: FactionId, change: number): string => {
+  const relation = relationOf(state, a, b);
+  const now = relation ? ` (now ${tensionPercent(relation.tensionLevel, relation.tensionValue)} of 100, ${relation.tensionLevel})` : '';
+  return `${signed(tensionStep(change))} tension with ${shortName(state, b)}${now}`;
+};
 
 export const isHostile = (relation: BilateralRelation | undefined): boolean =>
   !!relation && TENSION_ORDER.indexOf(relation.tensionLevel) >= 2;

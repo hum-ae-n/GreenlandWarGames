@@ -9,8 +9,6 @@ import { drawSprite } from './sprites';
 import { easeOut, easeOutBack, hash, lerp, mix, rgba, span } from './util';
 import type { Vec } from './util';
 
-export const battleMs = 2700;
-
 interface BattleScene {
   c: Vec;
   from: Vec | null;

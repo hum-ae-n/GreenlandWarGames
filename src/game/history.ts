@@ -21,6 +21,8 @@ export interface MatchTrack {
   streaks: Partial<Record<FactionId, Partial<Record<EndType, number>>>>;
   /** Economy gained or lost by each faction in the last resolved turn, before caps. */
   income: Partial<Record<FactionId, number>>;
+  /** The first income counted for each faction. The economic goal measures growth from here. */
+  firstIncome?: Partial<Record<FactionId, number>>;
   /** Factions that have controlled a zone at the end of a turn. */
   heldZone: FactionId[];
   /** Turn each random event last happened. */
@@ -65,9 +67,9 @@ export const trackOf = (state: GameState): MatchTrack =>
   });
 
 /** True when the event has not happened within the cooldown. */
-export const offCooldown = (state: GameState, key: string): boolean => {
+export const offCooldown = (state: GameState, key: string, turns: number = RULES.events.cooldownTurns): boolean => {
   const last = state.track?.lastSeen[key];
-  return last === undefined || state.turn - last > RULES.events.cooldownTurns;
+  return last === undefined || state.turn - last > turns;
 };
 
 export const startCooldown = (state: GameState, key: string): void => {

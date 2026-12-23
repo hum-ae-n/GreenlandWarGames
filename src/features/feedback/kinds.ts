@@ -8,6 +8,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   tension: 'Tension', income: 'Income', crisis: 'Crisis', crisis_resolved: 'Crisis over',
   discovery: 'Discovery', environment: 'Climate', world: 'News', research: 'Research',
   nuclear: 'Nuclear', achievement: 'Achievement', goal: 'Victory race', end: 'Final',
+  threat: 'Threat', opportunity: 'Opportunity',
 };
 
 export const edgeColor = (evt: GameEvt): string =>
@@ -15,3 +16,10 @@ export const edgeColor = (evt: GameEvt): string =>
 
 export const actorCode = (evt: GameEvt): string =>
   evt.actor === 'world' ? 'World' : FACTION_VISUALS[evt.actor]?.code ?? evt.actor;
+
+/**
+ * The log filter an entry belongs under. Usually whoever acted, but an opportunity is the player's to take,
+ * whoever offers it, and a threat is about the rival behind it.
+ */
+export const filterOf = (evt: GameEvt): GameEvt['scope'] =>
+  evt.kind === 'opportunity' ? 'you' : evt.kind === 'threat' ? 'rival' : evt.scope;

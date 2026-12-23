@@ -1,0 +1,50 @@
+.ticker {
+  display: flex;
+  align-items: stretch;
+  height: 26px;
+  overflow: hidden;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 25px;
+  outline: none;
+}
+
+.ticker__tag {
+  flex: none;
+  padding: 0 10px;
+  background: var(--accent);
+  color: var(--bg-deep);
+  font-weight: 800;
+}
+
+.ticker__window {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Two copies, moved by exactly one of them, make a line without a seam. */
+.ticker__track {
+  display: flex;
+  width: max-content;
+  min-width: 200%;
+  animation: ticker-run linear infinite;
+}
+
+.ticker__run {
+  display: flex;
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+
+.ticker__item { padding: 0 28px 0 14px; }
+.ticker__item b { margin-right: 8px; }
+
+.ticker--still .ticker__run { display: block; }
+.ticker--still .ticker__item { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+@keyframes ticker-run {
+  to { transform: translateX(-50%); }
+}

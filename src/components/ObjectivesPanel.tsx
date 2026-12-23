@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { waitingFor } from '../app/hud';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal } from '../game/victory';
@@ -32,6 +33,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 
 /** "Held 1 of 2 turns", or what the goal is waiting for. */
 const streakText = (goal: GoalProgress): string | null => {
+  if (waitingFor(goal)) return null;
   if (goal.type === 'points') return `${plural(goal.needed - goal.held, 'turn')} left`;
   if (goal.held > 0) return `Held ${goal.held} of ${plural(goal.needed, 'turn')}`;
   if (goal.met) return 'Met now. The count starts when you end the turn';
@@ -58,7 +60,8 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
   const lead = leadingGoal(goals).type;
   const rivals = MAJOR_POWERS.filter(f => f !== game.playerFaction).map(faction => {
     const all = goalProgress(session, faction).filter(g => g.type !== 'points');
-    const goal = all.sort((a, b) => b.held / b.needed - a.held / a.needed || b.progress - a.progress)[0];
+    const goal = all.sort((a, b) =>
+      Number(!!waitingFor(a)) - Number(!!waitingFor(b)) || b.held / b.needed - a.held / a.needed || b.progress - a.progress)[0];
     return { faction, goal };
   });
 
@@ -70,19 +73,23 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
       <ul className="goals__list">
         {goals.map(goal => {
           const streak = streakText(goal);
+          const waiting = waitingFor(goal);
+          // For points the detail line below already says who leads and by how much.
+          const note = waiting ?? (goal.type === 'points' ? null : goal.note);
           return (
             <li key={goal.type} className={`goals__item${goal.type === lead ? ' is-lead' : ''}${goal.held > 0 && goal.type !== 'points' ? ' is-held' : ''}`}>
               <Icon name={ICONS[goal.type]} size={26} />
               <div className="goals__body">
                 <h3>{goal.name}</h3>
                 <p>{goal.howToWin}</p>
-                <Bar value={goal.progress} label={`${goal.name} progress`} />
+                {note && <p className="goals__note">{note}</p>}
+                {!waiting && <Bar value={goal.progress} label={`${goal.name} progress`} />}
                 <p className="goals__now">
                   <strong>{goal.detail}</strong>
                   {streak && <span>{streak}</span>}
                 </p>
               </div>
-              <span className="goals__percent">{goal.progress}%</span>
+              {!waiting && <span className="goals__percent">{goal.progress}%</span>}
             </li>
           );
         })}
@@ -97,8 +104,8 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
             style={{ '--you': factionColor(faction) } as CSSProperties}
           >
             <h3>{game.factions[faction].shortName}<span>{goal.name}</span></h3>
-            <Bar value={goal.progress} label={`${game.factions[faction].shortName}: ${goal.name}`} />
-            <p>{goal.held > 0 ? `Held ${goal.held} of ${plural(goal.needed, 'turn')}. ${goal.counter}` : goal.detail}</p>
+            {!waitingFor(goal) && <Bar value={goal.progress} label={`${game.factions[faction].shortName}: ${goal.name}`} />}
+            <p>{waitingFor(goal) ? `${waitingFor(goal)}. ${goal.detail}` : goal.held > 0 ? `Held ${goal.held} of ${plural(goal.needed, 'turn')}. ${goal.counter}` : goal.detail}</p>
           </li>
         ))}
       </ul>

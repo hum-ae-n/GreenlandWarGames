@@ -1,48 +1,78 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSession } from '../game/session';
+import type { Resources } from '../types/game';
 import { LEADER_NAMES, PixelPortrait } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
+import { CountUp, FloatingDelta } from '../features/juice';
+import { incomeForecast } from '../game/forecast';
 import { RULES } from '../game/rules';
+import { MAJOR_POWERS } from '../game/victory';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS } from '../ui/factionVisuals';
-import { nuclearStatus } from './hud';
+import { LEVEL_COUNT, nuclearStatus, rivalsOf, victoryStatus } from './hud';
 import { AudioControls } from './slots';
-import { openPanel } from './store';
+import { openPanel, useApp } from './store';
 import type { PanelId } from './store';
 import './TopBar.css';
 
-const FLASH_MS = 1600;
+interface StatSpec {
+  key: keyof Resources;
+  icon: IconName;
+  label: string;
+  unit?: string;
+  /** What the number is good for. */
+  purpose: string;
+}
 
-/** A number that shows how much it just moved. */
-const Stat: React.FC<{ icon: IconName; label: string; value: number; unit?: string }> = ({
-  icon, label, value, unit = '',
-}) => {
+/** Icebreakers stay in the bar because each one adds to what a zone yields (iceBonus in zoneActions). */
+const STATS: StatSpec[] = [
+  { key: 'influencePoints', icon: 'influence', label: 'Influence', purpose: 'Pays for claims, treaties and pressure.' },
+  { key: 'economicOutput', icon: 'economy', label: 'Economy', purpose: 'Pays for units, surveys and investment.' },
+  { key: 'legitimacy', icon: 'legitimacy', label: 'Legitimacy', unit: '%', purpose: 'At zero your government falls.' },
+  { key: 'militaryReadiness', icon: 'military', label: 'Readiness', unit: '%', purpose: 'Raises the odds of every operation.' },
+  { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each one adds 2% to what you extract, up to 20%.' },
+];
+
+const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
+
+const Stat: React.FC<{ spec: StatSpec; value: number; income: number }> = ({ spec, value, income }) => {
+  const { icon, label, unit = '', purpose } = spec;
   const shown = Math.round(value);
+  const next = Math.round(income);
   const previous = useRef(shown);
-  const [change, setChange] = useState<{ amount: number; id: number } | null>(null);
+  const [change, setChange] = useState({ amount: 0, nonce: 0 });
 
   useEffect(() => {
     const amount = shown - previous.current;
     previous.current = shown;
-    if (amount === 0) return;
-    setChange(last => ({ amount, id: (last?.id ?? 0) + 1 }));
-    const timer = window.setTimeout(() => setChange(null), FLASH_MS);
-    return () => window.clearTimeout(timer);
+    if (amount) setChange(last => ({ amount, nonce: last.nonce + 1 }));
   }, [shown]);
 
+  const forecast = next === 0
+    ? 'No change expected next turn.'
+    : `${signed(next)}${unit} next turn: an estimate, if nobody interferes.`;
+
   return (
-    <div className="stat-chip" title={`${label}: ${shown}${unit}`}>
-      <Icon name={icon} size={17} />
+    <div className="stat-chip" title={`${label}: ${shown}${unit}. ${purpose}\n${forecast}`}>
+      <Icon name={icon} size={18} />
       <span className="stat-chip__label">{label}</span>
-      <span className="stat-chip__value">{shown}{unit}</span>
-      {change && (
-        <span key={change.id} className={`stat-chip__change ${change.amount > 0 ? 'is-up' : 'is-down'}`} aria-hidden="true">
-          {change.amount > 0 ? '+' : ''}{change.amount}
-        </span>
-      )}
+      <span className="stat-chip__numbers">
+        <CountUp className="stat-chip__value" value={shown} unit={unit} silent />
+        <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''} aria-label={forecast}>
+          {next === 0 ? '±0' : signed(next)}
+        </small>
+      </span>
+      <FloatingDelta value={change.amount} nonce={change.nonce} unit={unit} />
     </div>
   );
+};
+
+/** Keeps the last value while `hold` is on. */
+const useHeld = <T,>(value: T, hold: boolean): T => {
+  const held = useRef(value);
+  if (!hold) held.current = value;
+  return held.current;
 };
 
 const TOOLS: { panel: PanelId; icon: IconName; label: string }[] = [
@@ -52,21 +82,66 @@ const TOOLS: { panel: PanelId; icon: IconName; label: string }[] = [
   { panel: 'leave', icon: 'leave', label: 'Leave match' },
 ];
 
-export const TopBar: React.FC<{ session: GameSession; compact: boolean }> = ({ session, compact }) => {
+/** Tension, nuclear alert and place at a glance, for screens without the World column. */
+const WorldGlance: React.FC<{ session: GameSession; onOpen: () => void }> = ({ session, onOpen }) => {
+  const { game } = session;
+  const rivals = rivalsOf(game);
+  const nuclear = nuclearStatus(game);
+  const { goal, percent, place } = useMemo(() => victoryStatus(session), [session]);
+  const spoken = [
+    ...rivals.map(r => `${r.name}: ${r.level}`),
+    `Nuclear readiness: ${nuclear.label}`,
+    `${place} of ${MAJOR_POWERS.length} on points`,
+    ...(percent === null ? [] : [`${goal.name} ${percent}%`]),
+  ].join('. ');
+
+  return (
+    <button className="glance" onClick={onOpen} title={spoken} aria-label={`World. ${spoken}`}>
+      {rivals.map(({ faction, step }) => (
+        <span key={faction} className={`glance__rival level-${step}`}>
+          <b style={{ color: FACTION_VISUALS[faction].color }}>{FACTION_VISUALS[faction].code}</b>
+          <span className="glance__steps">
+            {Array.from({ length: LEVEL_COUNT }, (_, i) => <i key={i} className={i <= step ? 'is-on' : ''} />)}
+          </span>
+        </span>
+      ))}
+      <span className={`glance__nuclear step-${nuclear.step}`}><Icon name="nuclear" size={20} /></span>
+      <span className="glance__goal">
+        <b>{place}</b>
+        {percent === null
+          ? <small>of {MAJOR_POWERS.length}</small>
+          : <span className="glance__bar"><i style={{ transform: `scaleX(${percent / 100})` }} /></span>}
+      </span>
+    </button>
+  );
+};
+
+interface TopBarProps {
+  session: GameSession;
+  /** Phones and tablets have no World column, so the bar carries its headline and the tools move to More. */
+  small: boolean;
+  onOpenWorld: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) => {
   const { game } = session;
   const me = game.playerFaction;
   const { color, leader } = FACTION_VISUALS[me];
-  const res = game.factions[me].resources;
+  // The numbers move when the film and the briefing are over, where the player can see them do it.
+  const covered = useApp(app =>
+    app.presenting !== null || app.moment?.kind === 'briefing' || app.queue[0]?.kind === 'briefing');
+  const res = useHeld(game.factions[me].resources, covered);
+  const income = useMemo(() => incomeForecast(session), [session]);
   const nuclear = nuclearStatus(game);
   const season = game.season === 'summer' ? 'Summer' : 'Winter';
 
   return (
-    <header className="topbar">
-      <div className="topbar__me" style={{ borderColor: color }}>
-        {leader && <PixelPortrait leader={leader} size={compact ? 28 : 38} />}
+    <header className={`topbar${small ? ' topbar--small' : ''}`}>
+      <div className="topbar__me" style={{ borderColor: color }} title={FACTIONS[me].name}>
+        {leader && <PixelPortrait leader={leader} size={small ? 32 : 38} />}
         <div className="topbar__names">
           <strong style={{ color }}>{FACTIONS[me].shortName}</strong>
-          {!compact && leader && <span>{LEADER_NAMES[leader]}</span>}
+          {leader && <span>{LEADER_NAMES[leader]}</span>}
         </div>
       </div>
 
@@ -79,39 +154,36 @@ export const TopBar: React.FC<{ session: GameSession; compact: boolean }> = ({ s
       </div>
 
       <div className="topbar__stats">
-        <Stat icon="influence" label="Influence" value={res.influencePoints} />
-        <Stat icon="economy" label="Economy" value={res.economicOutput} />
-        <Stat icon="legitimacy" label="Legitimacy" value={res.legitimacy} unit="%" />
-        <Stat icon="military" label="Readiness" value={res.militaryReadiness} unit="%" />
-        <Stat icon="icebreaker" label="Icebreakers" value={res.icebreakerCapacity} />
+        {STATS.map(spec => <Stat key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0} />)}
       </div>
 
-      <div
-        className={`topbar__nuclear step-${nuclear.step}`}
-        title={`Nuclear readiness: ${nuclear.label}. ${nuclear.cause}`}
-      >
-        <Icon name="nuclear" size={compact ? 18 : 24} />
-        <div>
-          <strong>{nuclear.label}</strong>
-          <span>{nuclear.cause}</span>
-        </div>
-      </div>
-
-      {!compact && (
-        <div className="topbar__tools">
-          <AudioControls />
-          {TOOLS.map(tool => (
-            <button
-              key={tool.panel}
-              className="ui-icon-btn"
-              onClick={() => openPanel(tool.panel)}
-              aria-label={tool.label}
-              title={tool.label}
-            >
-              <Icon name={tool.icon} size={20} />
-            </button>
-          ))}
-        </div>
+      {small ? <WorldGlance session={session} onOpen={onOpenWorld} /> : (
+        <>
+          <div
+            className={`topbar__nuclear step-${nuclear.step}`}
+            title={`Nuclear readiness: ${nuclear.label}. ${nuclear.cause}`}
+          >
+            <Icon name="nuclear" size={24} />
+            <div>
+              <strong>{nuclear.label}</strong>
+              <span>{nuclear.cause}</span>
+            </div>
+          </div>
+          <div className="topbar__tools">
+            <AudioControls />
+            {TOOLS.map(tool => (
+              <button
+                key={tool.panel}
+                className="ui-icon-btn"
+                onClick={() => openPanel(tool.panel)}
+                aria-label={tool.label}
+                title={tool.label}
+              >
+                <Icon name={tool.icon} size={20} />
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </header>
   );

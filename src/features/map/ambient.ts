@@ -7,7 +7,7 @@ import { drawSprite, sprite } from './sprites';
 import type { SpriteName } from './sprites';
 import { worldTransform } from './staticLayer';
 import { coastAt, iceRadius, surfaceAt } from './terrain';
-import { clamp, hash, lerp, makeCanvas, TAU } from './util';
+import { clamp, hash, makeCanvas, TAU } from './util';
 import type { Vec } from './util';
 
 interface Glint extends Vec {
@@ -26,6 +26,25 @@ const AURORA_H = 110;
 /** The aurora stands on a ring around the pole, over the land, so that the board stays calm. */
 const AURORA_HALF = 1050;
 
+let ring: { cells: Float32Array; steps: number } | null = null;
+
+/** For each pixel of the ring: where it is stored, its direction as a step around the pole, and its distance. */
+const auroraRing = (): { cells: Float32Array; steps: number } => {
+  if (ring) return ring;
+  const steps = 720;
+  const cells: number[] = [];
+  for (let y = 0; y < AURORA_H; y++) {
+    for (let x = 0; x < AURORA_W; x++) {
+      const nx = (x / AURORA_W) * 2 - 1;
+      const ny = (y / AURORA_H) * 2 - 1;
+      const r = Math.hypot(nx, ny);
+      if (r < 0.42 || r > 0.98) continue;
+      cells.push((y * AURORA_W + x) * 4, Math.floor(((Math.atan2(ny, nx) + Math.PI) / TAU) * steps) % steps, r);
+    }
+  }
+  return (ring = { cells: new Float32Array(cells), steps });
+};
+
 /** Quiet background life: water, floes, ships, aurora or low sun, snow. Never drawn over names. */
 export class Ambient {
   private season: Season = 'summer';
@@ -37,6 +56,7 @@ export class Ambient {
   /** World rectangle that the sky picture covers. */
   readonly skyBox = { x: -AURORA_HALF * 1.15, y: -AURORA_HALF * 1.05, w: AURORA_HALF * 2.3 };
   private auroraAt = -1e9;
+  private auroraImage: ImageData | null = null;
 
   /** Re-seeds the scenery for a new season or ice edge. */
   configure(scene: Scene): void {
@@ -144,30 +164,29 @@ export class Ambient {
 
   private paintAurora(t: number): void {
     const ctx = this.sky.getContext('2d')!;
-    const img = ctx.createImageData(AURORA_W, AURORA_H);
-    for (let y = 0; y < AURORA_H; y++) {
-      for (let x = 0; x < AURORA_W; x++) {
-        const nx = (x / AURORA_W) * 2 - 1;
-        const ny = (y / AURORA_H) * 2 - 1;
-        const r = Math.sqrt(nx * nx + ny * ny);
-        if (r < 0.42 || r > 0.98) continue;
-        const a = Math.atan2(ny, nx);
-        const wave = Math.sin(a * 3 + t * 0.11) * 0.05 + Math.sin(a * 7 - t * 0.17) * 0.022;
-        const base = 0.6 + wave;
-        const out = r - base;
-        // Sharp lower hem on the pole side, long soft curtain outwards.
-        const curtain = out < 0 ? clamp(1 + out * 22, 0, 1) : Math.exp(-out * 9);
-        const folds = 0.55 + 0.45 * Math.sin(a * 34 + Math.sin(a * 9 + t * 0.35) * 3 + t * 0.4);
-        const patch = clamp(0.5 + 0.75 * Math.sin(a * 2 - t * 0.07 + 1.2), 0, 1);
-        const v = curtain * folds * patch;
-        if (v < 0.01) continue;
-        const high = clamp(out * 5, 0, 1);
-        const o = (y * AURORA_W + x) * 4;
-        img.data[o] = lerp(40, 150, high);
-        img.data[o + 1] = lerp(240, 90, high);
-        img.data[o + 2] = lerp(150, 235, high);
-        img.data[o + 3] = v * 150;
-      }
+    const img = (this.auroraImage ??= ctx.createImageData(AURORA_W, AURORA_H));
+    const { data } = img;
+    // What depends only on the direction is worked out once per step around the ring.
+    const { cells, steps } = auroraRing();
+    const base = new Float32Array(steps);
+    const light = new Float32Array(steps);
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * TAU - Math.PI;
+      base[i] = 0.6 + Math.sin(a * 3 + t * 0.11) * 0.05 + Math.sin(a * 7 - t * 0.17) * 0.022;
+      const folds = 0.55 + 0.45 * Math.sin(a * 34 + Math.sin(a * 9 + t * 0.35) * 3 + t * 0.4);
+      light[i] = folds * clamp(0.5 + 0.75 * Math.sin(a * 2 - t * 0.07 + 1.2), 0, 1) * 150;
+    }
+    for (let k = 0; k < cells.length; k += 3) {
+      const o = cells[k];
+      const i = cells[k + 1];
+      const out = cells[k + 2] - base[i];
+      // Sharp lower hem on the pole side, long soft curtain outwards.
+      const curtain = out < 0 ? Math.max(0, 1 + out * 22) : Math.exp(-out * 9);
+      const high = clamp(out * 5, 0, 1);
+      data[o] = 40 + 110 * high;
+      data[o + 1] = 240 - 150 * high;
+      data[o + 2] = 150 + 85 * high;
+      data[o + 3] = curtain * light[i];
     }
     ctx.putImageData(img, 0, 0);
   }

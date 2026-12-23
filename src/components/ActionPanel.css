@@ -10,7 +10,7 @@
 .act-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .act-tab {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 52px; padding: 6px 2px;
-  font: 600 13px/1.2 var(--font-ui); color: var(--text-dim); cursor: pointer;
+  font: 600 14px/1.2 var(--font-ui); color: var(--text-dim); cursor: pointer;
   background: none; border: 0; border-bottom: 2px solid var(--line);
   transition: color var(--dur-fast), border-color var(--dur-fast);
 }
@@ -18,7 +18,7 @@
 .act-tab-on { color: var(--accent); border-bottom-color: var(--accent); }
 
 .act-panel > .zone-note-slot:empty { margin-top: -12px; }
-.act-block h3 { margin: 0 0 6px; font: 600 13px/1.3 var(--font-ui); color: var(--text-dim); }
+.act-block h3 { margin: 0 0 6px; font: 600 14px/1.3 var(--font-ui); color: var(--text-dim); }
 
 .act-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; animation: act-in var(--dur) ease-out; }
 @keyframes act-in { from { opacity: 0; transform: translateX(12px); } }
@@ -32,10 +32,10 @@
 .act-order:not(:disabled):active { transform: scale(.985); }
 .act-order:disabled { cursor: not-allowed; background: transparent; border-style: dashed; }
 .act-order:disabled .act-name { color: var(--text-dim); }
-.act-name { font-size: 14px; font-weight: 700; line-height: 1.25; }
-.act-effect { font-size: 12.5px; line-height: 1.4; color: var(--text-dim); }
-.act-aim { font-size: 12.5px; font-weight: 600; color: var(--accent); }
-.act-reason { font-size: 12.5px; line-height: 1.4; color: var(--warn); }
+.act-name { font-size: 15px; font-weight: 700; line-height: 1.25; }
+.act-effect { font-size: 14px; line-height: 1.4; color: var(--text-dim); }
+.act-aim { font-size: 14px; font-weight: 600; color: var(--accent); }
+.act-reason { font-size: 14px; line-height: 1.4; color: var(--warn); }
 
 .act-close:focus-visible, .act-tab:focus-visible, .act-order:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

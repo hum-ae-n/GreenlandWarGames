@@ -299,7 +299,7 @@ describe('garrisons and odds (ISS-144, ISS-066, ISS-035)', () => {
     expect(JSON.stringify(state)).toBe(before);
   });
 
-  it('shows odds that 1,000 battles bear out within 8 points', () => {
+  it('shows odds that 1,000 battles bear out within 5 points', () => {
     const matchups: { attack: UnitType[]; defend: UnitType[]; garrison: number; zone: string; dug?: boolean; tired?: number }[] = [
       { attack: ['ground_forces', 'surface_fleet'], defend: [], garrison: 10, zone: 'laptev' },
       { attack: ['ground_forces', 'surface_fleet'], defend: [], garrison: 14, zone: 'alaska' },
@@ -325,7 +325,7 @@ describe('garrisons and odds (ISS-144, ISS-066, ISS-035)', () => {
       let wins = 0;
       for (let i = 0; i < 1000; i++) if (fightBattle(state, setup).success) wins++;
       seen.push(odds);
-      expect(Math.abs(wins / 10 - odds), `matchup ${index}: shown ${odds}, real ${wins / 10}`).toBeLessThanOrEqual(8);
+      expect(Math.abs(wins / 10 - odds), `matchup ${index}: shown ${odds}, real ${wins / 10}`).toBeLessThanOrEqual(5);
     });
     expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(40);
   });
@@ -496,6 +496,14 @@ describe('the other operations have a real effect', () => {
 });
 
 describe('starting units', () => {
+  it('never share an id with units built later', () => {
+    const state = newGame();
+    state.factions.usa.resources.economicOutput = 9999;
+    for (let i = 0; i < 12; i++) performBuild(state, 'usa', 'ground_forces', 'alaska');
+    const ids = state.militaryUnits.map(u => u.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('are the same for the same seed', () => {
     const units = (seed: number): string => {
       const state = emptyGame('usa', seed);

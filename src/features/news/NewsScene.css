@@ -1,0 +1,64 @@
+.scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Only what moves: placed shapes keep turning around the corner of the picture. */
+.scene [class] {
+  transform-box: fill-box;
+}
+
+.scene-bob { animation: scene-bob 3.4s ease-in-out infinite; }
+.scene-bob.is-late { animation-delay: -1.5s; }
+.scene-aurora { animation: scene-drift 9s ease-in-out infinite alternate; }
+.scene-aurora.is-late { animation-duration: 13s; animation-delay: -4s; }
+.scene-sea { animation: scene-sea 7s ease-in-out infinite alternate; }
+.scene-hoist { animation: scene-hoist 1.3s cubic-bezier(0.2, 0.9, 0.3, 1) 500ms backwards; }
+.scene-wave { transform-origin: left center; animation: scene-wave 1.6s ease-in-out infinite; }
+.scene-shot { animation: scene-shot 2.4s linear infinite; }
+.scene-shot.is-back { animation-delay: 1.2s; }
+.scene-blast { transform-origin: center; animation: scene-blast 2.4s ease-out infinite; }
+.scene-smoke { animation: scene-smoke 2.4s ease-out infinite; }
+.scene .scene-sweep { transform-box: view-box; transform-origin: 100px 62px; animation: scene-spin 3s linear infinite; }
+.scene-blip { transform-origin: center; animation: scene-blip 1.5s ease-in-out infinite; }
+.scene-blip.is-late { animation-delay: -500ms; }
+.scene-blip.is-later { animation-delay: -1s; }
+.scene-crane { animation: scene-crane 5s ease-in-out infinite; }
+.scene-gust { animation: scene-gust 700ms linear infinite; }
+.scene-ping { transform-origin: center; animation: scene-ping 2s ease-out infinite; }
+
+@keyframes scene-bob { 50% { transform: translateY(2.5px) rotate(1deg); } }
+@keyframes scene-drift { to { transform: translate(14px, 5px); } }
+@keyframes scene-sea { to { transform: translateX(16px); } }
+@keyframes scene-hoist { from { transform: translateY(42px); } }
+@keyframes scene-wave { 50% { transform: skewY(-5deg) scaleX(0.94); } }
+@keyframes scene-shot {
+  from { stroke-dashoffset: 7; }
+  40%, to { stroke-dashoffset: -90; }
+}
+@keyframes scene-blast {
+  0%, 34% { opacity: 0; transform: scale(0.2); }
+  42% { opacity: 1; transform: scale(1.1); }
+  62%, to { opacity: 0; transform: scale(1.3); }
+}
+@keyframes scene-smoke {
+  0%, 42% { opacity: 0; transform: translateY(12px); }
+  58% { opacity: 0.8; }
+  to { opacity: 0; transform: translateY(-16px); }
+}
+@keyframes scene-spin { to { transform: rotate(360deg); } }
+@keyframes scene-blip { 50% { opacity: 0.25; } }
+@keyframes scene-crane { 50% { transform: translateY(-13px); } }
+@keyframes scene-gust { to { transform: translate(-28px, 16px); } }
+@keyframes scene-ping {
+  from { opacity: 1; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.5); }
+}
+
+/* A still picture shows the moment itself: the flag is up and the shell has landed. */
+.scene--still * { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene * { animation: none; }
+}

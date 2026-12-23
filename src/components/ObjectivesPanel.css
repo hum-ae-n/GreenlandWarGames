@@ -5,7 +5,7 @@
 
 .goals__title {
   margin: 28px 0 10px;
-  font-size: 20px;
+  font-size: var(--text-xl);
 }
 
 .goals__title:first-child {
@@ -25,7 +25,7 @@
 
 .goals h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-l);
 }
 
 .goals__body p,
@@ -33,7 +33,7 @@
 .goals__dangers p {
   margin: 4px 0 0;
   color: var(--text-dim);
-  font-size: 14px;
+  font-size: var(--text-m);
   line-height: 1.45;
 }
 
@@ -68,6 +68,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.goals p.goals__note {
+  margin-top: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .goals p.goals__now {
   display: flex;
   flex-wrap: wrap;
@@ -100,7 +106,7 @@
   background: var(--you);
   transform: scaleX(var(--value));
   transform-origin: left;
-  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform var(--dur-slow) var(--ease);
 }
 
 .goals__rivals {
@@ -116,7 +122,7 @@
 
 .goals__rivals h3 span {
   color: var(--text-dim);
-  font-size: 14px;
+  font-size: var(--text-m);
   font-weight: 400;
 }
 
@@ -148,6 +154,11 @@
 .goals__dangers .is-high svg,
 .goals__dangers .is-high strong {
   color: var(--bad);
+}
+
+@media (max-width: 560px) {
+  .goals__item { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; }
+  .goals__item > svg { width: 22px; height: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

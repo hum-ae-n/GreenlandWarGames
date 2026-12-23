@@ -1,5 +1,6 @@
 import type { FactionId, GameState, MapZone, Resources } from '../types/game';
 import { neighborsOf } from './adjacency';
+import { tensionStep } from './drama';
 import { emit } from './events';
 import { chance, random, randomInt } from './rng';
 import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
@@ -8,7 +9,7 @@ import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
 import {
   addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile,
-  mergeDelta, refuse, relationOf, sentence, shortName,
+  mergeDelta, refuse, relationOf, sentence, shortName, signed,
 } from './commands/effects';
 import { zoneIntel } from './commands/intel';
 import { addProject, VENTURE, ventureIn } from './commands/projects';
@@ -54,9 +55,24 @@ const usedKey = (actor: FactionId, actionId: ZoneActionId, zoneId: string): stri
 const hasUnitIn = (state: GameState, faction: FactionId, zoneId: string): boolean =>
   state.militaryUnits.some(u => u.owner === faction && u.location === zoneId && u.status !== 'destroyed');
 
-/** A zone is in reach when it touches one of your zones or one of your units is there. */
+/** Waters that freeze and open again every year. A partner's ice pilots know them; the permanent pack is for your own ships. */
+const isSeasonal = (zone: MapZone): boolean => zone.iceMonths > 0 && zone.iceMonths <= 9;
+
+/** A treaty partner on good terms lends its ice pilots. */
+const isHost = (state: GameState, faction: FactionId, other: FactionId): boolean => {
+  const relation = relationOf(state, faction, other);
+  return !!relation && relation.tensionLevel === 'cooperation' && relation.treaties.length > 0;
+};
+
+/** In reach: a zone that touches one of yours, one with your unit in it, or seasonal ice next to a treaty partner. */
 const inReach = (state: GameState, faction: FactionId, zoneId: string): boolean =>
-  neighborsOf(zoneId).some(id => state.zones[id]?.controller === faction) || hasUnitIn(state, faction, zoneId);
+  hasUnitIn(state, faction, zoneId) || neighborsOf(zoneId).some(id => {
+    const owner = state.zones[id]?.controller;
+    return !!owner && (owner === faction
+      || (isSeasonal(state.zones[zoneId]) && isHost(state, faction, owner)));
+  });
+
+const OUT_OF_REACH = 'You need a neighbouring zone or a unit there first. Treaty partners can only help where the ice opens each summer.';
 
 /** Icebreakers raise what a frozen sea yields: 2% each, at most 20%. */
 const iceBonus = (state: GameState, faction: FactionId): number =>
@@ -95,10 +111,10 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
       if (own) return `You already hold ${zone.name}.`;
       if (owner) return `${shortName(state, owner)} already holds ${zone.name}.`;
       if (isBlocked(state, zone.id)) return `${zone.name} is closed by weather.`;
-      return inReach(state, actor, zone.id) ? null : 'You need a neighbouring zone or a unit there first.';
+      return inReach(state, actor, zone.id) ? null : OUT_OF_REACH;
     case 'explore':
       if (owner && !own) return `${shortName(state, owner)} does not let you survey here.`;
-      if (!own && !inReach(state, actor, zone.id)) return 'You need a neighbouring zone or a unit there first.';
+      if (!own && !inReach(state, actor, zone.id)) return OUT_OF_REACH;
       return zone.resources.oil >= RICHNESS_CAP && zone.resources.gas >= RICHNESS_CAP
         ? 'Every deposit here has been found.' : null;
     case 'fortify':
@@ -124,6 +140,12 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
     case 'intel':
       return own ? 'You already know your own zone.' : null;
   }
+};
+
+/** Why the faction may not claim this zone whatever it pays, or null when position and weather allow it. */
+export const claimProblem = (state: GameState, faction: FactionId, zoneId: string): string | null => {
+  const zone = state.zones[zoneId];
+  return zone ? legality(state, faction, 'claim', zone) : 'Unknown zone.';
 };
 
 export const checkZoneAction = (
@@ -186,7 +208,7 @@ export const performZoneAction = (
         kind: 'claim', actor, zoneId, importance: 2,
         title: `${name} claims ${zone.name}`,
         text: witnesses.size
-          ? `Tension rises with ${[...witnesses].map(([f, n]) => `${shortName(state, f)} (+${n})`).join(', ')}.`
+          ? `Tension rises with ${[...witnesses].map(([f, n]) => `${shortName(state, f)} (${signed(tensionStep(n))})`).join(', ')}.`
           : 'Nobody objects.',
         data: { previousOwner: null },
       });
@@ -272,6 +294,8 @@ export const performZoneAction = (
   }
 };
 
+const step = (change: number): string => signed(tensionStep(change));
+
 /** One line for a button: what happens if you press it now. */
 export const describeZoneAction = (
   state: GameState, actor: FactionId, actionId: ZoneActionId, zoneId: string,
@@ -280,7 +304,7 @@ export const describeZoneAction = (
   const owner = zone.controller && zone.controller !== actor ? shortName(state, zone.controller) : '';
   switch (actionId) {
     case 'claim': {
-      const upset = [...claimWitnesses(state, actor, zoneId)].map(([f, n]) => `${shortName(state, f)} +${n}`);
+      const upset = [...claimWitnesses(state, actor, zoneId)].map(([f, n]) => `${shortName(state, f)} ${step(n)}`);
       return upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects';
     }
     case 'explore':
@@ -293,13 +317,13 @@ export const describeZoneAction = (
     case 'fortify':
       return `+${FORTIFY_GARRISON} garrison, +3 readiness`;
     case 'negotiate':
-      return `-10 tension with ${owner}, +1 legitimacy`;
+      return `${step(-10)} tension with ${owner}, +1 legitimacy`;
     case 'invest':
       return `+${VENTURE.perTurn} economy a turn for ${VENTURE.turns} turns. Frozen if relations turn hostile`;
     case 'pressure':
-      return `${owner} loses 12 influence, 3 legitimacy. +12 tension`;
+      return `${owner} loses 12 influence, 3 legitimacy. ${step(12)} tension`;
     case 'patrol':
-      return '+4 readiness, +2 legitimacy. +8 tension';
+      return `+4 readiness, +2 legitimacy. ${step(8)} tension`;
     case 'intel':
       return 'Shows units, resources and the likely next step';
   }

@@ -7,14 +7,16 @@ import { DAMAGED_BELOW, OPERATION_SPECS, UNIT_SPECS, UNIT_TYPES, garrisonOf, uni
 import type { OperationType, UnitType } from './military';
 import {
   blockadeAt, blockadeDrain, checkBuild, checkMove, checkOperation, hasTreaty, performBuild, performMove,
-  performOperation, suggestForce, targetsIn, unitsAt, unitsOf,
+  performOperation, rangeFor, suggestForce, targetsIn, unitsAt, unitsOf,
 } from './operations';
 import type { OperationOrder } from './operations';
 import { treatyOdds } from './reputation';
-import { random, randomInt } from './rng';
-import { RULES, apOf } from './rules';
+import { chance, random, randomInt } from './rng';
+import { RULES, apOf, isBlocked } from './rules';
 import type { ZoneActionId } from './rules';
 import { getTensionBetween } from './state';
+import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
+import type { AttackPlan } from './threats';
 import { checkZoneAction, performZoneAction, relevantZoneActions, zoneYield } from './zoneActions';
 
 export type AIPersonality = 'aggressive' | 'diplomatic' | 'economic' | 'expansionist' | 'defensive';
@@ -127,10 +129,17 @@ const GOOD_ENOUGH = 11;
 const NOISE = 14;
 /** How often a rival with a full appetite for war is ready to attack. */
 const WARLIKE = 0.2;
+/**
+ * Rivals plan against the player more often than they march, since a warned attack comes late and may come to nothing.
+ * A few zones added to the starting ones pass without comment. Each one after that gives them more reason to.
+ */
+const PLOTTING = { base: 1.2, tolerated: 2, perZone: 0.5, most: 3.7 };
 /** Every similar order in the last two turns makes another one this much less attractive. */
 const REPEAT_PENALTY = 5;
 /** Legitimacy a rival keeps in hand after an attack. The bolder it is, the less it keeps. */
 const legitimacyReserve = (profile: AIProfile): number => 30 - profile.riskTolerance * 0.25;
+/** The win chance a rival wants before it attacks. */
+const oddsWanted = (profile: AIProfile): number => 78 - profile.riskTolerance * 0.3;
 
 /** One order a rival could give now. `run` is only called on orders whose check passed. */
 interface Idea {
@@ -148,6 +157,8 @@ interface Mood {
   focus: Focus;
   /** Whether it is ready to attack at all this turn. */
   belligerent: boolean;
+  /** Whether it is ready to plan an attack on the player. True whenever it is belligerent. */
+  plotting: boolean;
   /** Powers that attacked it in the last two turns. */
   grudges: FactionId[];
   /** Claims made this turn. Grabbing one zone after another looks bad and leaves nothing for anyone else. */
@@ -155,6 +166,8 @@ interface Mood {
   /** Battles started this turn. */
   attacks: number;
 }
+
+const areWithin = (from: string, to: string, steps: number): boolean => zoneDistance(from, to) <= steps;
 
 const heatWith = (state: GameState, a: FactionId, b: FactionId): number => {
   const level = getTensionBetween(state, a, b)?.tensionLevel ?? 'competition';
@@ -207,15 +220,23 @@ const pickFocus = (state: GameState, profile: AIProfile): Focus => {
   return entries[0][0];
 };
 
+const plottingFactor = (state: GameState): number => {
+  const player = state.playerFaction;
+  const gained = ownZones(state, player).filter(z => ZONES[z.id].controller !== player).length;
+  return Math.min(PLOTTING.most, PLOTTING.base + PLOTTING.perZone * Math.max(0, gained - PLOTTING.tolerated));
+};
+
 const readMood = (state: GameState, me: FactionId): Mood => {
   const profile = AI_PROFILES[me];
   const grudges = recentAttackers(state, me);
   const temper = (profile.riskTolerance + profile.priorities.military) / 200;
   const roll = random(state);
+  const urge = state.turn >= FIRST_WAR_TURN ? temper * WARLIKE + (grudges.length > 0 ? 0.15 : 0) : 0;
   return {
     me, profile, grudges, claims: 0, attacks: 0,
     focus: pickFocus(state, profile),
-    belligerent: state.turn >= FIRST_WAR_TURN && roll < temper * WARLIKE + (grudges.length > 0 ? 0.15 : 0),
+    belligerent: roll < urge,
+    plotting: roll < urge * plottingFactor(state),
   };
 };
 
@@ -368,10 +389,10 @@ const buildIdeas = (state: GameState, mood: Mood): Idea[] => {
 
 const warIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
-  if (!mood.belligerent) return [];
+  if (!mood.plotting) return [];
   const legitimacy = state.factions[me].resources.legitimacy;
   const aggression = (profile.priorities.military + profile.riskTolerance) / 200;
-  const lowestOdds = 78 - profile.riskTolerance * 0.3;
+  const lowestOdds = oddsWanted(profile);
   const operations: OperationType[] = ['invasion', 'strike', 'blockade', 'intercept'];
 
   return Object.keys(state.zones).flatMap(zoneId => {
@@ -381,6 +402,9 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
     return operations.flatMap((operation): Idea[] => {
       // Small powers defend; they only march to win back what was theirs.
       if (operation === 'invasion' && MINORS.includes(me) && ZONES[zoneId].controller !== me) return [];
+      // The player is warned a turn ahead, so an invasion of their zone starts as a plan.
+      const warned = operation === 'invasion' && zone.controller === state.playerFaction;
+      if (warned ? !mayPlan(state, me, zoneId) : !mood.belligerent) return [];
       // Hunting ships in someone else's waters is for open crises; at home it is always fair.
       const atHome = zone.controller === me || blockadeAt(state, zoneId)?.target === me;
       if (operation === 'intercept' && !atHome && heatWith(state, me, target) < 1) return [];
@@ -408,7 +432,9 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
         key: `war_${operation}`, score, focus: 'military',
         run: () => {
           mood.attacks++;
-          performOperation(state, me, order);
+          // The point is paid when the attack comes. Planning it still takes up one of the rival's orders this turn.
+          if (warned) announceAttack(state, me, zoneId);
+          else performOperation(state, me, order);
         },
       }];
     });
@@ -418,7 +444,11 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
 const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
   const military = profile.priorities.military / 100;
-  const idle = unitsOf(state, me).filter(u => !u.acted);
+  // Forces gathered for an announced attack stay where they are.
+  const plan = planOf(state, me);
+  const reserved = (u: MilitaryUnitState): boolean =>
+    !!plan && areWithin(u.location, plan.zoneId, rangeFor(u, 'invasion'));
+  const idle = unitsOf(state, me).filter(u => !u.acted && !reserved(u));
   const ideas: Idea[] = [];
 
   const order = (operation: OperationType, units: MilitaryUnitState[], zoneId: string, score: number): void => {
@@ -465,9 +495,49 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
   return ideas;
 };
 
+// ---------------------------------------------------------------- announced attacks
+
+/** Why the attack no longer makes sense for the rival, in words for the player, or null when it goes ahead. */
+const secondThoughts = (state: GameState, me: FactionId, plan: AttackPlan, order: OperationOrder): string | null => {
+  const profile = AI_PROFILES[me];
+  const player = state.playerFaction;
+  const name = state.factions[me].shortName;
+  const zone = state.zones[plan.zoneId];
+  if (hasTreaty(state, me, player) || heatBetween(state, me, player) <= plan.calmBelow)
+    return `Relations have calmed enough for ${name} to send its forces home.`;
+  const preview = checkOperation(state, me, order);
+  if (isBlocked(state, zone.id)) return `The weather over ${zone.name} makes an attack impossible.`;
+  if (!preview.ok) return `${name} no longer has the forces in place to attack ${zone.name}.`;
+  if (preview.odds < oddsWanted(profile) - RULES.threats.oddsSlack)
+    return `${zone.name} is defended too well now for ${name} to risk it.`;
+  const { legitimacy } = state.factions[me].resources;
+  // Backing down in public costs standing too, so half the usual reserve is enough.
+  if (legitimacy - OPERATION_SPECS.invasion.legitimacyCost < legitimacyReserve(profile) / 2)
+    return `${name} cannot afford the outcry an attack on ${zone.name} would bring.`;
+  return chance(state, RULES.threats.bluffChance) ? `It was a show of strength. ${name} had other plans all along.` : null;
+};
+
+/** Carries out or drops what this rival announced last turn. Runs before it thinks of anything new. */
+const settlePlan = (state: GameState, me: FactionId): void => {
+  const plan = activePlans(state).find(p => p.by === me && p.turn === state.turn);
+  if (!plan) return;
+  const player = state.playerFaction;
+  if (state.zones[plan.zoneId].controller !== player) {
+    // Somebody else took the zone in the meantime, so there is nothing left to tell the player.
+    plan.calledOff = true;
+    return;
+  }
+  const unitIds = suggestForce(state, me, 'invasion', plan.zoneId, player, oddsWanted(AI_PROFILES[me]) + 6);
+  const order: OperationOrder = { operation: 'invasion', unitIds, zoneId: plan.zoneId, target: player };
+  const why = secondThoughts(state, me, plan, order);
+  if (why) callOff(state, plan, why);
+  else performOperation(state, me, order);
+};
+
 // ---------------------------------------------------------------- the turn
 
 const runFaction = (state: GameState, me: FactionId, maxActions: number): void => {
+  settlePlan(state, me);
   const mood = readMood(state, me);
   for (let acts = 0; acts < maxActions && apOf(state, me) > 0; acts++) {
     const ideas = [
@@ -507,7 +577,6 @@ const shuffled = (state: GameState, factions: FactionId[]): FactionId[] => {
  */
 export const runRivals = (state: GameState): void => {
   shuffled(state, MAJORS).forEach(f => runFaction(state, f, RULES.actionPoints));
-  if (state.turn % 2 === 0) {
-    shuffled(state, MINORS).forEach(f => runFaction(state, f, 2));
-  }
+  if (state.turn % 2 === 0) shuffled(state, MINORS).forEach(f => runFaction(state, f, 2));
+  else MINORS.filter(f => f !== state.playerFaction).forEach(f => settlePlan(state, f));
 };

@@ -1,7 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { ActionCost } from '../../game/rules';
 import { apOf, RULES } from '../../game/rules';
-import { relationOf } from '../../game/commands/effects';
+import { describeCost, relationOf } from '../../game/commands/effects';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { OrderIcon } from './OrderIcon';
 import type { OrderNote } from './useOrder';
@@ -33,6 +33,12 @@ export const CostTags: React.FC<{ cost: ActionCost }> = ({ cost }) => (
     {!cost.ap && !cost.ip && !cost.eo && !cost.legitimacy && <span className="zone-cost">Free</span>}
   </span>
 );
+
+/** The same cost as one line of text, for cards where space is short. */
+export const CostLine: React.FC<{ cost: ActionCost }> = ({ cost }) => {
+  const rest = describeCost(cost);
+  return <span className="zone-cost-line">{cost.ap > 0 && <b>{cost.ap} AP</b>}{cost.ap > 0 && rest ? ', ' : ''}{rest || (cost.ap ? '' : 'Free')}</span>;
+};
 
 export const OrderNoteBox: React.FC<{ note: OrderNote | null; onDismiss: () => void }> = ({ note, onDismiss }) => (
   <div className="zone-note-slot" aria-live="polite">

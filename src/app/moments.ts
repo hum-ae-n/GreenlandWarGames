@@ -4,11 +4,27 @@ import type {
 import type { LeaderId } from '../components/PixelArt';
 import type { BattleReport, GameEvt } from '../game/events';
 import type { GameSession } from '../game/session';
+import { lastFinishedTurn } from '../features/news/calendar';
+import { lastTurnEvents } from '../features/briefing/summary';
 
 export type LeaderTone = 'greeting' | 'threat' | 'negotiation' | 'taunt' | 'victory' | 'defeat';
 
+export interface LeaderLine {
+  leaderId: LeaderId;
+  message: string;
+}
+
 /** What a moment shows. Everything it needs is captured here when it is queued. */
 export type MomentBody =
+  | {
+    kind: 'briefing';
+    events: GameEvt[];
+    /** Shown again because the match was resumed. */
+    resumed?: boolean;
+    leaderLine?: LeaderLine;
+    /** The player has seen it and is coming back from something it pointed at. */
+    read?: boolean;
+  }
   | { kind: 'nuclear'; prompt: { level: NuclearReadinessLevel; cause: string } }
   | { kind: 'crisis'; crisis: CrisisEventState }
   | { kind: 'battle'; battle: BattleReport; playerFaction: FactionId }
@@ -19,8 +35,9 @@ export type MomentBody =
 
 export type Moment = { key: string } & MomentBody;
 
+/** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, leader: 6,
+  briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, leader: 6,
 };
 
 /** Decisions must be answered; they cannot be dismissed. */
@@ -35,6 +52,14 @@ export const enqueue = (queue: Moment[], added: Moment[]): Moment[] =>
         .map((moment, index) => ({ moment, index }))
         .sort((a, b) => ORDER[a.moment.kind] - ORDER[b.moment.kind] || a.index - b.index)
         .map(entry => entry.moment);
+
+/** The one dialog that follows a finished turn. Null before the first End Turn and after the match. */
+export const briefingOf = (session: GameSession, extra: { resumed?: boolean; leaderLine?: LeaderLine } = {}): Moment | null => {
+  const { game } = session;
+  const turn = lastFinishedTurn(game);
+  if (game.outcome || turn < 1) return null;
+  return { key: `briefing:${turn}`, kind: 'briefing', events: lastTurnEvents(session), ...extra };
+};
 
 /** Decisions the match is waiting for, whether they just happened or were restored from a save. */
 export const pendingDecisions = ({ game }: GameSession): Moment[] => {
@@ -82,7 +107,7 @@ export const getsDialog = (evt: GameEvt, player: FactionId): boolean => {
   }
 };
 
-/** Turns the events worth stopping for into moments. Decisions come from pendingDecisions instead. */
+/** What an order of the player's stops the game for. Decisions come from pendingDecisions, a finished turn from briefingOf. */
 export const momentsFromEvents = (events: GameEvt[], session: GameSession): Moment[] => {
   const { game } = session;
   const moments: Moment[] = [];

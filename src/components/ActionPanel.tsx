@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ActionCategory, FactionId } from '../types/game';
 import { GAME_ACTIONS, nextTreaty } from '../game/actions';
 import type { PolicyAction } from '../game/actions';
-import { previewCommand } from '../game/commands';
 import { relationOf } from '../game/commands/effects';
-import { treatyOdds } from '../game/reputation';
 import type { PanelProps } from '../game/session';
 import { ActionPips, CostTags, FactionPicker, OrderNoteBox } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
+import { OutlookRow } from '../features/zone/OutlookBits';
+import { policyOutlook } from '../features/zone/outlook';
 import { useOrder } from '../features/zone/useOrder';
 import './ActionPanel.css';
 
@@ -33,23 +33,26 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
   const actions = GAME_ACTIONS.filter(action => action.category === category);
   const zone = selectedZone ? game.zones[selectedZone] : null;
 
-  const preview = (action: PolicyAction) => {
-    const command = {
-      type: 'policy', actionId: action.id,
-      target: action.needsTarget ? target ?? undefined : undefined,
-      zoneId: action.needsOwnZone ? selectedZone ?? undefined : undefined,
-    } as const;
-    return { command, ...previewCommand(session, command) };
-  };
+  const orders = useMemo(
+    () => GAME_ACTIONS.filter(action => action.category === category).map(action => {
+      const command = {
+        type: 'policy', actionId: action.id,
+        target: action.needsTarget ? target ?? undefined : undefined,
+        zoneId: action.needsOwnZone ? selectedZone ?? undefined : undefined,
+      } as const;
+      return { action, command, outlook: policyOutlook(session, command) };
+    }),
+    [session, category, target, selectedZone],
+  );
 
-  /** What this order is aimed at, with the odds when they matter. */
+  /** What this order is aimed at. */
   const aim = (action: PolicyAction): string | null => {
     if (action.needsOwnZone) return zone && zone.controller === player ? `In ${zone.name}` : null;
     if (!action.needsTarget || !target) return null;
     const name = game.factions[target].shortName;
     if (action.id !== 'propose_treaty') return `Aimed at ${name}`;
     const treaty = nextTreaty(game, player, target);
-    return treaty && `${name}: ${treaty}, ${treatyOdds(game, player, target).chance}% chance`;
+    return treaty && `${name}: ${treaty}`;
   };
 
   return (
@@ -85,17 +88,17 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       <OrderNoteBox note={note} onDismiss={clear} />
 
       <ul className="act-list" key={category}>
-        {actions.map(action => {
-          const { command, ok, reason, cost } = preview(action);
+        {orders.map(({ action, command, outlook }) => {
           const subject = aim(action);
           return (
             <li key={action.id}>
-              <button type="button" className="act-order" disabled={!ok} onClick={() => send(command)}>
+              <button type="button" className="act-order" disabled={!outlook.ok} onClick={() => send(command)}>
                 <span className="act-name">{action.name}</span>
-                <span className="act-effect">{action.description}</span>
+                <span className="act-effect">{outlook.text}</span>
                 {subject && <span className="act-aim">{subject}</span>}
-                {!ok && <span className="act-reason">{reason}</span>}
-                <CostTags cost={cost} />
+                {!outlook.ok && <span className="act-reason">{outlook.reason}</span>}
+                <OutlookRow game={game} outlook={outlook} />
+                <CostTags cost={outlook.cost} />
               </button>
             </li>
           );

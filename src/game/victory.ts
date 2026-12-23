@@ -3,11 +3,13 @@
 import type { FactionId, GameState } from '../types/game';
 import type { EndType, MatchOutcome } from './events';
 import { emit } from './events';
+import { ZONES } from '../data/zones';
+import { generateStartingUnits } from './military';
 import { READINESS_NAMES } from './drama';
 import { trackOf } from './history';
 import { RULES } from './rules';
 import type { GameSession } from './session';
-import { newTreaties } from './state';
+import { startingFriends, newTreaties } from './state';
 import type { TechState } from './technology';
 import { TECH_TREE } from './technology';
 
@@ -108,13 +110,39 @@ const finalTechs = (tech: TechState): number => tech.researched.filter(id => TEC
 
 interface Measure {
   met: boolean;
-  /** 0-1: how close the condition itself is. */
+  /** 0-1: how far the faction has come from where it started. 0 when it has achieved nothing yet. */
   share: number;
   detail: string;
   needed: number;
+  /** Why the goal cannot be counted yet, or the one thing holding it back. */
+  note?: string;
+  /** The goal cannot be counted yet, whatever anyone does. */
+  waiting?: boolean;
 }
 
 const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
+
+/** 0 at the start, 1 at the target. Works for targets above and below the start. */
+const between = (start: number, target: number, now: number): number =>
+  start === target ? (now === target ? 1 : 0) : clamp01((now - start) / (target - start));
+
+const startingZones = (faction: FactionId): number =>
+  Object.values(ZONES).filter(z => z.controller === faction).length;
+
+/** How many units each power began with. They all start at full strength, whatever the seed. */
+const startingForces = (() => {
+  const cache = new Map<FactionId, number>();
+  return (faction: FactionId): number => {
+    if (!cache.has(faction)) {
+      const units = generateStartingUnits({ rng: { seed: 1, cursor: 1, nextId: 1 } } as GameState, faction);
+      cache.set(faction, units.reduce((sum, u) => sum + u.strength, 0));
+    }
+    return cache.get(faction)!;
+  };
+})();
+
+const strongestRivals = (faction: FactionId, forceOf: (f: FactionId) => number): { f: FactionId; force: number }[] =>
+  MAJOR_POWERS.filter(f => f !== faction).map(f => ({ f, force: forceOf(f) })).sort((a, b) => b.force - a.force).slice(0, 2);
 
 const measure = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): Measure => {
   const name = game.factions[faction].shortName;
@@ -123,7 +151,7 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
       const zones = zoneCount(game, faction);
       return {
         met: zones >= END.hegemonicZones,
-        share: clamp01(zones / END.hegemonicZones),
+        share: between(startingZones(faction), END.hegemonicZones, zones),
         detail: `${zones} of ${END.hegemonicZones} zones`,
         needed: END.hegemonicTurns,
       };
@@ -136,9 +164,13 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
         .sort((a, b) => b.income - a.income);
       const best = rivals[0];
       const bar = Math.max(END.economicIncome, best.income + 1);
+      const uncounted = incomes[faction] === undefined;
       return {
         met: own >= bar,
-        share: clamp01(own / bar),
+        share: own >= bar ? 1 : between(Math.min(trackOf(game).firstIncome?.[faction] ?? 0, bar - 1), bar, own),
+        waiting: uncounted,
+        note: uncounted ? 'Counts from the end of this turn'
+          : own >= END.economicIncome && own < bar ? `${game.factions[best.f].shortName} earns ${best.income - own} more a turn` : undefined,
         detail: incomes[faction] === undefined
           ? `Needs ${END.economicIncome} income a turn. Yours is counted when the turn ends`
           : best.income >= own
@@ -158,22 +190,26 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
     }
     case 'military': {
       const own = forceStrength(game, faction);
-      const rivals = MAJOR_POWERS.filter(f => f !== faction)
-        .map(f => ({ f, force: forceStrength(game, f) }))
-        .sort((a, b) => b.force - a.force)
-        .slice(0, 2);
+      const rivals = strongestRivals(faction, f => forceStrength(game, f));
+      const top = rivals[0];
+      const ratio = own > 0 ? top.force / own : Infinity;
+      const startRatio = strongestRivals(faction, startingForces)[0].force / Math.max(1, startingForces(faction));
       const limit = own * END.militaryRivalShare;
       const percent = (force: number): string => (own > 0 ? `${Math.round((force / own) * 100)}%` : 'far above');
       return {
         met: own > 0 && rivals.every(r => r.force < limit),
-        share: own <= 0 ? 0 : clamp01(limit / Math.max(rivals[0].force, 1)),
+        // Nothing counts until the faction is the strongest of all.
+        share: own <= 0 ? 0 : between(Math.min(1, startRatio), END.militaryRivalShare, ratio),
+        note: own <= 0 ? 'You have no forces'
+          : ratio > 1 ? `${game.factions[top.f].shortName}'s forces are ${ratio.toFixed(1)} times ${faction === game.playerFaction ? 'yours' : `those of ${name}`}`
+            : top.force >= limit ? `${game.factions[top.f].shortName} still has ${Math.round(ratio * 100)}% of ${faction === game.playerFaction ? 'your' : `${name}'s`} strength` : undefined,
         detail: `${rivals.map(r => `${game.factions[r.f].shortName} at ${percent(r.force)}`).join(', ')} of ${name}'s forces`,
         needed: END.militaryTurns,
       };
     }
     case 'scientific': {
       if (faction !== game.playerFaction || !tech)
-        return { met: false, share: 0, detail: 'No research programme', needed: 1 };
+        return { met: false, share: 0, detail: 'No research programme', needed: 1, note: 'No research programme', waiting: true };
       const done = finalTechs(tech);
       const legitimacy = Math.floor(game.factions[faction].resources.legitimacy);
       const prep = Math.min(tech.researched.length, 6) / 6;
@@ -181,20 +217,25 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
         met: done >= END.scientificTechs && legitimacy >= END.scientificLegitimacy,
         share: 0.35 * prep + 0.5 * clamp01(done / END.scientificTechs)
           + 0.15 * clamp01(legitimacy / END.scientificLegitimacy) * (tech.researched.length > 0 ? 1 : 0),
+        note: done >= END.scientificTechs && legitimacy < END.scientificLegitimacy
+          ? `Held back by legitimacy ${legitimacy}, needs ${END.scientificLegitimacy}` : undefined,
         detail: `${done} of ${END.scientificTechs} final-tier technologies, legitimacy ${legitimacy} of ${END.scientificLegitimacy}`,
         needed: 1,
       };
     }
     case 'nobel_peace': {
       const powers = MAJOR_POWERS.filter(f => f !== faction);
-      const friendly = powers.filter(f =>
-        game.relations.some(r => r.factions.includes(f) && r.factions.includes(faction) && r.tensionLevel === 'cooperation')
-      ).length;
+      const cool = powers.filter(f =>
+        !game.relations.some(r => r.factions.includes(f) && r.factions.includes(faction) && r.tensionLevel === 'cooperation'));
+      const friendly = powers.length - cool.length;
       const waiting = game.turn < END.peaceFromTurn;
       return {
         met: friendly === powers.length && !waiting,
-        share: clamp01(friendly / powers.length),
-        detail: `Cooperation with ${friendly} of ${powers.length} major powers${waiting ? `, counted from turn ${END.peaceFromTurn}` : ''}`,
+        share: waiting ? 0 : between(startingFriends(faction, powers), powers.length, friendly),
+        waiting,
+        note: waiting ? `Counts from turn ${END.peaceFromTurn}`
+          : cool.length === 1 ? `Only ${game.factions[cool[0]].shortName} is missing` : undefined,
+        detail: `Cooperation with ${friendly} of ${powers.length} major powers`,
         needed: END.peaceTurns,
       };
     }
@@ -215,6 +256,10 @@ export interface GoalProgress extends GoalInfo {
   /** Turns in a row it has been held, and how many are needed. */
   held: number;
   needed: number;
+  /** Why it cannot be counted yet, or the one thing holding it back, e.g. "Counts from turn 8". */
+  note?: string;
+  /** True while the goal cannot be counted at all. */
+  waiting?: boolean;
 }
 
 /** Major powers by points. Ties go to the one with more zones, then more legitimacy. */
@@ -245,7 +290,10 @@ export const goalProgress = (session: GameSession, faction: FactionId = session.
       const won = game.outcome?.type === 'points' && game.outcome.winner === faction;
       return {
         ...info,
-        progress: won ? 100 : Math.min(99, Math.round((turnsDone / RULES.maxTurns) * 100)),
+        // The clock only counts for someone in contention: half the leader's points or less is nowhere.
+        progress: won ? 100 : Math.min(99, Math.round((turnsDone / RULES.maxTurns) * 100
+          * (place === 0 ? 1 : clamp01(1 - (2 * gap) / Math.max(1, other.points))))),
+        note: place === 0 ? undefined : `${game.factions[other.faction].shortName} leads by ${gap}`,
         detail: `${placeOf(game, faction)} with ${own} points, ${gap} ${place === 0 ? 'ahead of' : 'behind'} ${game.factions[other.faction].shortName}`,
         met: place === 0,
         held: turnsDone,
@@ -262,6 +310,8 @@ export const goalProgress = (session: GameSession, faction: FactionId = session.
       met: m.met,
       held,
       needed: m.needed,
+      ...(m.note && !done && !m.met ? { note: m.note } : {}),
+      ...(m.waiting ? { waiting: true } : {}),
     };
   });
 };
@@ -427,8 +477,9 @@ export const dangerLevels = (state: GameState): DangerLevel[] => {
   return DEFEATS.map(d => ({ ...d, ...values[d.type] }));
 };
 
-/** The goal the player is closest to. Points only leads when nothing else has got going. */
+/** The goal the player is closest to, leaving out those that cannot be counted yet. Points leads until another gets going. */
 export const leadingGoal = (goals: GoalProgress[]): GoalProgress => {
-  const [best] = goals.filter(g => g.type !== 'points').sort((a, b) => b.held / b.needed - a.held / a.needed || b.progress - a.progress);
-  return best.held > 0 || best.progress >= 40 ? best : goals.find(g => g.type === 'points')!;
+  const [best] = goals.filter(g => g.type !== 'points' && !g.waiting)
+    .sort((a, b) => b.held / b.needed - a.held / a.needed || b.progress - a.progress);
+  return best && (best.held > 0 || best.progress >= 30) ? best : goals.find(g => g.type === 'points')!;
 };

@@ -300,7 +300,7 @@ describe('events', () => {
   it('the oil event adds to the zone and does not leak into the next match (ISS-013)', () => {
     const start = structuredClone(ZONES.lomonosov_ridge.resources);
     let found = false;
-    for (let seed = 1; seed <= 40 && !found; seed++) {
+    for (let seed = 1; seed <= 200 && !found; seed++) {
       const s = session('china', seed);
       s.game.zones.lomonosov_ridge.resources.minerals = 9;
       resolveTurn(s);

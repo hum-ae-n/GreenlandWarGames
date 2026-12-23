@@ -1,47 +1,247 @@
+/* Covers the whole screen, so that nothing under it can be pressed while the film runs. */
 .playback {
+  --film-top: 58px;
+  --film-bottom: 72px;
   position: fixed;
   inset: 0;
   z-index: var(--z-panel);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .playback__bar {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 64px;
+  box-sizing: border-box;
   padding: 0 clamp(16px, 3vw, 40px);
   background: #02060c;
   color: var(--text);
 }
 
 .playback__bar--top {
+  height: calc(var(--film-top) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
   animation: playback-top 380ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .playback__bar--bottom {
-  height: 72px;
-  color: var(--text-dim);
+  height: calc(var(--film-bottom) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--who) 70%, transparent);
+  transition: box-shadow 200ms;
   animation: playback-bottom 380ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .playback__bar strong {
-  font-size: clamp(20px, 3vw, 28px);
+  font-size: clamp(18px, 3vw, 28px);
   letter-spacing: -0.01em;
+}
+
+.playback__note { color: var(--text-dim); }
+
+.playback__note b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.playback__scene {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 16px;
+}
+
+/* ---- Words ---- */
+
+.playback__words {
+  flex: 1;
+  min-width: 0;
+}
+
+.playback__caption {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #ffffff;
+  font-size: clamp(18px, 1.7vw, 25px);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+  animation: playback-caption 240ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.playback__dots {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playback__dots li {
+  width: 8px;
+  height: 8px;
+  background: var(--who);
+  border: 1px solid #02060c;
+  opacity: 0.4;
+  transition: width 200ms, opacity 200ms;
+}
+
+.playback__dots .is-past { opacity: 0.8; }
+.playback__dots .is-now { width: 24px; opacity: 1; }
+
+.playback__skip {
+  flex: none;
+  min-height: 44px;
+}
+
+/* ---- Season card ---- */
+
+.season-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  padding: 0 0 18px;
+  overflow: hidden;
+  background: rgba(4, 10, 20, 0.94);
+  border: 2px solid #02060c;
+  box-shadow: 0 0 0 2px var(--season), 0 8px 22px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+  animation: season-in 420ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+
+.season-card.is-summer { --season: #ffd97a; }
+.season-card.is-winter { --season: #8fdcf4; }
+
+.season-card__art { display: block; width: 100%; }
+.season-card__glow { animation: season-glow 1500ms ease-out both; }
+
+.season-card p { margin: 0; }
+
+.season-card__title {
+  color: var(--season);
+  font-size: clamp(34px, 6vw, 48px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.season-card__title span { color: #ffffff; }
+
+.season-card__track { display: flex; gap: 4px; }
+
+.season-card__track i {
+  width: 11px;
+  height: 7px;
+  background: var(--line);
+}
+
+.season-card__track .is-past { background: color-mix(in srgb, var(--season) 55%, #02060c); }
+.season-card__track .is-now { background: #ffffff; animation: season-now 500ms 260ms ease-out both; }
+.season-card__turn { color: var(--text-dim); font-size: 15px; }
+
+/* ---- News without a place on the map ---- */
+
+.playback-news {
+  --tone: #d6ebff;
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  padding: 0 22px 20px;
+  background: #f1efe6;
+  border-top: 6px solid var(--tone);
+  box-shadow: 0 0 0 2px #02060c, 0 8px 22px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+  color: #14202e;
+  animation: news-in 380ms cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+
+.playback-news.is-crisis { --tone: #d8362a; }
+.playback-news.is-good { --tone: #2f9e5f; }
+
+.playback-news header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 8px;
+  border-bottom: 2px solid #14202e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.playback-news h2 {
+  margin: 12px 0 0;
+  color: #0a121c;
+  font: 700 clamp(23px, 3vw, 32px) / 1.12 Georgia, 'Times New Roman', serif;
+  text-wrap: balance;
+}
+
+.playback-news p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
 }
 
 @keyframes playback-top { from { transform: translateY(-100%); } }
 @keyframes playback-bottom { from { transform: translateY(100%); } }
+@keyframes playback-caption { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes season-in { from { opacity: 0; transform: scale(0.82); } }
+@keyframes season-glow { from { opacity: 0.1; transform: translateY(6px); } }
+@keyframes season-now { from { background: var(--season); transform: scaleY(2.6); } }
+@keyframes news-in { from { opacity: 0; transform: translateY(26px) rotate(-1.6deg); } }
 
+/* Phones: slim bars, and the map takes every pixel between them. */
 @media (max-width: 767px), (max-height: 500px) {
-  .playback__bar--bottom { height: 104px; padding-bottom: env(safe-area-inset-bottom); }
+  .playback {
+    --film-top: 48px;
+    --film-bottom: 56px;
+  }
+
+  .playback__bar { gap: 10px; padding-right: 8px; padding-left: 14px; }
+  .playback__bar--top { padding-right: 14px; }
+  .playback__caption { font-size: 15px; }
+  .playback__skip { padding: 0 10px; font-size: 14px; }
+  .playback__dots { gap: 5px; }
+  .playback__dots li { width: 7px; height: 7px; }
+  .playback__dots .is-now { width: 18px; }
+
+  .shell.is-presenting > .topbar,
+  .shell.is-presenting > .tabbar { visibility: hidden; }
+
+  .shell.is-presenting > .stage {
+    grid-area: 1 / 1 / -1 / -1;
+    margin:
+      calc(48px + env(safe-area-inset-top)) 0
+      calc(56px + env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-height: 500px) {
-  .playback__bar { height: 48px; }
-  .playback__bar--bottom { height: 58px; }
+  .season-card { width: 280px; }
+  .season-card__title { font-size: 28px; }
 }
+
+.calm .playback *,
+.calm .season-card__glow { animation: none; }

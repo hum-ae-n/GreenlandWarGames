@@ -9,10 +9,11 @@ interface AdvisorProps {
   session: GameSession;
   selectedZone: string | null;
   startOpen: boolean;
+  onShowZone: (zoneId: string) => void;
 }
 
 /** Counsel on what matters most right now. Sits in the page, so it never covers the map. */
-export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen }) => {
+export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, onShowZone }) => {
   const { game } = session;
   const [open, setOpen] = useState(startOpen);
   const [index, setIndex] = useState(0);
@@ -24,6 +25,7 @@ export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOp
 
   const at = index % tips.length;
   const tip = tips[at];
+  const { zoneId } = tip;
 
   return (
     <section className={`advisor advisor--${tip.tone}`} aria-label="Advisor">
@@ -41,17 +43,25 @@ export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOp
             <p>{tip.message}</p>
             <p className="advisor__next">{tip.next}</p>
           </div>
-          {tips.length > 1 && (
-            <div className="advisor__nav">
-              <button onClick={() => setIndex((at + tips.length - 1) % tips.length)} aria-label="Previous advice">
-                <Icon name="chevronLeft" />
+          <div className="advisor__foot">
+            {zoneId && (
+              <button className="advisor__show" onClick={() => onShowZone(zoneId)}>
+                <Icon name="locate" size={16} />
+                Show
               </button>
-              <span>{at + 1} of {tips.length}</span>
-              <button onClick={() => setIndex((at + 1) % tips.length)} aria-label="Next advice">
-                <Icon name="chevronRight" />
-              </button>
-            </div>
-          )}
+            )}
+            {tips.length > 1 && (
+              <div className="advisor__nav">
+                <button onClick={() => setIndex((at + tips.length - 1) % tips.length)} aria-label="Previous advice">
+                  <Icon name="chevronLeft" />
+                </button>
+                <span>{at + 1} of {tips.length}</span>
+                <button onClick={() => setIndex((at + 1) % tips.length)} aria-label="Next advice">
+                  <Icon name="chevronRight" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

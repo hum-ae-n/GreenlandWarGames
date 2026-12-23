@@ -144,11 +144,13 @@ export const TechPanel: React.FC<PanelProps> = ({ session, dispatch }) => {
               <div className="tech__progress">
                 <i style={{ transform: `scaleX(${tech.researchProgress / selected.cost.turnsToResearch})` }} />
               </div>
-              <button className="ui-btn" onClick={() => dispatch({ type: 'cancel_research' })}>Cancel research</button>
+              <div className="tech__action">
+                <button className="ui-btn" onClick={() => dispatch({ type: 'cancel_research' })}>Cancel research</button>
+              </div>
             </>
           )}
           {(status === 'open' || status === 'locked') && (
-            <>
+            <div className="tech__action">
               {!preview.ok && <p className="tech__reason">{preview.reason}</p>}
               <button
                 className="ui-btn ui-btn--primary"
@@ -157,7 +159,7 @@ export const TechPanel: React.FC<PanelProps> = ({ session, dispatch }) => {
               >
                 Start research
               </button>
-            </>
+            </div>
           )}
         </aside>
       </div>

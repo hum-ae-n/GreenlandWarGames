@@ -8,6 +8,7 @@ import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { endName, standings } from '../game/victory';
 import { getChiptuneEngine } from '../audio/ChiptuneEngine';
+import { Burst } from '../features/juice';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS, factionColor } from '../ui/factionVisuals';
@@ -20,6 +21,9 @@ interface GameOverProps {
   onNewGame: () => void;
   onRematch: (seed: number) => void;
 }
+
+/** A win goes off twice: once with the headline, once when the table is up. */
+const BURSTS_AT_MS = [500, 1500];
 
 const END_ICONS: Record<EndType, IconName> = {
   hegemonic: 'world',
@@ -101,6 +105,7 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
   const { outcome } = game;
   const heading = useRef<HTMLHeadingElement>(null);
   const [copied, setCopied] = useState(false);
+  const [burst, setBurst] = useState(0);
   const result = outcome?.result;
   const leader = outcome?.winner ? FACTION_VISUALS[outcome.winner].leader : null;
   const quote = useMemo(() => (leader ? getLeaderReaction(leader, 'victory') : null), [leader]);
@@ -113,6 +118,12 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
     } catch {
       // Music is decoration; the ending works without it.
     }
+  }, [result]);
+
+  useEffect(() => {
+    if (result !== 'victory') return;
+    const timers = BURSTS_AT_MS.map(ms => window.setTimeout(() => setBurst(n => n + 1), ms));
+    return () => timers.forEach(timer => window.clearTimeout(timer));
   }, [result]);
 
   useEffect(() => {
@@ -142,7 +153,10 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
       {mood !== 'nuclear' && mood !== 'climate' && <Snow />}
       <div className="ending__stage">
         <header className="ending__head">
-          <span className="ending__emblem"><Icon name={END_ICONS[outcome.type]} size={40} /></span>
+          <span className="ending__emblem juice-host">
+            <Icon name={END_ICONS[outcome.type]} size={40} />
+            <Burst run={burst} tone="gold" size="large" />
+          </span>
           <p className="ending__result">
             {outcome.result === 'victory' ? 'Victory' : 'Defeat'} · {endName(outcome.type)}
           </p>

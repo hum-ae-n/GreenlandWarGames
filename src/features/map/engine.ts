@@ -1,5 +1,6 @@
 import type { GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
+import { playEventSound } from '../../audio/eventSounds';
 import { getSettings, subscribeSettings } from '../settings/settingsStore';
 import { Ambient } from './ambient';
 import { Backdrop } from './backdrop';
@@ -7,20 +8,25 @@ import { Camera } from './camera';
 import type { View } from './camera';
 import { createFx } from './effects';
 import type { Fx, RichEffect } from './effects';
+import { FlashLimit } from './fxKit';
 import { Board } from './geometry';
 import { attachInput } from './input';
 import { drawLabels } from './labels';
-import { drawMarks } from './marks';
+import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
-import { Director, GLIDE_MS } from './director';
-import type { Caption } from './playback';
+import { Director } from './director';
+import { setFilm } from './film';
 import { Scene } from './scene';
 import { drawStatic, worldTransform } from './staticLayer';
+import { GLIDE_MS } from './timing';
+import type { PlayTurnOptions } from './types';
 import { clamp, makeCanvas } from './util';
 
 interface Running {
   fx: Fx;
+  /** Film time at which it began, and the real time. */
   start: number;
+  realStart: number;
   ms: number;
   zoneIds: string[];
   flipped: boolean;
@@ -30,7 +36,6 @@ interface Running {
 export interface EngineCallbacks {
   onTap(zoneId: string | null): void;
   onHover(zoneId: string | null): void;
-  onCaption(caption: Caption | null): void;
   /** The owners on display changed without a new game state. */
   onOwners(): void;
   onPlaying(playing: boolean): void;
@@ -38,7 +43,8 @@ export interface EngineCallbacks {
 
 /** Quiet scenery runs at half rate; camera moves and effects get every frame. */
 const AMBIENT_MS = 32;
-const FLASH_GAP_MS = 350;
+/** Pictures over the whole map are drawn at this share of the size and scaled up. */
+const WIDE_SCALE = 0.4;
 
 /** Owns the canvases and the one animation loop of the map. */
 export class MapEngine {
@@ -59,11 +65,15 @@ export class MapEngine {
   /** Smoothed frame time; slow machines get fewer redraws. */
   private pace = 16;
   private fxBox = '';
-  private marks: MarkState = { selected: null, hovered: null, targets: [] };
+  private marks: MarkState = NO_MARKS;
   private running = new Set<Running>();
+  private timers = new Set<{ at: number; done: () => void }>();
+  /** Film time: runs with the clock, faster on request. Effects, glides and waits all use it. */
+  private time = 0;
+  private hurry = 1;
+  private namesDirty = false;
   private director: Director;
-  private flashes = new Map<string, number>();
-  private lastFlash = -1e9;
+  private flashes = new FlashLimit();
   private shakeNow = 0;
   private frame = 0;
   private last = 0;
@@ -88,7 +98,11 @@ export class MapEngine {
       return ctx;
     });
     this.fx.canvas.style.display = 'none';
-    this.director = new Director(this, cb);
+    this.director = new Director(this, {
+      onFilm: setFilm,
+      onPlaying: cb.onPlaying,
+      onCue: evt => playEventSound(evt, this.scene.state.playerFaction),
+    });
     Ambient.prepare();
     this.backdrop.refresh(this.scene, false);
 
@@ -144,7 +158,8 @@ export class MapEngine {
   }
 
   setMarks(patch: Partial<MarkState>): void {
-    Object.assign(this.marks, patch);
+    this.namesDirty = true;
+    this.marks = { ...this.marks, ...patch };
     this.liveDirty = true;
     this.wake();
   }
@@ -208,13 +223,35 @@ export class MapEngine {
     return this.dead || document.hidden || getSettings().speed === 'instant';
   }
 
-  speed(): number {
-    return getSettings().speed === 'fast' ? 0.5 : 1;
+  get still(): boolean {
+    return getSettings().reducedMotion;
+  }
+
+  setRate(rate: number): void {
+    this.hurry = rate;
+  }
+
+  /** Waits for film time to pass. Without a running loop nothing would ever wake it, so it returns at once then. */
+  after(ms: number, signal: AbortSignal): Promise<void> {
+    if (ms <= 0 || signal.aborted || this.instant) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = {
+        at: this.time + ms,
+        done: () => {
+          if (!this.timers.delete(timer)) return;
+          signal.removeEventListener('abort', timer.done);
+          resolve();
+        },
+      };
+      this.timers.add(timer);
+      signal.addEventListener('abort', timer.done);
+      this.wake();
+    });
   }
 
   glide(to: View, ms: number): Promise<void> {
     const cut = this.instant || getSettings().reducedMotion;
-    const done = this.camera.glide(to, cut ? 0 : ms, performance.now());
+    const done = this.camera.glide(to, cut ? 0 : ms, this.time);
     this.touch();
     return done;
   }
@@ -222,11 +259,11 @@ export class MapEngine {
   focusZone(id: string, zoom?: number, ms = GLIDE_MS): Promise<void> {
     const geo = this.scene.board.get(id);
     if (!geo) return Promise.resolve();
-    return this.glide({ ...geo.c, z: zoom ?? Math.max(this.camera.z, this.camera.fitZoom * 1.6) }, ms * this.speed());
+    return this.glide({ ...geo.c, z: zoom ?? Math.max(this.camera.z, this.camera.fitZoom * 1.6) }, ms);
   }
 
   resetCamera(ms = GLIDE_MS): Promise<void> {
-    return this.glide({ x: 0, y: 0, z: this.camera.fitZoom }, ms * this.speed());
+    return this.glide({ x: 0, y: 0, z: this.camera.fitZoom }, ms);
   }
 
   zoomBy(factor: number): void {
@@ -248,15 +285,16 @@ export class MapEngine {
   // ---- effects ----
 
   /** Runs one effect. In a turn the caller decides when the zone is released. */
-  playEffect(effect: RichEffect, scale = this.speed(), keep = false): Promise<void> {
+  playEffect(effect: RichEffect, scale = 1, keep = false): Promise<void> {
     const fx = this.instant ? null : createFx(effect, this.scene);
     if (!fx) return Promise.resolve();
     const still = getSettings().reducedMotion;
     return new Promise(resolve => {
       const run: Running = {
         fx,
-        start: performance.now(),
-        ms: still ? 900 * scale : fx.ms * scale,
+        start: this.time,
+        realStart: performance.now(),
+        ms: still && !keep ? 900 : fx.ms * scale,
         zoneIds: 'zoneId' in effect && (effect.kind === 'claim' || effect.kind === 'capture') ? [effect.zoneId] : [],
         flipped: false,
         end: () => {
@@ -274,23 +312,19 @@ export class MapEngine {
     });
   }
 
-  /** Ends every effect and camera move now, in its final state. */
-  settle(): void {
+  /** Ends every effect now, in its final state, and stops the camera where it is. */
+  land(): void {
     [...this.running].forEach(r => r.end());
-    this.camera.finish();
+    this.camera.stop();
     this.setShake(0);
   }
 
-  private flash = (key: string, now: number): boolean => {
-    const s = getSettings();
-    if (!s.flashes || s.reducedMotion) return false;
-    const began = this.flashes.get(key);
-    if (began !== undefined && now - began < FLASH_GAP_MS) return true;
-    if (began !== undefined || now - this.lastFlash < FLASH_GAP_MS) return false;
-    this.lastFlash = now;
-    this.flashes.set(key, now);
-    return true;
-  };
+  /** Ends every effect, camera move and wait now, in its final state. */
+  private settle(): void {
+    this.camera.finish();
+    this.land();
+    [...this.timers].forEach(t => t.done());
+  }
 
   private setShake(px: number): void {
     const s = getSettings();
@@ -303,8 +337,18 @@ export class MapEngine {
 
   // ---- turn playback ----
 
-  playTurn(events: GameEvt[], signal: AbortSignal): Promise<void> {
-    return this.director.play(events, signal);
+  playTurn(events: GameEvt[], signal: AbortSignal, { what, state }: PlayTurnOptions = {}): Promise<void> {
+    // The new state may come here before it comes through the props. The old one is what the film begins with.
+    if (state) this.setState(state);
+    return this.director.play(events, signal, what, this.scene.before);
+  }
+
+  nextBeat(): void {
+    this.director.next();
+  }
+
+  setFast(fast: boolean): void {
+    this.director.setFast(fast);
   }
 
   // ---- loop ----
@@ -313,6 +357,7 @@ export class MapEngine {
   private sleep(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.director.stop();
     this.settle();
   }
 
@@ -327,10 +372,12 @@ export class MapEngine {
     if (this.dead) return;
     const now = performance.now();
     const dt = now - this.last;
+    this.time += dt * this.hurry * (getSettings().speed === 'fast' ? 2 : 1);
+    [...this.timers].filter(t => t.at <= this.time).forEach(t => t.done());
     if (dt > 0) this.pace += (Math.min(dt, 200) - this.pace) * 0.12;
     this.render(now, Math.min(60, dt));
     this.last = now;
-    const resting = getSettings().reducedMotion && this.running.size === 0
+    const resting = getSettings().reducedMotion && this.running.size === 0 && this.timers.size === 0
       && !this.staticDirty && !this.liveDirty && !this.camera.busy && !this.backdrop.painting;
     if (!resting && !document.hidden) this.frame = requestAnimationFrame(this.tick);
   };
@@ -338,7 +385,7 @@ export class MapEngine {
   private render(now: number, dt: number): void {
     const s = getSettings();
     const cam = this.camera;
-    cam.update(now, dt);
+    cam.update(this.time, dt);
     const moved = cam.x !== this.seen.x || cam.y !== this.seen.y || cam.z !== this.seen.z;
     this.seen = { x: cam.x, y: cam.y, z: cam.z };
 
@@ -347,29 +394,42 @@ export class MapEngine {
     // While the camera moves on a slow machine, the last picture is shifted and scaled instead of redrawn.
     const slow = this.pace > 22;
     const stale = this.drawn.z !== cam.z || this.drawn.x !== cam.x || this.drawn.y !== cam.y;
-    const redraw = this.staticDirty || (stale && (!moved || now - this.drawnAt > (slow ? 260 : 0)));
+    const redraw = this.staticDirty || (stale && (!moved || now - this.drawnAt > (slow ? 420 : 0)));
     if (redraw) {
       this.staticDirty = false;
+      this.namesDirty = false;
       this.drawn = { x: cam.x, y: cam.y, z: cam.z };
       this.drawnAt = now;
       drawStatic(this.base, this.scene, cam, this.dpr);
-      drawLabels(this.names, this.scene, cam, this.dpr);
+      this.drawNames();
       this.place();
-    } else if (moved) this.place();
+    } else {
+      if (this.namesDirty && !stale) {
+        this.namesDirty = false;
+        this.drawNames();
+      }
+      if (moved) this.place();
+    }
     if (redraw || (this.liveDirty && !stale) || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS))) {
       this.liveDirty = false;
       this.lastLive = now;
       this.ambient.draw(this.live, cam, 1, now, s.reducedMotion);
-      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.marks);
+      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.director.busy ? NO_MARKS : this.marks);
     }
     this.renderEffects(now);
   }
 
-  /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen. */
-  private fitEffects(): { x: number; y: number } {
+  private drawNames(): void {
+    drawLabels(this.names, this.scene, this.camera, this.dpr, this.director.busy ? NO_MARKS : this.marks);
+  }
+
+  /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */
+  private fitEffects(): { x: number; y: number; scale: number } {
     const cam = this.camera;
     const m = 230 * cam.z;
-    const pts = [...this.running].flatMap(r => r.fx.area).map(p => cam.toScreen(p));
+    const wide = [...this.running].some(r => r.fx.wide);
+    const scale = wide ? WIDE_SCALE : this.dpr;
+    const pts = wide ? [{ x: 0, y: 0 }, { x: cam.w, y: cam.h }] : [...this.running].flatMap(r => r.fx.area).map(p => cam.toScreen(p));
     const step = 64;
     const snap = (v: number, max: number, up: boolean): number =>
       clamp((up ? Math.ceil(v / step) : Math.floor(v / step)) * step, 0, max);
@@ -378,17 +438,17 @@ export class MapEngine {
     const w = Math.max(1, snap(Math.max(...pts.map(p => p.x)) + m, cam.w, true) - x);
     const h = Math.max(1, snap(Math.max(...pts.map(p => p.y)) + m, cam.h, true) - y);
     const { canvas } = this.fx;
-    const box = `${x},${y},${w},${h}`;
+    const box = `${x},${y},${w},${h},${scale}`;
     if (box !== this.fxBox) {
       this.fxBox = box;
-      canvas.width = Math.round(w * this.dpr);
-      canvas.height = Math.round(h * this.dpr);
-      Object.assign(canvas.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      Object.assign(canvas.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, imageRendering: wide ? 'pixelated' : '' });
     } else {
       this.fx.setTransform(1, 0, 0, 1, 0, 0);
       this.fx.clearRect(0, 0, canvas.width, canvas.height);
     }
-    return { x, y };
+    return { x, y, scale };
   }
 
   private renderEffects(now: number): void {
@@ -406,8 +466,7 @@ export class MapEngine {
     const still = getSettings().reducedMotion;
     let shake = 0;
     [...this.running].forEach(r => {
-      const ms = now - r.start;
-      const t = clamp(ms / r.ms, 0, 1);
+      const t = clamp((this.time - r.start) / r.ms, 0, 1);
       const at = still ? r.fx.stillAt : t;
       if (!r.flipped && r.fx.flip && at >= (r.fx.flipAt ?? 1)) {
         r.flipped = true;
@@ -415,14 +474,18 @@ export class MapEngine {
         this.ownersChanged();
       }
       ctx.save();
-      worldTransform(ctx, this.camera, this.dpr, box);
+      worldTransform(ctx, this.camera, box.scale, box);
       r.fx.draw(ctx, at, {
         px: 1 / this.camera.z,
-        ms,
+        ms: now - r.realStart,
         still,
-        flash: key => this.flash(`${r.start}:${r.zoneIds}:${key}`, now),
+        flash: key => this.flashes.ask(`${r.realStart}:${r.zoneIds}:${key}`, now),
         shake: v => {
           shake = Math.max(shake, v);
+        },
+        screen: () => {
+          ctx.setTransform(box.scale, 0, 0, box.scale, 0, 0);
+          return { w: this.camera.w, h: this.camera.h };
         },
       });
       ctx.restore();

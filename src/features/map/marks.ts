@@ -1,14 +1,22 @@
 import type { Camera } from './camera';
 import { CORNERS, hexPath } from './geometry';
 import type { ZoneGeo } from './geometry';
+import type { FactionId } from '../../types/game';
+import { factionColor } from '../../ui/factionVisuals';
 import type { Scene } from './scene';
 import { worldTransform } from './staticLayer';
+import type { ThreatMark } from './types';
+import { lerp, mix, rgba } from './util';
 
 export interface MarkState {
   selected: string | null;
   hovered: string | null;
   targets: string[];
+  claimable: string[];
+  threatened: ThreatMark[];
 }
+
+export const NO_MARKS: MarkState = { selected: null, hovered: null, targets: [], claimable: [], threatened: [] };
 
 /** Six corner brackets, which read clearly on every ownership colour. */
 const brackets = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, scale: number, len: number): void => {
@@ -25,6 +33,66 @@ const brackets = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, scale: number, le
   ctx.stroke();
 };
 
+/** A soft dashed outline that breathes: this zone is free to take. */
+const drawClaimable = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, me: FactionId, now: number, still: boolean, px: number): void => {
+  const pulse = still ? 0.6 : 0.5 + 0.5 * Math.sin(now / 520);
+  // Lighter than the faction's own borders, so that it stands out on ice and dark water.
+  const color = mix(factionColor(me), '#ffffff', 0.5);
+  hexPath(ctx, geo.c, 0.89);
+  ctx.fillStyle = rgba(color, 0.06 + pulse * 0.1);
+  ctx.fill();
+  ctx.setLineDash([20, 13]);
+  ctx.lineDashOffset = still ? 0 : -now / 90;
+  ctx.strokeStyle = 'rgba(3,9,18,0.75)';
+  ctx.lineWidth = Math.max(9, 5 * px);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(color, 0.86 + pulse * 0.14);
+  ctx.lineWidth = Math.max(4.5, 2.6 * px);
+  ctx.stroke();
+  ctx.setLineDash([]);
+};
+
+/** Rivals in reach: one steady amber line. An announced attack: a pulsing red line with teeth pointing inwards. */
+const drawThreat = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, danger: boolean, now: number, still: boolean, px: number): void => {
+  // About one swell every 1.3 seconds, far below any flicker limit.
+  const pulse = still ? 0.8 : 0.5 + 0.5 * Math.sin(now / 210);
+  if (!danger) {
+    hexPath(ctx, geo.c, 0.87);
+    ctx.strokeStyle = 'rgba(3,9,18,0.8)';
+    ctx.lineWidth = Math.max(8, 4.4 * px);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffb52e';
+    ctx.lineWidth = Math.max(4, 2.2 * px);
+    ctx.stroke();
+    return;
+  }
+  hexPath(ctx, geo.c, 0.9);
+  ctx.fillStyle = `rgba(255,59,48,${0.08 + pulse * 0.14})`;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(3,9,18,0.85)';
+  ctx.lineWidth = Math.max(13, 7 * px);
+  ctx.stroke();
+  const red = `rgba(255,86,74,${0.65 + pulse * 0.35})`;
+  ctx.strokeStyle = red;
+  ctx.lineWidth = Math.max(8, 4.2 * px);
+  ctx.stroke();
+  ctx.fillStyle = red;
+  ctx.beginPath();
+  CORNERS.forEach((a, i) => {
+    const b = CORNERS[(i + 1) % 6];
+    [0.25, 0.5, 0.75].forEach(u => {
+      const x = lerp(a.x, b.x, u);
+      const y = lerp(a.y, b.y, u);
+      const along = { x: (b.x - a.x) * 0.075, y: (b.y - a.y) * 0.075 };
+      ctx.moveTo(geo.c.x + x * 0.88 - along.x, geo.c.y + y * 0.88 - along.y);
+      ctx.lineTo(geo.c.x + x * 0.88 + along.x, geo.c.y + y * 0.88 + along.y);
+      ctx.lineTo(geo.c.x + x * 0.76, geo.c.y + y * 0.76);
+      ctx.closePath();
+    });
+  });
+  ctx.fill();
+};
+
 /** Hover, selection and legal-target markers. Drawn under the names, over the zone colours. */
 export const drawMarks = (
   ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, now: number, still: boolean, m: MarkState,
@@ -33,6 +101,19 @@ export const drawMarks = (
   const px = 1 / cam.z;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
+
+  m.threatened.forEach(t => {
+    const geo = scene.board.get(t.zoneId);
+    if (geo) drawThreat(ctx, geo, t.level === 'danger', now, still, px);
+  });
+
+  // Only an idle map invites a claim; a choice or a plan has the stage to itself.
+  if (!m.selected && m.targets.length === 0) {
+    m.claimable.forEach(id => {
+      const geo = scene.board.get(id);
+      if (geo) drawClaimable(ctx, geo, scene.state.playerFaction, now, still, px);
+    });
+  }
 
   if (m.targets.length > 0) {
     const pulse = still ? 0.6 : 0.5 + 0.5 * Math.sin(now / 330);

@@ -35,8 +35,8 @@ const STEPS: Step[] = [
     text: 'You look down on the North Pole. Each hexagon is a zone, coloured by the power that holds it.',
     points: [
       ['Choose a zone', 'to see what it is worth and what you can do there.'],
-      ['Unclaimed zones', 'are free to claim, and rivals want them too.'],
-      ['3D', 'shows the same zones as a landscape.'],
+      ['A pale dashed outline', 'marks a zone you can claim now. Rivals want them too.'],
+      ['An amber outline', 'means rival forces are in reach. Red means an attack is coming at the end of this turn: fortify, send units or calm things down.'],
     ],
   },
   {
@@ -52,13 +52,13 @@ const STEPS: Step[] = [
     ],
   },
   {
-    title: 'Diplomacy, trade and force',
-    icon: 'legitimacy',
+    title: 'Offers, deals and force',
+    icon: 'opportunity',
     text: 'The Actions tab holds diplomatic, economic, military and covert moves. The Military tab builds units and plans operations.',
     points: [
-      ['Economy', 'is where you sign trade deals and impose sanctions.'],
-      ['Technology', 'gives lasting bonuses. Start something early.'],
-      ['Operations', 'show their odds before you commit.'],
+      ['Offers', 'appear at the top of Actions and close after a turn or two. A number on the tab says how many are open.'],
+      ['Economy and Technology', 'are where you sign deals, impose sanctions and earn lasting bonuses.'],
+      ['Operations', 'show their odds, losses and reasons first. A cautious stance saves units, an all-out one buys better odds with them.'],
     ],
   },
   {
@@ -68,6 +68,16 @@ const STEPS: Step[] = [
       'Relations run from cooperation through competition, confrontation and crisis to conflict. ' +
       'Push several powers at once and nuclear readiness climbs. The bar at the top shows how close you are, and why.',
     points: [['Crises', 'stop the game for a decision. Read the odds before you answer.']],
+  },
+  {
+    title: 'When you end the turn',
+    icon: 'news',
+    text: 'The map plays what your rivals do. Then one briefing sums up the turn, and you are back in charge.',
+    points: [
+      ['Click, tap or Space', 'goes to the next move. Hold it to play fast. Escape skips everything.'],
+      ['The briefing', 'shows what changed, where you rank and what to watch out for next.'],
+      ['The Log tab', 'keeps every turn and its front page.'],
+    ],
   },
   {
     title: 'Ways to win',

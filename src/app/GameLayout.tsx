@@ -1,34 +1,46 @@
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { FactionId } from '../types/game';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
+import { OpportunityCards } from '../features/opportunities';
+import { knownLog } from '../features/feedback/knownLog';
+import type { GameEvt } from '../game/events';
+import { openOpportunities } from '../game/opportunities';
 import type { GameSession } from '../game/session';
+import { claimableZones, threatsTo } from '../game/threats';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
-import { useCompact, useNarrow } from '../ui/useMediaQuery';
-import { CommandBar, MoreMenu, TabBar } from './CommandBar';
-import type { DockTab, SheetId } from './CommandBar';
+import { useDragHandle } from '../ui/useDragHandle';
+import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
+import { CommandBar, MoreMenu, OfferBadge, TabBar } from './CommandBar';
+import type { SectionId } from './CommandBar';
+import { onShowZone } from './hud';
 import { talkTo } from './leaderLines';
 import { MapStage } from './MapStage';
+import type { BarInset } from './MapStage';
 import { getsDialog } from './moments';
 import { Playback } from './Playback';
-import { ActionPanel, MilitaryPanel, ToastStack, TurnLog } from './slots';
-import { dispatch, showMoment, useApp } from './store';
+import { ActionPanel, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadTurnEnd } from './slots';
+import { dispatch, openFrontPage, showMoment, useApp } from './store';
 import { TopBar } from './TopBar';
 import { usePlayback } from './usePlayback';
-import type { GameEvt } from '../game/events';
 import './GameLayout.css';
 
-const DOCK_TABS: { id: DockTab; icon: IconName; label: string }[] = [
+const DOCK_TABS: { id: SectionId; icon: IconName; label: string }[] = [
   { id: 'actions', icon: 'actions', label: 'Actions' },
   { id: 'military', icon: 'military', label: 'Military' },
   { id: 'log', icon: 'log', label: 'Log' },
 ];
-const WORLD_TAB = { id: 'world', icon: 'world', label: 'World' } as const;
+/** Without the World column and the tools in the top bar, the dock takes both in. */
+const NARROW_TABS: typeof DOCK_TABS = [
+  { id: 'world', icon: 'world', label: 'World' },
+  ...DOCK_TABS,
+  { id: 'more', icon: 'more', label: 'More' },
+];
 
-const SHEET_TITLES: Record<SheetId, string> = {
+const SECTION_TITLES: Record<SectionId, string> = {
   world: 'World', actions: 'Actions', military: 'Military', log: 'Log', more: 'More',
 };
 
@@ -41,6 +53,7 @@ const sameList = (a: string[], b: string[]): boolean => a.length === b.length &&
 /** The whole match screen. Mount it with a new key for each match and it starts clean. */
 export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const { game } = session;
+  const tickerRoom = useTickerRoom();
   const compact = useCompact();
   const narrow = useNarrow();
   const presenting = useApp(app => app.presenting);
@@ -52,33 +65,46 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
 
   const mapRef = useRef<MapHandle>(null);
-  const skipPlayback = usePlayback(mapRef);
+  const playback = usePlayback(mapRef);
 
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
-  const [dockTab, setDockTab] = useState<DockTab>('actions');
-  const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [dockTab, setDockTab] = useState<SectionId>('actions');
+  const [sheet, setSheet] = useState<SectionId | null>(null);
   const [planTarget, setPlanTarget] = useState<string | null>(null);
   const [validTargets, setTargets] = useState(NO_TARGETS);
+  const [bar, setBar] = useState<BarInset>({ bottom: 0, right: 0 });
+  const sheetRef = useRef<HTMLElement>(null);
+
+  const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
+  const offers = useMemo(() => openOpportunities(game), [game]);
+  const log = useMemo(
+    () => knownLog(game.log ?? NO_EVENTS, game.playerFaction, Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller]))),
+    [game],
+  );
+  const threats = useMemo(() => threatsTo(game, game.playerFaction), [game]);
+
+  useEffect(preloadTurnEnd, []);
 
   const onValidTargets = useCallback(
     (zoneIds: string[]) => setTargets(current => (sameList(current, zoneIds) ? current : zoneIds)),
     [],
   );
 
-  // The World tab only exists while the left column does not.
-  const tab: DockTab = dockTab === 'world' && !narrow ? 'actions' : dockTab;
+  // World and More are only tabs while the column and the tools they replace are missing.
+  const tabs = narrow ? NARROW_TABS : DOCK_TABS;
+  const tab = tabs.some(t => t.id === dockTab) ? dockTab : 'actions';
   const planning = (compact ? sheet : tab) === 'military';
 
   // While targets are marked the planner is what a target opens; any other zone still shows its orders.
   const zoneBar = compact ? !sheet : !selectedZone || !validTargets.includes(selectedZone);
 
-  const showSection = (next: SheetId | null): void => {
+  const showSection = (next: SectionId | null): void => {
     if (next !== 'military') {
       setPlanTarget(null);
       setTargets(NO_TARGETS);
     }
     if (compact) setSheet(next);
-    else if (next && next !== 'more') setDockTab(next);
+    else if (next) setDockTab(next);
   };
 
   const findZone = (zoneId: string): void => {
@@ -94,16 +120,25 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     }
     if (compact) {
       setSheet(null);
-      // The zone bar takes the lower part of a phone screen, so bring the zone out from under it.
+      // The zone sheet leaves less room for the map, so bring the zone into what is left.
       findZone(zoneId);
     }
   };
 
-  const focusFromLog = (zoneId: string): void => {
-    if (compact) setSheet(null);
+  const goToZone = (zoneId: string): void => {
+    if (compact) showSection(null);
     setSelectedZone(zoneId);
     findZone(zoneId);
   };
+
+  // Dialogs over the map can point at a zone too. The latest version is kept, so it registers only once.
+  const latestGoTo = useRef(goToZone);
+  latestGoTo.current = goToZone;
+  useEffect(() => onShowZone(zoneId => latestGoTo.current(zoneId)), []);
+
+  const sheetDrag = useDragHandle(sheetRef, direction => {
+    if (direction === 'down') showSection(null);
+  });
 
   const planOperation = (zoneId: string): void => {
     showSection('military');
@@ -117,15 +152,21 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
   const world = (
     <>
-      <Dashboard game={game} onTalk={talk} />
-      <Advisor session={session} selectedZone={selectedZone} startOpen={!compact} />
+      <Dashboard session={session} threats={threats} offers={offers} onTalk={talk} onShowZone={goToZone} onOpenOffers={() => showSection('actions')} />
+      <Advisor session={session} selectedZone={selectedZone} startOpen={!compact} onShowZone={goToZone} />
     </>
   );
 
-  const section = (id: SheetId): ReactNode => {
+  const section = (id: SectionId): ReactNode => {
     switch (id) {
       case 'world': return world;
-      case 'actions': return <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} />;
+      case 'actions':
+        return (
+          <>
+            <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
+            <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} />
+          </>
+        );
       case 'military':
         return (
           <MilitaryPanel
@@ -137,16 +178,31 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
             onValidTargets={onValidTargets}
           />
         );
-      case 'log': return <TurnLog log={game.log ?? NO_EVENTS} currentTurn={game.turn} onZoneFocus={focusFromLog} />;
-      case 'more': return <MoreMenu session={session} onPick={() => setSheet(null)} />;
+      case 'log':
+        return (
+          <TurnLog
+            log={log}
+            currentTurn={game.turn}
+            onZoneFocus={goToZone}
+            onOpenFrontPage={openFrontPage}
+          />
+        );
+      case 'more': return <MoreMenu session={session} withPanels={compact} onPick={() => setSheet(null)} />;
     }
   };
 
   const loading = <p className="shell__loading">Loading…</p>;
 
   return (
-    <div className={`shell${presenting ? ' is-presenting' : ''}${compact ? ' shell--compact' : narrow ? ' shell--narrow' : ''}`}>
-      <TopBar session={session} compact={compact} />
+    <div
+      className={`shell${presenting ? ' is-presenting' : ''}${compact ? ' shell--compact' : narrow ? ' shell--narrow' : ''}`}
+      style={{ '--bar-bottom': `${bar.bottom}px`, '--bar-right': `${bar.right}px` } as CSSProperties}
+    >
+      <TopBar
+        session={session}
+        small={compact || narrow}
+        onOpenWorld={() => showSection(compact && sheet === 'world' ? null : 'world')}
+      />
 
       {!narrow && !compact && <aside className="shell__left" aria-label="World">{world}</aside>}
 
@@ -156,32 +212,39 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         selectedZone={selectedZone}
         onZoneSelect={selectZone}
         validTargets={validTargets}
+        claimable={claimable}
+        threatened={threats}
         onPlanOperation={planOperation}
         onFindZone={findZone}
         showZoneBar={zoneBar}
+        compact={compact}
+        // The strip would tell the turn's news before the map does.
+        ticker={tickerRoom && !presenting ? <NewsTicker session={session} /> : undefined}
+        onBarSize={setBar}
       />
 
       {!compact && (
         <aside className="shell__dock">
           <div className="shell__tabs" role="tablist" aria-label="Sections">
-            {(narrow ? [...DOCK_TABS, WORLD_TAB] : DOCK_TABS).map(({ id, icon, label }) => (
+            {tabs.map(({ id, icon, label }) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => showSection(id)}>
                 <Icon name={icon} size={18} />
                 {label}
+                {id === 'actions' && <OfferBadge count={offers.length} />}
               </button>
             ))}
           </div>
-          <div className="shell__section" role="tabpanel" aria-label={SHEET_TITLES[tab]}>
+          <div className="shell__section" role="tabpanel" aria-label={SECTION_TITLES[tab]}>
             <Suspense fallback={loading}>{section(tab)}</Suspense>
           </div>
         </aside>
       )}
 
       {compact && sheet && (
-        <section className="shell__sheet" aria-label={SHEET_TITLES[sheet]}>
-          <div className="shell__sheet-head">
-            <h2>{SHEET_TITLES[sheet]}</h2>
-            <button className="ui-icon-btn" onClick={() => showSection(null)} aria-label={`Close ${SHEET_TITLES[sheet]}`}>
+        <section ref={sheetRef} className="shell__sheet" aria-label={SECTION_TITLES[sheet]}>
+          <div className="shell__sheet-head" {...sheetDrag}>
+            <h2>{SECTION_TITLES[sheet]}</h2>
+            <button className="ui-icon-btn" onClick={() => showSection(null)} aria-label={`Close ${SECTION_TITLES[sheet]}`}>
               <Icon name="close" />
             </button>
           </div>
@@ -192,11 +255,11 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       )}
 
       {compact
-        ? <TabBar session={session} open={sheet} onOpen={showSection} />
+        ? <TabBar session={session} offers={offers.length} open={sheet} onOpen={showSection} />
         : <CommandBar session={session} />}
 
-      {presenting && <Playback game={game} what={presenting} onSkip={skipPlayback} />}
-      <div className={`shell__toasts${zoneBar && selectedZone ? ' is-raised' : ''}${presenting ? ' is-away' : ''}`}>
+      {presenting && <Playback game={game} what={presenting} controls={playback} />}
+      <div className={`shell__toasts${presenting ? ' is-away' : ''}`}>
         <ToastStack events={news} notice={notice} />
       </div>
     </div>

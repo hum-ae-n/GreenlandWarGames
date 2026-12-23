@@ -52,11 +52,12 @@
 .crisis-choice-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .crisis-choice strong { font-size: 15px; }
 .crisis-odds { flex: none; font: 700 13px var(--font-mono); color: var(--crisis-tone); }
-.crisis-choice-text { font-size: 13px; color: var(--text-dim); }
+.crisis-odds-sure { font: 600 13px var(--font-ui); color: var(--text-dim); }
+.crisis-choice-text { font-size: 14px; color: var(--text-dim); }
 .crisis-effects { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.crisis-effects-label { font-size: 12px; color: var(--text-dim); }
+.crisis-effects-label { font-size: 13px; color: var(--text-dim); }
 .crisis-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.crisis-chip { padding: 1px 7px; font-size: 12px; font-weight: 600; background: var(--bg-deep); border-radius: 4px; color: var(--text-dim); }
+.crisis-chip { padding: 2px 8px; font-size: 13px; font-weight: 600; background: var(--bg-deep); border-radius: 4px; color: var(--text-dim); }
 .crisis-chip-good { color: var(--good); }
 .crisis-chip-bad { color: var(--bad); }
 
@@ -102,7 +103,13 @@
 .crisis-notice-kind { font-weight: 700; font-size: 13px; color: var(--crisis-tone); }
 .crisis-notice .crisis-chips { justify-content: center; }
 .crisis-notice .crisis-primary { margin-top: 6px; min-width: 180px; }
-.crisis-medal { font-size: 56px; line-height: 1.1; animation: crisis-stamp 460ms cubic-bezier(.3, 1.6, .5, 1) !important; }
+.crisis-medal {
+  display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; color: var(--crisis-tone);
+  background: radial-gradient(circle at 35% 25%, color-mix(in srgb, var(--crisis-tone) 45%, var(--bg-panel)), var(--bg-deep) 75%);
+  border: 2px solid color-mix(in srgb, var(--crisis-tone) 70%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--crisis-tone) 14%, transparent), 0 0 40px color-mix(in srgb, var(--crisis-tone) 45%, transparent);
+  animation: crisis-stamp 460ms cubic-bezier(.3, 1.6, .5, 1) !important;
+}
 .crisis-notice-common { --crisis-tone: var(--text-dim); }
 .crisis-notice-rare { --crisis-tone: var(--accent); }
 .crisis-notice-epic { --crisis-tone: #b08cff; }

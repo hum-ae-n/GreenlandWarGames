@@ -1,16 +1,20 @@
-import type { FactionId, GameState, MapZone } from '../../types/game';
+import { useMemo } from 'react';
+import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import type { ZoneActionId } from '../../game/rules';
 import { isBlocked } from '../../game/rules';
-import { previewCommand } from '../../game/commands';
-import { garrisonOf, relationOf } from '../../game/commands/effects';
+import { relationOf } from '../../game/commands/effects';
 import { ventureIn, venturePause } from '../../game/commands/projects';
 import type { PanelProps } from '../../game/session';
-import { describeZoneAction, relevantZoneActions, ZONE_ACTION_NAMES } from '../../game/zoneActions';
+import { knownForces } from '../../game/visibility';
+import { relevantZoneActions, ZONE_ACTION_NAMES } from '../../game/zoneActions';
 import { factionColor } from '../../ui/factionVisuals';
-import { ActionPips, CostTags, FactionCode } from './OrderBits';
+import { Burst } from '../juice';
+import { CostLine, FactionCode } from './OrderBits';
 import { OrderIcon } from './OrderIcon';
 import type { OrderIconName } from './OrderIcon';
+import { OutlookRow } from './OutlookBits';
+import { misfit, zoneOutlook } from './outlook';
 import './ZoneActionBar.css';
 
 export interface ZoneActionBarProps extends PanelProps {
@@ -31,15 +35,28 @@ const ZONE_TYPES: Record<MapZone['type'], string> = {
   chokepoint: 'Chokepoint',
 };
 
-/** Units per faction. A rival's hidden submarines stay hidden: intelligence finds them. */
-const visibleUnits = (game: GameState, zoneId: string): [FactionId, number][] => {
+const countByOwner = (units: MilitaryUnitState[]): [FactionId, number][] => {
   const counts = new Map<FactionId, number>();
-  for (const unit of game.militaryUnits) {
-    if (unit.location !== zoneId || unit.status === 'destroyed') continue;
-    if (unit.stealthed && unit.owner !== game.playerFaction) continue;
-    counts.set(unit.owner, (counts.get(unit.owner) ?? 0) + 1);
-  }
+  units.forEach(unit => counts.set(unit.owner, (counts.get(unit.owner) ?? 0) + 1));
   return [...counts];
+};
+
+const list = (names: string[]): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** What can be done here now, and in one line per reason what makes no sense here at all. */
+const sortActions = (game: GameState, zoneId: string): { offered: ZoneActionId[]; pointless: { reason: string; names: string }[] } => {
+  const offered: ZoneActionId[] = [];
+  const reasons = new Map<string, string[]>();
+  relevantZoneActions(game, game.playerFaction, zoneId).forEach(id => {
+    const reason = misfit(game, id, zoneId);
+    if (!reason) offered.push(id);
+    else reasons.set(reason, [...(reasons.get(reason) ?? []), ZONE_ACTION_NAMES[id]]);
+  });
+  const pointless = [...reasons].map(([reason, names]) => ({
+    reason, names: list(names.map((name, i) => (i === 0 ? name : name.toLowerCase()))),
+  }));
+  return { offered, pointless };
 };
 
 /** The report the player bought for this zone this turn or last turn, kept across panel closes and saves. */
@@ -56,13 +73,27 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
 export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch, onClose, zoneId, onPlanOperation }) => {
   const { game } = session;
   const zone = game.zones[zoneId];
+  const { offered, pointless } = useMemo(() => {
+    if (!zone) return { offered: [], pointless: [] };
+    const sorted = sortActions(game, zoneId);
+    return {
+      pointless: sorted.pointless,
+      offered: sorted.offered.map(actionId => {
+        const command = { type: 'zone_action', actionId, zoneId } as const;
+        return { actionId, command, outlook: zoneOutlook(session, command) };
+      }),
+    };
+  }, [session, game, zone, zoneId]);
   if (!zone) return null;
 
   const player = game.playerFaction;
   const owner = zone.controller;
   const foreign = !!owner && owner !== player;
   const relation = foreign ? relationOf(game, player, owner) : undefined;
-  const units = visibleUnits(game, zoneId);
+  const forces = knownForces(game, player, zoneId);
+  const mine = game.militaryUnits.filter(u => u.location === zoneId && u.owner === player && u.status !== 'destroyed');
+  const units = countByOwner([...mine, ...forces.seen]);
+  const range = ([low, high]: [number, number]): string => (low === high ? `${low}` : `${low} to ${high}`);
   const report = latestReport(game, zoneId);
   const venture = ventureIn(game, player, zoneId);
   const paused = venture ? venturePause(game, venture) : null;
@@ -74,7 +105,6 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
     { icon: 'fish', label: 'Fish', value: zone.resources.fish },
     { icon: 'shipping', label: 'Shipping', value: zone.resources.shipping },
     { icon: 'ice', label: 'Months of ice', value: `${zone.iceMonths} mo` },
-    { icon: 'garrison', label: 'Garrison', value: garrisonOf(zone, owner) },
   ];
 
   return (
@@ -85,8 +115,10 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
       <div className="zone-bar-layout" key={zoneId}>
         <header className="zone-info">
           <div className="zone-title-row">
-            <h3 className="zone-name">{zone.name}</h3>
-            <ActionPips game={game} />
+            <h3 className="zone-name juice-host">
+              {zone.name}
+              <Burst run={owner === player ? 1 : 0} tone="good" size="small" />
+            </h3>
             {onClose && (
               <button type="button" className="zone-close" onClick={onClose} aria-label="Close zone">
                 <OrderIcon name="close" size={16} />
@@ -106,7 +138,10 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
             ))}
           </ul>
           <div className="zone-units">
-            {units.length === 0 ? <span>No units seen</span> : units.map(([id, count]) => (
+            {owner && <span>Garrison {forces.exact ? '' : 'about '}{range(forces.garrison)}</span>}
+            {!forces.exact && <span>{range(forces.units)} units, unidentified</span>}
+            {forces.exact && units.length === 0 && <span>No units</span>}
+            {units.map(([id, count]) => (
               <span key={id} className="zone-unit-count">
                 <FactionCode faction={id} /> {count} {count === 1 ? 'unit' : 'units'}
               </span>
@@ -127,26 +162,27 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               <ul>{report.data.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
             </div>
           )}
-          {relevantZoneActions(game, player, zoneId).map(actionId => {
-            const command = { type: 'zone_action', actionId, zoneId } as const;
-            const { ok, reason, cost } = previewCommand(session, command);
-            return (
-              <button key={actionId} type="button" className="zone-order" disabled={!ok} onClick={() => dispatch(command)}>
-                <span className="zone-order-name"><OrderIcon name={ACTION_ICONS[actionId]} />{ZONE_ACTION_NAMES[actionId]}</span>
-                <span className={ok ? 'zone-order-effect' : 'zone-order-reason'}>
-                  {ok ? describeZoneAction(game, player, actionId, zoneId) : reason}
-                </span>
-                <CostTags cost={cost} />
-              </button>
-            );
-          })}
+          {offered.map(({ actionId, command, outlook }) => (
+            <button key={actionId} type="button" className="zone-order" disabled={!outlook.ok} onClick={() => dispatch(command)}>
+              <span className="zone-order-name"><OrderIcon name={ACTION_ICONS[actionId]} />{ZONE_ACTION_NAMES[actionId]}</span>
+              {outlook.ok
+                ? outlook.text && <span className="zone-order-effect">{outlook.text}</span>
+                : <span className="zone-order-reason">{outlook.reason}</span>}
+              {outlook.ok && <OutlookRow game={game} outlook={outlook} />}
+              <CostLine cost={outlook.cost} />
+            </button>
+          ))}
           {foreign && (
             <button type="button" className="zone-order zone-order-plan" onClick={() => onPlanOperation(zoneId)}>
               <span className="zone-order-name"><OrderIcon name="operation" />Plan operation</span>
-              <span className="zone-order-effect">Strike, blockade or invade. Shows the odds first</span>
-              <span className="zone-costs"><span className="zone-cost">Opens the planner</span></span>
+              <span className="zone-order-effect">
+                Strike, blockade or invade. {forces.exact ? 'Shows the odds first' : 'The odds are an estimate'}
+              </span>
             </button>
           )}
+          {pointless.map(({ names, reason }) => (
+            <p key={reason} className="zone-pointless"><b>{names}:</b> {reason}</p>
+          ))}
         </div>
       </div>
     </section>

@@ -1,8 +1,10 @@
 // Scripted players for the simulation and the engine tests. They only use runCommand, like a person would.
 import type { FactionId } from '../../src/types/game';
 import { runCommand, previewCommand } from '../../src/game/commands';
+import type { OfferEffect } from '../../src/game/commands/offerEffects';
 import type { GameEvt } from '../../src/game/events';
 import { checkOperation, suggestForce } from '../../src/game/operations';
+import { openOpportunities } from '../../src/game/opportunities';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { TECH_TREE } from '../../src/game/technology';
@@ -59,6 +61,46 @@ const answerPrompts = (table: Table, careful: boolean): void => {
   }
   if (table.session.game.nuclearPrompt)
     play(table, { type: 'resolve_nuclear', choice: careful ? 'deescalate' : 'maintain' });
+};
+
+/** What an offer's effects are worth to a sensible player, on the same scale as a price. */
+const effectWorth = (e: OfferEffect, turnsToGo: number): number => {
+  switch (e.kind) {
+    case 'gain': {
+      const d = e.delta;
+      const total = (d.economicOutput ?? 0) / 3 + (d.influencePoints ?? 0) / 2 + (d.legitimacy ?? 0)
+        + (d.militaryReadiness ?? 0) * 0.4 + (d.icebreakerCapacity ?? 0);
+      return e.who ? -total * 0.4 : total;
+    }
+    case 'tension': return e.with === 'indigenous' ? 0 : -e.change * 0.35;
+    case 'garrison': return Math.abs(e.change) * 1.2;
+    case 'field': return Object.values(e.add).reduce((s, n) => s + (n ?? 0), 0) * turnsToGo * 0.3;
+    case 'repair': return e.unitId ? 0 : e.amount * 0.6;
+    case 'harm': return e.amount * 0.2;
+    case 'unit': return 18;
+    case 'treaty': return 9;
+    case 'income': return 2 * Math.min(e.turns, turnsToGo);
+    case 'intel': return 1;
+    case 'standing': return 1;
+    case 'stand_down': return 16;
+    case 'gamble': {
+      const side = (list: OfferEffect[]): number => list.reduce((s, x) => s + effectWorth(x, turnsToGo), 0);
+      return (side(e.win) * e.chance + side(e.lose) * (100 - e.chance)) / 100;
+    }
+  }
+};
+
+/** The best offer on the table, when it beats an ordinary order. */
+const bestOffer = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const turnsToGo = 21 - game.turn;
+  const rows = openOpportunities(game).flatMap(offer => offer.options.map(option => ({
+    command: { type: 'take_opportunity', opportunityId: offer.id, optionId: option.id } as GameCommand,
+    worth: option.effects.reduce((s, e) => s + effectWorth(e, turnsToGo), 0)
+      - (option.cost.eo ?? 0) / 3 - (option.cost.ip ?? 0) / 2 - (option.cost.legitimacy ?? 0),
+  })));
+  const best = rows.filter(r => r.worth >= 4 && legal(session, r.command)).sort((a, b) => b.worth - a.worth)[0];
+  return best?.command ?? null;
 };
 
 const zoneValue = (session: GameSession, id: string): number => {
@@ -127,6 +169,9 @@ const takeTurn = (table: Table, bot: BotName): void => {
     for (let claim = bestClaim(table.session); claim; claim = bestClaim(table.session)) if (!play(table, claim)) break;
   }
   if (bot === 'competent') {
+    const offer = bestOffer(table.session);
+    if (offer) play(table, offer);
+    if (table.session.game.outcome) return;
     if (!table.session.tech.currentResearch) {
       const next = RESEARCH_PATH.find(techId => TECH_TREE[techId] && legal(table.session, { type: 'start_research', techId }));
       if (next && game.turn > 2) play(table, { type: 'start_research', techId: next });

@@ -8,6 +8,7 @@ import { lazy } from 'react';
 export { LivingMap } from '../features/map';
 export { ZoneActionBar } from '../features/zone/ZoneActionBar';
 export { ToastStack } from '../features/feedback/ToastStack';
+export { NewsTicker } from '../features/news/NewsTicker';
 export { TurnLog } from '../features/feedback/TurnLog';
 export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
@@ -15,10 +16,22 @@ export {
   AchievementPopup, CrisisModal, DiscoveryPopup, EnvironmentalEventPopup, NuclearModal,
 } from '../components/CrisisModal';
 
+// Every match needs these, but only once the first turn ends.
+const importBriefing = () => import('../features/briefing/TurnBriefing');
+const importFrontPage = () => import('../features/news/FrontPage');
+const importBattle = () => import('../components/BattleReportModal');
+
+/** Fetches what the first End Turn will open, so that it does not have to wait. */
+export const preloadTurnEnd = (): void => {
+  // Only a head start: if this fails, the real request reports the problem.
+  Promise.all([importBriefing(), importFrontPage(), importBattle()]).catch(() => undefined);
+};
+
+export const TurnBriefing = lazy(() => importBriefing().then(m => ({ default: m.TurnBriefing })));
+export const FrontPage = lazy(() => importFrontPage().then(m => ({ default: m.FrontPage })));
+export const BattleReportModal = lazy(() => importBattle().then(m => ({ default: m.BattleReportModal })));
 export const MilitaryPanel = lazy(() =>
   import('../components/MilitaryPanel').then(m => ({ default: m.MilitaryPanel })));
-export const BattleReportModal = lazy(() =>
-  import('../components/BattleReportModal').then(m => ({ default: m.BattleReportModal })));
 export const EconomicsPanel = lazy(() =>
   import('../components/EconomicsPanel').then(m => ({ default: m.EconomicsPanel })));
 export const ObjectivesPanel = lazy(() =>

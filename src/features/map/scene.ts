@@ -1,5 +1,7 @@
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
 import type { UnitType } from '../../game/military';
+import { isBlocked } from '../../game/rules';
+import { canSee } from '../../game/visibility';
 import type { Board, ZoneGeo } from './geometry';
 import { isUnitType } from './sprites';
 
@@ -19,6 +21,8 @@ export interface ZoneView {
   garrison: number;
   /** False when the zone is in the fog: numbers and types stay hidden. */
   visible: boolean;
+  /** Closed by weather. */
+  blocked: boolean;
 }
 
 /**
@@ -30,7 +34,7 @@ export class Scene {
   before: GameState | null = null;
   /** Owner shown instead of the real one. */
   readonly owners = new Map<string, FactionId | null>();
-  /** Zones still drawn from the state before the turn. */
+  /** Zones still drawn from the state before the last change. */
   readonly held = new Set<string>();
 
   constructor(state: GameState, readonly board: Board) {
@@ -38,7 +42,7 @@ export class Scene {
   }
 
   setState(next: GameState): void {
-    if (next.turn !== this.state.turn) this.before = this.state;
+    this.before = this.state;
     this.state = next;
   }
 
@@ -61,10 +65,14 @@ export class Scene {
   }
 
   isVisible(geo: ZoneGeo): boolean {
-    const me = this.state.playerFaction;
-    if (this.ownerOf(geo.id) === me) return true;
-    if (geo.across.some(n => n !== null && this.ownerOf(n) === me)) return true;
-    return this.unitsIn(geo.id).some(u => u.owner === me);
+    const { playerFaction } = this.state;
+    return this.ownerOf(geo.id) === playerFaction || canSee(this.source(geo.id), playerFaction, geo.id);
+  }
+
+  /** Seen before or after the turn: whatever moved there was in sight at some point. */
+  couldSee(id: string): boolean {
+    const { playerFaction } = this.state;
+    return canSee(this.state, playerFaction, id) || (this.before !== null && canSee(this.before, playerFaction, id));
   }
 
   view(geo: ZoneGeo): ZoneView {
@@ -90,6 +98,7 @@ export class Scene {
         ? Math.round(zone.militaryPresence[owner] ?? this.state.zones[geo.id]?.militaryPresence[owner] ?? 0)
         : 0,
       visible: this.isVisible(geo),
+      blocked: isBlocked(this.source(geo.id), geo.id),
     };
   }
 

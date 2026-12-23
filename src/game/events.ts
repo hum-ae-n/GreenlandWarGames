@@ -1,8 +1,9 @@
 import type {
   FactionId, GameState, NuclearReadinessLevel, Resources, TensionLevel,
 } from '../types/game';
-import type { OperationType, UnitType } from './military';
+import type { OperationStance, OperationType, UnitType } from './military';
 import { nextId } from './rng';
+import { canSee } from './visibility';
 
 export type EndType =
   | 'hegemonic' | 'economic' | 'diplomatic' | 'military' | 'scientific' | 'nobel_peace' | 'points'
@@ -45,6 +46,12 @@ export interface BattleReport {
   worldReaction: string;
   tensionChange: number;
   legitimacyCost: number;
+  /** How hard the attackers pushed. */
+  stance?: OperationStance;
+  /** Garrison points the defender lost. */
+  garrisonLoss?: number;
+  /** The range the player was shown when the defenders were hidden. `odds` holds the true chance. */
+  oddsRange?: [number, number];
 }
 
 /** What each kind of event carries. Add kinds here; never reuse one for another meaning. */
@@ -62,13 +69,17 @@ export interface EventData {
   tension: { with: FactionId; from: TensionLevel; to: TensionLevel };
   income: { delta: Partial<Resources> };
   crisis: { crisisId: string };
-  crisis_resolved: { crisisId: string; choiceId: string; success: boolean };
+  /** `rolled` is true when chance decided the result. Without a roll `success` is always true and means nothing. */
+  crisis_resolved: { crisisId: string; choiceId: string; success: boolean; rolled?: boolean };
   discovery: { name: string };
   environment: { name: string; iceChange: number };
   world: { eventId: string };
   research: { techId: string; status: 'started' | 'completed' | 'cancelled' };
   nuclear: { from: NuclearReadinessLevel; to: NuclearReadinessLevel; cause: string };
   achievement: { achievementId: string };
+  /** An invasion of the player's zone, announced one turn before it can happen. */
+  threat: { by: FactionId; zoneId: string };
+  opportunity: { opportunityId: string; status: 'offered' | 'taken' | 'expired' };
   goal: { endType: EndType; held: number; needed: number };
   end: MatchOutcome;
 }
@@ -92,6 +103,8 @@ interface EventBase {
   zoneId?: string;
   /** The faction acted on, when there is one. */
   target?: FactionId;
+  /** Set on a rival's act in a zone the player could see into when it happened. */
+  seen?: true;
 }
 
 export type GameEvt<K extends EventKind = EventKind> = {
@@ -125,12 +138,14 @@ declare module '../types/game' {
 const LOG_LIMIT = 500;
 
 export const emit = <K extends EventKind>(state: GameState, input: EventInput<K>): void => {
+  const rival = input.actor !== 'world' && input.actor !== state.playerFaction;
   const evt = {
     importance: 1,
     ...input,
     id: nextId(state, 'evt'),
     turn: state.turn,
-    scope: input.actor === 'world' ? 'world' : input.actor === state.playerFaction ? 'you' : 'rival',
+    scope: input.actor === 'world' ? 'world' : rival ? 'rival' : 'you',
+    ...(rival && input.zoneId && canSee(state, state.playerFaction, input.zoneId) ? { seen: true } : {}),
   } as unknown as GameEvt;
   (state.eventQueue ??= []).push(evt);
 };

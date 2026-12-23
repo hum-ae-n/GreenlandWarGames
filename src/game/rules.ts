@@ -59,12 +59,35 @@ export const RULES = {
   },
   /** Chances are percentages per turn. */
   events: {
+    /** Turns before the same crisis, find or storm can come back. */
     cooldownTurns: 5,
-    maxRandomPerTurn: 2,
+    /** World events: chance of one in a turn, of a second after it, and turns before one can return. */
+    worldChance: 61,
+    secondWorldChance: 36,
+    worldCooldownTurns: 8,
     crisisFromTurn: 3,
     crisisChance: 30,
     discoveryChance: 15,
     environmentChance: 20,
+  },
+  /** Time-limited offers to the player. */
+  opportunities: {
+    fromTurn: 4,
+    maxOpen: 2,
+    /** Turns an offer can be taken. */
+    turns: 2,
+    /** Chance each turn of a new offer when none, or one, is still open. The first always comes. */
+    chanceWhenNone: 90,
+    chanceWhenOne: 20,
+  },
+  /** Announced attacks on the player. */
+  threats: {
+    /** Chance that an announced attack was a bluff. */
+    bluffChance: 10,
+    /** Tension that gathering for an attack causes, in stored points. */
+    tension: 12,
+    /** Odds a rival still accepts for an attack it has announced, below what it wanted when it planned. */
+    oddsSlack: 3,
   },
   /** Points for each treaty signed during the match and still in good standing. */
   treatyPoints: 6,

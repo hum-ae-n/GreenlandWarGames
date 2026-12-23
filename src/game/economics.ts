@@ -209,6 +209,12 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
   });
 };
 
+/** This turn's gas demand, 0.9 to 1.1. Drawn from the match seed and the turn alone, so a forecast can know it. */
+const gasDemand = (state: GameState): number => {
+  const seed = (Math.imul(state.turn, 0x9e3779b1) ^ (state.rng?.seed ?? 1)) >>> 0;
+  return 0.9 + random({ rng: { seed, cursor: seed, nextId: 1 } } as GameState) * 0.2;
+};
+
 // Update market prices based on game state
 const updateMarketPrices = (state: GameState, economics: EconomicState): void => {
   // Base price is 1.0, varies based on supply/demand
@@ -228,7 +234,7 @@ const updateMarketPrices = (state: GameState, economics: EconomicState): void =>
 
   // Gas price follows oil but more volatile
   economics.marketPrices.gas = Math.max(0.4, Math.min(2.5,
-    economics.marketPrices.oil * (0.9 + random(state) * 0.2)
+    economics.marketPrices.oil * gasDemand(state)
   ));
 
   // Minerals price based on China's situation

@@ -1,9 +1,11 @@
-import type { FactionId, GameState, NuclearReadinessLevel } from '../types/game';
+import type { FactionId, GameState, NuclearReadinessLevel, TensionLevel } from '../types/game';
 import { FACTIONS } from '../data/factions';
+import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
+import type { GoalProgress } from '../game/victory';
 
 const ALARM = 75;
 
@@ -32,33 +34,94 @@ export const nuclearStatus = (game: GameState): NuclearStatus => {
   return { label, step, cause: 'Tension between the great powers' };
 };
 
-export interface Standing {
+const LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
+const LEVEL_NAMES: Record<TensionLevel, string> = {
+  cooperation: 'Cooperation',
+  competition: 'Competition',
+  confrontation: 'Confrontation',
+  crisis: 'Crisis',
+  conflict: 'Conflict',
+};
+export const LEVEL_COUNT = LEVELS.length;
+
+export interface RelationView {
   faction: FactionId;
   name: string;
-  points: number;
-  rank: number;
+  level: string;
+  /** 0 cooperation to 4 conflict. */
+  step: number;
+  /** 0 calm to 100 war, across all levels. */
+  value: number;
+  /** How far through that level, 0 to 1. */
+  filled: number;
 }
 
-/** Every power by points, small ones included. */
-export const standings = (game: GameState): Standing[] =>
-  Object.values(game.factions)
-    .sort((a, b) => b.victoryPoints - a.victoryPoints || b.controlledZones.length - a.controlledZones.length)
-    .map((faction, index) => ({
-      faction: faction.id,
-      name: FACTIONS[faction.id].shortName,
-      points: Math.round(faction.victoryPoints),
-      rank: index + 1,
-    }));
+/** Tension with every other power, worst first. */
+export const relationsOf = (game: GameState): RelationView[] =>
+  game.relations
+    .filter(r => r.factions.includes(game.playerFaction))
+    .map(r => {
+      const faction = r.factions[0] === game.playerFaction ? r.factions[1] : r.factions[0];
+      return {
+        faction,
+        name: FACTIONS[faction].shortName,
+        level: LEVEL_NAMES[r.tensionLevel],
+        step: LEVELS.indexOf(r.tensionLevel),
+        value: tensionPercent(r.tensionLevel, r.tensionValue),
+        filled: r.tensionValue / 100,
+      };
+    })
+    .sort((a, b) => b.step - a.step || b.value - a.value);
+
+/** The three other powers that can win the match, always in the same order. */
+export const rivalsOf = (game: GameState): RelationView[] => {
+  const all = relationsOf(game);
+  return MAJOR_POWERS.flatMap(id => all.filter(r => r.faction === id));
+};
+
+/** Why a goal cannot be counted yet, such as "Counts from turn 8". */
+export const waitingFor = (goal: GoalProgress): string | null =>
+  goal.waiting ? goal.note ?? 'Not counted yet' : null;
+
+export interface VictoryStatus {
+  goal: GoalProgress;
+  /** The goal's own progress. Null while it cannot be counted, and for points, where the place says it all. */
+  percent: number | null;
+  /** "2nd" */
+  place: string;
+}
+
+/** How the match is going for the player. Every number comes from victory.ts. */
+export const victoryStatus = (session: GameSession): VictoryStatus => {
+  const goal = leadingGoal(goalProgress(session));
+  return {
+    goal,
+    percent: goal.type === 'points' || waitingFor(goal) ? null : goal.progress,
+    place: placeOf(session.game, session.game.playerFaction),
+  };
+};
+
+type ZoneListener = (zoneId: string) => void;
+let zoneListener: ZoneListener | null = null;
+
+/** Selects a zone and brings it into view, from anywhere: a briefing, a dialog, a news page. */
+export const showZone: ZoneListener = zoneId => zoneListener?.(zoneId);
+
+/** The mounted match screen registers how a zone is shown. */
+export const onShowZone = (listener: ZoneListener): (() => void) => {
+  zoneListener = listener;
+  return () => {
+    if (zoneListener === listener) zoneListener = null;
+  };
+};
 
 /** The one-line state shown under each panel button. */
 export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'reputation' | 'objectives', string> => {
   const { game, economy, tech } = session;
   const deals = economy.tradeDeals.filter(d => d.isActive && d.factions.includes(game.playerFaction)).length;
   const research = getResearchSummary(tech);
-  const goal = leadingGoal(goalProgress(session));
-  const aim = goal.type === 'points'
-    ? `${placeOf(game, game.playerFaction)} of ${MAJOR_POWERS.length} on points`
-    : `${goal.name} ${goal.progress}%`;
+  const { goal, percent, place } = victoryStatus(session);
+  const aim = percent === null ? `${place} of ${MAJOR_POWERS.length} on points` : `${goal.name} ${percent}%`;
   const danger = dangerLevels(game).reduce((worst, d) => (d.danger > worst.danger ? d : worst));
   return {
     economy: deals === 0 ? 'No trade deals' : `${deals} trade ${deals === 1 ? 'deal' : 'deals'}`,

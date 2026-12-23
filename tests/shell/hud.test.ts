@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { adviceFor } from '../../src/app/advisorTips';
+import { onShowZone, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus } from '../../src/app/hud';
+import { createSession } from '../../src/game/session';
+import { claimableZones } from '../../src/game/threats';
+import { MAJOR_POWERS, goalProgress, leadingGoal, placeOf } from '../../src/game/victory';
+
+const majors = [...MAJOR_POWERS];
+
+describe('what the interface says about winning', () => {
+  it.each(majors)('gives %s the place and goal that victory.ts gives', faction => {
+    const session = createSession(faction, 7);
+    const status = victoryStatus(session);
+    expect(status.place).toBe(placeOf(session.game, faction));
+    expect(status.goal.type).toBe(leadingGoal(goalProgress(session)).type);
+  });
+
+  it('says the same under the Objectives button', () => {
+    const session = createSession('usa', 7);
+    const { goal, percent, place } = victoryStatus(session);
+    const text = panelStatus(session).objectives;
+    expect(text).toContain(percent === null ? place : goal.name);
+  });
+
+  it('shows no percentage for a goal that only counts places', () => {
+    const { goal, percent } = victoryStatus(createSession('eu', 7));
+    if (goal.type === 'points') expect(percent).toBeNull();
+    else expect(percent).toBe(goal.waiting ? null : goal.progress);
+  });
+});
+
+describe('relations', () => {
+  it.each(majors)('lists the three rivals of %s, always in the same order', faction => {
+    const { game } = createSession(faction, 7);
+    expect(rivalsOf(game).map(r => r.faction)).toEqual(MAJOR_POWERS.filter(f => f !== faction));
+  });
+
+  it('puts the worst relation first', () => {
+    const { game } = createSession('usa', 7);
+    const steps = relationsOf(game).map(r => r.step);
+    expect(steps).toEqual([...steps].sort((a, b) => b - a));
+  });
+});
+
+describe('the advisor', () => {
+  it.each(majors)('points %s at a zone to claim on the first turn', faction => {
+    const session = createSession(faction, 7);
+    const [first] = adviceFor(session, null);
+    expect(claimableZones(session.game, faction)).toContain(first.zoneId);
+    expect(first.message).toContain(session.game.zones[first.zoneId!].name);
+  });
+
+  it('stops suggesting a claim that cannot be paid', () => {
+    const session = createSession('usa', 7);
+    session.game.factions.usa.resources.influencePoints = 0;
+    expect(adviceFor(session, null).some(tip => tip.id === 'expand')).toBe(false);
+  });
+});
+
+describe('showing a zone from a dialog', () => {
+  it('reaches the mounted screen and stops when it is gone', () => {
+    const shown: string[] = [];
+    const stop = onShowZone(id => shown.push(id));
+    showZone('alaska');
+    stop();
+    showZone('north_pole');
+    expect(shown).toEqual(['alaska']);
+  });
+});

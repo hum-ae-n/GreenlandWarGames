@@ -1,12 +1,14 @@
-import { GameState, FactionId, BilateralRelation, TensionLevel, MilitaryUnitState } from '../types/game';
+import type { GameState, FactionId, BilateralRelation, TensionLevel, MilitaryUnitState, Resources } from '../types/game';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { generateStartingUnits } from './military';
 import { emit } from './events';
-import { nuclearHeat, readinessFor } from './drama';
+import { nuclearHeat, readinessFor, tensionPercent } from './drama';
 import { trackOf } from './history';
 import { newSeed, seedRng } from './rng';
 import { RULES, refreshActionPoints } from './rules';
+
+const STARTING_ICE = 75;
 
 const TENSION_LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
 
@@ -84,10 +86,17 @@ const createInitialRelations = (): BilateralRelation[] => {
   return relations;
 };
 
+const STARTING_RELATIONS: readonly BilateralRelation[] = createInitialRelations();
+
 /** The treaties that exist before anyone has done anything. Goals count only what is added to these. */
 export const STARTING_TREATIES: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
-  createInitialRelations().map(r => [r.factions.join('|'), r.treaties])
+  STARTING_RELATIONS.map(r => [r.factions.join('|'), r.treaties])
 );
+
+/** How many of these powers the faction cooperates with before anyone has done anything. */
+export const startingFriends = (faction: FactionId, others: readonly FactionId[]): number =>
+  STARTING_RELATIONS.filter(r =>
+    r.tensionLevel === 'cooperation' && r.factions.includes(faction) && r.factions.some(f => others.includes(f))).length;
 
 const UNIT_FACTIONS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'norway', 'denmark'];
 
@@ -134,7 +143,7 @@ const createBaseState = (playerFaction: FactionId): GameState => {
     factions: JSON.parse(JSON.stringify(FACTIONS)),
     zones: JSON.parse(JSON.stringify(ZONES)),
     relations: createInitialRelations(),
-    globalIceExtent: 75,  // Starting ice extent (will decrease)
+    globalIceExtent: STARTING_ICE,
     gameOver: false,
     winner: null,
     // Military state
@@ -224,9 +233,34 @@ export const updateTension = (
     target: other,
     importance: to === 'crisis' || to === 'conflict' ? 3 : 2,
     title: worse ? `Relations with ${name} slide into ${LEVEL_NAMES[to]}` : `Relations with ${name} ease to ${LEVEL_NAMES[to]}`,
-    text: `Your standing with ${name} moved from ${LEVEL_NAMES[from]} to ${LEVEL_NAMES[to]}.`,
+    text: `Tension with ${name} is now ${tensionPercent(to, relation.tensionValue)} of 100. It was ${LEVEL_NAMES[from]}, now it is ${LEVEL_NAMES[to]}.`,
     data: { with: other, from, to },
   });
+};
+
+const clamp = (n: number, max: number): number => Math.max(0, Math.min(max, n));
+
+/** Keeps one faction inside every resource limit. */
+export const capResources = (state: GameState, faction: FactionId): void => {
+  const res = state.factions[faction].resources;
+  res.influencePoints = clamp(res.influencePoints, RULES.influenceCap);
+  res.economicOutput = clamp(res.economicOutput, RULES.economyCap);
+  res.legitimacy = clamp(res.legitimacy, 100);
+  res.militaryReadiness = clamp(res.militaryReadiness, 100);
+};
+
+/** Adds to a faction's resources and keeps every limit. */
+export const addResources = (state: GameState, faction: FactionId, delta: Partial<Resources>): void => {
+  const res = state.factions[faction].resources;
+  (Object.keys(delta) as (keyof Resources)[]).forEach(key => {
+    res[key] = Math.max(0, res[key] + (delta[key] ?? 0));
+  });
+  capResources(state, faction);
+};
+
+/** Ice lost (or, when negative, regained). It never returns above where the match began. */
+export const meltIce = (state: GameState, amount: number): void => {
+  state.globalIceExtent = Math.max(0, Math.min(STARTING_ICE, state.globalIceExtent - amount));
 };
 
 /**

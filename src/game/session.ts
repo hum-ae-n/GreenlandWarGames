@@ -4,7 +4,8 @@ import type { EconomicState } from './economics';
 import { createInitialTechState } from './technology';
 import type { TechState } from './technology';
 import type { GameEvt } from './events';
-import type { OperationType, UnitType } from './military';
+import type { UnitType } from './military';
+import type { OperationOrder } from './operations';
 import type { ActionCost, Check, ZoneActionId } from './rules';
 import { createInitialGameState } from './state';
 import { newSeed } from './rng';
@@ -26,7 +27,7 @@ export const createSession = (faction: FactionId, seed: number = newSeed()): Gam
 export type GameCommand =
   | { type: 'zone_action'; actionId: ZoneActionId; zoneId: string }
   | { type: 'policy'; actionId: string; target?: FactionId; zoneId?: string }
-  | { type: 'operation'; operation: OperationType; unitIds: string[]; zoneId: string; target?: FactionId }
+  | ({ type: 'operation' } & OperationOrder)
   | { type: 'move_units'; unitIds: string[]; toZoneId: string }
   | { type: 'build_unit'; unitType: UnitType; zoneId: string }
   | { type: 'propose_deal'; dealType: TradeDealType; partner: FactionId }
@@ -37,6 +38,7 @@ export type GameCommand =
   | { type: 'cancel_research' }
   | { type: 'resolve_crisis'; choiceId: string }
   | { type: 'resolve_nuclear'; choice: 'escalate' | 'maintain' | 'deescalate' }
+  | { type: 'take_opportunity'; opportunityId: string; optionId: string }
   | { type: 'end_turn' };
 
 export interface CommandResult {

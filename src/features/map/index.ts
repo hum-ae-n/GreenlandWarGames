@@ -1,2 +1,4 @@
 export { LivingMap } from './LivingMap';
-export type { LivingMapProps, MapEffect, MapHandle } from './types';
+export { useFilm } from './film';
+export type { FilmView, NewsCard } from './film';
+export type { FilmKind, LivingMapProps, MapEffect, MapHandle, PlayTurnOptions, ThreatMark } from './types';

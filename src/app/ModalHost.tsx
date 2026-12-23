@@ -1,24 +1,38 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
 import { LeaderDialog } from '../components/LeaderDialog';
 import { Tutorial } from '../components/Tutorial';
 import { Dialog } from './Dialog';
+import { showZone } from './hud';
 import { EndTurnPrompt, LeavePrompt } from './prompts';
 import { isDecision, pendingDecisions } from './moments';
 import type { Moment } from './moments';
 import {
-  AchievementPopup, BattleReportModal, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup,
-  NuclearModal, ObjectivesPanel, ReputationPanel, SavePanel, SettingsPanel, TechPanel,
+  AchievementPopup, BattleReportModal, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  NuclearModal, ObjectivesPanel, ReputationPanel, SavePanel, SettingsPanel, TechPanel, TurnBriefing,
 } from './slots';
-import { closeMoment, closePanel, dispatch, loadSession, useApp } from './store';
+import {
+  closeMoment, closePanel, dispatch, getAppState, loadSession, openFrontPage, reviewBattle, useApp,
+} from './store';
 import type { PanelId } from './store';
 import { markTutorialSeen } from './tutorialSeen';
 
 const closeHelp = (): void => {
   markTutorialSeen();
   closePanel();
+};
+
+/** Closes the briefing and brings the zone into view. A waiting decision opens over it. */
+const continueAt = (zoneId: string): void => {
+  closeMoment();
+  showZone(zoneId);
+};
+
+const NewsPanel: React.FC<{ session: GameSession }> = ({ session }) => {
+  const [turn, setTurn] = useState(() => getAppState().newsTurn);
+  return <FrontPage session={session} turn={turn} onTurn={setTurn} />;
 };
 
 interface PanelSpec {
@@ -61,10 +75,12 @@ const PANELS: Record<PanelId, PanelSpec> = {
   settings: { label: 'Settings', width: 510, render: () => <SettingsPanel onClose={closePanel} /> },
   help: { label: 'How to play', width: 640, render: () => <Tutorial onComplete={closeHelp} />, onClose: closeHelp },
   leave: { label: 'Leave match', width: 440, render: () => <LeavePrompt /> },
+  news: { label: 'Front page', width: 860, render: inMatch(session => <NewsPanel session={session} />) },
   endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />) },
 };
 
 const MOMENT_LABELS: Record<Moment['kind'], string> = {
+  briefing: 'Turn briefing',
   nuclear: 'Nuclear decision',
   crisis: 'Crisis',
   battle: 'Battle report',
@@ -74,8 +90,22 @@ const MOMENT_LABELS: Record<Moment['kind'], string> = {
   leader: 'Message from a leader',
 };
 
-const renderMoment = (moment: Moment): ReactNode => {
+const renderMoment = (moment: Moment, session: GameSession): ReactNode => {
   switch (moment.kind) {
+    case 'briefing':
+      return (
+        <TurnBriefing
+          session={session}
+          events={moment.events}
+          resumed={moment.resumed}
+          leaderLine={moment.leaderLine}
+          read={moment.read}
+          onContinue={closeMoment}
+          onShowBattle={reviewBattle}
+          onShowZone={continueAt}
+          onOpenFrontPage={openFrontPage}
+        />
+      );
     case 'nuclear':
       return <NuclearModal prompt={moment.prompt} dispatch={dispatch} onClose={closeMoment} />;
     case 'crisis':
@@ -106,19 +136,19 @@ export const ModalHost: React.FC = () => {
   const session = useApp(app => app.session);
   const loading = <p className="dlg__loading">Loading…</p>;
 
-  if (moment) {
+  if (moment && session) {
     // Once answered, a decision only shows its result and closes like anything else.
-    const open = isDecision(moment) && !!session && pendingDecisions(session).some(m => m.key === moment.key);
+    const open = isDecision(moment) && pendingDecisions(session).some(m => m.key === moment.key);
     return (
       <Dialog
         key={moment.key}
         label={MOMENT_LABELS[moment.kind]}
         look={moment.kind === 'leader' ? 'scene' : 'moment'}
-        width={moment.kind === 'battle' ? 860 : 640}
+        width={moment.kind === 'battle' || moment.kind === 'briefing' ? 860 : 640}
         dismissible={!open}
         onClose={closeMoment}
       >
-        <Suspense fallback={loading}>{renderMoment(moment)}</Suspense>
+        <Suspense fallback={loading}>{renderMoment(moment, session)}</Suspense>
       </Dialog>
     );
   }

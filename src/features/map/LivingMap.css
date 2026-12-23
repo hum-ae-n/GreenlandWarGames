@@ -76,6 +76,7 @@
   font-size: 13px;
 }
 .living-map__tip span { color: var(--text-dim, #9fb3cc); font-size: 12px; }
+.living-map__tip em { color: var(--warn, #ffc93c); font-size: 12px; font-style: normal; }
 .living-map__tip i {
   display: inline-block;
   width: 9px;
@@ -156,7 +157,7 @@
   display: grid;
   gap: 8px;
   width: 156px;
-  max-height: min(46vh, 330px);
+  max-height: min(46vh, 410px);
   padding: 2px 10px 10px;
   overflow-y: auto;
   touch-action: pan-y;
@@ -169,58 +170,16 @@
 .map-legend__owners i.is-free { border: 2px dashed; background: none; }
 .map-legend__owners .is-you { font-weight: 700; }
 .map-legend__symbols { padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); color: var(--text-dim, #9fb3cc); }
+.map-legend__mark { width: 16px; height: 16px; flex: none; }
+.map-legend__mark polygon { fill: none; stroke-width: 2; }
+.map-legend__mark.is-claim polygon { stroke-dasharray: 3.4 2.2; }
+.map-legend__mark.is-watch polygon { stroke: #ffb52e; }
 .map-legend__symbols img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
 
-/* Turn playback: letterbox bars and the caption strip */
-.living-map__bars { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.living-map__bars::before,
-.living-map__bars::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: clamp(14px, 5%, 44px);
-  background: #03070e;
-  transform: translateY(-101%);
-  transition: transform 320ms ease-out;
-}
-.living-map__bars::before { top: 0; }
-.living-map__bars::after { bottom: 0; transform: translateY(101%); }
-.living-map__bars.is-on::before,
-.living-map__bars.is-on::after { transform: none; }
+/* The turn film has the map to itself. Its bars and captions are in app/Playback. */
 .living-map.is-playing .map-legend,
 .living-map.is-playing .living-map__zoom { opacity: 0; visibility: hidden; }
 .map-legend, .living-map__zoom { transition: opacity 200ms, visibility 200ms; }
-
-.living-map__caption-area {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: max(9%, 34px);
-  z-index: 4;
-  display: flex;
-  justify-content: center;
-  padding: 0 12px;
-  pointer-events: none;
-}
-.living-map__caption {
-  max-width: 100%;
-  margin: 0;
-  padding: 11px 24px;
-  color: #ffffff;
-  font-size: clamp(15px, 2.1vmin + 5px, 25px);
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
-  background: rgba(4, 10, 20, 0.92);
-  border-top: 3px solid var(--who);
-  border-bottom: 3px solid var(--who);
-  animation: living-map-caption 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-@keyframes living-map-caption {
-  from { opacity: 0; clip-path: inset(0 50%); }
-  to { opacity: 1; clip-path: inset(0); }
-}
 
 /* Zone buttons for keyboard and screen reader users; the map itself shows the focus. */
 .living-map__zones {
@@ -235,10 +194,9 @@
   list-style: none;
 }
 
-@media (max-width: 480px) {
-  .living-map__caption { padding: 9px 14px; }
+/* Fingers need bigger targets. */
+@media (pointer: coarse), (max-width: 767px), (max-height: 500px) {
+  .living-map__zoom button { width: 44px; height: 44px; }
+  .living-map__zoom svg { width: 20px; height: 20px; }
+  .map-legend__toggle { min-width: 44px; min-height: 44px; }
 }
-
-.living-map.is-still .living-map__caption { animation: none; }
-.living-map.is-still .living-map__bars::before,
-.living-map.is-still .living-map__bars::after { transition: none; }

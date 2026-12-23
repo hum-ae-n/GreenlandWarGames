@@ -17,6 +17,8 @@ Requirements are in [PRD.md](PRD.md). This is the working list: update it in the
 
 **Round 1 audit after integration:** build and 150 tests pass. A full playtest confirmed most of round 1 in the browser. Three issues marked done were not good enough and are reopened (ISS-060, ISS-087, ISS-100), and 19 issues were added (ISS-155 to ISS-173). The 10 rows still at "done" have not been seen working by anyone. Now 173 issues: 85 verified, 10 done, 38 in progress for round 2, 40 open.
 
+**Round 2 integration:** every stream is wired in and whole matches were played in headless Chromium at five sizes. ISS-082 moves on because it needs real hardware, ISS-152 stays open, and 5 issues were added (ISS-174 to ISS-178), two of them fixed.
+
 | ID | Type | Title | REQ | Priority | Status | Round | Notes |
 |---|---|---|---|---|---|---|---|
 | ISS-001 | bug | Blank screen: `playNote` schedules a negative time and the exception unmounts the app | REQ-007 | P0 | verified | 1 | `ChiptuneEngine.ts:720` (`startTime + duration - releaseTime`). Repro: `qa/repro-crash.cjs`, 2 of 3 runs blank. Playtest. Round 1 audit: seen again in 1 of 3 runs |
@@ -78,7 +80,7 @@ Requirements are in [PRD.md](PRD.md). This is the working list: update it in the
 | ISS-057 | bug | Tutorial text is wrong: 2030-2050, summits and other missing features | REQ-013 | P1 | verified | 1 | Correct the text now; replaced in round 3 |
 | ISS-058 | bug | Phone layout: map has width 0 at 390 px, End Turn is clipped | REQ-014 | P0 | verified | 1 | Fixed `250px 1fr 280px` grid, `App.css:135`. Round 1 makes it usable; the finished phone layout is ISS-094 |
 | ISS-059 | bug | Key panels sit below the fold at 768 px high | REQ-010 | P0 | verified | 1 | Reputation, Objectives, Economy, Tech start at y=781. UI audit. First pass with the new shell |
-| ISS-060 | bug | Zone bar is about 195 px tall but the map only moves 140 px, and the canvas is cropped | REQ-010, REQ-031 | P0 | in-progress | 2 | `App.css:361`; `mapSize` effect depends only on `[screen]`. Reopened: at 1440x900 an open zone bar still hides Bering and East Siberian at the bottom of the map |
+| ISS-060 | bug | Zone bar is about 195 px tall but the map only moves 140 px, and the canvas is cropped | REQ-010, REQ-031 | P0 | done | 2 | `App.css:361`; `mapSize` effect depends only on `[screen]`. Reopened: at 1440x900 an open zone bar still hides Bering and East Siberian at the bottom of the map. Round 2: Wide screens put the orders beside the map; phones keep the zone in view above the sheet |
 | ISS-061 | bug | Zone button labels are dim on saturated colours | REQ-034 | P1 | verified | 1 | Likely clash of global `.action-label` and `.action-cost` |
 | ISS-062 | bug | EU, Norway and NATO names are nearly invisible on dark panels | REQ-034 | P1 | verified | 1 | UI audit |
 | ISS-063 | bug | 2D map is blurry on high-density screens | REQ-031 | P0 | verified | 1 | Canvas not scaled for device pixel ratio |
@@ -100,30 +102,30 @@ Requirements are in [PRD.md](PRD.md). This is the working list: update it in the
 | ISS-079 | tech | Typed event stream returned by turn resolution | REQ-004 | P0 | verified | 1 | Same code area as seeds and action points: build in sequence, not in parallel |
 | ISS-080 | tech | Per-turn compact history record | REQ-004, REQ-053 | P0 | verified | 1 | `state.history` is never filled today |
 | ISS-081 | tech | Regression tests for every round 2 rules fix | REQ-005 | P0 | verified | 1 | Name the ISS ID in each test. Most tests carry the ISS ID; all pass |
-| ISS-082 | tech | Performance check on the animated map, with static and moving layers split | REQ-006 | P0 | in-progress | 2 | Layers are split and effects run at 54-60 fps at 1440x900 without a graphics card. Camera glides drop to 12-16 fps under 4x CPU throttling: needs a check on real hardware before closing. Still not measured on real hardware; count frames in the browser on a throttled profile |
+| ISS-082 | tech | Performance check on the animated map, with static and moving layers split | REQ-006 | P0 | in-progress | 3 | Layers are split and effects run at 54-60 fps at 1440x900 without a graphics card. Camera glides drop to 12-16 fps under 4x CPU throttling: needs a check on real hardware before closing. Still not measured on real hardware; count frames in the browser on a throttled profile Moved again: needs real hardware |
 | ISS-083 | tech | Remove dead code found by the audits | REQ-002 | P2 | open | 5 | `LeaderReactions`, `LeaderGrid`, `ZoneDetailLegacy`, unused state fields. Only after each has been wired up or dropped |
 | ISS-084 | tech | Final balance pass against section 6 targets | REQ-005, REQ-027, REQ-012 | P1 | open | 5 | Baseline: "claimer" wins 400/400 as USA and Russia, 290/400 as China, 0/400 as EU. Round 1 baseline is in CHANGELOG: competent play wins too often, passive Russia wins too often |
-| ISS-085 | tech | Keep QA screenshots small | REQ-005 | P2 | in-progress | 2 | `qa/baseline` is 16 MB in git. New rounds: compressed images, key screens only. Round 1 audit: only the images the issues need are committed |
+| ISS-085 | tech | Keep QA screenshots small | REQ-005 | P2 | done | 2 | `qa/baseline` is 16 MB in git. New rounds: compressed images, key screens only. Round 1 audit: only the images the issues need are committed. Round 2: Round 2 adds 8 compressed images |
 | ISS-086 | feature | Settings panel with motion, shake, flash, speed and separate volumes | REQ-016 | P0 | verified | 1 | Must exist before new effects |
-| ISS-087 | feature | Toasts and persistent turn log with filters | REQ-009 | P0 | in-progress | 2 | Reopened: the log is good, but toasts pile up after End Turn, see ISS-156 |
+| ISS-087 | feature | Toasts and persistent turn log with filters | REQ-009 | P0 | done | 2 | Reopened: the log is good, but toasts pile up after End Turn, see ISS-156. Round 2: One briefing replaces the toasts after End Turn |
 | ISS-088 | feature | Disabled actions explain why; replace raw keys such as `economicOutput` | REQ-009 | P1 | verified | 1 |  |
 | ISS-089 | feature | Action points with pips and once-per-zone limits | REQ-018 | P0 | verified | 1 | Rivals use the same budget |
 | ISS-090 | feature | `evaluateEnd` with streak tracks and tunable targets | REQ-019 | P0 | verified | 1 | See PRD section 5 |
 | ISS-091 | feature | Autosave, 3 slots, versioning and damaged-save handling | REQ-011 | P0 | verified | 1 | A plain Continue button appears on the current start screen until round 3 |
 | ISS-092 | feature | Invasion and target-first operation planner | REQ-020 | P0 | verified | 1 |  |
-| ISS-093 | feature | New HUD with pinned End Turn and one action system | REQ-010 | P0 | in-progress | 2 |  |
-| ISS-094 | feature | Phone and tablet layout: bottom sheet, tab bar, touch map | REQ-014 | P0 | in-progress | 2 | Build with the HUD, not after it |
+| ISS-093 | feature | New HUD with pinned End Turn and one action system | REQ-010 | P0 | done | 2 |  |
+| ISS-094 | feature | Phone and tablet layout: bottom sheet, tab bar, touch map | REQ-014 | P0 | done | 2 | Build with the HUD, not after it. Round 2: Run at 390x844, 360x640 and 844x390; no control under 44 px on the main screen |
 | ISS-095 | feature | 2D map rebuild: pan, zoom, layers, coastlines, names, borders, units | REQ-031 | P0 | done | 1 | Good on desktop. The short phone map is ISS-155 |
 | ISS-096 | feature | Ambient map life: ice, water, aurora, season light, fog | REQ-031 | P0 | verified | 1 |  |
-| ISS-097 | polish | Design tokens, icon set and font decision | REQ-034 | P1 | in-progress | 2 | Do before the HUD in the same round |
-| ISS-098 | feature | Turn director that plays events in order, with skip and speed | REQ-048 | P0 | in-progress | 2 |  |
+| ISS-097 | polish | Design tokens, icon set and font decision | REQ-034 | P1 | done | 2 | Do before the HUD in the same round |
+| ISS-098 | feature | Turn director that plays events in order, with skip and speed | REQ-048 | P0 | done | 2 |  |
 | ISS-099 | feature | Shared camera command: focus, hold, return | REQ-032, REQ-048 | P0 | verified | 1 |  |
-| ISS-100 | feature | Unit travel, capture sweep and combat effects on the map | REQ-032 | P0 | in-progress | 2 | Reopened: build shows a brown crate with a yellow X that reads as a missing image, see ISS-171 |
-| ISS-101 | feature | Turn summary with changes and teaser line | REQ-042 | P1 | in-progress | 2 |  |
-| ISS-102 | feature | Action previews and combat odds with stances | REQ-021 | P1 | in-progress | 2 |  |
-| ISS-103 | polish | Floating numbers, count-ups, particles, scaled shake, transitions | REQ-036 | P1 | in-progress | 2 |  |
-| ISS-104 | feature | Synthesised sound set and separate buses | REQ-037 | P1 | in-progress | 2 | Only five effects exist. 20 distinct sounds and separate buses exist since round 1. Left: news, stamp, threat, point spent, count tick |
-| ISS-105 | feature | News banner, ticker and front page from real events | REQ-040 | P1 | in-progress | 2 | Fictional outlets only |
+| ISS-100 | feature | Unit travel, capture sweep and combat effects on the map | REQ-032 | P0 | done | 2 | Reopened: build shows a brown crate with a yellow X that reads as a missing image, see ISS-171 |
+| ISS-101 | feature | Turn summary with changes and teaser line | REQ-042 | P1 | done | 2 |  |
+| ISS-102 | feature | Action previews and combat odds with stances | REQ-021 | P1 | done | 2 |  |
+| ISS-103 | polish | Floating numbers, count-ups, particles, scaled shake, transitions | REQ-036 | P1 | done | 2 |  |
+| ISS-104 | feature | Synthesised sound set and separate buses | REQ-037 | P1 | done | 2 | Only five effects exist. 20 distinct sounds and separate buses exist since round 1. Left: news, stamp, threat, point spent, count tick |
+| ISS-105 | feature | News banner, ticker and front page from real events | REQ-040 | P1 | done | 2 | Fictional outlets only |
 | ISS-106 | feature | Difficulty levels and faction challenge ratings | REQ-012 | P1 | open | 3 |  |
 | ISS-107 | feature | Rival agendas, grudges and reactions | REQ-039 | P1 | open | 3 | `reactToPlayerAction` (`ai.ts:870`) has no callers |
 | ISS-108 | feature | Rival intent icons and deeper intelligence | REQ-024 | P1 | open | 3 |  |
@@ -155,7 +157,7 @@ Requirements are in [PRD.md](PRD.md). This is the working list: update it in the
 | ISS-134 | feature | Undo last safe action | REQ-017 | P2 | open | 5 |  |
 | ISS-135 | polish | Layered adaptive music and own themes | REQ-038 | P2 | open | 5 |  |
 | ISS-136 | feature | Photo and clip mode | REQ-055 | P2 | open | 5 |  |
-| ISS-137 | polish | Hidden minor powers outscore great powers on the leaderboard | REQ-010, REQ-019 | P1 | in-progress | 2 | Canada about 295 and Norway 250 on average, not shown. `Dashboard.tsx:116`. Raised to P1. Round 1 audit: the same screen says "4th of 4" in one place and 8th in another. `app/hud.ts` ranks nine powers, `game/victory.ts` ranks four |
+| ISS-137 | polish | Hidden minor powers outscore great powers on the leaderboard | REQ-010, REQ-019 | P1 | done | 2 | Canada about 295 and Norway 250 on average, not shown. `Dashboard.tsx:116`. Raised to P1. Round 1 audit: the same screen says "4th of 4" in one place and 8th in another. `app/hud.ts` ranks nine powers, `game/victory.ts` ranks four. Round 2: All ranks come from `game/victory.ts` |
 | ISS-138 | tech | `npm run lint` fails: ESLint 9 has no `eslint.config.js` | REQ-005 | P2 | verified | 1 | Confirmed by running it. Lint passes again after the audit fixed two unused variables in the QA scripts |
 | ISS-139 | bug | Drawn land does not line up with the zones, and hexes have a fixed 45 px size | REQ-031 | P1 | verified | 1 | Murmansk sits in open water south-east while Russia is drawn to the east; the board fills about half the map. `ArcticMap.tsx`, `polar.ts:53` |
 | ISS-140 | bug | Page icon is missing (`/vite.svg` does not exist) and there is no description or share metadata | REQ-034, REQ-054 | P2 | done | 1 | The redirect rule returns the page itself for the icon. `index.html:5` |
@@ -164,31 +166,36 @@ Requirements are in [PRD.md](PRD.md). This is the working list: update it in the
 | ISS-143 | feature | First turn playback: camera, effect and caption for rival moves after End Turn | REQ-048 | P0 | done | 1 | First version on the new map. The full director stays ISS-098. Good on desktop. The short phone map is ISS-155 |
 | ISS-144 | bug | Garrison numbers ("10 units") and Fortify have no effect on battles | REQ-020 | P0 | verified | 1 | `resolveCombat` never reads `militaryPresence`. Undefended zones fall to any attack |
 | ISS-145 | tech | QA scripts need updating for the new interface; the crash script stalls when popups overlap | REQ-005 | P1 | done | 1 | Clicks were blocked in 2 of 3 audit runs, at least once by the nuclear popup. `qa/repro-crash.cjs`, `qa/playtest.cjs` |
-| ISS-146 | bug | README and page text say 2030-2050; a match runs from summer 2030 to winter 2039 | REQ-013 | P2 | in-progress | 2 | Also refresh the feature list and screenshots text once round 2 lands |
-| ISS-147 | bug | Choosing a hidden rival zone as a target shows its true garrison, units and odds | REQ-021 | P1 | in-progress | 2 | The map hides them in fog; the Military panel does not. Decide between hiding them and showing an estimate |
-| ISS-148 | bug | Map zoom and Legend buttons are 32-36 px on phones, below the 44 px target | REQ-014 | P1 | in-progress | 2 | `features/map/LivingMap.css` |
-| ISS-149 | polish | Turn and battle playback only run on the 2D map | REQ-048 | P2 | in-progress | 2 | With 3D open the game goes straight to its dialogs. Fold into the turn director or accept |
-| ISS-150 | polish | Achievements still use emoji as icons | REQ-034 | P2 | in-progress | 2 | `ACHIEVEMENTS` in `game/drama.ts`. Crisis and battle titles were cleaned in round 1 |
+| ISS-146 | bug | README and page text say 2030-2050; a match runs from summer 2030 to winter 2039 | REQ-013 | P2 | done | 2 | Also refresh the feature list and screenshots text once round 2 lands |
+| ISS-147 | bug | Choosing a hidden rival zone as a target shows its true garrison, units and odds | REQ-021 | P1 | done | 2 | The map hides them in fog; the Military panel does not. Decide between hiding them and showing an estimate. Round 2: Shown as a range, odds included |
+| ISS-148 | bug | Map zoom and Legend buttons are 32-36 px on phones, below the 44 px target | REQ-014 | P1 | done | 2 | `features/map/LivingMap.css` |
+| ISS-149 | polish | Turn and battle playback only run on the 2D map | REQ-048 | P2 | done | 2 | With 3D open the game goes straight to its dialogs. Fold into the turn director or accept. Round 2: Accepted: 3D has no film, the briefing comes all the same |
+| ISS-150 | polish | Achievements still use emoji as icons | REQ-034 | P2 | done | 2 | `ACHIEVEMENTS` in `game/drama.ts`. Crisis and battle titles were cleaned in round 1 |
 | ISS-151 | bug | A treaty a rival proposes is settled by the dice; the player is never asked | REQ-029 | P1 | open | 5 | `performPolicy`, `game/actions.ts` |
 | ISS-152 | tech | The new interface has only been run in headless Chromium | REQ-014, REQ-015 | P1 | open | 3 | Needs Safari, Firefox, a real phone with touch gestures, a screen reader and someone listening to the sound. Moved: needs devices nobody in this round has. WebKit and Firefox engines can be tried headless first |
-| ISS-153 | tech | `npm audit` reports known problems in development tools, vite included | REQ-005 | P2 | in-progress | 2 | Was so before round 1. Update inside the current major versions and re-run every check |
-| ISS-154 | bug | DEFCON 2 is reached at some point in most matches played actively | REQ-023 | P2 | open | 5 | Never on turns 1-2. Simulation, see CHANGELOG |
-| ISS-155 | bug | During playback a phone shows the map as a 280 px strip over a black area, with the caption on top of it | REQ-014, REQ-048 | P0 | in-progress | 2 | `app/MapStage.css`: `.is-presenting .stage__zone` uses `visibility: hidden`, so the hidden zone bar keeps its height. `qa/round-1/390-playback.jpg` |
-| ISS-156 | bug | Every turn opens with a pile of toasts that hides the map and names none of what matters | REQ-009, REQ-042 | P0 | in-progress | 2 | 4 to 5 qualify per turn, 3 show at once. Replace with one briefing. `ToastStack.tsx`. `qa/round-1/1440-turn-start-toasts.jpg` |
-| ISS-157 | bug | Crisis choices with no roll, or that only cost something, are stamped "It worked" | REQ-025 | P1 | in-progress | 2 | `CrisisModal.tsx`, `applyCrisisChoice` in `turns.ts`. "It worked" must mean a roll was won |
-| ISS-158 | bug | The tension number starts again at 50 on each level, so getting worse can read as calming down | REQ-009, REQ-023 | P1 | in-progress | 2 | `tensionCause` in `turns.ts`, `updateTension` in `state.ts`. `tensionHeat` in `drama.ts` is already continuous |
-| ISS-159 | bug | On turn 1 nothing on the map shows which zones can be claimed, and USA and EU have only one | REQ-013, REQ-010 | P1 | in-progress | 2 | Audit run: USA and EU 1, China 2, Russia 3 |
-| ISS-160 | bug | A zone can be invaded with no warning the turn before | REQ-024, REQ-022 | P1 | in-progress | 2 | `warIdeas` in `ai.ts` plans and attacks in one turn. A passive USA or Russia is attacked about 2.4 times a match and loses about 1.1 zones (60 seeds) |
-| ISS-161 | bug | Goal percentages mislead on turn 1: military 14% while a rival has nearly twice your strength, peace 23% | REQ-019, REQ-041 | P1 | in-progress | 2 | `goalProgress` in `victory.ts` |
+| ISS-153 | tech | `npm audit` reports known problems in development tools, vite included | REQ-005 | P2 | done | 2 | Was so before round 1. Update inside the current major versions and re-run every check. Round 2: Only `vitest` reports are left; they need a new major version, see ISS-174 |
+| ISS-154 | bug | DEFCON 2 is reached at some point in most matches played actively | REQ-023 | P2 | open | 5 | Never on turns 1-2. Simulation, see CHANGELOG. Up in round 2: a competent Russia 62% to 91% |
+| ISS-155 | bug | During playback a phone shows the map as a 280 px strip over a black area, with the caption on top of it | REQ-014, REQ-048 | P0 | done | 2 | `app/MapStage.css`: `.is-presenting .stage__zone` uses `visibility: hidden`, so the hidden zone bar keeps its height. `qa/round-1/390-playback.jpg` |
+| ISS-156 | bug | Every turn opens with a pile of toasts that hides the map and names none of what matters | REQ-009, REQ-042 | P0 | done | 2 | 4 to 5 qualify per turn, 3 show at once. Replace with one briefing. `ToastStack.tsx`. `qa/round-1/1440-turn-start-toasts.jpg` |
+| ISS-157 | bug | Crisis choices with no roll, or that only cost something, are stamped "It worked" | REQ-025 | P1 | done | 2 | `CrisisModal.tsx`, `applyCrisisChoice` in `turns.ts`. "It worked" must mean a roll was won |
+| ISS-158 | bug | The tension number starts again at 50 on each level, so getting worse can read as calming down | REQ-009, REQ-023 | P1 | done | 2 | `tensionCause` in `turns.ts`, `updateTension` in `state.ts`. `tensionHeat` in `drama.ts` is already continuous. Round 2: `tensionPercent` in `game/drama.ts` |
+| ISS-159 | bug | On turn 1 nothing on the map shows which zones can be claimed, and USA and EU have only one | REQ-013, REQ-010 | P1 | done | 2 | Audit run: USA and EU 1, China 2, Russia 3. Round 2: Two each for the USA and the EU |
+| ISS-160 | bug | A zone can be invaded with no warning the turn before | REQ-024, REQ-022 | P1 | done | 2 | `warIdeas` in `ai.ts` plans and attacks in one turn. A passive USA or Russia is attacked about 2.4 times a match and loses about 1.1 zones (60 seeds). Round 2: 0 unwarned invasions in 2400 simulated matches |
+| ISS-161 | bug | Goal percentages mislead on turn 1: military 14% while a rival has nearly twice your strength, peace 23% | REQ-019, REQ-041 | P1 | done | 2 | `goalProgress` in `victory.ts` |
 | ISS-162 | bug | 3D view has no zone names or land, stray rocks, and a misplaced North Pole tag | REQ-033 | P2 | open | 5 | Decide in the round 5 review: fix or remove. |
-| ISS-163 | bug | "Plan operation" covers the patrol card in the zone bar, and the dialog close button hangs outside its frame | REQ-010 | P1 | in-progress | 2 | `ZoneActionBar.css` `.zone-order-plan`, `Dialog.css` `.dlg__close`. `qa/round-1/1440-10-foreign-zone.jpg` |
-| ISS-164 | bug | Reloading during playback skips to the new turn with no account of what happened | REQ-048 | P2 | in-progress | 2 | The rules state is right. Show the briefing for the last turn when a match is resumed |
-| ISS-165 | feature | Middle turns have nothing new to decide: points go unspent from about turn 9 and Extract is a chore | REQ-018 | P1 | in-progress | 2 | Time-limited opportunities on the map. The playtest scored "one more turn" 4 of 10 |
-| ISS-166 | polish | A "?" badge on every hidden zone clutters the map, while the resource icons are too small to read | REQ-031 | P2 | in-progress | 2 | `features/map/labels.ts` |
-| ISS-167 | polish | Battle report is a mostly empty stage with tiny units | REQ-051 | P1 | in-progress | 2 | A better report now; the full battle scene stays ISS-111. `qa/round-1/battle.jpg` |
-| ISS-168 | bug | Captions for world news play over a view that has nothing to do with them | REQ-048 | P1 | in-progress | 2 | Events without a zone keep the last camera view. `playback.ts`, `director.ts` |
-| ISS-169 | bug | Zones closed by weather are not marked on the map | REQ-028, REQ-031 | P1 | in-progress | 2 | `isBlocked` in `rules.ts` has the data; `marks.ts` does not draw it |
-| ISS-170 | feature | Only 9 world events, so the same ones return every 6 turns | REQ-030 | P2 | in-progress | 2 | `RANDOM_EVENTS` in `turns.ts`. Event chains stay ISS-130 |
-| ISS-171 | polish | The build effect looks like a missing image | REQ-032 | P2 | in-progress | 2 | `buildFx` in `effects.ts` uses the `crate` sprite |
+| ISS-163 | bug | "Plan operation" covers the patrol card in the zone bar, and the dialog close button hangs outside its frame | REQ-010 | P1 | done | 2 | `ZoneActionBar.css` `.zone-order-plan`, `Dialog.css` `.dlg__close`. `qa/round-1/1440-10-foreign-zone.jpg` |
+| ISS-164 | bug | Reloading during playback skips to the new turn with no account of what happened | REQ-048 | P2 | done | 2 | The rules state is right. Show the briefing for the last turn when a match is resumed |
+| ISS-165 | feature | Middle turns have nothing new to decide: points go unspent from about turn 9 and Extract is a chore | REQ-018 | P1 | done | 2 | Time-limited opportunities on the map. The playtest scored "one more turn" 4 of 10 |
+| ISS-166 | polish | A "?" badge on every hidden zone clutters the map, while the resource icons are too small to read | REQ-031 | P2 | done | 2 | `features/map/labels.ts` |
+| ISS-167 | polish | Battle report is a mostly empty stage with tiny units | REQ-051 | P1 | done | 2 | A better report now; the full battle scene stays ISS-111. `qa/round-1/battle.jpg` |
+| ISS-168 | bug | Captions for world news play over a view that has nothing to do with them | REQ-048 | P1 | done | 2 | Events without a zone keep the last camera view. `playback.ts`, `director.ts` |
+| ISS-169 | bug | Zones closed by weather are not marked on the map | REQ-028, REQ-031 | P1 | done | 2 | `isBlocked` in `rules.ts` has the data; `marks.ts` does not draw it |
+| ISS-170 | feature | Only 9 world events, so the same ones return every 6 turns | REQ-030 | P2 | done | 2 | `RANDOM_EVENTS` in `turns.ts`. Event chains stay ISS-130 |
+| ISS-171 | polish | The build effect looks like a missing image | REQ-032 | P2 | done | 2 | `buildFx` in `effects.ts` uses the `crate` sprite |
 | ISS-172 | bug | `npm run lint` fails on unused variables in the new QA scripts | REQ-005 | P2 | verified | 1 | Fixed by the audit; lint passes |
-| ISS-173 | bug | Several dialogs can follow one another after a single turn | REQ-048, REQ-008 | P1 | in-progress | 2 | `app/moments.ts` queues battle, discovery, environment, achievement and leader separately. The requirement allows one full-screen moment per turn |
+| ISS-173 | bug | Several dialogs can follow one another after a single turn | REQ-048, REQ-008 | P1 | done | 2 | `app/moments.ts` queues battle, discovery, environment, achievement and leader separately. The requirement allows one full-screen moment per turn |
+| ISS-174 | tech | `npm audit` still reports 3 problems in `vitest` and its parts | REQ-005 | P2 | open | 5 | Fixed only by the next major version. Affects running the tests, not the game |
+| ISS-175 | bug | A unit built late in a match could share its id with a starting unit | REQ-020 | P1 | done | 2 | `performBuild`, `offerEffects.ts`. Test in `tests/military/operations.test.ts` |
+| ISS-176 | bug | The film showed an untraced campaign in the colour of the faction behind it | REQ-024 | P1 | done | 2 | `features/map/playback.ts` |
+| ISS-177 | polish | After a crisis a message repeats the result the dialog has just shown | REQ-009 | P2 | open | 3 | `eventToast` for `crisis_resolved` |
+| ISS-178 | polish | Floating numbers pass over the news ticker, and long offer titles are cut in the left column | REQ-036, REQ-010 | P2 | open | 3 | Seen at 1440x900 and 1366x768 |

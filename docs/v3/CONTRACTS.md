@@ -711,7 +711,7 @@ Other interface functions:
 
 ## 4. Round 2 interfaces
 
-Six streams build at once against these. The owner writes its file first with these exact names; nobody else creates it. Add optional fields if needed, but do not rename or remove anything here. Update this section when the code settles.
+Six streams built against these. What changed or was added on the way is under "As built" at the end of this section.
 
 ### Rules, warnings and opportunities (owner: rules)
 
@@ -825,7 +825,7 @@ export const FrontPage: React.FC<{ session: GameSession; turn: number; onTurn(tu
 ```ts
 // src/ui/Icon.tsx, new names: news, threat, opportunity, season, eye, coins, swords, flag, crown, dove,
 // handshake, sonar, files, trophy, shield, anchor, oil, gas, minerals
-// src/app/MapStage.tsx gains ticker?: ReactNode, a strip above the map on tall desktop screens
+// src/app/MapStage.tsx gains ticker?: ReactNode, a strip above the map on tall desktop screens. GameLayout fills it itself.
 ```
 
 ### Sound and juice (owner: juice)
@@ -838,3 +838,51 @@ export const FloatingDelta: React.FC<{ value: number; unit?: string }>;
 export const Burst: React.FC<{ run: number; tone?: 'good' | 'bad' | 'gold'; size?: 'small' | 'medium' | 'large' }>;
 export const useShake: () => { ref: RefObject<HTMLDivElement>; shake(strength: 'light' | 'heavy'): void };
 ```
+
+### As built
+
+**Order of a turn.** `dispatch({ type: 'end_turn' })` runs the rules once and autosaves. The presenter plays the film, then the `briefing` moment opens, then decisions (nuclear, crisis) one at a time. When the match has ended there is no briefing: the ending follows. Nothing that is shown can change the result.
+
+```ts
+// src/app/store.ts
+/** Resolves true when a film was shown, false when it was left out (3D, instant speed, nothing to show). */
+export type Presenter = (events: GameEvt[], what: Presentation) => Promise<boolean>;
+/** Both put an open briefing aside and bring it back when they close. */
+export const openFrontPage: (turn: number) => void;
+export const reviewBattle: (battle: BattleReport) => void;
+// PanelId gains 'news'; AppState gains newsTurn
+
+// src/app/moments.ts: kind 'briefing' { events; resumed?; leaderLine?; read? }
+/** Null when no turn is finished or the match is over. */
+export const briefingOf: (session: GameSession, extra?: { resumed?: boolean; leaderLine?: LeaderLine }) => Moment | null;
+
+// TurnBriefingProps gains read?: boolean, for a second look: no entrance and no sounds
+
+// src/features/map/types.ts: MapHandle
+//   playTurn(events, signal, options?: PlayTurnOptions): Promise<void>
+//   nextBeat(): void
+//   setFast(fast: boolean): void
+// The film in words, for captions and progress, is in src/features/map/film.ts
+
+// src/game/events.ts
+// GameEvt.seen?: true, set by emit() on a rival's act in a zone the player could see at that moment.
+// It has to be stored: what the player can see later is something else.
+
+// src/features/news/newsworthy.ts
+/** An influence campaign nobody has traced. No screen may name who ran it. */
+export const isUntraced: (evt: GameEvt) => boolean;
+// src/features/feedback/knownLog.ts
+/** The part of the log the player may read. Use it for anything that lists past events. */
+export const knownLog: (log: GameEvt[], me: FactionId, owners: Owners) => GameEvt[];
+
+// src/game/drama.ts
+/** 0 to 100 across all five levels. The only tension number to show. */
+export const tensionPercent: (level: TensionLevel, value: number) => number;
+export const tensionStep: (change: number) => number;
+
+// src/features/juice: CountUp gains silent?: boolean, FloatingDelta gains nonce?: number (repeats the same value)
+```
+
+- Units built or gained during a match have ids like `usa_built_7`; starting units are `usa_unit_0` and up. Ids must never collide.
+- Rank and points come only from `src/game/victory.ts`.
+- `preloadTurnEnd()` in `src/app/slots.tsx` fetches the briefing and news once a match opens, so the first End Turn does not wait for the network.

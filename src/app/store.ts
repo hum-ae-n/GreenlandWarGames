@@ -3,11 +3,12 @@ import type { FactionId } from '../types/game';
 import { playEventSound, playSound } from '../audio/eventSounds';
 import { autosave, clearAutosave } from '../features/save/saveStore';
 import { runCommand } from '../game/commands';
-import type { EventKind, GameEvt } from '../game/events';
+import type { BattleReport, EventKind, GameEvt } from '../game/events';
+import { apOf } from '../game/rules';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession } from '../game/session';
 import { automaticLine, greetingFor, leaderMoment } from './leaderLines';
-import { enqueue, isDecision, momentsFromEvents, pendingDecisions } from './moments';
+import { briefingOf, enqueue, isDecision, momentsFromEvents, pendingDecisions } from './moments';
 import type { LeaderTone, Moment } from './moments';
 import { followTension, matchMusic, menuMusic } from './music';
 import { hasSeenTutorial } from './tutorialSeen';
@@ -16,7 +17,7 @@ import type { LeaderId } from '../components/PixelArt';
 export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
-  | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn';
+  | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news';
 
 export interface Notice {
   id: number;
@@ -42,14 +43,22 @@ export interface AppState {
   moment: Moment | null;
   queue: Moment[];
   lastLineTurn: number;
+  /** The turn whose front page the news panel opens on. */
+  newsTurn: number;
 }
 
-/** Shows a battle or a finished turn on the map. Resolves when it is over or has been skipped. */
-export type Presenter = (events: GameEvt[], what: Presentation) => Promise<void>;
+/**
+ * Shows a battle or a finished turn on the map. Resolves when it is over or has been skipped,
+ * with false when nothing could be shown: the 3D view is open, or the speed is set to instant.
+ */
+export type Presenter = (events: GameEvt[], what: Presentation) => Promise<boolean>;
 
 const NO_EVENTS: GameEvt[] = [];
-/** Kinds the map gives a picture and a sound of their own. */
-const SHOWN_ON_MAP: EventKind[] = ['claim', 'capture', 'battle', 'build', 'move'];
+/** Kinds the film gives a picture and a sound of their own. */
+const IN_THE_FILM: EventKind[] = [
+  'claim', 'capture', 'battle', 'build', 'move', 'threat', 'opportunity', 'income', 'world', 'environment', 'crisis',
+  'discovery', 'nuclear', 'goal', 'policy', 'deal', 'sanction', 'tension', 'zone_action', 'intel',
+];
 const FIRST_LINE_TURN = 1;
 
 const freshMatch = {
@@ -60,6 +69,7 @@ const freshMatch = {
   moment: null,
   queue: [] as Moment[],
   lastLineTurn: FIRST_LINE_TURN,
+  newsTurn: 0,
 };
 
 let state: AppState = { screen: 'select', session: null, matchId: 0, ...freshMatch };
@@ -85,12 +95,20 @@ const update = (patch: Partial<AppState>): void => set(settled({ ...state, ...pa
 const isWaiting = (key: string): boolean =>
   state.moment?.key === key || state.queue.some(moment => moment.key === key);
 
-/** Playback has its own sounds for what the map shows. The rest is heard here; the sound player limits how many. */
-const playSounds = ({ game }: GameSession, events: GameEvt[], played: boolean): void => {
-  const me = game.playerFaction;
+/** The answer to an order. What the film showed was heard there; the sound player limits how many play at once. */
+const playOrderSounds = ({ game }: GameSession, events: GameEvt[], filmed: boolean): void =>
   events
-    .filter(evt => !played || !SHOWN_ON_MAP.includes(evt.kind) || (evt.scope === 'rival' && evt.target === me))
-    .forEach(evt => playEventSound(evt, me));
+    .filter(evt => !filmed || !IN_THE_FILM.includes(evt.kind))
+    .forEach(evt => playEventSound(evt, game.playerFaction));
+
+/** The briefing has a stamp and a news sting of its own, so at most one more sound joins them: the event that matters most. */
+const playTurnSound = ({ game }: GameSession, events: GameEvt[], filmed: boolean): void => {
+  const me = game.playerFaction;
+  const [first] = events
+    .filter(evt => evt.importance > 1 && (evt.scope === 'you' || evt.target === me || evt.kind === 'end'))
+    .filter(evt => !filmed || !IN_THE_FILM.includes(evt.kind))
+    .sort((a, b) => b.importance - a.importance);
+  if (first) playEventSound(first, me);
 };
 
 /** Saves, and says so once if the browser will not keep it. */
@@ -126,8 +144,11 @@ export const startMatch = (faction: FactionId, seed?: number): void => {
   save(session);
 };
 
-/** Resumes a saved match. A decision that was still open is asked again. */
-export const loadSession = (session: GameSession): void => enterMatch(session, []);
+/** Resumes a saved match: first what the last turn brought, then any decision that was still open. */
+export const loadSession = (session: GameSession): void => {
+  const briefing = briefingOf(session, { resumed: true });
+  enterMatch(session, briefing ? [briefing] : []);
+};
 
 /** Back to the title screen. Everything that belonged to the match is dropped except its save. */
 export const quit = (): void => {
@@ -150,15 +171,26 @@ const crisisReaction = (before: GameSession, events: GameEvt[]): Moment | null =
 
 const present = (session: GameSession, events: GameEvt[], what: Presentation): void => {
   const match = state.matchId;
-  const release = (): void => {
+  const release = (filmed: boolean): void => {
     if (state.matchId !== match || !state.presenting) return;
     update({ presenting: null });
-    playSounds(session, events, true);
+    (what === 'turn' ? playTurnSound : playOrderSounds)(session, events, filmed);
   };
-  if (!presenter) return release();
+  if (!presenter) return release(false);
   presenter(events, what)
-    .catch(error => console.error('Playback failed:', error))
+    .catch(error => {
+      console.error('Playback failed:', error);
+      return false;
+    })
     .then(release);
+};
+
+/** What stops the game after a command. After a turn that is the briefing and any decision, and nothing else. */
+const momentsAfter = (session: GameSession, events: GameEvt[], line: Moment | null, endsTurn: boolean): Moment[] => {
+  const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
+  if (!endsTurn) return [...decisions, ...momentsFromEvents(events, session), ...(line ? [line] : [])];
+  const briefing = briefingOf(session, line?.kind === 'leader' ? { leaderLine: line } : {});
+  return briefing ? [briefing, ...decisions] : decisions;
 };
 
 export const dispatch = (command: GameCommand): CommandResult => {
@@ -180,11 +212,7 @@ export const dispatch = (command: GameCommand): CommandResult => {
 
   const { session, events } = result;
   const line = crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
-  const added = [
-    ...pendingDecisions(session).filter(moment => !isWaiting(moment.key)),
-    ...momentsFromEvents(events, session),
-    ...(line ? [line] : []),
-  ];
+  const added = momentsAfter(session, events, line, endsTurn);
   // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.
   const fights = command.type === 'operation' && events.some(e => e.kind === 'battle');
   const presenting = endsTurn ? 'turn' : fights ? 'order' : null;
@@ -202,8 +230,9 @@ export const dispatch = (command: GameCommand): CommandResult => {
   save(session);
   followTension(session.game);
   if (endsTurn) playSound('turnEnd');
+  else if (apOf(session.game, session.game.playerFaction) < apOf(before.game, before.game.playerFaction)) playSound('spend');
   if (presenting) present(session, events, presenting);
-  else playSounds(session, events, false);
+  else playOrderSounds(session, events, false);
   return result;
 };
 
@@ -214,6 +243,26 @@ export const setPresenter = (next: Presenter | null): void => {
 
 export const openPanel = (panel: PanelId): void => {
   if (!state.moment && !state.presenting) set({ panel });
+};
+
+/** The briefing waits, already read, while the player looks at something it points at. It comes back by itself. */
+const withBriefingAside = (): Moment[] =>
+  state.moment?.kind === 'briefing' ? [{ ...state.moment, read: true }, ...state.queue] : state.queue;
+
+/** Opens a turn's front page, from the log or from the briefing. */
+export const openFrontPage = (turn: number): void => {
+  if (state.presenting || (state.moment && state.moment.kind !== 'briefing')) return;
+  set({ moment: null, panel: 'news', newsTurn: turn, queue: withBriefingAside() });
+};
+
+/** Opens a battle report from the briefing. */
+export const reviewBattle = (battle: BattleReport): void => {
+  if (!state.session || state.moment?.kind !== 'briefing') return;
+  const playerFaction = state.session.game.playerFaction;
+  set({
+    moment: { key: `review:${battle.zoneId}:${battle.attacker}`, kind: 'battle', battle, playerFaction },
+    queue: withBriefingAside(),
+  });
 };
 
 export const closePanel = (): void => update({ panel: null });

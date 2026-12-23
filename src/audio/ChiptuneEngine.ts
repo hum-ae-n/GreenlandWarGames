@@ -674,6 +674,8 @@ export interface Voice {
   wave?: OscillatorType | 'noise';
   /** Filter for noise voices. */
   filter?: BiquadFilterType;
+  /** A struck note that dies away, like a bell. */
+  ring?: boolean;
 }
 
 export type SfxName = 'click' | 'alert' | 'success' | 'warning' | 'action';
@@ -856,6 +858,7 @@ export class ChiptuneEngine {
     volume: number,
     type: OscillatorType = 'triangle',
     slideTo?: number,
+    ring = false,
   ): void {
     const context = this.audioContext;
     if (!context || !(frequency > 0) || !Number.isFinite(startTime) || !(duration > 0)) return;
@@ -881,9 +884,13 @@ export class ChiptuneEngine {
 
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(volume, start + attack);
-    gain.gain.linearRampToValueAtTime(sustain, start + attack + decay);
-    gain.gain.setValueAtTime(sustain, Math.max(start + attack + decay, start + length - release));
-    gain.gain.linearRampToValueAtTime(0, start + length);
+    if (ring) {
+      gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+    } else {
+      gain.gain.linearRampToValueAtTime(sustain, start + attack + decay);
+      gain.gain.setValueAtTime(sustain, Math.max(start + attack + decay, start + length - release));
+      gain.gain.linearRampToValueAtTime(0, start + length);
+    }
 
     oscillator.connect(filter);
     filter.connect(gain);
@@ -910,11 +917,14 @@ export class ChiptuneEngine {
     volume: number,
     filterType: BiquadFilterType,
     frequency: number,
+    sweepTo?: number,
   ): void {
     const context = this.audioContext;
     if (!context || !Number.isFinite(startTime) || !(duration > 0)) return;
     const start = Math.max(startTime, context.currentTime, 0);
-    const length = Math.min(duration, 0.5);
+    // A sweep is a gust that swells and dies, looped to last; a plain burst only decays.
+    const swept = sweepTo !== undefined && sweepTo > 0;
+    const length = Math.min(duration, swept ? 2 : 0.5);
 
     const source = context.createBufferSource();
     source.buffer = this.getNoise(context);
@@ -922,7 +932,15 @@ export class ChiptuneEngine {
     filter.type = filterType;
     filter.frequency.value = frequency;
     const gain = context.createGain();
-    gain.gain.setValueAtTime(Math.max(volume, 0.001), start);
+    if (swept) {
+      source.loop = true;
+      filter.frequency.setValueAtTime(frequency, start);
+      filter.frequency.exponentialRampToValueAtTime(sweepTo, start + length);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(volume, start + length * 0.45);
+    } else {
+      gain.gain.setValueAtTime(Math.max(volume, 0.001), start);
+    }
     gain.gain.exponentialRampToValueAtTime(0.001, start + length);
     source.connect(filter);
     filter.connect(gain);
@@ -1144,9 +1162,9 @@ export class ChiptuneEngine {
       for (const v of voices) {
         const vol = v.vol * volumeScale;
         if (v.wave === 'noise') {
-          this.playNoise(this.sfxGain, now + v.at, v.dur, vol, v.filter ?? 'bandpass', v.freq);
+          this.playNoise(this.sfxGain, now + v.at, v.dur, vol, v.filter ?? 'bandpass', v.freq, v.to);
         } else {
-          this.playNote(this.sfxGain, v.freq, now + v.at, v.dur, vol, v.wave ?? 'triangle', v.to);
+          this.playNote(this.sfxGain, v.freq, now + v.at, v.dur, vol, v.wave ?? 'triangle', v.to, v.ring);
         }
       }
       return true;

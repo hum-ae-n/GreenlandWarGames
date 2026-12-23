@@ -20,7 +20,7 @@ const ActionPips: React.FC<{ left: number }> = ({ left }) => (
         <i key={i} className={i < left ? 'is-full' : ''} />
       ))}
     </span>
-    <span className="pips__text">{left === 0 ? 'No actions left' : `${left} ${left === 1 ? 'action' : 'actions'} left`}</span>
+    <span className="pips__text">{left} of {RULES.actionPoints} actions</span>
   </div>
 );
 
@@ -35,7 +35,10 @@ const EndTurn: React.FC<{ session: GameSession }> = ({ session }) => {
         onClick={() => requestEndTurn(left)}
         disabled={presenting !== null}
       >
-        End turn
+        <span>
+          End turn
+          {left > 0 && <small>{left} {left === 1 ? 'action' : 'actions'} unused</small>}
+        </span>
         <Icon name="chevronRight" size={20} />
       </button>
     </div>
@@ -70,10 +73,10 @@ export const CommandBar: React.FC<{ session: GameSession }> = ({ session }) => {
   );
 };
 
-export type DockTab = 'actions' | 'military' | 'log' | 'world';
-export type SheetId = DockTab | 'more';
+/** World and More are tabs of the dock on tablets, and sheets on phones. */
+export type SectionId = 'actions' | 'military' | 'log' | 'world' | 'more';
 
-const TABS: { id: SheetId; icon: IconName; label: string }[] = [
+const TABS: { id: SectionId; icon: IconName; label: string }[] = [
   { id: 'world', icon: 'world', label: 'World' },
   { id: 'actions', icon: 'actions', label: 'Actions' },
   { id: 'military', icon: 'military', label: 'Military' },
@@ -81,10 +84,23 @@ const TABS: { id: SheetId; icon: IconName; label: string }[] = [
   { id: 'more', icon: 'more', label: 'More' },
 ];
 
+/** How many offers wait in the Actions section. */
+export const OfferBadge: React.FC<{ count: number }> = ({ count }) =>
+  count === 0 ? null : (
+    <span key={count} className="offer-count" title={`${count} ${count === 1 ? 'opportunity' : 'opportunities'} waiting`}>
+      {count}
+    </span>
+  );
+
+interface TabBarProps {
+  session: GameSession;
+  offers: number;
+  open: SectionId | null;
+  onOpen: (section: SectionId | null) => void;
+}
+
 /** Phones: End turn within thumb reach above a row of tabs. */
-export const TabBar: React.FC<{ session: GameSession; open: SheetId | null; onOpen: (sheet: SheetId | null) => void }> = ({
-  session, open, onOpen,
-}) => (
+export const TabBar: React.FC<TabBarProps> = ({ session, offers, open, onOpen }) => (
   <footer className="tabbar">
     <EndTurn session={session} />
     <nav className="tabbar__tabs" aria-label="Sections">
@@ -97,25 +113,32 @@ export const TabBar: React.FC<{ session: GameSession; open: SheetId | null; onOp
         >
           <Icon name={icon} size={22} />
           {label}
+          {id === 'actions' && <OfferBadge count={offers} />}
         </button>
       ))}
     </nav>
   </footer>
 );
 
-const MORE: { panel: PanelId; icon: IconName; label: string }[] = [
-  ...PANEL_BUTTONS,
+const TOOLS: { panel: PanelId; icon: IconName; label: string }[] = [
   { panel: 'save', icon: 'save', label: 'Saved games' },
   { panel: 'settings', icon: 'settings', label: 'Settings' },
   { panel: 'help', icon: 'help', label: 'How to play' },
   { panel: 'leave', icon: 'leave', label: 'Leave match' },
 ];
 
-export const MoreMenu: React.FC<{ session: GameSession; onPick: () => void }> = ({ session, onPick }) => {
+interface MoreMenuProps {
+  session: GameSession;
+  /** False where the command bar already shows the panels. */
+  withPanels: boolean;
+  onPick: () => void;
+}
+
+export const MoreMenu: React.FC<MoreMenuProps> = ({ session, withPanels, onPick }) => {
   const status: Partial<Record<PanelId, string>> = panelStatus(session);
   return (
     <div className="more">
-      {MORE.map(({ panel, icon, label }) => (
+      {(withPanels ? [...PANEL_BUTTONS, ...TOOLS] : TOOLS).map(({ panel, icon, label }) => (
         <button
           key={panel}
           onClick={() => {

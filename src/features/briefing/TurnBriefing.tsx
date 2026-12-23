@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useRef } from 'react';
+import type { CSSProperties } from 'react';
+import { playSound } from '../../audio/eventSounds';
+import type { LeaderId } from '../../components/PixelArt';
+import type { BattleReport, GameEvt } from '../../game/events';
+import { RULES } from '../../game/rules';
+import type { GameSession } from '../../game/session';
+import { Icon } from '../../ui/Icon';
+import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
+import { editionFor } from '../news/edition';
+import { LowerThird } from '../news/LowerThird';
+import { useStill } from '../news/useStill';
+import { autosaveInfo } from '../save/saveStore';
+import { cardsFor, notesFor } from './cards';
+import { forwardHook } from './hook';
+import { Cards, Changes, LeaderLine, Notes, Powers } from './parts';
+import { rivalMoves } from './rivals';
+import { Stamp } from './Stamp';
+import { changesFor, placeLine, placesOf } from './summary';
+import { useEntrance } from './useEntrance';
+import './TurnBriefing.css';
+import './parts.css';
+
+export interface TurnBriefingProps {
+  session: GameSession;
+  /** Everything the finished turn produced. */
+  events: GameEvt[];
+  /** True when shown again after a reload. */
+  resumed?: boolean;
+  leaderLine?: { leaderId: LeaderId; message: string };
+  /** The player has read it and comes back from a battle or the front page: no entrance and no sounds. */
+  read?: boolean;
+  onContinue(): void;
+  onShowBattle(battle: BattleReport): void;
+  onShowZone(zoneId: string): void;
+  onOpenFrontPage(turn: number): void;
+}
+
+const NEWS_SOUND_MS = 450;
+
+/** Says what is true about the save, which some browsers refuse to keep. */
+const saveLine = ({ game }: GameSession): string => {
+  if (game.outcome) return '';
+  const { status, summary } = autosaveInfo();
+  return status === 'ok' && summary?.turn === game.turn
+    ? 'Saved. Safe to leave.'
+    : 'Not saved: this browser does not keep saves.';
+};
+
+const at = (order: number): CSSProperties => ({ '--order': order }) as CSSProperties;
+
+/** The end of a turn on one page: what changed, who did what, and one reason to play the next. */
+export const TurnBriefing: React.FC<TurnBriefingProps> = ({
+  session, events, resumed = false, leaderLine, read = false, onContinue, onShowBattle, onShowZone, onOpenFrontPage,
+}) => {
+  const { game } = session;
+  const calm = useStill();
+  const still = calm || read;
+  const main = useRef<HTMLButtonElement>(null);
+  const { done, counting, skipped } = useEntrance(still, main, onContinue);
+
+  const turn = lastFinishedTurn(game);
+  const date = dateOf(game, turn);
+  const view = useMemo(() => ({
+    edition: editionFor(session, turn),
+    changes: changesFor(session),
+    places: placesOf(session),
+    place: placeLine(session),
+    moves: rivalMoves(session, events),
+    cards: cardsFor(session, events),
+    notes: notesFor(session, events),
+    hook: forwardHook(session),
+    saved: saveLine(session),
+  }), [session, events, turn]);
+  const { edition, hook } = view;
+  const hasNews = !!edition.lead;
+  const hasSide = view.cards.length > 0 || view.notes.length > 0 || !!leaderLine;
+
+  useEffect(() => {
+    if (read) return;
+    // Started by timers, so a dialog that is set up twice in development sounds once.
+    const stamp = window.setTimeout(() => playSound('stamp'), 40);
+    const news = hasNews ? window.setTimeout(() => playSound('news'), NEWS_SOUND_MS) : 0;
+    return () => {
+      window.clearTimeout(stamp);
+      window.clearTimeout(news);
+    };
+  }, [hasNews, read]);
+
+  return (
+    <article
+      className={`briefing${done ? ' is-done' : ''}${still ? ' is-still' : ''}`}
+      aria-labelledby="briefing-title"
+    >
+      <header className="briefing__head">
+        <div>
+          <h2 id="briefing-title">{resumed ? 'Where you left off' : dateText(date)}</h2>
+          <p>{resumed ? `${dateText(date)}, turn ${turn}` : `Turn ${turn}`} of {RULES.maxTurns} is over</p>
+        </div>
+        <Stamp turn={turn} season={date.season} />
+      </header>
+
+      <div className="briefing__body" tabIndex={-1}>
+        <section className="briefing__part" style={at(1)} aria-label="What changed for you">
+          <Changes changes={view.changes} counting={counting} instant={skipped} />
+        </section>
+
+        {hasNews && (
+          <div className="briefing__part briefing__news" style={at(3)}>
+            <LowerThird edition={edition} still={still || skipped}>
+              <button type="button" className="briefing__link" onClick={() => onOpenFrontPage(turn)}>
+                <Icon name="news" size={18} />Front page
+              </button>
+            </LowerThird>
+          </div>
+        )}
+
+        <div className={`briefing__columns${hasSide ? '' : ' is-single'}`}>
+          <section className="briefing__part" style={at(4)}>
+            <h3>You are {view.place}</h3>
+            <Powers session={session} places={view.places} moves={view.moves} />
+          </section>
+          {hasSide && (
+            <section className="briefing__part" style={at(6)}>
+              <h3>Also this turn</h3>
+              {view.cards.length > 0 && <Cards cards={view.cards} onShowBattle={onShowBattle} />}
+              {view.notes.length > 0 && <Notes notes={view.notes} />}
+              {leaderLine && <LeaderLine {...leaderLine} />}
+            </section>
+          )}
+        </div>
+      </div>
+
+      <footer className="briefing__foot">
+        <div className={`briefing__hook briefing__part is-${hook.tone}`} style={at(8)}>
+          <Icon name={hook.icon} size={24} />
+          <div>
+            <h3>{hook.title}</h3>
+            <p>{hook.text}</p>
+          </div>
+        </div>
+        <div className="briefing__end">
+          <p>{view.saved}</p>
+          {hook.zoneId && (
+            <button type="button" className="ui-btn" onClick={() => onShowZone(hook.zoneId!)}>
+              <Icon name="locate" size={16} />Show on map
+            </button>
+          )}
+          <button type="button" ref={main} className="ui-btn ui-btn--primary briefing__continue" onClick={onContinue}>
+            Continue<Icon name="chevronRight" size={18} />
+          </button>
+        </div>
+      </footer>
+    </article>
+  );
+};

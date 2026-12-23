@@ -1,16 +1,20 @@
 /**
- * Workbench for the map, not part of the game. Run `npx vite --port 5185` and open
- * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1
+ * Workbench for the map and the turn film, not part of the game. Run `npx vite --port 5201` and open
+ * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1
  */
-import { StrictMode, useCallback, useRef, useState } from 'react';
+import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FactionId, GameState } from '../../types/game';
 import type { EventData, EventInput, EventKind, GameEvt } from '../../game/events';
+import { Playback } from '../../app/Playback';
+import type { PlaybackControls } from '../../app/usePlayback';
 import { createInitialGameState } from '../../game/state';
 import { updateSettings, useSettings } from '../settings/settingsStore';
 import { LivingMap } from './index';
-import type { MapEffect, MapHandle } from './index';
+import type { MapEffect, MapHandle, ThreatMark } from './index';
+import type { RichEffect } from './effects';
 import '../../ui/tokens.css';
+import '../../App.css';
 
 const query = new URLSearchParams(location.search);
 const player = (query.get('faction') ?? 'usa') as FactionId;
@@ -20,10 +24,11 @@ const start = (): GameState => {
   s.season = query.get('season') === 'winter' ? 'winter' : 'summer';
   s.globalIceExtent = Number(query.get('ice') ?? s.globalIceExtent);
   if (query.has('ice') || query.has('season')) s.zones.kara.contestedBy = ['china'];
+  if (query.has('marks')) s.blockedZones = { high_arctic_east: 2, lomonosov_ridge: 1 };
   return s;
 };
 
-const EFFECTS: Record<string, MapEffect> = {
+const EFFECTS: Record<string, RichEffect> = {
   claim: { kind: 'claim', zoneId: 'fram_strait', faction: 'russia' },
   capture: { kind: 'capture', zoneId: 'barents_no', faction: 'russia', previousOwner: 'norway', fromZoneId: 'kara' },
   build: { kind: 'build', zoneId: 'alaska', faction: 'usa', unitType: 'surface_fleet' },
@@ -35,6 +40,17 @@ const EFFECTS: Record<string, MapEffect> = {
   discovery: { kind: 'alert', zoneId: 'greenland_south', tone: 'discovery' },
   environment: { kind: 'alert', zoneId: 'high_arctic_east', tone: 'environment' },
   float: { kind: 'float', zoneId: 'alaska', text: '+25 economy', tone: 'good' },
+  tank: { kind: 'build', zoneId: 'kara', faction: 'russia', unitType: 'ground_forces' },
+  wing: { kind: 'build', zoneId: 'svalbard', faction: 'norway', unitType: 'aircraft' },
+  threat: { kind: 'threat', zoneId: 'alaska', fromZoneId: 'chukchi_ru', faction: 'russia' },
+  pact: { kind: 'link', fromZoneId: 'nwp_west', zoneId: 'alaska', faction: 'canada', tone: 'good' },
+  pressure: { kind: 'link', fromZoneId: 'kara', zoneId: 'alaska', faction: 'russia', tone: 'bad' },
+  work: { kind: 'work', zoneId: 'kara', faction: 'russia' },
+  chance: { kind: 'chance', zoneId: 'fram_strait' },
+  income: { kind: 'income', zoneIds: ['alaska', 'beaufort_us', 'bering_us'], text: '+61 economy, +15 influence', faction: 'usa' },
+  ice: { kind: 'wide', picture: 'ice', rising: false },
+  storm: { kind: 'wide', picture: 'storm', rising: false },
+  nuclear: { kind: 'wide', picture: 'nuclear', rising: true },
 };
 
 const evt = <K extends EventKind>(i: number, e: Omit<EventInput<K>, 'text'> & { data: EventData[K] }): GameEvt => ({
@@ -57,7 +73,14 @@ const demoTurn = (): GameEvt[] => [
   evt<'capture'>(6, { kind: 'capture', actor: 'russia', target: 'norway', title: '', zoneId: 'barents_no', data: { previousOwner: 'norway', fromZoneId: 'kara' } }),
   evt<'claim'>(7, { kind: 'claim', actor: 'denmark', title: '', zoneId: 'fram_strait', data: { previousOwner: null } }),
   evt<'environment'>(8, { kind: 'environment', actor: 'world', title: 'A polar storm closes the Lomonosov Ridge', zoneId: 'lomonosov_ridge', data: { name: 'storm', iceChange: 0 } }),
+  evt<'threat'>(9, { kind: 'threat', actor: 'russia', target: 'usa', title: '', zoneId: 'alaska', data: { by: 'russia', zoneId: 'alaska' } }),
+  evt<'income'>(10, { kind: 'income', actor: 'usa', title: 'Income: +61 economy, +15 influence', data: { delta: {} } }),
 ];
+
+const marks: { claimable?: string[]; threatened?: ThreatMark[] } = query.has('marks') ? {
+  claimable: ['north_pole', 'high_arctic_west'],
+  threatened: [{ zoneId: 'alaska', by: 'russia', level: 'danger' }, { zoneId: 'beaufort_us', by: 'canada', level: 'watch' }],
+} : {};
 
 const Bench = () => {
   const [state, setState] = useState(start);
@@ -66,9 +89,15 @@ const Bench = () => {
   const [on, setOn] = useState(true);
   const map = useRef<MapHandle>(null);
   const abort = useRef<AbortController | null>(null);
+  const [playing, setPlaying] = useState(false);
   const settings = useSettings();
+  const controls = useMemo<PlaybackControls>(() => ({
+    next: () => map.current?.nextBeat(),
+    setFast: fast => map.current?.setFast(fast),
+    skipAll: () => abort.current?.abort(),
+  }), []);
 
-  const play = useCallback(async (e: MapEffect) => map.current?.playEffect(e), []);
+  const play = useCallback(async (e: RichEffect) => map.current?.playEffect(e as MapEffect), []);
   const turn = useCallback(async () => {
     const next: GameState = structuredClone(state);
     next.turn++;
@@ -83,10 +112,12 @@ const Bench = () => {
     own('barents_no', 'russia');
     own('fram_strait', 'denmark');
     setState(next);
+    setPlaying(true);
     abort.current = new AbortController();
     await new Promise(r => setTimeout(r, 0));
     const t = performance.now();
-    await map.current?.playTurn(demoTurn(), abort.current.signal);
+    await map.current?.playTurn(demoTurn(), abort.current.signal, { state: next });
+    setPlaying(false);
     return performance.now() - t;
   }, [state]);
 
@@ -108,8 +139,9 @@ const Bench = () => {
         </div>
       )}
       <div style={{ position: 'relative', flex: 1 }}>
-        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} />}
+        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} {...marks} />}
       </div>
+      {playing && <Playback game={state} what="turn" controls={controls} />}
     </div>
   );
 };

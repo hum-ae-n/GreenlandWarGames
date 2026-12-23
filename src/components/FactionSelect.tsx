@@ -79,7 +79,7 @@ export const FactionSelect: React.FC<FactionSelectProps> = ({ onSelect, onContin
 
       <header className="title__hero">
         <h1><span>Arctic</span> <span>Dominion</span></h1>
-        <p>The ice is melting. The great powers are converging. You have {RULES.maxTurns} turns, from 2030 to 2039.</p>
+        <p>The ice is melting. The great powers are converging. You have {RULES.maxTurns} turns, from summer 2030 to winter 2039.</p>
         {canContinue && (
           <button className="ui-btn ui-btn--primary title__continue" onClick={() => setProblem(onContinue())}>
             <Icon name="play" />

@@ -1,8 +1,14 @@
 .shell {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  /* Follows the browser's own bars as they slide in and out. */
+  height: 100dvh;
+  overscroll-behavior: none;
+  /* Two quick taps are two taps, never a page zoom. */
+  touch-action: manipulation;
   display: grid;
-  grid-template: 58px minmax(0, 1fr) 64px / 256px minmax(0, 1fr) 312px;
+  grid-template: 58px minmax(0, 1fr) 64px / 268px minmax(0, 1fr) 312px;
   grid-template-areas:
     'top top top'
     'left stage dock'
@@ -27,9 +33,9 @@
   grid-area: left;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-height: 0;
-  padding: 12px 8px 8px;
+  padding: 10px 8px 8px;
   background: var(--bg-panel);
   border-right: 1px solid var(--line);
 }
@@ -39,6 +45,8 @@
   min-height: 0;
   padding: 0 4px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 
 .shell__dock {
@@ -66,7 +74,7 @@
   border: 0;
   border-bottom: 2px solid var(--line);
   color: var(--text-dim);
-  font: 600 14px/1 var(--font-ui);
+  font: 600 var(--text-m)/1 var(--font-ui);
   cursor: pointer;
 }
 
@@ -78,11 +86,21 @@
   color: var(--text);
 }
 
+/* Stacked tabs have no room beside the label. */
+.shell--narrow .shell__tabs button { position: relative; }
+
+.shell--narrow .shell__tabs .offer-count {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+}
+
 .shell--narrow .shell__tabs button {
   flex-direction: column;
   gap: 3px;
   min-height: 50px;
-  font-size: 12px;
+  padding: 0 2px;
+  font-size: var(--text-xs);
 }
 
 .shell__section {
@@ -103,44 +121,31 @@
 
 /* Messages stay over the map, clear of its zoom buttons and of every other control. */
 .shell__toasts {
-  --fb-toast-bottom: 12px;
+  --fb-toast-bottom: calc(var(--bar-bottom) + 12px);
   grid-area: stage;
   contain: layout;
-  margin-right: 48px;
+  margin-right: calc(var(--bar-right) + 48px);
   z-index: var(--z-toast);
   pointer-events: none;
 }
 
-/* While something plays, the map has the stage to itself and nothing beside it gives the result away. */
-.shell__left > *,
-.shell__dock > * {
-  transition: opacity 300ms;
-}
-
-.is-presenting .shell__left > *,
-.is-presenting .shell__dock > * {
-  opacity: 0.08;
-}
-
+/* While something plays, the map has the whole width and nothing beside it gives the result away. */
+.is-presenting .shell__left,
+.is-presenting .shell__dock,
 .is-presenting .shell__sheet {
   visibility: hidden;
+  overflow: hidden;
 }
+
+.is-presenting:not(.shell--compact) > .stage { grid-column: 1 / -1; }
 
 /* The captions of the turn on screen need this space. */
 .shell__toasts.is-away {
   visibility: hidden;
 }
 
-.shell__toasts.is-raised {
-  --fb-toast-bottom: 200px;
-}
-
 .shell--compact .shell__toasts {
-  margin-right: 0;
-}
-
-.shell--compact .shell__toasts.is-raised {
-  --fb-toast-bottom: 48%;
+  margin-right: var(--bar-right);
 }
 
 /* Phones: the map fills the screen, sections slide up over its lower part. */
@@ -155,21 +160,37 @@
   z-index: var(--z-panel);
   display: flex;
   flex-direction: column;
-  max-height: 72%;
+  max-height: 78%;
   min-height: 0;
   background: var(--bg-panel);
   border-top: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
   box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
-  animation: sheet-in var(--dur) cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: sheet-in 220ms var(--ease);
 }
 
 .shell__sheet-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex: none;
-  padding: 4px 6px 0 16px;
+  padding: 6px 6px 0 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shell__sheet-head::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-dim);
+  opacity: 0.6;
 }
 
 .shell__sheet-head h2 {
@@ -180,6 +201,24 @@
   from { transform: translateY(60%); opacity: 0; }
 }
 
+/* A phone on its side: the sheet stands beside the map. */
 @media (max-height: 500px) {
-  .shell__sheet { max-height: 100%; }
+  .shell--compact { padding: 0 var(--safe-right) 0 var(--safe-left); }
+
+  .shell__sheet {
+    align-self: stretch;
+    justify-self: end;
+    width: min(58%, 460px);
+    max-height: 100%;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .shell__sheet-head { padding-top: 0; }
+  .shell__sheet-head::before { display: none; }
+
+  @keyframes sheet-in {
+    from { transform: translateX(40%); opacity: 0; }
+  }
 }

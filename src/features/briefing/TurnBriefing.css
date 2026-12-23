@@ -1,0 +1,199 @@
+.briefing {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 860px;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  color: var(--text);
+  text-align: left;
+  animation: briefing-open 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* A strip of cold paper, torn off at the bottom like a wire dispatch. */
+.briefing__head {
+  --tooth: 9px;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px calc(12px + var(--tooth));
+  background: linear-gradient(100deg, #e4ebef, #cfdae1);
+  color: #17233a;
+  clip-path: polygon(
+    0 0, 100% 0, 100% calc(100% - var(--tooth)), 95% 100%, 90% calc(100% - 5px), 84% 100%, 79% calc(100% - 7px),
+    73% 100%, 67% calc(100% - 4px), 60% 100%, 54% calc(100% - 7px), 48% 100%, 42% calc(100% - 5px), 36% 100%,
+    30% calc(100% - 7px), 24% 100%, 18% calc(100% - 4px), 12% 100%, 6% calc(100% - 7px), 0 100%
+  );
+}
+
+.briefing__head h2 { font-size: 28px; line-height: 1.1; font-weight: 800; }
+.briefing__head p { margin-top: 3px; font-size: 15px; color: #3d4c64; }
+
+.briefing__stamp {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  margin: -6px 0;
+  color: #b3261e;
+  rotate: -9deg;
+  mix-blend-mode: multiply;
+  animation: briefing-stamp 300ms cubic-bezier(0.3, 0, 0.6, 1) backwards;
+}
+
+.briefing__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 24px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  /* What runs on below fades out, so it is clear there is more to scroll to. */
+  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+}
+
+.briefing__body > * { flex: none; }
+
+.briefing__part { animation: briefing-part 360ms cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--order) * 100ms) backwards; }
+
+.briefing__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.briefing__columns.is-single { grid-template-columns: minmax(0, 1fr); }
+.briefing__columns h3 { margin-bottom: 8px; font-size: 17px; line-height: 1.3; }
+
+.briefing__link {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 600 14px/1 var(--font-ui);
+  text-shadow: 0 0 6px var(--bg-deep), 0 0 3px var(--bg-deep);
+  cursor: pointer;
+}
+.briefing__link:hover { color: var(--accent); }
+
+.briefing__foot {
+  flex: none;
+  padding: 12px 24px 14px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--line);
+}
+
+.briefing__hook {
+  --tone: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.briefing__hook.is-bad { --tone: var(--bad); }
+.briefing__hook.is-warn { --tone: var(--warn); }
+.briefing__hook.is-good { --tone: var(--good); }
+.briefing__hook > svg { flex: none; color: var(--tone); }
+.briefing__hook > div { flex: 1; min-width: 0; }
+.briefing__hook h3 { font-size: 17px; line-height: 1.25; color: var(--tone); }
+.briefing__hook p { font-size: 14px; line-height: 1.4; }
+
+.briefing__end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.briefing__end p { flex: 1; font-size: 14px; color: var(--text-dim); }
+
+.briefing__continue {
+  min-width: 190px;
+  min-height: 48px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.briefing__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes briefing-open { from { opacity: 0; transform: translateY(24px); } }
+@keyframes briefing-part { from { opacity: 0; transform: translateY(12px); } }
+@keyframes briefing-stamp {
+  from { opacity: 0; transform: scale(2.4) rotate(14deg); }
+  70% { opacity: 1; transform: scale(0.94); }
+}
+
+/* Completed early, or never started: everything is simply there. */
+.briefing.is-done .briefing__part,
+.briefing.is-done .briefing__stamp,
+.briefing.is-done .third__copy { animation: none; }
+.briefing.is-still { animation: none; }
+/* The dialog fades out as a copy of itself, which must not make an entrance again. */
+.dlg-gone .briefing,
+.dlg-gone .briefing * { animation: none; }
+
+@media (max-width: 767px), (max-height: 500px) {
+  /* The whole screen, whatever the dialog around it keeps as a margin. */
+  .briefing {
+    position: fixed;
+    inset: 0;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .briefing__head { padding: calc(8px + env(safe-area-inset-top)) 16px 17px; }
+  .briefing__head h2 { font-size: 22px; }
+  .briefing__head p { font-size: 14px; }
+  .briefing__stamp { width: 60px; height: 60px; }
+  .briefing__body { gap: 12px; padding: 8px 16px 14px; }
+  /* One column, and the powers come before the news. */
+  .briefing__columns { display: contents; }
+  .briefing__body > :first-child { order: 0; }
+  .briefing__news { order: 2; }
+  .briefing__columns > .briefing__part:first-child { order: 1; }
+  .briefing__columns > .briefing__part { order: 3; flex: none; }
+  .briefing__foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .briefing__hook { align-items: flex-start; gap: 10px; }
+  .briefing__hook h3 { font-size: 16px; }
+  .briefing__hook p { line-height: 1.3; }
+  .briefing__end { flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
+  .briefing__end p { flex: 1 0 100%; padding-left: 34px; line-height: 1.25; }
+  .briefing__end button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 8px; }
+  .briefing__end .briefing__continue { flex-grow: 1.3; }
+}
+
+/* A phone on its side has width to spare and no height. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .briefing__foot { display: flex; align-items: center; gap: 16px; }
+  .briefing__hook { flex: 1; align-items: center; }
+  .briefing__end { flex: none; margin: 0; max-width: 340px; }
+  .briefing__end p { padding: 0; }
+  .briefing__end button { padding: 0 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .briefing,
+  .briefing__part,
+  .briefing__stamp { animation: none; }
+}

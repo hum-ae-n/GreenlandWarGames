@@ -3,8 +3,9 @@ import type { LeaderId } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
 import { RULES, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
-import { goalProgress } from '../game/victory';
-import { nuclearStatus, standings } from './hud';
+import { claimableZones, threatsTo } from '../game/threats';
+import { goalProgress, standings } from '../game/victory';
+import { nuclearStatus, waitingFor } from './hud';
 
 export type AdviceTone = 'urgent' | 'warning' | 'chance' | 'plan';
 
@@ -16,6 +17,8 @@ export interface Advice {
   message: string;
   /** What to do about it, naming the place in the interface. */
   next: string;
+  /** The zone it is about, so the advisor can point at it. */
+  zoneId?: string;
 }
 
 /** Hawks phrase advice as strength, everyone else as caution. The facts are the same. */
@@ -45,8 +48,8 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
   const hawk = ADVISORS[me].temper === 'hawk';
   const { resources } = game.factions[me];
   const tips: Advice[] = [];
-  const say = (id: string, tone: AdviceTone, priority: number, message: string, next: string): void => {
-    tips.push({ id, tone, priority, message, next });
+  const say = (id: string, tone: AdviceTone, priority: number, message: string, next: string, zoneId?: string): void => {
+    tips.push({ id, tone, priority, message, next, zoneId });
   };
   const nameOf = (id: FactionId): string => FACTIONS[id].shortName;
 
@@ -84,23 +87,41 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
       'Calm the other side with a treaty.');
   }
 
+  const threats = threatsTo(game, me);
+  for (const threat of threats.slice(0, 2)) {
+    const danger = threat.level === 'danger';
+    say(`threat_${threat.zoneId}`, danger ? 'urgent' : 'warning', danger ? 98 : 76,
+      threat.reason,
+      danger
+        ? `Fortify ${game.zones[threat.zoneId].name} or move units there before you end the turn.`
+        : `Keep an eye on ${game.zones[threat.zoneId].name}. Units or a fortress there change their mind.`,
+      threat.zoneId);
+  }
+
   const table = standings(game);
   const leader = table[0];
   const mine = table.find(s => s.faction === me);
   if (mine && leader.faction !== me && leader.points > mine.points + LEAD_THAT_WORRIES) {
-    say('behind', 'warning', 78, `${leader.name} leads us by ${leader.points - mine.points} points.`,
+    say('behind', 'warning', 78, `${nameOf(leader.faction)} leads us by ${Math.round(leader.points - mine.points)} points.`,
       hawk ? 'Take a zone from them.' : 'Pressure or sanction them, and claim what is still free.');
   }
 
   for (const goal of goalProgress(session)) {
-    if (goal.type === 'points' || goal.progress < GOAL_IN_REACH) continue;
+    if (goal.type === 'points' || waitingFor(goal) || goal.progress < GOAL_IN_REACH) continue;
     say(`goal_${goal.type}`, 'chance', 60 + goal.progress / 4, `${goal.name} is within reach: ${goal.detail}.`, goal.howToWin);
   }
 
-  const free = Object.values(game.zones).filter(z => !z.controller);
-  if (free.length > 0 && game.turn <= 6) {
-    say('expand', 'plan', 74, `${free.length} zones still belong to no one, and our rivals are claiming them.`,
-      `Choose a dark zone on the map and claim it for ${RULES.zoneActionCosts.claim.ip} influence.`);
+  const claimable = claimableZones(game, me);
+  const price = RULES.zoneActionCosts.claim;
+  if (claimable.length > 0 && apOf(game, me) >= price.ap && resources.influencePoints >= price.ip) {
+    const [first, ...others] = claimable.map(id => game.zones[id].name);
+    // The opening move: nothing on the first turn is worth more than a zone nobody owns.
+    const opening = game.turn === 1;
+    say('expand', opening ? 'chance' : 'plan', opening ? 100 : 74,
+      others.length === 0 ? `${first} belongs to no one, and we can reach it.`
+        : `${first} and ${others.length} more ${others.length === 1 ? 'zone' : 'zones'} belong to no one, and we can reach them.`,
+      `${opening ? 'Start there: choose it' : 'Choose it'} on the map and claim it for ${price.ip} influence.`,
+      claimable[0]);
   }
   if (!tech.currentResearch && game.turn <= RULES.maxTurns - 4) {
     say('research', 'plan', 71, 'Our laboratories are idle. Technology pays off for the rest of the match.', 'Start a project in Technology.');
@@ -110,8 +131,8 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
   }
 
   const zone = selectedZone ? game.zones[selectedZone] : null;
-  if (zone && !zone.controller) {
-    say('zone_free', 'chance', 77, `${zone.name} is free to take.`, 'Claim it from the bar below the map.');
+  if (selectedZone && zone && claimable.includes(selectedZone)) {
+    say('zone_free', 'chance', 77, `${zone.name} is free to take.`, 'Claim it from its order bar.');
   } else if (zone?.controller && zone.controller !== me) {
     const level = relations.find(r => r.other === zone.controller)?.level;
     const friendly = level === 'cooperation' || level === 'competition';

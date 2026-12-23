@@ -16,7 +16,7 @@
   padding: 8px 8px 0;
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--tone) 34%, transparent));
   border-bottom: 3px solid var(--tone);
-  animation: leader-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: leader-in 420ms var(--ease);
 }
 
 .leader__portrait svg {
@@ -29,13 +29,13 @@
 
 .leader__speech h2 {
   color: var(--tone);
-  font-size: 18px;
+  font-size: var(--text-xl);
   line-height: 1.2;
 }
 
 .leader__title {
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--text-s);
 }
 
 .leader__line {
@@ -66,5 +66,18 @@
 
   .leader__line {
     margin: 10px 0 14px;
+  }
+}
+
+/* A phone on its side has little height: the line takes the width beside the portrait. */
+@media (max-height: 500px) {
+  .leader__portrait svg {
+    width: 88px;
+    height: 88px;
+  }
+
+  .leader__line {
+    margin: 6px 0 10px;
+    font-size: 18px;
   }
 }

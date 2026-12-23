@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **in-progress** (the log works; toasts flood after End Turn, ISS-156)
+**P0** · size **M** · round 1 · status: **done**
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -157,7 +157,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-010: A HUD that shows the game
 
-**P0** · size **L** · round 2 · status: **in-progress**
+**P0** · size **L** · round 2 · status: **done**
 
 - At 1366x768 with no scrolling the player sees: the map, turn and date, their resources with next-turn income, action points, tension with major rivals, victory progress and End Turn.
 - End Turn is pinned in one place and never moves.
@@ -196,7 +196,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-014: Plays well on a phone
 
-**P0** · size **L** · round 2 · status: **in-progress**
+**P0** · size **L** · round 2 · status: **done** (no real phone tried, ISS-152)
 
 - At 360x640, 390x844 and 844x390 a full match can be finished by touch. There is no horizontal page scroll and nothing is clipped.
 - Below 768 px the map fills the screen, zone details open as a bottom sheet, sections sit in a bottom tab bar and End Turn is always within thumb reach.
@@ -244,7 +244,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-019: Goals that end the game, and endings that are true
 
-**P0** · size **M** · round 1 · status: **done** (goal percentages still mislead, ISS-161)
+**P0** · size **M** · round 1 · status: **done**
 
 - One function decides the outcome after every turn and nuclear decision, stores it in state and is the only source for the end screen. Defeat is checked first.
 - Every victory type shown to the player can end a match. Multi-turn goals show "held 2 of 3 turns". None starts complete on turn 1.
@@ -265,7 +265,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-021: See the odds before you commit
 
-**P1** · size **M** · round 2 · status: **in-progress**
+**P1** · size **M** · round 2 · status: **done**
 
 - Before confirming, an action shows its cost, expected change, success chance and which rivals will object.
 - Operations show odds and the main factors for and against. Over 1,000 simulated battles, results match the shown odds within 5 points.
@@ -273,7 +273,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-022: Rivals that play the same game
 
-**P0** · size **M** · round 1 · status: **done** (attacks come without warning, ISS-160)
+**P0** · size **M** · round 1 · status: **done**
 
 - Rivals use the same costs, range, action points and tension effects as the player.
 - The adjacency map is built from hex positions, so every zone has neighbours and no unknown zone IDs remain (checked by a test).
@@ -283,7 +283,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-023: A nuclear ladder that means something
 
-**P0** · size **S** · round 1 · status: **done** (the tension number misleads, ISS-158)
+**P0** · size **S** · round 1 · status: **done**
 
 - No faction starts turn 1 or 2 at DEFCON 2 without a player or rival action causing it (0 of 200 simulated games per faction).
 - Readiness rises and falls with tension and is always visible with its cause.
@@ -362,7 +362,7 @@ One map worth staring at, one visual language.
 
 #### REQ-032: Map changes you can watch
 
-**P0** · size **M** · round 2 · status: **in-progress**
+**P0** · size **M** · round 2 · status: **done**
 
 - Units travel along a path between zones instead of jumping.
 - A captured zone's colour sweeps across it from the attacker's side and its border redraws.
@@ -379,7 +379,7 @@ One map worth staring at, one visual language.
 
 #### REQ-034: One visual language
 
-**P1** · size **M** · round 2 · status: **in-progress**
+**P1** · size **M** · round 2 · status: **done**
 
 - Colours, type sizes, spacing, layers and motion come from shared tokens. Each faction has the same colour and emblem everywhere.
 - Emoji used as interface icons are replaced by one pixel-style icon set, so Windows players see flags and icons correctly.
@@ -400,7 +400,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-036: Juice in proportion
 
-**P1** · size **M** · round 2 · status: **in-progress**
+**P1** · size **M** · round 2 · status: **done**
 
 - Changed resources count up or down with a floating number at the counter and at the zone.
 - Buttons, panels and cards have short, consistent transitions (150-300 ms).
@@ -409,7 +409,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-037: Sound for every meaningful moment
 
-**P1** · size **M** · round 2 · status: **in-progress**
+**P1** · size **M** · round 2 · status: **done**
 
 - Distinct synthesised sounds exist for: click, claim, move, battle, win, loss, money in, money out, alert, crisis, turn end, research, achievement, and victory and defeat stingers.
 - Sound starts after the first user gesture in Chromium, Firefox and Safari-class browsers.
@@ -433,7 +433,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-040: The Arctic on air
 
-**P1** · size **M** · round 2 · status: **in-progress**
+**P1** · size **M** · round 2 · status: **done**
 
 - Major events appear as a broadcast: lower-third banner, fictional outlet name, headline and small animated scene. Smaller ones run in a ticker.
 - At least three fictional outlets report the same event with a different slant.
@@ -454,7 +454,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-042: Turn summary and teaser
 
-**P1** · size **S** · round 2 · status: **in-progress**
+**P1** · size **S** · round 2 · status: **done**
 
 - After each turn a short summary shows the player's changes in resources, zones, points and rank, and each major rival's main move.
 - It ends with one line about something true and close, such as research due next turn or a rival one zone from a goal.
@@ -506,7 +506,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-048: Staged turn resolution
 
-**P0** · size **L** · round 2 · status: **in-progress**
+**P0** · size **L** · round 2 · status: **done**
 
 - End Turn plays an ordered sequence on the map: date and season card, each major rival's move, battles, world events, income, then the summary.
 - Each rival move brings the camera to its zone, shows the change and names who did it. Minor moves are grouped.

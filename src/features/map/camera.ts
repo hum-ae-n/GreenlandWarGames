@@ -55,8 +55,14 @@ export class Camera implements View {
     const old = this.fitZoom;
     this.w = w;
     this.h = h;
+    // A glide that is under way keeps its framing in the new size.
+    const ratio = this.fitZoom / old;
+    if (this.tween) {
+      this.tween.from.z *= ratio;
+      this.tween.to.z *= ratio;
+    }
     if (wasFit) this.set({ x: 0, y: 0, z: this.fitZoom });
-    else this.set({ x: this.x, y: this.y, z: (this.z / old) * this.fitZoom });
+    else this.set({ x: this.x, y: this.y, z: this.z * ratio });
     this.fitted = wasFit;
   }
 

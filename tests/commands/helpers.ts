@@ -59,6 +59,10 @@ export const commandSource = (seed: number) => {
       () => ({ type: 'resolve_crisis', choiceId: s.game.activeCrisis ? of(s.game.activeCrisis.choices).id : 'none' }),
       () => ({ type: 'resolve_nuclear', choice: of(['maintain', 'deescalate'] as const) }),
       () => ({ type: 'end_turn' }),
+      () => {
+        const offer = s.game.opportunities?.[0];
+        return { type: 'take_opportunity', opportunityId: offer?.id ?? 'none', optionId: offer ? of(offer.options).id : 'none' };
+      },
     ];
     return of(make)();
   };

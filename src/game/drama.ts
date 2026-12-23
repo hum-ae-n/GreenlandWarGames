@@ -3,6 +3,7 @@
 
 import type { FactionId, GameState, MapZone, NuclearReadinessLevel, TensionLevel } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
+import type { IconName } from '../ui/Icon';
 import { chance, nextId, pick } from './rng';
 import { RULES } from './rules';
 import { offCooldown, startCooldown } from './history';
@@ -798,7 +799,7 @@ export interface Achievement {
   id: string;
   name: string;
   description: string;
-  icon: string;
+  icon: IconName;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   reward: {
     influencePoints?: number;
@@ -813,7 +814,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'shadow_hunter',
     name: 'Shadow Hunter',
     description: 'Successfully tracked an enemy submarine without detection',
-    icon: '🦈',
+    icon: 'sonar',
     rarity: 'rare',
     reward: { influencePoints: 25 },
   },
@@ -821,7 +822,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'cold_war_veteran',
     name: 'Cold War Veteran',
     description: 'Completed a successful spy exchange',
-    icon: '🕵️',
+    icon: 'eye',
     rarity: 'rare',
     reward: { influencePoints: 20, legitimacy: 5 },
   },
@@ -829,7 +830,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'intelligence_coup',
     name: 'Intelligence Coup',
     description: 'Successfully extracted a high-value defector',
-    icon: '📋',
+    icon: 'files',
     rarity: 'epic',
     reward: { influencePoints: 40 },
   },
@@ -837,7 +838,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'arctic_investor',
     name: 'Arctic Investor',
     description: 'Secured major investment deal in the Arctic',
-    icon: '💰',
+    icon: 'coins',
     rarity: 'common',
     reward: { economicOutput: 30 },
   },
@@ -845,7 +846,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'indigenous_ally',
     name: 'Indigenous Ally',
     description: 'Built genuine partnership with Arctic indigenous peoples',
-    icon: '🤝',
+    icon: 'handshake',
     rarity: 'rare',
     reward: { legitimacy: 15, influencePoints: 15 },
   },
@@ -853,7 +854,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'first_blood',
     name: 'First Blood',
     description: 'Won your first military engagement',
-    icon: '⚔️',
+    icon: 'swords',
     rarity: 'common',
     reward: { influencePoints: 10 },
   },
@@ -861,7 +862,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'zone_conqueror',
     name: 'Zone Conqueror',
     description: 'Captured 3 zones from enemy factions',
-    icon: '🏴',
+    icon: 'flag',
     rarity: 'rare',
     reward: { influencePoints: 30, economicOutput: 20 },
   },
@@ -869,7 +870,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'nuclear_brinksman',
     name: 'Nuclear Brinksman',
     description: 'Reached Crisis tension level and de-escalated',
-    icon: '☢️',
+    icon: 'nuclear',
     rarity: 'epic',
     reward: { legitimacy: 20, influencePoints: 25 },
   },
@@ -877,7 +878,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'arctic_hegemon',
     name: 'Arctic Hegemon',
     description: 'Control more than 50% of Arctic zones',
-    icon: '👑',
+    icon: 'crown',
     rarity: 'legendary',
     reward: { influencePoints: 50, economicOutput: 50, legitimacy: 20 },
   },
@@ -885,7 +886,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'peacemaker',
     name: 'Peacemaker',
     description: 'Maintained Cooperation with all factions for 5 turns',
-    icon: '🕊️',
+    icon: 'dove',
     rarity: 'epic',
     reward: { legitimacy: 30 },
   },
@@ -893,7 +894,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
     id: 'climate_hero',
     name: 'Climate Champion',
     description: 'Led a major climate emergency relief effort',
-    icon: '🌍',
+    icon: 'world',
     rarity: 'rare',
     reward: { legitimacy: 20, influencePoints: 20 },
   },
@@ -1056,6 +1057,20 @@ const LEVEL_INDEX: Record<TensionLevel, number> = {
  * A level change moves the value to 50 of the next level, so the number never jumps.
  */
 export const tensionHeat = (level: TensionLevel, value: number): number => LEVEL_INDEX[level] * 50 + value - 50;
+
+const HEAT_MIN = -50;
+const HEAT_RANGE = 300;
+
+/**
+ * The tension number every player reads: 0 is calm cooperation, 100 is open conflict at its peak.
+ * It runs through all five levels, so worse is always a higher number.
+ */
+export const tensionPercent = (level: TensionLevel, value: number): number =>
+  Math.max(0, Math.min(100, Math.round(((tensionHeat(level, value) - HEAT_MIN) / HEAT_RANGE) * 100)));
+
+/** A change in stored tension on the same 0 to 100 scale. Never rounds a real change away. */
+export const tensionStep = (change: number): number =>
+  change === 0 ? 0 : Math.sign(change) * Math.max(1, Math.round((Math.abs(change) / HEAT_RANGE) * 100));
 
 /** The hottest relation between the player and a nuclear power. It alone sets the readiness target. */
 export const nuclearHeat = (state: GameState): { heat: number; rival: FactionId | null } => {

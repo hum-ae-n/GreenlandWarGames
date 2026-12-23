@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
-import { FACTION_VISUALS, UNCLAIMED_COLOR } from '../../ui/factionVisuals';
+import { FACTION_VISUALS, UNCLAIMED_COLOR, factionColor } from '../../ui/factionVisuals';
 import { spriteUrl } from './sprites';
 import type { SpriteName } from './sprites';
 
@@ -11,10 +11,19 @@ interface MapLegendProps {
   startOpen: boolean;
 }
 
+/** Marks that are drawn, not sprites. Each has a shape of its own. */
+const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
+  { id: 'claim', label: 'You can claim' },
+  { id: 'watch', label: 'Rivals in reach' },
+  { id: 'danger', label: 'Attack expected', icon: 'strike' },
+  { id: 'storm', label: 'Closed by weather', icon: 'storm' },
+];
+
+const HEX = '8,1 15,4.8 15,11.2 8,15 1,11.2 1,4.8';
+
 const SYMBOLS: { icon: SpriteName; label: string }[] = [
   { icon: 'choke', label: 'Chokepoint' },
   { icon: 'shield', label: 'Garrison' },
-  { icon: 'contact', label: 'Unknown forces' },
   { icon: 'oil', label: 'Oil' },
   { icon: 'gas', label: 'Gas' },
   { icon: 'minerals', label: 'Minerals' },
@@ -59,6 +68,16 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
             )}
           </ul>
           <ul className="map-legend__symbols">
+            {MARKS.map(m => (
+              <li key={m.id}>
+                {m.icon ? <img src={spriteUrl(m.icon)} alt="" /> : (
+                  <svg className={`map-legend__mark is-${m.id}`} viewBox="0 0 16 16" aria-hidden="true">
+                    <polygon points={HEX} style={m.id === 'claim' ? { stroke: factionColor(gameState.playerFaction) } : undefined} />
+                  </svg>
+                )}
+                <span>{m.label}</span>
+              </li>
+            ))}
             {SYMBOLS.map(s => (
               <li key={s.icon}>
                 <img src={spriteUrl(s.icon)} alt="" />

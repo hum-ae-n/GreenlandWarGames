@@ -1,9 +1,10 @@
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
+import type { MarkState } from './marks';
 import type { Scene, UnitGroup, ZoneView } from './scene';
 import { drawSprite } from './sprites';
 import type { ResourceKey } from './sprites';
-import { clamp, mix } from './util';
+import { TAU, clamp, mix } from './util';
 import type { Vec } from './util';
 
 /** Two-line names, and a short form for small screens. */
@@ -66,7 +67,7 @@ export const outlined = (
   ctx.fillText(text, x, y);
 };
 
-const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void => {
+const plate = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void => {
   ctx.beginPath();
   ctx.rect(x + 1, y, w - 2, h);
   ctx.rect(x, y + 1, w, h - 2);
@@ -98,7 +99,7 @@ const drawGarrison = (ctx: CanvasRenderingContext2D, v: ZoneView, x: number, y: 
   ctx.font = `800 ${size}px ${FONT}`;
   const w = ctx.measureText(text).width + size * 1.75;
   const h = Math.round(size * 1.5);
-  pill(ctx, x, y - h / 2, w, h);
+  plate(ctx, x, y - h / 2, w, h);
   ctx.fillStyle = mix(color, '#050d18', 0.72);
   ctx.fill();
   ctx.fillStyle = color;
@@ -116,13 +117,31 @@ const garrisonWidth = (ctx: CanvasRenderingContext2D, v: ZoneView, size: number)
   return ctx.measureText(`${FACTION_VISUALS[v.owner].code} ${v.visible ? v.garrison : '?'}`).width + size * 1.75;
 };
 
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number): void => {
+/** A round marker on the rim of a zone. */
+const drawBadge = (ctx: CanvasRenderingContext2D, name: 'storm' | 'strike', color: string, x: number, y: number, radius: number): void => {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, TAU);
+  ctx.fillStyle = 'rgba(4,10,20,0.94)';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.5, radius * 0.14);
+  ctx.stroke();
+  drawSprite(ctx, name, undefined, x, y, radius * 1.4);
+};
+
+/** Zones on a small map have no room for more than a name, a unit and the garrison. */
+const ICON_FROM = 58;
+
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean): void => {
   const { zone } = v;
   const low = r < 50;
   const high = r > 105;
   const names = NAMES[zone.id];
 
   if (zone.type === 'chokepoint') drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
+  // Upper corners: weather on the right, an announced attack on the left.
+  if (v.blocked) drawBadge(ctx, 'storm', '#cfe6f2', at.x + r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
+  if (attacked) drawBadge(ctx, 'strike', '#ff564a', at.x - r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
 
   // Name: shrinks until the longest line fits the hex at that height.
   const lines = low ? [names?.short ?? splitName(zone.name)[0]] : (names?.lines ?? splitName(zone.name));
@@ -140,43 +159,42 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number
     outlined(ctx, l, at.x, y, v.owner ? '#ffffff' : '#e3f3fb', Math.max(2.5, size * 0.28));
   });
 
-  // Units, or an unknown contact when the zone is in the fog. Submerged rivals never show their type.
+  // Units. In the fog there is nothing to see, and nothing to say so on every zone.
   const groups = v.groups;
-  if (groups.length > 0) {
+  if (groups.length > 0 && v.visible) {
     const y = at.y + r * 0.06;
-    if (!v.visible) {
-      drawSprite(ctx, 'contact', '#9db4c8', at.x, y, clamp(r * 0.32, 15, 50));
-    } else {
-      const max = low ? 1 : groups.length > 3 ? 3 : groups.length;
-      const w = low ? 23 : clamp(r * (max === 3 ? 0.46 : 0.54), 24, 84);
-      groups.slice(0, max).forEach((g, i) => {
-        drawUnit(ctx, g, at.x + (i - (max - 1) / 2) * w * 1.13, y, w);
-      });
-      if (groups.length > max) {
-        ctx.font = `800 ${clamp(r * 0.13, 8, 14)}px ${FONT}`;
-        ctx.textAlign = 'left';
-        outlined(ctx, `+${groups.length - max}`, at.x + (max / 2) * w * 1.13 - 1, y + 1, '#ffffff');
-      }
+    const max = low ? 1 : groups.length > 3 ? 3 : groups.length;
+    const w = low ? 23 : clamp(r * (max === 3 ? 0.46 : 0.54), 24, 84);
+    groups.slice(0, max).forEach((g, i) => {
+      drawUnit(ctx, g, at.x + (i - (max - 1) / 2) * w * 1.13, y, w);
+    });
+    if (groups.length > max) {
+      ctx.font = `800 ${clamp(r * 0.13, 8, 14)}px ${FONT}`;
+      ctx.textAlign = 'left';
+      outlined(ctx, `+${groups.length - max}`, at.x + (max / 2) * w * 1.13 - 1, y + 1, '#ffffff');
     }
   }
 
   // Bottom row: garrison badge, then the richest resources.
   const y = at.y + r * (low ? 0.56 : 0.58);
   const bs = low ? 8 : clamp(r * 0.13, 8.5, 15);
+  // The garrison of a zone in the fog is only a question mark, so it waits until someone asks.
+  const pill = v.visible || asked;
   if (low) {
-    const w = garrisonWidth(ctx, v, bs);
-    drawGarrison(ctx, v, at.x - w / 2, y, bs);
+    if (pill) drawGarrison(ctx, v, at.x - garrisonWidth(ctx, v, bs) / 2, y, bs);
     return;
   }
-  const rich = RESOURCES.filter(k => zone.resources[k] >= (high ? 1 : 5))
+  const icon = clamp(r * 0.25, 15, 36);
+  const step = icon + (high ? bs * 1.25 : r * 0.06);
+  const gw = pill ? garrisonWidth(ctx, v, bs) : 0;
+  // As many as fit into the narrow foot of the hex, richest first.
+  const fit = Math.floor((r * 1.3 - gw) / step);
+  const rich = r < ICON_FROM ? [] : RESOURCES.filter(k => zone.resources[k] >= (high ? 1 : 5))
     .sort((a, b) => zone.resources[b] - zone.resources[a])
-    .slice(0, v.owner ? 2 : 3);
-  const icon = clamp(r * 0.165, 10, 24);
-  const step = icon + (high ? bs * 1.25 : r * 0.05);
-  const gw = garrisonWidth(ctx, v, bs);
-  const gap = gw > 0 && rich.length > 0 ? r * 0.08 : 0;
-  let x = at.x - (gw + gap + rich.length * step - (high ? 0 : r * 0.05)) / 2;
-  x += drawGarrison(ctx, v, x, y, bs) + gap;
+    .slice(0, clamp(fit, 0, pill && v.owner ? 2 : 3));
+  const gap = gw > 0 && rich.length > 0 ? r * 0.06 : 0;
+  let x = at.x - (gw + gap + rich.length * step - (high ? 0 : r * 0.06)) / 2;
+  if (pill) x += drawGarrison(ctx, v, x, y, bs) + gap;
   rich.forEach(k => {
     drawSprite(ctx, k, undefined, x + icon / 2, y, icon);
     if (high) {
@@ -189,7 +207,7 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number
 };
 
 /** Names, units and icons, in screen pixels so that they stay crisp and readable at every zoom. */
-export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number): void => {
+export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, marks: MarkState): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -198,6 +216,8 @@ export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
   scene.views().forEach(v => {
     const at = cam.toScreen(v.geo.c);
     if (at.x < -r || at.y < -r || at.x > cam.w + r || at.y > cam.h + r) return;
-    drawZone(ctx, v, { x: Math.round(at.x), y: Math.round(at.y) }, r);
+    drawZone(ctx, v, { x: Math.round(at.x), y: Math.round(at.y) }, r,
+      v.geo.id === marks.hovered || v.geo.id === marks.selected,
+      marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'));
   });
 };

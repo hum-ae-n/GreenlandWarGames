@@ -1,4 +1,5 @@
 import type { ActionCategory, FactionId, GameState, Resources } from '../types/game';
+import { tensionStep } from './drama';
 import { emit } from './events';
 import { chance } from './rng';
 import { treatyOdds } from './reputation';
@@ -38,21 +39,24 @@ const EXPOSURE_CHANCE = 35;
 const BASE_GARRISON = 6;
 const GARRISON_CAP = 30;
 
+/** Tension changes, on the 0 to 100 scale the player reads. */
+const step = (change: number): string => signed(tensionStep(change));
+
 export const GAME_ACTIONS: PolicyAction[] = [
   {
     id: 'propose_treaty', name: 'Propose treaty', category: 'diplomatic',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 50,
-    description: `If signed: ${TREATY_TENSION} tension and a treaty on record. If refused, you keep the influence.`,
+    description: `If signed: ${step(TREATY_TENSION)} tension and a treaty on record. If refused, you keep the influence.`,
   },
   {
     id: 'arctic_council_motion', name: 'Arctic Council motion', category: 'diplomatic',
     cost: { ip: 25 }, needsTarget: true, minLegitimacy: 60,
-    description: 'Settle a question in the open: +6 legitimacy and -8 tension.',
+    description: `Settle a question in the open: +6 legitimacy and ${step(-8)} tension.`,
   },
   {
     id: 'diplomatic_protest', name: 'Diplomatic protest', category: 'diplomatic',
     cost: { ip: 10 }, needsTarget: true,
-    description: 'They lose 5 legitimacy, you gain 2. +5 tension.',
+    description: `They lose 5 legitimacy, you gain 2. ${step(5)} tension.`,
   },
   {
     id: 'resource_extraction', name: 'Develop oil and gas field', category: 'economic',
@@ -72,12 +76,12 @@ export const GAME_ACTIONS: PolicyAction[] = [
   {
     id: 'naval_patrol', name: 'Naval patrol', category: 'military',
     cost: { eo: 15, ip: 5 }, needsTarget: true,
-    description: '+6 readiness. +8 tension with the rival you shadow.',
+    description: `+6 readiness. ${step(8)} tension with the rival you shadow.`,
   },
   {
     id: 'military_exercise', name: 'Military exercise', category: 'military',
     cost: { eo: 25, ip: 15 }, needsTarget: true, minLegitimacy: 40,
-    description: '+10 readiness and +5 experience for every unit. +15 tension with the rival it is aimed at.',
+    description: `+10 readiness and +5 experience for every unit. ${step(15)} tension with the rival it is aimed at.`,
   },
   {
     id: 'base_expansion', name: 'Expand base', category: 'military',
@@ -87,7 +91,7 @@ export const GAME_ACTIONS: PolicyAction[] = [
   {
     id: 'show_of_force', name: 'Show of force', category: 'military',
     cost: { eo: 20, ip: 25 }, needsTarget: true,
-    description: 'They lose 15 influence and 10 readiness. +25 tension and -5 legitimacy for you.',
+    description: `They lose 15 influence and 10 readiness. ${step(25)} tension and -5 legitimacy for you.`,
   },
   {
     id: 'intelligence_gathering', name: 'Intelligence operation', category: 'covert',
@@ -97,7 +101,7 @@ export const GAME_ACTIONS: PolicyAction[] = [
   {
     id: 'influence_campaign', name: 'Influence campaign', category: 'covert',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 30,
-    description: `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and +15 tension.`,
+    description: `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
   },
 ];
 

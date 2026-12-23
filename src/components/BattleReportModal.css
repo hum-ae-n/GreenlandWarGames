@@ -1,105 +1,60 @@
 /* Content only: the modal host draws the backdrop. */
 .battle-report {
   --battle-tone: var(--accent);
-  box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; width: min(100%, 580px); padding-bottom: 20px; overflow: hidden;
-  color: var(--text); font: 14px/1.5 var(--font-ui); background: var(--bg-panel);
+  box-sizing: border-box; display: flex; flex-direction: column; width: min(100%, 720px); max-height: calc(100dvh - 24px); margin-inline: auto; overflow: hidden;
+  color: var(--text); font: 15px/1.45 var(--font-ui); background: var(--bg-panel);
   border: 1px solid color-mix(in srgb, var(--battle-tone) 55%, var(--line)); border-radius: 12px;
   box-shadow: 0 0 70px color-mix(in srgb, var(--battle-tone) 22%, transparent);
+  transition: border-color 400ms, box-shadow 400ms;
 }
 .battle-won { --battle-tone: var(--good); }
 .battle-lost { --battle-tone: var(--bad); }
 .battle-report :is(h2, h3, p, ul) { margin: 0; padding: 0; }
 .battle-report ul { list-style: none; }
-.battle-report > :not(.battle-stage) { margin-inline: 20px; }
+.battle-report > .bstage { flex: none; }
 
-/* --- the scene --- */
-.battle-stage {
-  position: relative; display: grid; grid-template-columns: 1fr 70px 1fr; align-items: end; min-height: 176px; padding: 18px 20px 14px; overflow: hidden;
-  background:
-    linear-gradient(0deg, #17324a 0 26px, transparent 26px),
-    radial-gradient(120% 90% at 50% 100%, #28506f, transparent 70%),
-    linear-gradient(180deg, #071426, #10283f);
-  animation: battle-shake 380ms 620ms linear;
-}
-.battle-stage::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  background: radial-gradient(circle at 50% 66%, #fff 0, #ffd58a 14%, transparent 46%); animation: battle-flash 520ms 600ms ease-out;
-}
-.battle-side { position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; color: var(--battle-faction); }
-.battle-side strong { font-size: 18px; line-height: 1.2; }
-.battle-role { margin-bottom: 14px; font-size: 12.5px; color: var(--text-dim); }
-.battle-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; min-height: 60px; }
-.battle-attacker { animation: battle-from-left 560ms cubic-bezier(.2, .8, .3, 1) both; }
-.battle-defender { align-items: flex-end; text-align: right; animation: battle-from-right 560ms cubic-bezier(.2, .8, .3, 1) both; }
-.battle-defender .battle-line { justify-content: flex-end; }
-.battle-defender .battle-unit img { transform: scaleX(-1); }
-.battle-garrison { font-size: 13px; font-weight: 600; }
-.battle-unit { position: relative; display: block; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
-.battle-hurt { animation: battle-hurt 420ms calc(720ms + var(--battle-i) * 60ms) linear both; }
-.battle-dead { opacity: .4; animation: battle-sink 700ms calc(760ms + var(--battle-i) * 80ms) ease-in both; }
-.battle-dead::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: 3px; background: var(--bad); transform: rotate(-24deg); }
+.battle-body { flex: 1; display: grid; align-content: start; gap: 12px; min-height: 0; padding: 14px 20px 4px; overflow-y: auto; }
+.battle-verdict h2 { font: 800 clamp(22px, 5vw, 28px)/1.15 var(--font-ui); color: var(--battle-tone); text-wrap: balance; animation: battle-rise 300ms ease-out; }
+.battle-verdict p { margin-top: 3px; }
 
-.battle-clash { position: relative; align-self: stretch; }
-.battle-clash i { position: absolute; left: -60%; width: 34px; height: 2px; border-radius: 2px; background: #ffe2a6; opacity: 0; animation: battle-tracer 260ms ease-in 2; }
-.battle-clash i:nth-child(1) { bottom: 26px; animation-delay: 380ms; }
-.battle-clash i:nth-child(2) { bottom: 38px; animation-delay: 460ms; }
-.battle-clash i:nth-child(3) { bottom: 48px; animation-delay: 530ms; }
-/* The front line ends on the loser's side. */
-.battle-clash b { position: absolute; bottom: 0; left: 50%; width: 3px; height: 74px; background: linear-gradient(0deg, var(--battle-tone), transparent); transform: translateX(-34px); animation: battle-front 700ms 640ms cubic-bezier(.3, 1.4, .4, 1) both; }
-.battle-broke .battle-clash b { transform: translateX(34px); }
+.battle-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.battle-losses { min-width: 0; }
+.battle-losses h3 { margin-bottom: 4px; padding-bottom: 4px; font-size: 14px; color: var(--battle-faction); border-bottom: 1px solid var(--line); }
+.battle-losses li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 14px; }
+.battle-losses li > span { flex: 1; min-width: 0; line-height: 1.2; }
+.battle-losses b { font: 700 15px/1.2 var(--font-mono); color: var(--warn); animation: battle-pop 300ms cubic-bezier(.2, 1.6, .4, 1); }
+.battle-losses .battle-unhurt { font: 14px/1.2 var(--font-ui); color: var(--text-dim); }
+.battle-losses .battle-destroyed { font-family: var(--font-ui); color: var(--bad); }
 
-/* --- the words --- */
-.battle-verdict { animation: battle-stamp 420ms 900ms cubic-bezier(.2, 1.3, .4, 1) both; }
-.battle-verdict h2 { font: 800 clamp(24px, 6vw, 34px)/1.1 var(--font-ui); color: var(--battle-tone); text-wrap: balance; }
-.battle-verdict p { margin-top: 6px; font-size: 15px; }
-.battle-chance { display: grid; gap: 6px; font-size: 13px; color: var(--text-dim); }
-.battle-chance > div { height: 6px; overflow: hidden; background: var(--bg-deep); border-radius: 3px; }
-.battle-chance i { display: block; height: 100%; background: var(--battle-tone); transform-origin: left; animation: battle-grow 600ms 1050ms ease-out both; }
-.battle-surprise { padding: 11px 14px; background: color-mix(in srgb, var(--warn) 14%, var(--bg-raised)); border-radius: var(--radius); animation: battle-rise 380ms 1150ms ease-out both; }
-.battle-surprise strong { color: var(--warn); font-size: 15px; }
+.battle-after { display: grid; gap: 6px; font-size: 14px; color: var(--text-dim); animation: battle-rise 360ms ease-out; }
+/* Keeps its place while the scene plays, so nothing jumps under the pointer. */
+.battle-pending { visibility: hidden; animation: none; }
+.battle-surprise { padding: 9px 12px; color: var(--text); background: color-mix(in srgb, var(--warn) 14%, var(--bg-raised)); border-radius: var(--radius); }
+.battle-surprise strong { color: var(--warn); }
 .battle-lucky { background: color-mix(in srgb, var(--good) 14%, var(--bg-raised)); }
 .battle-lucky strong { color: var(--good); }
 .battle-unlucky { background: color-mix(in srgb, var(--bad) 14%, var(--bg-raised)); }
 .battle-unlucky strong { color: var(--bad); }
-
-.battle-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; animation: battle-rise 380ms 1250ms ease-out both; }
-.battle-losses h3 { margin-bottom: 4px; padding-bottom: 4px; font-size: 14px; color: var(--battle-faction); border-bottom: 1px solid var(--line); }
-.battle-losses p { font-size: 13px; color: var(--text-dim); }
-.battle-losses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; padding: 2px 0; font-size: 13.5px; }
-.battle-losses b { font-family: var(--font-mono); }
-.battle-losses .battle-destroyed { font-family: var(--font-ui); color: var(--bad); }
-
-.battle-foot { display: grid; gap: 10px; font-size: 13.5px; color: var(--text-dim); animation: battle-rise 380ms 1350ms ease-out both; }
 .battle-price { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--warn); font-weight: 600; }
 .battle-price:empty { display: none; }
-.battle-continue { min-height: 48px; font: 700 15px var(--font-ui); color: var(--bg-deep); background: var(--battle-tone); border: 0; border-radius: var(--radius); cursor: pointer; transition: transform var(--dur-fast), filter var(--dur-fast); }
+
+.battle-scene { flex: none; }
+.battle-foot { flex: none; display: grid; padding: 10px 20px 18px; }
+.battle-continue { min-height: 48px; font: 700 16px var(--font-ui); color: var(--bg-deep); background: var(--battle-tone); border: 0; border-radius: var(--radius); cursor: pointer; transition: transform var(--dur-fast), filter var(--dur-fast), background 400ms; }
 .battle-continue:hover { filter: brightness(1.1); }
 .battle-continue:active { transform: scale(.98); }
 .battle-continue:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 @media (max-width: 480px) {
-  .battle-stage { grid-template-columns: 1fr 34px 1fr; padding-inline: 14px; }
-  .battle-report > :not(.battle-stage) { margin-inline: 14px; }
+  .battle-body { padding: 12px 14px 4px; }
+  .battle-foot { padding: 8px 14px 14px; }
   .battle-columns { gap: 14px; }
-  .battle-clash b { transform: translateX(-17px); }
-  .battle-broke .battle-clash b { transform: translateX(17px); }
 }
 
-@keyframes battle-from-left { from { opacity: 0; transform: translateX(-70px); } }
-@keyframes battle-from-right { from { opacity: 0; transform: translateX(70px); } }
-@keyframes battle-tracer { 0% { opacity: 0; transform: translateX(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateX(120px); } }
-@keyframes battle-flash { 0% { opacity: 0; } 18% { opacity: .85; } 100% { opacity: 0; } }
-@keyframes battle-shake { 20% { transform: translate(-5px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, 1px); } 80% { transform: translate(2px, 0); } }
-@keyframes battle-hurt { 30% { transform: translateY(-4px) rotate(-6deg); } 65% { transform: translateY(1px) rotate(4deg); } }
-@keyframes battle-sink { from { opacity: 1; transform: none; } 60% { opacity: .8; transform: translateY(5px) rotate(12deg); } to { opacity: .4; transform: none; } }
-@keyframes battle-front { from { transform: translateX(0) scaleY(.2); } }
-@keyframes battle-stamp { from { opacity: 0; transform: scale(1.25); } }
 @keyframes battle-rise { from { opacity: 0; transform: translateY(10px); } }
-@keyframes battle-grow { from { transform: scaleX(0); } }
+@keyframes battle-pop { from { opacity: 0; transform: scale(1.7); } }
 
-.battle-noflash .battle-stage::after { display: none; }
-.battle-noshake .battle-stage { animation: none; }
-.battle-still, .battle-still *, .battle-still *::after { animation: none !important; transition: none !important; }
+.battle-still, .battle-still * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .battle-report, .battle-report *, .battle-report *::after { animation: none !important; transition: none !important; }
+  .battle-report, .battle-report * { animation: none !important; transition: none !important; }
 }

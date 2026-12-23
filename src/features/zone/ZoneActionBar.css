@@ -6,7 +6,7 @@
   border-top: 2px solid var(--zone-owner);
 }
 .zone-bar-layout {
-  display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 14px; padding: 8px 12px;
+  display: grid; grid-template-columns: 214px minmax(0, 1fr); gap: 12px; padding: 8px 12px;
   animation: zone-bar-in var(--dur) ease-out;
 }
 @keyframes zone-bar-in { from { opacity: 0; transform: translateY(10px); } }
@@ -19,49 +19,49 @@
   color: var(--text-dim); background: none; border: 0; border-radius: var(--radius); cursor: pointer;
 }
 .zone-close:hover { color: var(--text); }
-.zone-owner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; }
+.zone-owner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; }
 .zone-owner { font-weight: 700; color: var(--zone-owner); }
 .zone-type { color: var(--text-dim); }
 .zone-stats { display: flex; flex-wrap: wrap; gap: 2px 9px; margin: 0; padding: 0; list-style: none; }
 .zone-stats li {
   display: inline-flex; align-items: center; gap: 3px;
-  font: 600 12px/1.5 var(--font-mono); color: var(--text);
+  font: 600 14px/1.5 var(--font-mono); color: var(--text);
 }
 .zone-stats .zone-icon { color: var(--text-dim); }
-.zone-units { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 12px; color: var(--text-dim); }
+.zone-units { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 14px; color: var(--text-dim); }
 .zone-unit-count { white-space: nowrap; }
 .zone-warn { color: var(--warn); }
 .zone-good { color: var(--good); }
 
-.zone-orders {
-  display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
-  scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 1px 2px 3px;
-}
+/* Every order is in view: the cards wrap and nothing lies on top of anything else. */
+.zone-orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); align-content: start; gap: 6px; min-width: 0; }
 .zone-order {
-  flex: 1 0 156px; max-width: 230px; min-height: 108px;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 9px 10px;
+  min-width: 0; min-height: 96px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 7px 8px;
   text-align: left; color: var(--text); font-family: var(--font-ui); cursor: pointer;
   background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius);
   transition: transform var(--dur-fast), border-color var(--dur-fast), background var(--dur-fast);
 }
-.zone-order .zone-costs { margin-top: auto; }
+.zone-order .zone-cost-line { margin-top: auto; }
 .zone-order:not(:disabled):hover { border-color: var(--accent); transform: translateY(-2px); }
 .zone-order:not(:disabled):active { transform: scale(.97); }
 .zone-order:disabled { cursor: not-allowed; background: transparent; border-style: dashed; }
 .zone-order:disabled .zone-order-name { color: var(--text-dim); }
-.zone-order:disabled .zone-costs { opacity: .65; }
-.zone-order-name { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+.zone-order:disabled .zone-cost-line { opacity: .65; }
+.zone-order-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; line-height: 1.25; }
 .zone-order-name .zone-icon { color: var(--accent); }
 .zone-order:disabled .zone-icon { color: inherit; }
-.zone-order-effect { font-size: 12px; line-height: 1.35; color: var(--text-dim); }
-.zone-order-reason { font-size: 12px; line-height: 1.35; color: var(--warn); }
-/* Always in view, even when the other orders scroll. */
-.zone-order-plan { position: sticky; right: -2px; box-shadow: -10px 0 14px var(--bg-panel); border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
+.zone-order-effect { font-size: 14px; line-height: 1.35; color: var(--text-dim); }
+.zone-order-reason { font-size: 14px; line-height: 1.35; color: var(--warn); }
+.zone-order-plan { border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
 .zone-order-plan .zone-order-name, .zone-order-plan .zone-icon { color: var(--bad); }
 .zone-order-plan:not(:disabled):hover { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--bg-raised)); }
 
+.zone-pointless { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.35; color: var(--text-dim); }
+.zone-pointless b { font-weight: 600; }
+
 .zone-report {
-  flex: 0 0 330px; max-height: 122px; overflow-y: auto; padding: 7px 10px; font-size: 12px; line-height: 1.35;
+  grid-column: 1 / -1; max-height: 108px; overflow-y: auto; padding: 7px 10px; font-size: 14px; line-height: 1.35;
   background: var(--bg-deep); border-radius: var(--radius); scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .zone-report strong { color: var(--accent); }
@@ -80,10 +80,8 @@
 /* Narrow containers: phones, or a map squeezed between open panels. */
 @container (max-width: 640px) {
   .zone-bar-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .zone-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
-  .zone-order { max-width: none; min-height: 88px; }
-  .zone-order-plan { position: static; box-shadow: none; }
-  .zone-report { grid-column: 1 / -1; max-height: none; }
+  .zone-orders { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .zone-report { max-height: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

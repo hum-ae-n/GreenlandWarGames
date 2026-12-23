@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { GameEvt } from '../../game/events';
-import { actorCode, edgeColor, KIND_LABEL } from './kinds';
+import { Icon } from '../../ui/Icon';
+import { actorCode, edgeColor, filterOf, KIND_LABEL } from './kinds';
 import './TurnLog.css';
 
 export interface TurnLogProps {
   log: GameEvt[];
   currentTurn: number;
   onZoneFocus?(zoneId: string): void;
+  /** When given, every finished turn has a button to its front page. */
+  onOpenFrontPage?(turn: number): void;
 }
 
 type Filter = 'all' | GameEvt['scope'];
@@ -62,12 +65,15 @@ function Entry({ evt, onZoneFocus }: { evt: GameEvt; onZoneFocus?(zoneId: string
   );
 }
 
-export function TurnLog({ log, currentTurn, onZoneFocus }: TurnLogProps) {
+export function TurnLog({ log, currentTurn, onZoneFocus, onOpenFrontPage }: TurnLogProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const groups = useMemo(
-    () => byTurn(filter === 'all' ? log : log.filter(evt => evt.scope === filter)),
+    () => byTurn(filter === 'all' ? log : log.filter(evt => filterOf(evt) === filter)),
     [log, filter],
   );
+
+  // The turn stops counting when the match ends, so the last one is finished although it is still current.
+  const over = useMemo(() => log.some(evt => evt.kind === 'end'), [log]);
 
   return (
     <section className="fb-log" aria-label="Match log">
@@ -85,6 +91,16 @@ export function TurnLog({ log, currentTurn, onZoneFocus }: TurnLogProps) {
             <h3>
               Turn {turn}
               {turn === currentTurn && <span className="fb-log-now">This turn</span>}
+              {onOpenFrontPage && (turn < currentTurn || over) && (
+                <button
+                  type="button"
+                  className="fb-log-page"
+                  aria-label={`Front page of turn ${turn}`}
+                  onClick={() => onOpenFrontPage(turn)}
+                >
+                  <Icon name="news" size={16} />Front page
+                </button>
+              )}
             </h3>
             <ul>
               {entries.map(evt => <Entry key={evt.id} evt={evt} onZoneFocus={onZoneFocus} />)}

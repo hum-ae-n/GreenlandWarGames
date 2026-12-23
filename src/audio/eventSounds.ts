@@ -6,7 +6,8 @@ import type { Voice } from './ChiptuneEngine';
 export type SoundId =
   | 'click' | 'claim' | 'capture' | 'move' | 'battleWon' | 'battleLost' | 'build' | 'deal'
   | 'refusal' | 'moneyIn' | 'moneyOut' | 'alert' | 'crisis' | 'nuclear' | 'research'
-  | 'intel' | 'achievement' | 'turnEnd' | 'victory' | 'defeat';
+  | 'intel' | 'achievement' | 'turnEnd' | 'victory' | 'defeat'
+  | 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season';
 
 type Wave = NonNullable<Voice['wave']>;
 
@@ -64,6 +65,32 @@ export const SOUNDS: Record<SoundId, Voice[]> = {
     ...run([392, 369.99, 349.23], 0.32, 0.3, 0.17, 'sawtooth'), note(293.66, 0.96, 1.1, 0.17, 'sawtooth', 220),
     note(73.42, 0.96, 1.1, 0.22, 'sine'),
   ],
+  // One step of a counting number.
+  tick: [note(1500, 0, 0.02, 0.12, 'sine')],
+  // An action point used: a dry click over a low note.
+  spend: [noise(0, 0.025, 0.3, 3200, 'highpass'), note(130.81, 0.01, 0.14, 0.24)],
+  // A broadcast sting: three wire pips, then an open chord.
+  news: [
+    ...run([932.33, 932.33, 932.33], 0.075, 0.045, 0.09, 'square'),
+    note(392, 0.24, 0.5, 0.13, 'square'), note(587.33, 0.24, 0.5, 0.12), note(880, 0.38, 0.42, 0.12),
+    noise(0.24, 0.16, 0.06, 6000, 'highpass'),
+  ],
+  // A rubber stamp: heavy thud, then the snap of paper.
+  stamp: [
+    note(120, 0, 0.22, 0.35, 'sine', 42), noise(0, 0.14, 0.35, 240, 'lowpass'),
+    noise(0.012, 0.045, 0.32, 4200, 'highpass'), noise(0.035, 0.1, 0.12, 1600),
+  ],
+  // Someone is coming: two low notes, the second a fourth down and longer.
+  threat: [
+    note(155.56, 0, 0.3, 0.22, 'sawtooth'), note(116.54, 0.34, 0.6, 0.24, 'sawtooth'),
+    note(77.78, 0, 0.3, 0.2, 'sine'), note(58.27, 0.34, 0.6, 0.22, 'sine'),
+  ],
+  // The season turns: wind sweeping up, and one bell.
+  season: [
+    { ...noise(0, 1.2, 0.2, 280), to: 1500 },
+    { ...note(1046.5, 0.4, 1, 0.13, 'sine'), ring: true },
+    { ...note(1568, 0.4, 0.6, 0.05, 'sine'), ring: true },
+  ],
 };
 
 /** Higher plays first when too many sounds arrive together. */
@@ -71,6 +98,7 @@ const WEIGHT: Record<SoundId, number> = {
   victory: 100, defeat: 100, nuclear: 90, crisis: 70, battleLost: 60, battleWon: 60, capture: 55,
   achievement: 50, research: 45, claim: 40, deal: 40, refusal: 40, build: 35, alert: 30,
   turnEnd: 30, moneyIn: 20, moneyOut: 20, intel: 20, move: 10, click: 5,
+  threat: 65, stamp: 45, news: 25, season: 22, spend: 8, tick: 0,
 };
 
 const WINDOW_MS = 500;
@@ -78,6 +106,8 @@ const MAX_PER_WINDOW = 3;
 /** Rivals and the world may not take the last slot: it is kept for the player. */
 const MAX_OTHERS_PER_WINDOW = 2;
 const STAGGER_S = 0.13;
+/** Several numbers counting at once share their ticks. */
+const TICK_GAP_MS = 60;
 
 interface Request {
   id: SoundId;
@@ -88,6 +118,7 @@ interface Request {
 
 let pending: Request[] = [];
 let recent: { at: number; mine: boolean; id: SoundId }[] = [];
+let lastTick = -Infinity;
 
 const flush = (): void => {
   const batch = pending.sort((a, b) => b.priority - a.priority);
@@ -119,6 +150,14 @@ const enqueue = (req: Request): void => {
 
 /** Play an interface sound that has no game event, such as 'turnEnd' or 'refusal'. */
 export const playSound = (id: SoundId): void => {
+  // Ticks stay outside the queue, so they never take a place from a sound that matters.
+  if (id === 'tick') {
+    const now = Date.now();
+    if (now >= lastTick && now - lastTick < TICK_GAP_MS) return;
+    lastTick = now;
+    getChiptuneEngine().playVoices(SOUNDS.tick);
+    return;
+  }
   enqueue({ id, mine: true, priority: 100 + WEIGHT[id], scale: 1 });
 };
 
@@ -151,7 +190,8 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
       return order.indexOf(evt.data.to) > order.indexOf(evt.data.from) ? 'alert' : 'deal';
     }
     case 'crisis': return 'crisis';
-    case 'crisis_resolved': return evt.data.success ? 'deal' : 'refusal';
+    // Without a roll nothing succeeded or failed: the choice was simply carried out.
+    case 'crisis_resolved': return evt.data.rolled === false ? 'click' : evt.data.success ? 'deal' : 'refusal';
     case 'discovery': return 'research';
     case 'environment':
     case 'world': return 'alert';
@@ -165,6 +205,9 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
     }
     case 'achievement': return 'achievement';
     case 'goal': return 'alert';
+    case 'threat': return player && evt.target === player ? 'threat' : null;
+    case 'opportunity':
+      return evt.data.status === 'offered' ? 'alert' : evt.data.status === 'taken' ? 'deal' : null;
     case 'end': return evt.data.result === 'victory' ? 'victory' : 'defeat';
     default: return null;
   }
@@ -178,7 +221,9 @@ export const playEventSound = (evt: GameEvt, playerFaction?: FactionId): void =>
   try {
     const id = soundFor(evt, playerFaction);
     if (!id) return;
-    const mine = evt.scope === 'you' || (playerFaction !== undefined && evt.target === playerFaction);
+    // Opportunities are only ever offered to the player.
+    const mine = evt.scope === 'you' || evt.kind === 'opportunity'
+      || (playerFaction !== undefined && evt.target === playerFaction);
     // Rivals' and the world's routine news is not worth a sound.
     if (!mine && evt.importance < 2) return;
     enqueue({

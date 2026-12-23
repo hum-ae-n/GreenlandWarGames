@@ -23,6 +23,12 @@ interface Tally {
   unclaimed: number;
   reachedTen: number;
   openings: string[];
+  warnings: number;
+  averted: number;
+  unwarned: number;
+  offers: number;
+  taken: number;
+  events: number;
   earlyAlarms: number;
   everDefcon2: number;
   turns: number;
@@ -38,7 +44,7 @@ const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'de
 const runSet = (faction: FactionId, bot: BotName): Tally => {
   const t: Tally = {
     faction, bot, wins: 0, winners: {}, endings: {}, battles: 0, captures: 0, unclaimed: 0, reachedTen: 0,
-    openings: [], earlyAlarms: 0, everDefcon2: 0, turns: 0, problems: {},
+    openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0, problems: {},
   };
   const openings = new Set<string>();
   const problem = (text: string): void => {
@@ -79,6 +85,23 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     if (run.events.some(e => e.kind === 'nuclear' && isAlarm(e.data.to))) t.everDefcon2++;
     t.battles += run.events.filter(e => e.kind === 'battle').length;
     t.captures += run.events.filter(e => e.kind === 'capture').length;
+    const warned = new Set<string>();
+    run.events.forEach(e => {
+      if (e.kind === 'threat') {
+        t.warnings++;
+        warned.add(`${e.turn + 1}:${e.data.by}:${e.data.zoneId}`);
+      } else if (e.kind === 'opportunity') {
+        if (e.data.status === 'offered') t.offers++;
+        if (e.data.status === 'taken') t.taken++;
+      } else if (e.kind === 'world') {
+        if (e.data.eventId === 'attack_called_off') t.averted++;
+        else if (e.data.eventId !== 'nuclear_cost') t.events++;
+      } else if (e.kind === 'battle' && e.data.operation === 'invasion' && e.data.defender === faction
+        && !warned.has(`${e.turn}:${e.data.attacker}:${e.data.zoneId}`)) {
+        t.unwarned++;
+        problem('invasion without a warning');
+      }
+    });
     openings.add(
       run.events
         .filter(e => e.turn === 1 && e.scope === 'rival' && ['claim', 'build', 'move', 'battle', 'zone_action', 'policy'].includes(e.kind))
@@ -99,6 +122,7 @@ const row = (t: Tally): string => {
   return `| ${[
     t.faction, t.bot, percent(t.wins), share(t.endings), share(t.winners), each(t.turns), each(t.battles), each(t.captures),
     t.reachedTen ? (t.unclaimed / t.reachedTen).toFixed(1) : '-', t.openings.length, t.earlyAlarms, percent(t.everDefcon2),
+    each(t.warnings), each(t.averted), t.unwarned, each(t.offers), each(t.taken), each(t.events),
   ].join(' | ')} |`;
 };
 
@@ -134,8 +158,8 @@ const main = async (): Promise<void> => {
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism()) }, worker));
 
   console.log(`${matches} seeded matches for each faction and player\n`);
-  console.log('| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever |');
-  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  console.log('| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever | Attack warnings | Called off | Unwarned invasions | Offers | Taken | World events |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   tallies.forEach(t => console.log(row(t)));
 
   const problems = tallies.flatMap(t => Object.entries(t.problems).map(([text, n]) => `${t.faction}/${t.bot}: ${text} (x${n})`));

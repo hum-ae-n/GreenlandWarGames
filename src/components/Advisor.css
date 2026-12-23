@@ -27,7 +27,7 @@
 }
 
 .advisor__head:hover {
-  background: rgba(108, 198, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .advisor__head strong,
@@ -37,12 +37,12 @@
 }
 
 .advisor__head strong {
-  font-size: 14px;
+  font-size: var(--text-m);
 }
 
 .advisor__head small {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .advisor__head > svg:last-child {
@@ -54,8 +54,8 @@
 }
 
 .advisor__tip {
-  min-height: 100px;
-  font-size: 14px;
+  min-height: 78px;
+  font-size: var(--text-m);
   line-height: 1.4;
   animation: advisor-in var(--dur) ease-out;
 }
@@ -65,18 +65,41 @@
   color: var(--tone);
 }
 
-.advisor__nav {
+.advisor__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 36px;
+}
+
+.advisor__show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-small);
+  color: var(--tone);
+  font: 600 var(--text-s)/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.advisor__show:hover { background: color-mix(in srgb, var(--tone) 18%, transparent); }
+
+.advisor__nav {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--text-s);
 }
 
 .advisor__nav button {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: 36px;
   height: 36px;
   background: none;
   border: 0;
@@ -84,8 +107,11 @@
   cursor: pointer;
 }
 
-.advisor__nav button:hover {
-  color: var(--text);
+.advisor__nav button:hover { color: var(--text); }
+
+@media (max-width: 767px), (max-height: 500px) {
+  .advisor__show,
+  .advisor__nav button { min-width: var(--touch); min-height: var(--touch); }
 }
 
 @keyframes advisor-in {

@@ -83,7 +83,9 @@ describe('opening claims', () => {
   });
 
   it('needs reach', () => {
+    // Next to allied Denmark and Norway, but it never freezes, so their ice pilots are no help.
     expect(runCommand(session('usa'), { type: 'zone_action', actionId: 'claim', zoneId: 'giuk_gap' }).ok).toBe(false);
+    expect(runCommand(session('russia'), { type: 'zone_action', actionId: 'claim', zoneId: 'fram_strait' }).ok).toBe(false);
   });
 
   it('is closed by weather', () => {
@@ -285,7 +287,9 @@ describe('random play', () => {
   it.each(['usa', 'russia', 'china', 'eu'] as FactionId[])('%s: pure, honest previews, nothing negative', faction => {
     const succeeded = new Set<string>();
     let ran = 0;
-    for (let seed = 1; ran < 250 && seed < 60; seed++) {
+    // Some orders are rarely possible at random: Russia signs a deal in fewer than one match in two.
+    const wanted = ['zone_action', 'policy', 'propose_deal', 'start_research', 'end_turn', 'take_opportunity'];
+    for (let seed = 1; (ran < 250 || !wanted.every(type => succeeded.has(type))) && seed < 60; seed++) {
       let s = session(faction, seed);
       const next = commandSource(seed * 97);
       for (let step = 0; step < 400 && !s.game.outcome; step++) {
@@ -309,7 +313,6 @@ describe('random play', () => {
       }
     }
     expect(ran).toBeGreaterThanOrEqual(250);
-    for (const type of ['zone_action', 'policy', 'propose_deal', 'start_research', 'end_turn'])
-      expect(succeeded).toContain(type);
+    wanted.forEach(type => expect(succeeded).toContain(type));
   }, 60_000);
 });

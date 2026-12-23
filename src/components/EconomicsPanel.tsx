@@ -3,6 +3,7 @@ import type { FactionId, SanctionType, TradeDealType } from '../types/game';
 import {
   dealCalm, dealIncome, getEconomicSummary, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES,
 } from '../game/economics';
+import { tensionStep } from '../game/drama';
 import type { EconomicState, SupplyChainDependency, TradeDeal } from '../game/economics';
 import { previewCommand } from '../game/commands';
 import {
@@ -208,7 +209,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
           {nameOf(target)} loses {template.effects.economicPenalty}% of its economy
           and {template.effects.influencePenalty} influence a turn
         </span>
-        <span className="eco-price-paid">+{template.tensionIncrease} tension</span>
+        <span className="eco-price-paid">+{tensionStep(template.tensionIncrease)} tension</span>
         {!ok && <span className="eco-reason">{reason}</span>}
         <CostTags cost={cost} />
       </button>
@@ -249,7 +250,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
                     type="button" className="eco-btn" disabled={!lift.ok}
                     onClick={() => send({ type: 'lift_sanction', sanctionId: sanction.id })}
                   >
-                    Lift: {LIFT_TENSION} tension, {lift.cost.ap} AP
+                    Lift: {tensionStep(LIFT_TENSION)} tension, {lift.cost.ap} AP
                   </button>
                   {!lift.ok && <span className="eco-reason">{lift.reason}</span>}
                 </>
@@ -291,7 +292,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
 
   return (
     <section className="eco-panel" aria-label="Economy">
-      <header className={`eco-header ${onClose ? '' : 'eco-header-hosted'}`}>
+      <header className="eco-header">
         <h2>Economy</h2>
         <ActionPips game={game} />
         {onClose && (

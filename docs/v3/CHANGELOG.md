@@ -79,3 +79,62 @@ What a full playtest and a code check found once round 1 was put together. Nothi
 - **Playtest scores out of 10:** playability 6 (desktop 7, phone 5), depth 6, visuals 6.5, fun 5, cinematic feel 4, wanting one more turn 4.
 - **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152).
 - **Round 2, "Show the turn":** the turn plays as a directed sequence, ends in one briefing with news and a warning of what comes next, and the map shows what is in danger and what is open to claim. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 4.
+
+### Round 2: show the turn
+
+**Ending a turn**
+- End Turn plays as a film. The map takes the whole stage and the camera follows each rival's move, battle and claim. Click, tap or Space goes to the next move, holding Space plays fast, and Escape or "Skip all" ends it.
+- One briefing follows, instead of a pile of messages: what changed for you, where you rank, what every rival did, the lead story, and one true warning about the next turn. Only decisions, such as a crisis, come after it.
+- Leave at any point, even during the film. "Where you left off" shows the last briefing again when you return.
+- With reduced motion the film is a series of still scenes. At instant speed and in the 3D view it is left out and the briefing still comes.
+
+**New things to decide**
+- 22 kinds of time-limited offer, each with two or three answers. They stand at the top of Actions and in the left column, with the turns left.
+- A rival announces an attack a turn ahead. Fortify, send units, strike first or calm things down.
+- Three stances for operations: cautious saves units, all-out buys better odds with them.
+- The map marks zones you can claim, rivals in reach, attacks to expect and zones closed by weather. The USA and the EU can each claim two zones on turn 1.
+- 35 world events instead of 9.
+
+**Honest numbers**
+- Forces you cannot see are given as a range, in odds too, until you scout them. News, log and film no longer give away hidden moves or who ran an untraced campaign.
+- Tension runs from 0 to 100 across all five levels, so worse is always higher.
+- Goals start at zero on turn 1 and say what is holding them back. "It worked" appears only when a roll was won.
+
+**Look and sound**
+- Three invented news outlets, a front page for every turn (from the briefing or the log) and a ticker on large screens.
+- Counting numbers, bursts and shake in proportion: heavy shake is kept for your own battles and nuclear steps.
+- New sounds for spending points, news, the briefing stamp, threats and seasons. A new battle report stage, an icon set in place of emoji, and 44 px touch targets on phones.
+- Zone orders stand beside the map on wide screens, so they no longer hide it.
+- How to play covers warnings, offers, stances and the briefing. The README is up to date.
+
+**Fixed while putting the round together**
+- A unit built late in a match could get the same id as a starting unit, so orders and drawing could mix the two up.
+- An untraced influence campaign was shown in the culprit's colour during the film.
+
+**For developers**
+- 296 tests. New browser checks: `qa/turn.cjs` (the End Turn sequence) and `qa/edges.cjs` (saves, reloads, no film). `SPEED=normal` makes `qa/playtest.cjs` play every film in full.
+- `tests/setup.ts` pauses between tests. Without it `npm test` could fail on a busy machine although every test passed.
+- Development tools updated inside their major versions. `npm audit` went from 21 reports to 3, all in `vitest` and its parts, which only a new major version fixes. No new package.
+- First load, gzip: 148 KB for the title screen. Three.js is still loaded only when 3D is opened.
+- A turn takes about 9 seconds from End Turn to the briefing at normal speed if nothing is skipped (two whole matches, 10 at most).
+
+**Balance** (`npm run sim`, 200 seeded matches per row). The competent player also takes offers. "Unwarned invasions" must be 0.
+
+| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever | Attack warnings | Called off | Unwarned invasions | Offers | Taken | World events |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| usa | passive | 5% | points 56%, collapse 34%, diplomatic 7%, nuclear 3%, economic 1% | russia 89%, usa 5%, eu 4%, nobody 3% | 18.4 | 7.4 | 3.3 | 0.0 | 199 | 0 | 26% | 1.2 | 0.4 | 0 | 8.5 | 0.0 | 17.5 |
+| russia | passive | 17% | points 47%, collapse 35%, diplomatic 18%, nuclear 1% | usa 76%, russia 17%, eu 5%, china 2%, nobody 1% | 17.7 | 5.6 | 2.8 | 0.0 | 200 | 0 | 22% | 1.7 | 0.3 | 0 | 8.1 | 0.0 | 16.8 |
+| china | passive | 0% | points 73%, diplomatic 25%, economic 2%, collapse 1% | russia 48%, usa 46%, eu 7% | 19.5 | 9.6 | 4.0 | 0.0 | 200 | 0 | 0% | 0.0 | 0.0 | 0 | 8.4 | 0.0 | 18.4 |
+| eu | passive | 0% | points 98%, diplomatic 2%, economic 1% | russia 89%, usa 11%, china 1% | 20.0 | 10.0 | 3.6 | 0.0 | 200 | 0 | 0% | 0.0 | 0.0 | 0 | 8.7 | 0.0 | 18.6 |
+| usa | claimer | 4% | collapse 47%, points 27%, nuclear 23%, diplomatic 4%, economic 1% | russia 71%, nobody 23%, usa 4%, eu 3% | 16.2 | 5.8 | 2.7 | 0.0 | 193 | 0 | 81% | 2.1 | 0.6 | 0 | 7.4 | 0.0 | 15.4 |
+| russia | claimer | 26% | collapse 40%, points 27%, diplomatic 25%, nuclear 9% | usa 60%, russia 26%, nobody 9%, eu 6%, china 1% | 16.7 | 5.0 | 2.7 | 0.0 | 198 | 0 | 39% | 2.4 | 0.5 | 0 | 7.7 | 0.0 | 15.7 |
+| china | claimer | 0% | points 56%, diplomatic 29%, collapse 14% | russia 55%, usa 39%, eu 6% | 18.5 | 9.2 | 3.2 | 0.0 | 200 | 0 | 1% | 0.8 | 0.2 | 0 | 8.6 | 0.0 | 17.1 |
+| eu | claimer | 0% | points 92%, diplomatic 5%, collapse 3%, nuclear 1%, economic 1% | russia 89%, usa 11%, nobody 1% | 19.8 | 8.8 | 3.2 | 0.0 | 200 | 0 | 18% | 1.1 | 0.4 | 0 | 9.3 | 0.0 | 18.3 |
+| usa | competent | 92% | points 84%, hegemonic 13%, diplomatic 2%, scientific 1%, military 1% | usa 92%, russia 7%, eu 1% | 19.7 | 17.9 | 11.6 | 0.0 | 193 | 0 | 100% | 5.2 | 1.4 | 0 | 12.2 | 7.5 | 18.5 |
+| russia | competent | 98% | hegemonic 37%, economic 31%, military 26%, points 4%, diplomatic 3% | russia 98%, usa 2%, eu 1% | 13.4 | 11.1 | 8.0 | 0.0 | 198 | 0 | 91% | 4.6 | 1.1 | 0 | 8.0 | 4.8 | 13.0 |
+| china | competent | 74% | points 59%, diplomatic 24%, scientific 13%, economic 4%, hegemonic 1% | china 74%, usa 21%, eu 4%, russia 2% | 19.3 | 22.5 | 13.7 | 0.0 | 200 | 0 | 86% | 4.5 | 1.0 | 0 | 12.1 | 7.6 | 17.9 |
+| eu | competent | 92% | points 92%, hegemonic 7%, scientific 2%, diplomatic 1% | eu 92%, russia 8%, usa 1% | 19.9 | 23.5 | 14.7 | 0.0 | 200 | 0 | 100% | 5.5 | 1.6 | 0 | 12.7 | 8.0 | 18.7 |
+
+No crashes, unfinished matches or illegal numbers. Against round 1, no passive or claiming player wins more than 1 point more often, and no competent player wins more often. China was run again with 800 matches: 76% in round 1, 75% now. Competent play is still too strong and a passive Russia still wins too often; both stay with round 5. A competent Russia now reaches DEFCON 2 in 91% of matches, up from 62% (ISS-154).
+
+**Not checked:** Safari, Firefox, real phones, screen readers, and how the sound comes across (ISS-152). Every browser run used headless Chromium.

@@ -250,7 +250,7 @@ const phone = width < 768;
           return [still, `turn ${await turnOf(page)}, Escape refused: ${still}`];
         }
         const label = await page.locator('.dlg__body').getAttribute('aria-label');
-        await page.locator('.dlg').locator('.battle-continue, .crisis-choice-calm, .crisis-primary, .leader .ui-btn').first().click();
+        await page.locator('.dlg').locator('.briefing__continue, .battle-continue, .crisis-choice-calm, .crisis-primary, .leader .ui-btn').first().click();
         await page.waitForTimeout(100);
         if (await page.locator('.dlg').count() > 1) problems.push(`two dialogs after ${label}`);
       }

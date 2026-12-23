@@ -1,0 +1,187 @@
+import { FACTIONS } from '../../data/factions';
+import { ACHIEVEMENTS, READINESS_NAMES, READINESS_ORDER } from '../../game/drama';
+import type { GameEvt } from '../../game/events';
+import { UNIT_SPECS } from '../../game/military';
+import { TECH_TREE } from '../../game/technology';
+import { endName } from '../../game/victory';
+import type { FactionId } from '../../types/game';
+import type { NewsKind } from './templates';
+
+const COVERT_POLICIES = ['influence_campaign', 'intelligence_gathering'];
+const RISING = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
+
+/** A covert act nobody traced, so it is never pinned on a rival. An exposed one is recorded as not accepted. */
+export const isUntraced = (evt: GameEvt): boolean =>
+  evt.kind === 'policy' && COVERT_POLICIES.includes(evt.data.actionId) && evt.data.accepted;
+
+export type Owners = Record<string, FactionId | null | undefined>;
+
+/** The event was done to the player or in one of the player's zones, so the player knows about it. */
+export const touches = (evt: GameEvt, player: FactionId, owners: Owners): boolean =>
+  evt.target === player || (!!evt.zoneId && owners[evt.zoneId] === player);
+
+/**
+ * True when the whole Arctic would hear of an event, wherever it happened: ground changing hands, battles, signed
+ * agreements, sanctions, and what the world itself does. Forces built or moved, digging in and spying stay private.
+ */
+export const isPublic = (evt: GameEvt): boolean => {
+  switch (evt.kind) {
+    case 'claim':
+    case 'capture':
+    case 'battle':
+    case 'sanction':
+    case 'crisis':
+    case 'crisis_resolved':
+    case 'tension':
+    case 'nuclear':
+    case 'goal':
+    case 'end':
+      return true;
+    case 'policy':
+      return evt.data.actionId === 'propose_treaty' && evt.data.accepted;
+    case 'deal':
+      return evt.data.status === 'signed';
+    case 'world':
+      return evt.data.eventId !== 'nuclear_cost';
+    case 'environment':
+      return true;
+    default:
+      return false;
+  }
+};
+
+/** What the player may be told about a rival's act: it is public, or it was aimed at them and not covert. */
+export const mayReport = (evt: GameEvt, player: FactionId, owners: Owners): boolean => {
+  if (evt.scope !== 'rival') return true;
+  if (evt.kind === 'intel' || isUntraced(evt)) return false;
+  return isPublic(evt) || touches(evt, player, owners);
+};
+
+/** Which kind of story an event makes, or null when no newsroom would print it. */
+export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): NewsKind | null => {
+  if (!mayReport(evt, player, owners)) return null;
+  switch (evt.kind) {
+    case 'claim':
+    case 'capture':
+    case 'battle':
+    case 'crisis':
+    case 'discovery':
+    case 'goal':
+    case 'end':
+      return evt.kind;
+    case 'policy':
+      return evt.data.actionId === 'propose_treaty' && evt.data.accepted ? 'treaty' : null;
+    case 'deal':
+      return evt.data.status === 'signed' ? 'deal' : null;
+    case 'sanction':
+      return evt.data.status === 'imposed' ? 'sanction' : null;
+    case 'zone_action':
+      return evt.data.actionId === 'blockade' ? 'blockade' : null;
+    case 'threat':
+      return 'threat';
+    case 'crisis_resolved':
+      return 'answer';
+    case 'environment':
+      return 'weather';
+    case 'world':
+      return isPublic(evt) ? 'world' : null;
+    case 'tension':
+      return RISING.indexOf(evt.data.to) > RISING.indexOf(evt.data.from) ? 'worse' : 'better';
+    case 'nuclear': {
+      const step = READINESS_ORDER.indexOf(evt.data.to) - READINESS_ORDER.indexOf(evt.data.from);
+      return step === 0 ? null : step > 0 ? 'alert' : 'relief';
+    }
+    case 'research':
+      return evt.data.status === 'completed' ? 'research' : null;
+    case 'build':
+      return 'build';
+    case 'achievement':
+      return 'award';
+    case 'opportunity':
+      return evt.data.status === 'taken' ? 'venture' : null;
+    default:
+      return null;
+  }
+};
+
+const WEIGHT: Record<NewsKind, number> = {
+  end: 100, capture: 90, battle: 80, alert: 72, crisis: 70, claim: 60, threat: 56, sanction: 50, goal: 49, world: 48,
+  discovery: 46, treaty: 45, deal: 44, blockade: 43, worse: 42, answer: 40, relief: 39, better: 34, research: 30,
+  venture: 28, award: 24, weather: 22, build: 18,
+};
+
+/** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
+export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
+  WEIGHT[kind]
+  + (evt.importance - 1) * 4
+  + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
+  + (evt.actor === player || evt.target === player ? 6 : 0);
+
+/** The name a newsroom would use. */
+export const newsName = (id: FactionId | 'world' | null | undefined): string =>
+  !id || id === 'world' ? 'The Arctic' : id === 'indigenous' ? 'Indigenous Council' : FACTIONS[id].shortName;
+
+export interface Facts {
+  who: string;
+  target: string;
+  zone: string;
+  what: string;
+  result: string;
+  how: string;
+  crews: string;
+  topic: string;
+}
+
+const afterColon = (text: string): string => text.slice(text.indexOf(': ') + (text.includes(': ') ? 2 : 0));
+
+/** Everything a headline may mention, read from the event. */
+export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefined, player: FactionId): Facts => {
+  const zone = zoneName ?? 'the High Arctic';
+  const who = newsName(evt.kind === 'tension' ? player : evt.actor);
+  const target = newsName(evt.kind === 'tension' ? evt.data.with : evt.target);
+  const base: Facts = { who, target, zone, what: evt.title, result: '', how: '', crews: '', topic: `the news: ${evt.title}` };
+  switch (evt.kind) {
+    case 'claim': return { ...base, topic: `the claim on ${zone}` };
+    case 'capture': return { ...base, topic: `the fall of ${zone}` };
+    case 'battle': {
+      const won = evt.data.success;
+      return {
+        ...base,
+        result: won ? 'breaks through' : 'is driven back',
+        how: won ? 'and gets through' : 'and is driven back',
+        crews: won ? 'press home the attack' : 'come home with heads held high',
+        topic: `the fighting at ${zone}`,
+      };
+    }
+    case 'policy': return { ...base, topic: `the pact between ${who} and ${target}` };
+    case 'deal': return { ...base, what: evt.data.dealName, topic: `the ${evt.data.dealName}` };
+    case 'sanction': return { ...base, what: evt.data.sanctionName.toLowerCase(), topic: `the sanctions on ${target}` };
+    case 'zone_action': return { ...base, topic: `the blockade of ${zone}` };
+    case 'threat': return { ...base, who: newsName(evt.data.by), target: newsName(evt.target ?? player), topic: `the build-up near ${zone}` };
+    case 'crisis': return { ...base, topic: `the emergency known as "${evt.title}"` };
+    case 'crisis_resolved': return { ...base, what: evt.title.split(': ')[0], topic: `the way ${who} handled the crisis` };
+    case 'discovery': return { ...base, topic: `the find in ${zone}` };
+    case 'environment': return { ...base, what: evt.data.name, topic: `the weather up north` };
+    case 'world': return { ...base, topic: `today's top story` };
+    case 'tension': return { ...base, what: evt.data.to, topic: `the mood between ${who} and ${target}` };
+    case 'nuclear': {
+      const level = READINESS_NAMES[evt.data.to];
+      return { ...base, what: level, topic: kind === 'alert' ? `the new alert level, ${level}` : `the step down to ${level}` };
+    }
+    case 'goal': return { ...base, what: endName(evt.data.endType), topic: `the rise of ${who}` };
+    case 'research': {
+      const name = TECH_TREE[evt.data.techId]?.name ?? afterColon(evt.title);
+      return { ...base, what: name, topic: `the work on ${name}` };
+    }
+    case 'build': {
+      const name = UNIT_SPECS[evt.data.unitType]?.name ?? 'new forces';
+      return { ...base, what: name, topic: `the build-up in ${zone}` };
+    }
+    case 'achievement': {
+      const name = ACHIEVEMENTS[evt.data.achievementId]?.name ?? afterColon(evt.title);
+      return { ...base, what: name, topic: `the honours for ${who}` };
+    }
+    case 'end': return { ...base, topic: 'the end of the race for the Arctic' };
+    default: return base;
+  }
+};

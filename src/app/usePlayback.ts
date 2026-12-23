@@ -1,29 +1,46 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import type { MapHandle } from '../features/map/types';
 import { getSettings } from '../features/settings/settingsStore';
 import { effectsOf } from './orderEffects';
 import { getAppState, setPresenter, useApp } from './store';
 
-/** Lets the map show each order and each finished turn, and returns the way to skip what is playing. */
-export const usePlayback = (mapRef: RefObject<MapHandle>): (() => void) => {
+export interface PlaybackControls {
+  /** Ends the beat on show in its final state and goes on with the next. */
+  next(): void;
+  /** Plays about four times as fast until it is called with false. */
+  setFast(fast: boolean): void;
+  /** Ends the whole film at once. The result is the same as watching it. */
+  skipAll(): void;
+}
+
+/** Lets the map show each order and each finished turn, and returns the controls for what is playing. */
+export const usePlayback = (mapRef: RefObject<MapHandle>): PlaybackControls => {
   const running = useRef<AbortController | null>(null);
-  const skip = useCallback(() => running.current?.abort(), []);
   const lastEvents = useApp(app => app.lastEvents);
+
+  const controls = useMemo<PlaybackControls>(() => ({
+    next: () => mapRef.current?.nextBeat(),
+    setFast: fast => mapRef.current?.setFast(fast),
+    skipAll: () => running.current?.abort(),
+  }), [mapRef]);
 
   useEffect(() => {
     setPresenter(async (events, what) => {
       const map = mapRef.current;
-      // No flat map (3D is on, or it failed) or no wish to watch: go straight to the moments.
-      if (!map || getSettings().speed === 'instant') return;
+      // The film needs the flat map. With the 3D view open, or after the map failed, there is no handle:
+      // playback then ends at once and the briefing tells what happened. The same goes for speed 'instant'.
+      if (!map || getSettings().speed === 'instant') return false;
       const controller = new AbortController();
       running.current = controller;
       // Skipping must work at once even if the map is slow to notice the signal.
       const skipped = new Promise<void>(resolve => {
         controller.signal.addEventListener('abort', () => resolve(), { once: true });
       });
-      const shown = what === 'turn' ? events : events.filter(e => e.scope === 'you');
-      await Promise.race([map.playTurn(shown, controller.signal), skipped]);
+      const film = map.playTurn(events, controller.signal, { what, state: getAppState().session?.game });
+      await Promise.race([film, skipped]);
+      if (running.current === controller) running.current = null;
+      return true;
     });
     return () => {
       running.current?.abort();
@@ -38,5 +55,5 @@ export const usePlayback = (mapRef: RefObject<MapHandle>): (() => void) => {
     effectsOf(lastEvents).forEach(effect => void map.playEffect(effect));
   }, [lastEvents, mapRef]);
 
-  return skip;
+  return controls;
 };

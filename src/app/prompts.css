@@ -1,6 +1,6 @@
 .prompt h2 {
   margin-bottom: 8px;
-  font-size: 20px;
+  font-size: var(--text-xl);
   line-height: 1.25;
 }
 
@@ -12,7 +12,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: var(--touch);
   margin-top: 8px;
   cursor: pointer;
 }
@@ -29,4 +29,8 @@
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
+}
+
+@media (max-width: 480px) {
+  .prompt__actions > * { flex: 1; }
 }

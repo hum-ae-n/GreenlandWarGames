@@ -5,7 +5,7 @@ const URL = process.env.URL || 'http://localhost:4173';
 const POWERS = { usa: 'United States of America', russia: 'Russian Federation', china: "People's Republic of China", eu: 'European Union' };
 
 /** A page that writes down everything that goes wrong on it. */
-const open = async ({ width = 1366, height = 768, instant = true, tutorial = false, init } = {}) => {
+const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, tutorial = false, init } = {}) => {
   // The default autoplay policy is what players get, so no audio flags here.
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height } });
@@ -21,11 +21,11 @@ const open = async ({ width = 1366, height = 768, instant = true, tutorial = fal
     requests.push(r.url());
     if (/^https?:/.test(r.url()) && !r.url().startsWith(URL)) problems.push(`request to another site: ${r.url()}`);
   });
-  await page.addInitScript(({ instant, tutorial }) => {
-    if (instant && !localStorage.getItem('arctic_dominion_settings'))
-      localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'instant', confirmEndTurn: false }));
+  await page.addInitScript(({ speed, tutorial }) => {
+    if (speed && !localStorage.getItem('arctic_dominion_settings'))
+      localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed, confirmEndTurn: false }));
     if (!tutorial) localStorage.setItem('arctic_dominion_tutorial_seen', 'true');
-  }, { instant, tutorial });
+  }, { speed, tutorial });
   if (init) await init(page);
   await page.goto(URL);
   return { browser, page, problems, requests };
@@ -50,6 +50,7 @@ const clearDialogs = async (page, problems) => {
     const label = await dialog.getAttribute('aria-label').catch(() => null);
     if (label && seen[seen.length - 1] !== label) seen.push(label);
     const picks = [
+      dialog.locator('.briefing__continue'),
       dialog.locator('.crisis-choice-calm'),
       dialog.locator('button.crisis-primary:enabled'),
       dialog.locator('label.crisis-choice'),
@@ -78,11 +79,30 @@ const endTurn = async (page, problems) => {
     turn => document.querySelector('.ending') || document.querySelector('.dlg')
       || (!document.querySelector('.playback') && !document.querySelector('.topbar__date')?.textContent.includes(`Turn ${turn} `)),
     before,
-    { timeout: 20000 },
+    { timeout: 45000 },
   ).catch(() => problems.push(`turn ${before} did not end`));
+};
+
+/** Presses End turn, answering the question about unspent points when it comes. */
+const pressEndTurn = async page => {
+  await page.locator('.endturn__btn').click({ timeout: 5000 });
+  const sure = page.locator('.dlg').getByRole('button', { name: 'End turn', exact: true });
+  await sure.click({ timeout: 700 }).catch(() => undefined);
+};
+
+/** The autosaved match. */
+const saved = page => page.evaluate(() => {
+  const key = Object.keys(localStorage).find(k => /autosave/.test(k));
+  return key ? JSON.parse(localStorage.getItem(key)).session : null;
+});
+
+const resume = async page => {
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue your match' }).click();
+  await page.locator('.shell').waitFor();
 };
 
 const selectZone = (page, name) =>
   page.locator('.living-map__zones button', { hasText: name }).first().evaluate(b => b.click());
 
-module.exports = { URL, open, start, turnOf, isOver, clearDialogs, endTurn, selectZone };
+module.exports = { URL, open, start, turnOf, isOver, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };

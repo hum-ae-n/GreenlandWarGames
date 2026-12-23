@@ -15,6 +15,9 @@ export type OperationType =
   | 'evacuation'       // Bring units home
   | 'nuclear_alert';   // Last resort escalation
 
+/** How hard a force pushes. What each one trades is in STANCES below. */
+export type OperationStance = 'cautious' | 'standard' | 'all_out';
+
 export interface MilitaryUnit {
   id: string;
   type: UnitType;
@@ -198,6 +201,48 @@ export const setStrength = (unit: MilitaryUnitState, strength: number): void => 
   }
 };
 
+// ---------------------------------------------------------------- stances
+
+export interface StanceSpec {
+  name: string;
+  /** What it trades, in a few words. */
+  trade: string;
+  /** Attackers' power is multiplied by this. */
+  attack: number;
+  /** Strength each attacking unit loses, after a win and after a defeat. */
+  lossWon: number;
+  lossBeaten: number;
+  /** Strength each defending unit loses. */
+  enemyLoss: number;
+  /** Morale every surviving attacker loses on top of the usual change. */
+  moraleCost: number;
+}
+
+/**
+ * The trade behind each stance. In an even fight cautious gives up about 14 points of odds and loses a third
+ * less of the force, because it pulls back early when beaten; all-out buys about 11 points, loses a third more
+ * and leaves tired crews. When a fight is already won, cautious is the bargain; when the zone matters more than
+ * the force, all-out is. Standard is exactly 1 everywhere, so an order without a stance fights as it always did.
+ */
+export const STANCES: Record<OperationStance, StanceSpec> = {
+  cautious: {
+    name: 'Cautious', trade: 'Pulls back early',
+    attack: 0.87, lossWon: 0.6, lossBeaten: 0.5, enemyLoss: 0.85, moraleCost: 0,
+  },
+  standard: {
+    name: 'Standard', trade: 'Balanced',
+    attack: 1, lossWon: 1, lossBeaten: 1, enemyLoss: 1, moraleCost: 0,
+  },
+  all_out: {
+    name: 'All-out', trade: 'Crews lose 12 morale',
+    attack: 1.16, lossWon: 1.6, lossBeaten: 1.6, enemyLoss: 1.15, moraleCost: 12,
+  },
+};
+
+export const STANCE_IDS = Object.keys(STANCES) as OperationStance[];
+
+const stanceOf = (setup: { stance?: OperationStance }): StanceSpec => STANCES[setup.stance ?? 'standard'];
+
 // ---------------------------------------------------------------- battle maths
 
 export interface BattleSide {
@@ -212,6 +257,8 @@ export interface BattleSetup {
   attacker: BattleSide;
   defender: BattleSide;
   zone: MapZone;
+  /** How hard the attackers push. Missing means 'standard'. */
+  stance?: OperationStance;
 }
 
 /** Switches a single influence off, to measure what it is worth. */
@@ -232,7 +279,8 @@ const inHeavyIce = (zone: MapZone): boolean => zone.iceMonths >= 10;
 
 const terrainFactor = (zone: MapZone): number => (zone.type === 'territorial' ? 1.35 : 1.15);
 
-const attackPower = ({ attacker, zone }: BattleSetup, without?: Without): number => {
+const attackPower = (setup: BattleSetup, without?: Without): number => {
+  const { attacker, zone } = setup;
   const sum = attacker.units.reduce((total, unit) => {
     let power = unitSpec(unit).attack * condition(unit, without);
     if (unit.stealthed && without !== 'stealth') power *= 1.2;
@@ -240,10 +288,11 @@ const attackPower = ({ attacker, zone }: BattleSetup, without?: Without): number
     return total + power;
   }, 0);
   const mix = isCombined(attacker.units) && without !== 'mix' ? 1.15 : 1;
-  return sum * mix * readinessFactor(attacker, without);
+  return sum * mix * readinessFactor(attacker, without) * stanceOf(setup).attack;
 };
 
-const defensePower = ({ defender, zone }: BattleSetup, without?: Without): number => {
+/** Everything that resists the attack, as one number on the attackers' scale. */
+export const defensePower = ({ defender, zone }: BattleSetup, without?: Without): number => {
   const units = without === 'defenders' ? [] : defender.units;
   const sum = units.reduce(
     (total, unit) =>
@@ -257,6 +306,9 @@ const defensePower = ({ defender, zone }: BattleSetup, without?: Without): numbe
 };
 
 type SurpriseRoll = ReturnType<typeof rollCombatSurprise>;
+
+const FRIENDLY_FIRE = 1.4;
+const ownLossOf = (surprise: SurpriseRoll): number => (surprise?.bonusEffect === 'self_damage' ? FRIENDLY_FIRE : 1);
 
 /** How a surprise moves the two sides' power. `attackerSide` says who rolled it. */
 const surpriseEffect = (surprise: SurpriseRoll, attackerSide: boolean): { attack: number; defense: number } => {
@@ -290,6 +342,8 @@ const winChance = (a: number, d: number): number => {
 interface SurpriseShare {
   attack: number;
   defense: number;
+  /** Attackers' losses are multiplied by this: friendly fire. */
+  ownLoss: number;
   share: number;
 }
 
@@ -303,11 +357,12 @@ const surprises = (): SurpriseShare[] => {
   if (surpriseTable) return surpriseTable;
   const scratch = { rng: { seed: 7, cursor: 7, nextId: 1 } } as unknown as GameState;
   const measure = (attackerSide: boolean): SurpriseShare[] => {
-    const rolls = 6000;
+    const rolls = 40000;
     const counts = new Map<string, SurpriseShare>();
     for (let i = 0; i < rolls; i++) {
-      const effect = surpriseEffect(rollCombatSurprise(scratch, attackerSide), attackerSide);
-      const key = `${effect.attack}/${effect.defense}`;
+      const surprise = rollCombatSurprise(scratch, attackerSide);
+      const effect = { ...surpriseEffect(surprise, attackerSide), ownLoss: attackerSide ? ownLossOf(surprise) : 1 };
+      const key = `${effect.attack}/${effect.defense}/${effect.ownLoss}`;
       const entry = counts.get(key) ?? { ...effect, share: 0 };
       entry.share += 1 / rolls;
       counts.set(key, entry);
@@ -316,56 +371,159 @@ const surprises = (): SurpriseShare[] => {
   };
   const defenders = measure(false);
   surpriseTable = measure(true).flatMap(a =>
-    defenders.map(d => ({ attack: a.attack * d.attack, defense: a.defense * d.defense, share: a.share * d.share })),
+    defenders.map(d => ({
+      attack: a.attack * d.attack, defense: a.defense * d.defense, ownLoss: a.ownLoss, share: a.share * d.share,
+    })),
   );
   return surpriseTable;
 };
 
-const chanceToWin = (setup: BattleSetup, without?: Without): number => {
-  const attack = attackPower(setup, without);
-  const defense = defensePower(setup, without);
-  if (attack <= 0) return 0;
-  return 100 * surprises().reduce((sum, s) => sum + s.share * winChance(attack * s.attack, defense * s.defense), 0);
-};
+const chanceOf = (attack: number, defense: number): number =>
+  attack <= 0
+    ? 0
+    : 100 * surprises().reduce((sum, s) => sum + s.share * winChance(attack * s.attack, defense * s.defense), 0);
+
+const chanceToWin = (setup: BattleSetup, without?: Without): number =>
+  chanceOf(attackPower(setup, without), defensePower(setup, without));
+
+
+export interface BattleReason {
+  label: string;
+  /** Points of odds it is worth to the attacker. Null when its size is not known. */
+  change: number | null;
+  /** True when it helps the attacker. */
+  helps: boolean;
+}
 
 export interface Odds {
   /** Attacker's win chance, a whole number from 0 to 100. */
   odds: number;
   /** Two to four plain reasons, biggest first, e.g. "Defenders dug in: -15". */
   factors: string[];
+  /** The same reasons without the comparison of power, for a panel to lay out. At most three. */
+  reasons: BattleReason[];
 }
+
+/** Keeps the three reasons that weigh most. */
+const weigh = (found: { name: string; change: number }[]): BattleReason[] =>
+  found
+    .map(({ name, change }) => ({ label: name, change: Math.round(change), helps: change > 0 }))
+    .filter(r => r.change !== 0)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+    .slice(0, 3);
 
 /** A pure estimate. Never moves the match's random sequence. */
 export const estimateBattle = (setup: BattleSetup): Odds => {
   const { attacker, defender, zone } = setup;
   const exact = chanceToWin(setup);
-  const label = (name: string, without: Without, present: boolean): { text: string; size: number } | null => {
-    if (!present) return null;
-    const change = Math.round(exact - chanceToWin(setup, without));
-    return change === 0 ? null : { text: `${name}: ${change > 0 ? '+' : ''}${change}`, size: Math.abs(change) };
-  };
   const garrison = defender.garrison ?? 0;
   const count = defender.units.length;
-  const reasons = [
-    label(`Garrison of ${garrison}`, 'garrison', garrison > 0),
-    label(count === 1 ? `${unitSpec(defender.units[0]).name} defending` : `${count} units defending`, 'defenders', count > 0),
-    label('Defenders dug in', 'dugIn', defender.units.some(u => u.entrenched)),
-    label(zone.type === 'territorial' ? 'Home ground' : 'Defenders hold the zone', 'terrain', count > 0 || garrison > 0),
-    label('Strength, morale and experience', 'condition', true),
-    label('National readiness', 'readiness', true),
-    label('Combined arms', 'mix', isCombined(attacker.units)),
-    label('Undetected submarine', 'stealth', attacker.units.some(u => u.stealthed)),
-    label('Fleet slowed by heavy ice', 'ice', inHeavyIce(zone) && attacker.units.some(u => u.type === 'surface_fleet')),
-  ]
-    .filter((r): r is { text: string; size: number } => r !== null)
-    .sort((a, b) => b.size - a.size)
-    .slice(0, 3)
-    .map(r => r.text);
+  const candidates: [name: string, without: Without, present: boolean][] = [
+    [`Garrison of ${garrison}`, 'garrison', garrison > 0],
+    [count === 1 ? `${unitSpec(defender.units[0]).name} defending` : `${count} units defending`, 'defenders', count > 0],
+    ['Defenders dug in', 'dugIn', defender.units.some(u => u.entrenched)],
+    [zone.type === 'territorial' ? 'Home ground' : 'Defenders hold the zone', 'terrain', count > 0 || garrison > 0],
+    ['Strength, morale and experience', 'condition', true],
+    ['National readiness', 'readiness', true],
+    ['Combined arms', 'mix', isCombined(attacker.units)],
+    ['Undetected submarine', 'stealth', attacker.units.some(u => u.stealthed)],
+    ['Fleet slowed by heavy ice', 'ice', inHeavyIce(zone) && attacker.units.some(u => u.type === 'surface_fleet')],
+  ];
+  const reasons = weigh(candidates
+    .filter(([, , present]) => present)
+    .map(([name, without]) => ({ name, change: exact - chanceToWin(setup, without) })));
   const strength = Math.round(attackPower(setup));
   const resistance = Math.round(defensePower(setup));
-  const factors = [`Your power ${strength} against ${resistance}`, ...reasons];
+  const factors = [
+    `Your power ${strength} against ${resistance}`,
+    ...reasons.map(r => `${r.label}: ${r.helps ? '+' : ''}${r.change}`),
+  ];
   if (factors.length < 2) factors.push(resistance === 0 ? 'Nobody is defending' : 'Nothing else tips the scale');
-  return { odds: Math.max(0, Math.min(100, Math.round(exact))), factors };
+  return { odds: clampPercent(exact), factors, reasons };
+};
+
+/**
+ * What the attackers bring to a fight whose defenders they cannot see. `resistance` is a guess,
+ * so nothing here depends on what is really in the zone.
+ */
+export const attackerReasons = (setup: BattleSetup, resistance: number): BattleReason[] => {
+  const { units } = setup.attacker;
+  const base = chanceOf(attackPower(setup), resistance);
+  const candidates: [name: string, without: Without, present: boolean][] = [
+    ['Condition of your units', 'condition', units.length > 0],
+    ['Your national readiness', 'readiness', units.length > 0],
+    ['Combined arms', 'mix', isCombined(units)],
+    ['Undetected submarine', 'stealth', units.some(u => u.stealthed)],
+    ['Fleet slowed by heavy ice', 'ice', inHeavyIce(setup.zone) && units.some(u => u.type === 'surface_fleet')],
+  ];
+  return weigh(candidates
+    .filter(([, , present]) => present)
+    .map(([name, without]) => ({ name, change: base - chanceOf(attackPower(setup, without), resistance) })));
+};
+
+/** Strength one unit loses, before the scale of the win, the stance and friendly fire. */
+const LOSS_WON: [number, number] = [8, 22];
+const LOSS_BEATEN: [number, number] = [22, 42];
+const middle = ([low, high]: [number, number]): number => (low + high) / 2;
+
+/** How one-sided a battle was scales the losses: winners lose less, the beaten more. */
+const scaleLoss = (won: boolean, base: number, ratio: number): number =>
+  won ? base / Math.max(1, ratio) : base * (0.75 + ratio / 4);
+
+/** Missiles are fired from far away, so nothing shoots back at them. */
+const isOutOfReach = (unit: MilitaryUnitState): boolean => unit.type === 'missile_battery';
+
+export interface BattleOutlook {
+  /** Attacker's win chance, 0 to 100. */
+  odds: number;
+  /** Share of its strength each side can expect to lose, in percent. */
+  attackerLoss: number;
+  defenderLoss: number;
+}
+
+/**
+ * Odds and average losses, pure. Give `resistance` to ask about defenders that are only guessed at:
+ * then their losses are those of fresh units.
+ */
+export const battleOutlook = (setup: BattleSetup, resistance?: number): BattleOutlook => {
+  const attack = attackPower(setup);
+  const defense = resistance ?? defensePower(setup);
+  const odds = clampPercent(chanceOf(attack, defense));
+  const attackers = setup.attacker.units;
+  if (attackers.length === 0 || defense <= 0) return { odds, attackerLoss: 0, defenderLoss: 0 };
+
+  const stance = stanceOf(setup);
+  const defenders = resistance === undefined ? setup.defender.units.map(u => u.strength) : [100];
+  const exposed = attackers.filter(u => !isOutOfReach(u)).map(u => u.strength);
+  const total = (strengths: number[]): number => strengths.reduce((sum, s) => sum + s, 0);
+  const taken = (strengths: number[], loss: number): number =>
+    strengths.reduce((sum, s) => sum + Math.min(s, loss), 0);
+
+  const grid = 10;
+  const luck = Array.from({ length: grid }, (_, i) => LUCK_MIN + (LUCK_SPAN * (i + 0.5)) / grid);
+  let own = 0;
+  let enemy = 0;
+  for (const s of surprises()) {
+    for (const u of luck) {
+      for (const v of luck) {
+        const a = attack * s.attack * u;
+        const d = defense * s.defense * v;
+        const won = a > d;
+        const ratio = Math.min(2, won ? a / Math.max(1, d) : d / Math.max(1, a));
+        const weight = s.share / (grid * grid);
+        const attackerBase = scaleLoss(won, middle(won ? LOSS_WON : LOSS_BEATEN), ratio);
+        const defenderBase = scaleLoss(!won, middle(won ? LOSS_BEATEN : LOSS_WON), ratio);
+        own += weight * taken(exposed, attackerBase * s.ownLoss * (won ? stance.lossWon : stance.lossBeaten));
+        enemy += weight * taken(defenders, defenderBase * stance.enemyLoss);
+      }
+    }
+  }
+  const share = (lost: number, strength: number): number => (strength > 0 ? (100 * lost) / strength : 0);
+  return {
+    odds,
+    attackerLoss: share(own, total(attackers.map(u => u.strength))),
+    defenderLoss: share(enemy, total(defenders)),
+  };
 };
 
 export interface BattleSurprise {
@@ -407,18 +565,17 @@ export const fightBattle = (state: GameState, setup: BattleSetup): BattleResult 
   const success = attack > defense || defense <= 0;
   const ratio = Math.min(2, success ? attack / Math.max(1, defense) : defense / Math.max(1, attack));
 
-  const loss = (won: boolean): number =>
-    won ? randomInt(state, 8, 22) / Math.max(1, ratio) : randomInt(state, 22, 42) * (0.75 + ratio / 4);
+  const stance = stanceOf(setup);
+  const ownLoss = ownLossOf(fromAttacker) * (success ? stance.lossWon : stance.lossBeaten);
+  const loss = (won: boolean): number => scaleLoss(won, randomInt(state, ...(won ? LOSS_WON : LOSS_BEATEN)), ratio);
   const opposed = setup.defender.units.length > 0 || (setup.defender.garrison ?? 0) > 0;
 
   const damage = [
     ...setup.attacker.units.map(unit => {
-      // Missiles are fired from far away, so nothing shoots back at them.
-      const safe = !opposed || unit.type === 'missile_battery';
-      const extra = fromAttacker?.bonusEffect === 'self_damage' ? 1.4 : 1;
-      return { unit, amount: safe ? 0 : Math.round(loss(success) * extra) };
+      const safe = !opposed || isOutOfReach(unit);
+      return { unit, amount: safe ? 0 : Math.round(loss(success) * ownLoss) };
     }),
-    ...setup.defender.units.map(unit => ({ unit, amount: Math.round(loss(!success)) })),
+    ...setup.defender.units.map(unit => ({ unit, amount: Math.round(loss(!success) * stance.enemyLoss) })),
   ]
     .map(({ unit, amount }) => ({ unit, amount: Math.min(unit.strength, amount) }))
     .filter(entry => entry.amount > 0);

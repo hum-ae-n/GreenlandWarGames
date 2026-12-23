@@ -3,23 +3,39 @@ import type { UnitType } from '../../game/military';
 import { factionColor } from '../../ui/factionVisuals';
 import { ring, sparks } from './fxKit';
 import type { FxEnv } from './fxKit';
-import { drawBattle, battleMs } from './battleEffect';
+import { drawBattle } from './battleEffect';
 import { along, hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { outlined } from './labels';
 import type { Scene } from './scene';
 import { drawSprite } from './sprites';
 import { drawBorder, drawOwned, outerEdges } from './staticLayer';
+import { effectMs } from './timing';
+import { buildFx, chanceFx, dim, incomeFx, linkFx, threatFx, workFx } from './turnEffects';
 import type { MapEffect } from './types';
 import { easeIn, easeInOut, easeOut, easeOutBack, hash, lerp, mix, rgba, span, TAU } from './util';
+import { iceFx, nuclearFx, stormFx } from './wideEffects';
 import type { Vec } from './util';
 
-/** A map effect, with the unit types the turn playback knows about. */
-export type RichEffect = MapEffect & { attackerUnits?: UnitType[]; defenderUnits?: UnitType[] };
+export type WidePicture = 'ice' | 'storm' | 'nuclear';
+
+/** Effects only the turn film uses. */
+type FilmEffect =
+  | { kind: 'threat'; zoneId: string; fromZoneId?: string; faction: FactionId }
+  | { kind: 'link'; fromZoneId: string; zoneId: string; faction: FactionId; tone: 'good' | 'bad' }
+  | { kind: 'work'; zoneId: string; faction: FactionId }
+  | { kind: 'chance'; zoneId: string }
+  | { kind: 'income'; zoneIds: string[]; text: string; faction: FactionId }
+  | { kind: 'wide'; picture: WidePicture; rising: boolean };
+
+/** A map effect, with the unit types the turn film knows about. */
+export type RichEffect = (MapEffect & { attackerUnits?: UnitType[]; defenderUnits?: UnitType[] }) | FilmEffect;
 
 export interface Fx {
   /** World points the picture is drawn around; it stays within 230 units of them. */
   area: Vec[];
+  /** Covers the whole map; `area` is then ignored. */
+  wide?: boolean;
   /** Length at normal speed. */
   ms: number;
   /** Moment shown when motion is reduced. */
@@ -31,19 +47,13 @@ export interface Fx {
   flip?(): void;
 }
 
-/** Darkens a zone so that its usual units and icons do not compete with the effect. */
-const dim = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, alpha: number): void => {
-  hexPath(ctx, geo.c, 0.96);
-  ctx.fillStyle = `rgba(4,10,20,${alpha})`;
-  ctx.fill();
-};
+type Shape = Omit<Fx, 'ms'>;
 
-const claimFx = (scene: Scene, geo: ZoneGeo, faction: FactionId): Fx => {
+const claimFx = (scene: Scene, geo: ZoneGeo, faction: FactionId): Shape => {
   const color = factionColor(faction);
   const c = geo.c;
   return {
     area: [c],
-    ms: 1500,
     stillAt: 0.7,
     begin: () => scene.owners.set(geo.id, null),
     flipAt: 0.34,
@@ -56,8 +66,12 @@ const claimFx = (scene: Scene, geo: ZoneGeo, faction: FactionId): Fx => {
         if (u > 0 && u < 1) {
           ring(ctx, c, 30 + easeOut(u) * 130, color, (1 - u) * 0.95, 9 * (1 - u) + 2);
           ring(ctx, c, 10 + easeOut(u) * 92, '#ffffff', (1 - u) * 0.7, 5 * (1 - u) + 1);
+        }
+        // The zone lights up in its new colour, unless another one just did.
+        const glow = span(t, 0.3, 0.52);
+        if (glow > 0 && glow < 1 && env.flash('claim')) {
           hexPath(ctx, c, 0.98);
-          ctx.fillStyle = rgba(color, (1 - u) * 0.42);
+          ctx.fillStyle = rgba(color, Math.sin(glow * Math.PI) * 0.42);
           ctx.fill();
         }
         sparks(ctx, { x: c.x, y: c.y + 28 }, span(t, 0.3, 0.7), Math.round(c.x), 16, 80, [color, '#ffffff', mix(color, '#ffffff', 0.5)], 30);
@@ -75,7 +89,7 @@ const claimFx = (scene: Scene, geo: ZoneGeo, faction: FactionId): Fx => {
 
 const captureFx = (
   scene: Scene, geo: ZoneGeo, faction: FactionId, previousOwner: FactionId | null, fromZoneId?: string,
-): Fx => {
+): Shape => {
   const color = factionColor(faction);
   const c = geo.c;
   // The sweep starts at the attacker's zone, or at any neighbour the attacker already owns.
@@ -85,7 +99,6 @@ const captureFx = (
   const dir = { x: (c.x - from.x) / len, y: (c.y - from.y) / len };
   return {
     area: [c],
-    ms: 1600,
     stillAt: 0.9,
     begin: () => scene.owners.set(geo.id, previousOwner),
     flipAt: 0.66,
@@ -147,61 +160,7 @@ const captureFx = (
   };
 };
 
-const buildFx = (geo: ZoneGeo, faction: FactionId, unitType: UnitType): Fx => {
-  const color = factionColor(faction);
-  const c = { x: geo.c.x, y: geo.c.y + 6 };
-  return {
-    area: [c],
-    ms: 1500,
-    stillAt: 0.8,
-    draw(ctx, t, env) {
-      const fall = span(t, 0, 0.36);
-      const open = span(t, 0.44, 0.6);
-      const fade = 1 - span(t, 0.88, 1);
-      dim(ctx, geo, 0.62 * Math.min(1, span(t, 0, 0.12)) * fade);
-      ctx.globalAlpha = 0.5 * fade;
-      ctx.fillStyle = '#030912';
-      const sh = 14 + 26 * fall;
-      ctx.fillRect(c.x - sh, c.y + 24, sh * 2, 8);
-      ctx.globalAlpha = 1;
-      if (open < 1 && !env.still) {
-        const y = lerp(c.y - 170, c.y, easeIn(fall)) - Math.abs(Math.sin(span(t, 0.36, 0.46) * Math.PI)) * 14;
-        if (fall < 1) {
-          // Parachute
-          ctx.fillStyle = color;
-          ctx.fillRect(c.x - 30, y - 66, 60, 10);
-          ctx.fillRect(c.x - 22, y - 74, 44, 8);
-          ctx.fillRect(c.x - 36, y - 57, 12, 8);
-          ctx.fillRect(c.x + 24, y - 57, 12, 8);
-          ctx.strokeStyle = 'rgba(240,248,255,0.8)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          [-32, -10, 10, 32].forEach(x => {
-            ctx.moveTo(c.x + x, y - 50);
-            ctx.lineTo(c.x + x * 0.35, y - 20);
-          });
-          ctx.stroke();
-        }
-        const shiver = t > 0.38 ? Math.sin(env.ms / 18) * 2 * (1 - open) : 0;
-        ctx.globalAlpha = 1 - open;
-        drawSprite(ctx, 'crate', color, c.x + shiver, y, 44);
-        ctx.globalAlpha = 1;
-      }
-      if (open > 0) {
-        if (!env.still) {
-          const u = span(t, 0.46, 0.8);
-          sparks(ctx, c, u, geo.c.x | 0, 18, 84, ['#8a5a34', '#ffd24a', color], 40);
-          ring(ctx, c, 20 + easeOut(u) * 80, color, (1 - u) * 0.8, 6 * (1 - u) + 1);
-        }
-        ctx.globalAlpha = fade;
-        drawSprite(ctx, unitType, color, c.x, c.y - 4, 74 * (env.still ? 1 : Math.max(0.05, easeOutBack(open))));
-        ctx.globalAlpha = 1;
-      }
-    },
-  };
-};
-
-const moveFx = (scene: Scene, ids: string[], faction: FactionId, unitType: UnitType): Fx | null => {
+const moveFx = (scene: Scene, ids: string[], faction: FactionId, unitType: UnitType): Shape | null => {
   const pts = scene.board.route(ids);
   if (pts.length === 0) return null;
   const path = smoothPath(pts);
@@ -211,7 +170,6 @@ const moveFx = (scene: Scene, ids: string[], faction: FactionId, unitType: UnitT
   const legs = Math.max(1, pts.length - 1);
   return {
     area: path,
-    ms: Math.min(2600, 800 + legs * 520),
     stillAt: 0.75,
     draw(ctx, t, env) {
       const u = easeInOut(span(t, 0.06, 0.86));
@@ -255,12 +213,11 @@ const moveFx = (scene: Scene, ids: string[], faction: FactionId, unitType: UnitT
   };
 };
 
-const alertFx = (geo: ZoneGeo, tone: 'crisis' | 'discovery' | 'environment'): Fx => {
+const alertFx = (geo: ZoneGeo, tone: 'crisis' | 'discovery' | 'environment'): Shape => {
   const c = geo.c;
   const seed = Math.round(c.x + c.y * 3);
   return {
     area: [c],
-    ms: 1700,
     stillAt: 0.6,
     draw(ctx, t, env) {
       const inn = span(t, 0, 0.18);
@@ -333,9 +290,8 @@ const alertFx = (geo: ZoneGeo, tone: 'crisis' | 'discovery' | 'environment'): Fx
 
 const TONES = { good: '#7ff0a8', bad: '#ff8178', neutral: '#d6ebff' };
 
-const floatFx = (geo: ZoneGeo, text: string, tone: keyof typeof TONES): Fx => ({
+const floatFx = (geo: ZoneGeo, text: string, tone: keyof typeof TONES): Shape => ({
   area: [geo.c],
-  ms: 1500,
   stillAt: 0.4,
   draw(ctx, t, env) {
     const size = Math.max(22, 17 * env.px) * (env.still ? 1 : Math.max(0.2, easeOutBack(span(t, 0, 0.18))));
@@ -348,9 +304,15 @@ const floatFx = (geo: ZoneGeo, text: string, tone: keyof typeof TONES): Fx => ({
   },
 });
 
-/** Turns a request into something that can be drawn, or null when it makes no sense on this map. */
-export const createFx = (e: RichEffect, scene: Scene): Fx | null => {
+const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
   if (e.kind === 'move') return moveFx(scene, e.path, e.faction, e.unitType);
+  if (e.kind === 'wide') {
+    return e.picture === 'ice' ? iceFx(scene, e.rising) : e.picture === 'storm' ? stormFx() : nuclearFx(e.rising);
+  }
+  if (e.kind === 'income') {
+    const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
+    return zones.length > 0 ? incomeFx(zones, e.text, e.faction) : null;
+  }
   const geo = scene.board.get(e.zoneId);
   if (!geo) return null;
   switch (e.kind) {
@@ -359,11 +321,24 @@ export const createFx = (e: RichEffect, scene: Scene): Fx | null => {
     case 'build': return buildFx(geo, e.faction, e.unitType);
     case 'alert': return alertFx(geo, e.tone);
     case 'float': return floatFx(geo, e.text, e.tone);
+    case 'threat': return threatFx(geo, scene.board.get(e.fromZoneId), e.faction);
+    case 'work': return workFx(geo, e.faction);
+    case 'chance': return chanceFx(geo);
+    case 'link': {
+      const from = scene.board.get(e.fromZoneId);
+      return from ? linkFx(scene, from, geo, e.faction, e.tone === 'good') : null;
+    }
     case 'battle': {
       const near = geo.across.find(n => n !== null && scene.ownerOf(n) === e.attacker);
       const from = (scene.board.get(e.fromZoneId) ?? scene.board.get(near))?.c ?? null;
       const wet = scene.state.zones[geo.id]?.type !== 'territorial';
-      return { area: [geo.c], ms: battleMs, stillAt: 0.9, draw: (ctx, t, env) => drawBattle(ctx, t, env, { ...e, c: geo.c, from, wet }) };
+      return { area: [geo.c], stillAt: 0.9, draw: (ctx, t, env) => drawBattle(ctx, t, env, { ...e, c: geo.c, from, wet }) };
     }
   }
+};
+
+/** Turns a request into something that can be drawn, or null when it makes no sense on this map. */
+export const createFx = (e: RichEffect, scene: Scene): Fx | null => {
+  const shape = shapeOf(e, scene);
+  return shape && { ...shape, ms: effectMs(e) };
 };

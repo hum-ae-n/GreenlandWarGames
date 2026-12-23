@@ -3,11 +3,14 @@ import { drainEvents, emit } from '../events';
 import type { ActionCost } from '../rules';
 import { canPay } from '../rules';
 import type { CommandPreview, CommandResult, GameCommand, GameSession } from '../session';
+import { checkOpportunity, takeOpportunity } from '../opportunities';
 import {
   checkBuild, checkMove, checkOperation, performBuild, performMove, performOperation,
 } from '../operations';
 import { cancelResearch, startResearch, TECH_TREE } from '../technology';
-import { applyCrisisChoice, resolveNuclear, resolveTurn } from '../turns';
+import { resolveTurn } from '../turns';
+import { applyCrisisChoice } from './crisis';
+import { resolveNuclear } from './nuclear';
 import { settleMatch } from '../victory';
 import { checkZoneAction, performZoneAction } from '../zoneActions';
 import {
@@ -121,16 +124,7 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
         ? allowed : refuse(FREE, 'That is not one of the choices.');
     },
     perform: (session, c) => {
-      const crisis = session.game.activeCrisis!;
-      const choice = crisis.choices.find(option => option.id === c.choiceId)!;
-      const { success } = applyCrisisChoice(session.game, c.choiceId);
-      if (emitted(session, 'crisis_resolved')) return;
-      emit(session.game, {
-        kind: 'crisis_resolved', actor: session.game.playerFaction, zoneId: crisis.targetZone, importance: 2,
-        title: `${crisis.title}: ${choice.label}`,
-        text: success ? 'The plan worked.' : 'The plan failed.',
-        data: { crisisId: crisis.id, choiceId: choice.id, success },
-      });
+      applyCrisisChoice(session.game, c.choiceId);
     },
   },
   resolve_nuclear: {
@@ -138,6 +132,10 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
     perform: ({ game }, c) => {
       resolveNuclear(game, c.choice);
     },
+  },
+  take_opportunity: {
+    check: ({ game }, c) => checkOpportunity(game, c.opportunityId, c.optionId),
+    perform: ({ game }, c) => takeOpportunity(game, c.opportunityId, c.optionId),
   },
   end_turn: {
     check: ({ game }) => {

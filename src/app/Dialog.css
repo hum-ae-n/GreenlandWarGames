@@ -1,4 +1,6 @@
-.dlg {
+/* .dlg is an open dialog. .dlg-gone is one that has just closed and is fading out (see Dialog.tsx). */
+.dlg,
+.dlg-gone {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
@@ -6,23 +8,39 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(3, 8, 16, 0.74);
-  animation: dlg-fade var(--dur-fast) ease-out;
+  background: var(--bg-shade);
 }
 
-.dlg--moment,
-.dlg--scene {
+.dlg { animation: dlg-fade var(--dur-fast) ease-out; }
+
+.dlg-gone {
+  opacity: 0;
+  pointer-events: none;
+  animation: dlg-gone 170ms ease-in;
+}
+
+/* A picture of what was there: nothing inside it starts again. */
+.dlg-gone * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.dlg-gone .dlg-gone__body { animation: dlg-sink 170ms ease-in forwards !important; }
+
+[data-look='moment'],
+[data-look='scene'] {
   z-index: var(--z-moment);
   flex-direction: column;
 }
 
-.dlg--scene {
+[data-look='scene'] {
   justify-content: flex-end;
   padding: 24px 24px 40px;
   background: linear-gradient(180deg, rgba(3, 8, 16, 0.25) 0%, rgba(3, 8, 16, 0.5) 45%, rgba(3, 8, 16, 0.95) 66%);
 }
 
-.dlg__body {
+.dlg__body,
+.dlg-gone__body {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -32,13 +50,15 @@
   outline: none;
 }
 
-.dlg--panel .dlg__body {
+[data-look='panel'] > [role] {
   background: var(--bg-panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-  animation: dlg-rise var(--dur) cubic-bezier(0.2, 0.9, 0.3, 1);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
+
+.dlg--panel .dlg__body { animation: dlg-rise 220ms var(--ease); }
 
 .dlg__content {
   min-height: 0;
@@ -46,37 +66,40 @@
   overscroll-behavior: contain;
 }
 
-.dlg--panel .dlg__content {
-  padding: 24px;
+[data-look='panel'] .dlg__content { padding: 24px; }
+
+/* The close button has a strip of its own inside the frame, so it can never cover what a panel puts at the top. */
+.dlg__close + .dlg__content {
+  margin-top: 44px;
+  padding-top: 0 !important;
 }
 
-.dlg--moment .dlg__content,
-.dlg--scene .dlg__content {
+[data-look='moment'] .dlg__content,
+[data-look='scene'] .dlg__content {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
-/* Beside the frame, so it never covers what the panel puts in its own corner. */
 .dlg__close {
   position: absolute;
-  top: 0;
-  right: -56px;
-  z-index: 2;
+  top: 2px;
+  right: 6px;
+  z-index: var(--z-raised);
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--text);
+  width: var(--touch);
+  height: var(--touch);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-dim);
   cursor: pointer;
 }
 
 .dlg__close:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--bg-raised);
+  color: var(--text);
 }
 
 .dlg__note {
@@ -86,7 +109,7 @@
   border-radius: 999px;
   background: var(--bg-panel);
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--text-s);
 }
 
 .dlg__note--loud {
@@ -95,9 +118,7 @@
   font-weight: 600;
 }
 
-.dlg__body--nudge {
-  animation: dlg-nudge 320ms ease-out;
-}
+.dlg .dlg__body--nudge { animation: dlg-nudge 320ms ease-out; }
 
 .dlg__loading {
   padding: 48px;
@@ -109,8 +130,16 @@
   from { opacity: 0; }
 }
 
+@keyframes dlg-gone {
+  from { opacity: 1; }
+}
+
 @keyframes dlg-rise {
   from { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+
+@keyframes dlg-sink {
+  to { transform: translateY(10px) scale(0.985); }
 }
 
 @keyframes dlg-nudge {
@@ -119,48 +148,38 @@
   75% { transform: translateX(-3px); }
 }
 
-/* No room beside the frame: the button gets a strip of its own above the content. */
-@media (max-width: 1220px), (max-height: 500px) {
-  .dlg__close {
-    top: 6px;
-    right: 8px;
-    border-color: transparent;
-    background: none;
-  }
-
-  .dlg--panel .dlg__content {
-    margin-top: 46px;
-    padding-top: 0;
-  }
-}
-
 @media (max-width: 767px), (max-height: 500px) {
-  .dlg {
-    padding: 12px;
+  .dlg,
+  .dlg-gone {
+    padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom));
   }
 
-  .dlg--panel {
+  [data-look='panel'] {
     align-items: flex-end;
     padding: 0;
   }
 
-  .dlg--panel .dlg__body {
+  [data-look='panel'] > [role] {
     max-width: none !important;
-    max-height: 92dvh;
-    border-radius: 16px 16px 0 0;
+    max-height: calc(96dvh - var(--safe-top));
+    border-radius: var(--radius-large) var(--radius-large) 0 0;
     border-width: 1px 0 0;
-    animation-name: dlg-sheet;
   }
 
-  .dlg--panel .dlg__content {
-    padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  .dlg--panel .dlg__body { animation-name: dlg-sheet; }
+
+  [data-look='panel'] .dlg__content {
+    padding: 0 calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left));
   }
 
-  .dlg--scene {
-    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
-  }
+  [data-look='scene'] { padding: 12px 12px calc(16px + var(--safe-bottom)); }
 }
 
 @keyframes dlg-sheet {
   from { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlg,
+  .dlg .dlg__body { animation: none; }
 }

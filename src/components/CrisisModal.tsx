@@ -1,14 +1,18 @@
 // Decisions and announcements shown in the modal host. The host supplies the backdrop, layer and focus.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
   CrisisChoiceState, CrisisEventState, EnvironmentalEventState, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
 import { FACTIONS } from '../data/factions';
+import { useShake } from '../features/juice';
 import { ZONES } from '../data/zones';
+import { isRisky } from '../game/commands/crisis';
+import { tensionStep } from '../game/drama';
 import type { Achievement, CrisisChoice } from '../game/drama';
 import type { Dispatch } from '../game/session';
 import { factionColor } from '../ui/factionVisuals';
+import { Icon } from '../ui/Icon';
 import './CrisisModal.css';
 
 type Consequences = CrisisChoice['consequences'];
@@ -21,7 +25,7 @@ const chip = (amount: number | undefined, label: string, goodWhenUp = true): Chi
 const consequenceChips = (effects: Consequences | undefined): Chip[] => {
   if (!effects) return [];
   const chips: Chip[] = [
-    ...(effects.tensionChange ?? []).flatMap(t => chip(t.amount, `tension with ${FACTIONS[t.faction].shortName}`, false)),
+    ...(effects.tensionChange ?? []).flatMap(t => chip(tensionStep(t.amount), `tension with ${FACTIONS[t.faction].shortName}`, false)),
     ...chip(effects.legitimacyChange, 'legitimacy'),
     ...chip(effects.economicChange, 'economy'),
     ...chip(effects.influenceChange, 'influence'),
@@ -87,13 +91,14 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
       return;
     }
     const outcome = result.events.find(evt => evt.kind === 'crisis_resolved');
-    const success = outcome?.kind === 'crisis_resolved' ? outcome.data.success : true;
+    const { success, rolled } = outcome?.kind === 'crisis_resolved' ? outcome.data : { success: true, rolled: false };
     const aftermath = result.events
       .filter(evt => evt !== outcome && evt.importance > 1 && ['tension', 'capture', 'battle', 'nuclear'].includes(evt.kind))
       .map(evt => evt.title);
     setAnswer({
-      tone: success ? 'good' : 'bad',
-      stamp: success ? 'It worked' : 'It failed',
+      // Only a won roll "worked". Without a roll the order was simply carried out.
+      tone: !rolled ? 'plain' : success ? 'good' : 'bad',
+      stamp: !rolled ? 'Decided' : success ? 'It worked' : 'It backfired',
       title: selected.label,
       details: [outcome?.text ?? '', ...aftermath].filter(Boolean),
     });
@@ -119,7 +124,7 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
           <p className="crisis-text">{crisis.description}</p>
           <div className="crisis-choices" role="radiogroup" aria-label="Your response">
             {crisis.choices.map(choice => {
-              const risky = choice.successChance !== undefined && choice.successChance < 100;
+              const risky = isRisky(choice);
               return (
                 <label key={choice.id} className={`crisis-choice ${selected?.id === choice.id ? 'crisis-choice-on' : ''}`}>
                   <input
@@ -128,16 +133,18 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
                   />
                   <span className="crisis-choice-head">
                     <strong>{choice.label}</strong>
-                    {risky && <span className="crisis-odds">{choice.successChance}% chance</span>}
+                    <span className={`crisis-odds ${risky ? '' : 'crisis-odds-sure'}`}>
+                      {risky ? `${choice.successChance}% chance` : 'No risk of failure'}
+                    </span>
                   </span>
                   <span className="crisis-choice-text">{choice.description}</span>
                   <span className="crisis-effects">
-                    {risky && <span className="crisis-effects-label">If it works</span>}
+                    <span className="crisis-effects-label">{risky ? 'If it works' : 'What it does'}</span>
                     <Chips chips={consequenceChips(choice.consequences as Consequences)} />
                   </span>
                   {risky && (
                     <span className="crisis-effects">
-                      <span className="crisis-effects-label">If it fails</span>
+                      <span className="crisis-effects-label">If it backfires</span>
                       <Chips chips={consequenceChips(choice.failureConsequences as Consequences | undefined)} />
                     </span>
                   )}
@@ -177,6 +184,9 @@ const LEVEL_TEXT: Record<NuclearReadinessLevel, string> = {
 };
 
 export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, onClose }) => {
+  const { ref, shake } = useShake();
+  useEffect(() => shake('heavy'), [shake]);
+
   const [arming, setArming] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const sent = useRef(false);
@@ -203,7 +213,7 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, on
   };
 
   return (
-    <article className={`crisis-card crisis-nuclear ${prompt.level === 'defcon1' ? 'crisis-brink' : ''}`}>
+    <article ref={ref} className={`crisis-card crisis-nuclear ${prompt.level === 'defcon1' ? 'crisis-brink' : ''}`}>
       <header className="crisis-head crisis-nuclear-head">
         <svg className="crisis-trefoil" viewBox="-50 -50 100 100" width="72" height="72" aria-hidden="true">
           <circle r="8" />
@@ -263,7 +273,7 @@ interface AchievementPopupProps {
 
 export const AchievementPopup: React.FC<AchievementPopupProps> = ({ achievement, onClose }) => (
   <Card tone={achievement.rarity} kicker={`Achievement unlocked, ${achievement.rarity}`} title={achievement.name} onClose={onClose}>
-    <div className="crisis-medal" aria-hidden="true">{achievement.icon}</div>
+    <div className="crisis-medal" aria-hidden="true"><Icon name={achievement.icon} size={52} /></div>
     <p>{achievement.description}</p>
     <Chips chips={[
       ...chip(achievement.reward.influencePoints, 'influence'),

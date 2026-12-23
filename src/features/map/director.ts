@@ -1,46 +1,56 @@
-import type { FactionId } from '../../types/game';
+import type { GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
-import { getSettings } from '../settings/settingsStore';
 import type { Camera, View } from './camera';
-import { createFx } from './effects';
+import type { CaptionPart } from './captions';
 import type { RichEffect } from './effects';
-import { playEventSound } from '../../audio/eventSounds';
-import { planBeats, startingOwners } from './playback';
-import type { Beat, Caption, CaptionPart } from './playback';
+import type { FilmView } from './film';
+import { filmMs, planBeats, startingOwners } from './playback';
+import type { Beat } from './playback';
 import type { Scene } from './scene';
+import { CARD_MS, GLIDE_MS, HOLD_MS, NEWS_MS, READ_MS, STAGGER_MS, pacedMs, stepMs } from './timing';
+import type { FilmKind } from './types';
 import { clamp } from './util';
 
-export const GLIDE_MS = 520;
-/** Pause between two effects of the same step. */
-const STAGGER = 260;
 /** Share of a battle after which its result is known. */
 const RESULT_AT = 0.74;
+/** Lets the film bars and a changed layout settle before the first picture. */
+const LEAD_MS = 80;
+const FAST = 4;
 
-/** What the director needs from the map. */
+/** What the director needs from the map. All its times are film time, which `setRate` speeds up. */
 export interface MapStage {
   readonly scene: Scene;
   readonly camera: Camera;
+  /** Nothing can or should be shown now. */
   readonly instant: boolean;
-  speed(): number;
+  /** Motion is reduced: no travel, only marks and captions. */
+  readonly still: boolean;
+  setRate(rate: number): void;
+  /** Waits for film time to pass, but ends early when the signal aborts. */
+  after(ms: number, signal: AbortSignal): Promise<void>;
   glide(to: View, ms: number): Promise<void>;
   resetCamera(ms?: number): Promise<void>;
   playEffect(effect: RichEffect, scale: number, keep: boolean): Promise<void>;
-  /** Ends effects and camera moves at once, in their final state. */
-  settle(): void;
+  /** Ends effects in their final state and stops the camera where it is. */
+  land(): void;
   ownersChanged(): void;
 }
 
-interface Listeners {
-  onCaption(caption: Caption | null): void;
+export interface FilmCrew {
+  onFilm(view: FilmView | null): void;
   onPlaying(playing: boolean): void;
+  /** The moment an event is shown, for its sound. */
+  onCue(evt: GameEvt): void;
 }
 
 /** Plays the events of a turn as a short film on the map. */
 export class Director {
   private control: AbortController | null = null;
-  private captionKey = 0;
+  private beat: AbortController | null = null;
+  private view: FilmView | null = null;
+  private lines = 0;
 
-  constructor(private map: MapStage, private cb: Listeners) {}
+  constructor(private map: MapStage, private crew: FilmCrew) {}
 
   get busy(): boolean {
     return this.control !== null;
@@ -50,46 +60,50 @@ export class Director {
     this.control?.abort();
   }
 
-  async play(events: GameEvt[], outer: AbortSignal): Promise<void> {
+  /** Ends the beat on show in its final state. The film goes on with the next one. */
+  next(): void {
+    this.beat?.abort();
+  }
+
+  setFast(fast: boolean): void {
+    if (!this.control || this.view?.fast === fast) return;
+    this.map.setRate(fast ? FAST : 1);
+    this.show({ fast });
+  }
+
+  async play(events: GameEvt[], outer: AbortSignal, what: FilmKind = 'turn', old: GameState | null = null): Promise<void> {
     this.stop();
     if (this.map.instant || outer.aborted) return;
     const { scene } = this.map;
-    const beats = planBeats(events, scene.state, id => {
-      const geo = scene.board.get(id);
-      return !!geo && scene.isVisible(geo);
-    });
+    const beats = planBeats(events, scene.state, { what, old, visible: id => scene.couldSee(id) });
     if (beats.length === 0) return;
 
     const control = new AbortController();
-    const { signal } = control;
     this.control = control;
     const stop = (): void => control.abort();
-    const hidden = (): void => {
-      if (document.hidden) stop();
-    };
     outer.addEventListener('abort', stop);
-    document.addEventListener('visibilitychange', hidden);
     // On abort everything lands in its final state within the same tick.
-    signal.addEventListener('abort', () => {
-      this.map.settle();
+    control.signal.addEventListener('abort', () => {
+      this.beat?.abort();
+      this.map.land();
       this.finish(control);
     });
 
     // Each zone keeps its old picture until its moment comes.
-    const starting = startingOwners(events);
-    beats.forEach(b => b.zoneIds.forEach(z => {
-      scene.held.add(z);
-      const o = starting.get(z);
-      if (o !== undefined) scene.owners.set(z, o);
-    }));
-    this.cb.onPlaying(true);
+    beats.forEach(b => b.zoneIds.forEach(z => scene.held.add(z)));
+    startingOwners(beats).forEach((owner, z) => scene.owners.set(z, owner));
+    this.view = {
+      what, dots: beats.map(b => ({ faction: b.faction })), index: 0, key: ++this.lines,
+      faction: beats[0].faction, caption: beats[0].intro ?? beats[0].caption, card: beats[0].kind === 'card', news: null, fast: false,
+    };
+    this.crew.onPlaying(true);
+    this.crew.onFilm(this.view);
     this.map.ownersChanged();
 
     try {
-      await this.run(beats, signal);
+      await this.run(beats, control.signal);
     } finally {
       outer.removeEventListener('abort', stop);
-      document.removeEventListener('visibilitychange', hidden);
       this.finish(control);
     }
   }
@@ -97,83 +111,106 @@ export class Director {
   private finish(control: AbortController): void {
     if (this.control !== control) return;
     this.control = null;
+    this.beat = null;
+    this.view = null;
+    this.map.setRate(1);
     this.map.scene.release();
-    this.cb.onCaption(null);
-    this.cb.onPlaying(false);
+    this.crew.onFilm(null);
+    this.crew.onPlaying(false);
     this.map.ownersChanged();
     void this.map.resetCamera(control.signal.aborted ? 260 : 620);
   }
 
-  /** Waits, but ends early when the playback is cancelled. */
-  private wait(ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise(resolve => {
-      if (signal.aborted || ms <= 0) return resolve();
-      const done = (): void => {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal.addEventListener('abort', done);
-    });
+  private show(patch: Partial<FilmView>): void {
+    if (!this.view) return;
+    this.view = { ...this.view, ...patch };
+    this.crew.onFilm(this.view);
   }
 
-  private say(beat: Beat, parts: CaptionPart[]): void {
-    this.cb.onCaption({ key: ++this.captionKey, faction: beat.faction, parts });
+  private say(caption: CaptionPart[]): void {
+    this.show({ caption, key: ++this.lines });
   }
 
   private async run(beats: Beat[], signal: AbortSignal): Promise<void> {
     const { map } = this;
     const { scene } = map;
-    const still = getSettings().reducedMotion;
-    const hold = still ? 500 : 320;
-    const fxMs = (e: RichEffect): number => (still ? 900 : (createFx(e, scene)?.ms ?? 0));
-    const raw = beats.reduce((sum, b) => sum + GLIDE_MS + hold
-      + b.steps.reduce((s, st) => s + Math.max(700, ...st.map((e, i) => fxMs(e) + i * STAGGER)), 0), 0);
-    // Four to ten seconds in all, the way back included: long turns are played quicker, short ones get time to read.
-    const target = clamp(raw, 3400, 9000);
-    const rate = Math.min(1, target / raw) * map.speed();
-    const extra = (Math.max(0, target - raw) / beats.length) * map.speed();
+    const raw = filmMs(beats);
+    const rate = pacedMs(raw) / raw;
+    if (map.still) void map.resetCamera(0);
+    await map.after(LEAD_MS, signal);
 
     for (let i = 0; i < beats.length && !signal.aborted; i++) {
       const beat = beats[i];
-      this.say(beat, beat.intro ?? beat.caption);
-      // With reduced motion the picture stays on the whole map and only the marks change.
-      if (still) await this.wait(120, signal);
-      else await this.lookAt(beat.focus, GLIDE_MS * rate);
-      for (const [index, step] of beat.steps.entries()) {
-        if (signal.aborted) return;
-        const hear = (): void => playEventSound(beat.cues[index], scene.state.playerFaction);
-        if (!beat.intro || index > 0) {
-          hear();
-        } else {
-          // The result line and its sound arrive together with the result plate.
-          void this.wait(Math.max(...step.map(fxMs)) * RESULT_AT * rate, signal).then(() => {
-            if (signal.aborted) return;
-            this.say(beat, beat.caption);
-            hear();
-          });
-        }
-        if (step.length === 0) await this.wait(1100 * rate, signal);
-        await Promise.all(step.map(async (e, k) => {
-          await this.wait(k * STAGGER * rate, signal);
-          if (!signal.aborted) await map.playEffect(e, rate, true);
-        }));
-      }
+      const control = new AbortController();
+      this.beat = control;
+      control.signal.addEventListener('abort', () => map.land());
+      this.show({
+        index: i, faction: beat.faction, caption: beat.intro ?? beat.caption, key: ++this.lines,
+        card: beat.kind === 'card', news: beat.news ?? null,
+      });
+      await this.playBeat(beat, rate, control.signal);
+      this.beat = null;
       if (signal.aborted) return;
+
+      // Whatever was cut short, each zone now shows who holds it at this point of the turn.
       beat.zoneIds.forEach(z => {
-        const later = beats.slice(i + 1).some(b => b.zoneIds.includes(z));
+        const later = beats.slice(i + 1).find(b => b.zoneIds.includes(z));
         if (!later) {
           scene.owners.delete(z);
           scene.held.delete(z);
-        } else if (beat.owners.has(z)) scene.owners.set(z, beat.owners.get(z) as FactionId | null);
+          return;
+        }
+        const owner = later.before.has(z) ? later.before.get(z) : beat.owners.get(z);
+        if (owner !== undefined) scene.owners.set(z, owner);
       });
       map.ownersChanged();
-      await this.wait(hold * rate + extra, signal);
     }
   }
 
-  /** Frames one or more zones, a little above the middle to leave room for the caption. */
+  private async playBeat(beat: Beat, rate: number, signal: AbortSignal): Promise<void> {
+    const { map } = this;
+    if (beat.kind === 'card') {
+      // Nothing to wait for: the card stands over the whole map.
+      void this.lookAt([], GLIDE_MS * rate);
+    } else {
+      this.cue(beat, 0);
+      if (map.still) await map.after(120, signal);
+      else await this.lookAt(beat.focus, GLIDE_MS * rate);
+    }
+
+    for (const [index, step] of beat.steps.entries()) {
+      if (signal.aborted) return;
+      if (index > 0) this.cue(beat, index);
+      if (index === 0 && beat.intro && map.still) {
+        // A still picture shows the result from the start.
+        this.say(beat.caption);
+        this.crew.onCue(beat.cues[0]);
+      } else if (index === 0 && beat.intro) {
+        // The result line and its sound arrive together with the result plate.
+        void map.after(stepMs(step) * RESULT_AT * rate, signal).then(() => {
+          if (signal.aborted) return;
+          this.say(beat.caption);
+          this.crew.onCue(beat.cues[0]);
+        });
+      }
+      await Promise.all(step.map(async (effect, k) => {
+        await map.after(k * STAGGER_MS * rate, signal);
+        if (!signal.aborted) await map.playEffect(effect, rate, true);
+      }));
+    }
+    // Short pictures stay until their line can be read.
+    const shown = beat.steps.reduce((sum, step) => sum + stepMs(step), 0) * rate;
+    const read = (beat.kind === 'card' ? CARD_MS : beat.news ? NEWS_MS : READ_MS) * rate;
+    await map.after(Math.max(0, read - shown) + (beat.kind === 'card' ? 0 : HOLD_MS * rate), signal);
+  }
+
+  /** A battle is heard when it is decided, everything else when it appears. */
+  private cue(beat: Beat, index: number): void {
+    const evt = beat.cues[index];
+    if (evt && !(index === 0 && beat.intro)) this.crew.onCue(evt);
+  }
+
+  /** Frames one or more zones, or the whole map when there are none. */
   private lookAt(ids: string[], ms: number): Promise<void> {
     const { scene, camera: cam } = this.map;
     const pts = ids.map(id => scene.board.get(id)?.c).filter(c => c !== undefined);
@@ -181,7 +218,10 @@ export class Director {
     const xs = pts.map(p => p.x);
     const ys = pts.map(p => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const z = clamp(Math.min(cam.w / (x1 - x0 + 330), cam.h / (y1 - y0 + 380)), cam.fitZoom, cam.fitZoom * 1.7);
-    return this.map.glide({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 26, z }, ms);
+    // Close enough to see the action, also where the whole map is small.
+    const nearest = Math.max(cam.fitZoom * 1.7, 0.85);
+    const z = clamp(Math.min(cam.w / (x1 - x0 + 330), cam.h / (y1 - y0 + 340)), cam.fitZoom, nearest);
+    return this.map.glide({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z }, ms);
   }
 }
+
