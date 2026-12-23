@@ -1,0 +1,122 @@
+import { useId } from 'react';
+import { updateSettings, useSettings } from './settingsStore';
+import type { Settings } from './settingsStore';
+import { playSound } from '../../audio/eventSounds';
+import './SettingsPanel.css';
+
+type ToggleKey = 'reducedMotion' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn';
+type VolumeKey = 'musicVolume' | 'sfxVolume';
+
+function Toggle({ field, title, help, settings }: { field: ToggleKey; title: string; help: string; settings: Settings }) {
+  const id = useId();
+  const on = settings[field];
+  return (
+    <div className="set-row">
+      <label className="set-switch" htmlFor={id}>
+        <span className="set-title">{title}</span>
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          checked={on}
+          aria-describedby={`${id}-help`}
+          onChange={e => updateSettings({ [field]: e.target.checked })}
+        />
+        <span className="set-state" aria-hidden="true">{on ? 'On' : 'Off'}</span>
+      </label>
+      <p className="set-help" id={`${id}-help`}>{help}</p>
+    </div>
+  );
+}
+
+function Volume({ field, title, help, settings, onDone }: {
+  field: VolumeKey; title: string; help: string; settings: Settings; onDone?: () => void;
+}) {
+  const id = useId();
+  return (
+    <div className="set-row">
+      <label className="set-title" htmlFor={id}>{title}</label>
+      <div className="set-slider">
+        <input
+          id={id}
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          value={settings[field]}
+          aria-describedby={`${id}-help`}
+          onChange={e => updateSettings({ [field]: Number(e.target.value) })}
+          onPointerUp={onDone}
+          onKeyUp={onDone}
+        />
+        <output htmlFor={id}>{settings[field]}%</output>
+      </div>
+      <p className="set-help" id={`${id}-help`}>{help}</p>
+    </div>
+  );
+}
+
+const SPEEDS: { value: Settings['speed']; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'fast', label: 'Fast' },
+  { value: 'instant', label: 'Instant' },
+];
+
+/** Comfort and sound choices. Content only: the dialog frame belongs to the caller. */
+export function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const settings = useSettings();
+
+  return (
+    <div className="set-panel">
+      <h2 className="set-heading">Settings</h2>
+
+      <fieldset className="set-group">
+        <legend>Motion</legend>
+        <Toggle field="reducedMotion" title="Reduced motion" settings={settings}
+          help="Calms camera moves, sliding panels and other animation." />
+        <Toggle field="shake" title="Screen shake" settings={settings}
+          help="Lets the view jolt when a battle or a disaster hits." />
+        <Toggle field="flashes" title="Flashes" settings={settings}
+          help="Lets bright flashes mark explosions and alarms." />
+        <fieldset className="set-row set-speed">
+          <legend className="set-title">Animation speed</legend>
+          <div className="set-segments">
+            {SPEEDS.map(speed => (
+              <label key={speed.value} className={settings.speed === speed.value ? 'set-picked' : undefined}>
+                <input
+                  type="radio"
+                  name="set-speed"
+                  value={speed.value}
+                  checked={settings.speed === speed.value}
+                  onChange={() => updateSettings({ speed: speed.value })}
+                />
+                {speed.label}
+              </label>
+            ))}
+          </div>
+          <p className="set-help">Sets how quickly turns and effects play out; instant skips them.</p>
+        </fieldset>
+      </fieldset>
+
+      <fieldset className="set-group">
+        <legend>Sound</legend>
+        <Volume field="musicVolume" title="Music volume" settings={settings}
+          help="How loud the soundtrack plays." />
+        <Volume field="sfxVolume" title="Effects volume" settings={settings} onDone={() => playSound('deal')}
+          help="How loud claims, battles and alerts sound." />
+        <Toggle field="muted" title="Mute everything" settings={settings}
+          help="Silences music and effects without losing your volume levels." />
+      </fieldset>
+
+      <fieldset className="set-group">
+        <legend>Turns</legend>
+        <Toggle field="confirmEndTurn" title="Ask before ending a turn with unspent points" settings={settings}
+          help="Warns you if you still have action points when you press End Turn." />
+      </fieldset>
+
+      <button type="button" className="set-done" onClick={onClose}>Done</button>
+    </div>
+  );
+}
+
+export default SettingsPanel;

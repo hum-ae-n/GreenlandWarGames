@@ -7,7 +7,7 @@ The interfaces that let several people build at the same time. Requirements are 
 - If you need one that is not in the tree yet, create it yourself by copying it from here. After that, only its owner changes it.
 - Owners may add to a contract file. They do not rename or remove what is here without updating this document.
 - New `GameState` fields are added with `declare module` in the file that owns them, as shown below. That avoids editing `src/types/game.ts` in parallel.
-- Everything printed in section 1 has been type-checked against the code at commit `f9ae654`. `createInitialGameState` needs its new `seed` parameter first (section 2).
+- Section 1 matches the code at the end of round 1.
 
 ## 0. How a command flows
 
@@ -261,6 +261,8 @@ export const RULES = {
   actionPoints: 3,
   influenceCap: 200,
   economyCap: 300,
+  /** Every faction receives this each turn, before zones, deals and technology. */
+  baseIncome: { influence: 15, economy: 10 },
   zoneActionCosts: {
     claim: { ap: 1, ip: 25 },
     explore: { ap: 1, eo: 20 },
@@ -281,17 +283,47 @@ export const RULES = {
   operationAp: 1,
   invasionAp: 2,
   end: {
-    hegemonicZones: 12,
+    hegemonicZones: 13,
     hegemonicTurns: 2,
-    economicIncome: 60,
+    economicIncome: 230,
     economicTurns: 3,
-    diplomaticTreaties: 4,
+    diplomaticTreaties: 10,
     diplomaticTurns: 3,
     militaryRivalShare: 0.35,
     militaryTurns: 2,
     scientificLegitimacy: 80,
     peaceTurns: 5,
     peaceFromTurn: 8,
+    /** How many final-tier technologies the scientific goal needs. */
+    scientificTechs: 2,
+  },
+  /** Chances are percentages per turn. */
+  events: {
+    cooldownTurns: 5,
+    maxRandomPerTurn: 2,
+    crisisFromTurn: 3,
+    crisisChance: 30,
+    discoveryChance: 15,
+    environmentChance: 20,
+  },
+  /** Points for each treaty signed during the match and still in good standing. */
+  treatyPoints: 6,
+  /** Extra points for each zone held that the faction did not start with. */
+  expansionPoints: 15,
+  /** Support drifts back for a government under pressure: this much a turn while legitimacy is below the line. */
+  legitimacyRecovery: { below: 40, perTurn: 1.5 },
+  /** How much relations cool each turn. The closer to war, the harder both sides work to step back. */
+  tensionCooling: { cooperation: 0, competition: 0, confrontation: 3, crisis: 7, conflict: 11 },
+  nuclear: {
+    /** Heat (see tensionHeat) at which each readiness level begins. */
+    enter: { elevated: 90, defcon3: 150, defcon2: 195, defcon1: 230 },
+    hysteresis: 10,
+    /** Legitimacy lost every turn at each level: the stated price of brinkmanship. */
+    legitimacyPerTurn: { defcon2: 2, defcon1: 4 },
+    deescalateChance: 65,
+    deescalateRelief: 50,
+    /** At DEFCON 1, each turn in a row without trying to back down after the first adds this chance of war. */
+    warChancePerTurn: 25,
   },
 } as const;
 
@@ -326,8 +358,9 @@ export const canPay = (state: GameState, faction: FactionId, cost: ActionCost): 
     return { ok: false, reason: `Needs ${cost.ip} influence, you have ${Math.floor(res.influencePoints)}.` };
   if (cost.eo && res.economicOutput < cost.eo)
     return { ok: false, reason: `Needs ${cost.eo} economy, you have ${Math.floor(res.economicOutput)}.` };
-  if (cost.legitimacy && res.legitimacy < cost.legitimacy)
-    return { ok: false, reason: `Needs ${cost.legitimacy} legitimacy, you have ${Math.floor(res.legitimacy)}.` };
+  // At 0 the government falls, so the last point cannot be spent.
+  if (cost.legitimacy && res.legitimacy <= cost.legitimacy)
+    return { ok: false, reason: `Costs ${cost.legitimacy} legitimacy, you have only ${Math.floor(res.legitimacy)}.` };
   return { ok: true };
 };
 
@@ -602,7 +635,9 @@ export const factionColor = (id: FactionId | null | undefined): string =>
 | `resolveNuclear(state, choice): { success: boolean }` | `game/turns.ts` | Mutates. Rolls itself and clears `nuclearPrompt` |
 | `unlockAchievement(state, id): void` | `game/turns.ts` | Mutates, emits `achievement` |
 | `evaluateEnd(session): MatchOutcome \| null` | `game/victory.ts` | Pure |
-| `rollCombatSurprise(state, isAttacker)` | `game/drama.ts` | As today, using the seeded generator |
+| `rollCombatSurprise(state, isAttacker)` | `game/drama.ts` | Uses the seeded generator |
+| `goalProgress(session, faction?)`, `leadingGoal(goals)`, `dangerLevels(state)`, `placeOf(state, faction)` | `game/victory.ts` | Pure. What the interface shows about winning and losing |
+| `state.turnHistory: TurnSummary[]`, `state.track: MatchTrack` | `game/history.ts` | One compact record per turn; streaks and cooldowns between turns |
 
 ### Military
 
@@ -617,6 +652,8 @@ export const factionColor = (id: FactionId | null | undefined): string =>
 | `checkBuild` / `performBuild(state, actor, unitType, zoneId)` | `game/operations.ts` | |
 | `checkMove` / `performMove(state, actor, unitIds, toZoneId)` | `game/operations.ts` | |
 | `tickMilitary(state): void` | `game/operations.ts` | Once per turn: recovery, repair, blockade income loss and expiry |
+| `estimateBattle(setup)`, `fightBattle(state, setup)` | `game/military.ts` | The odds shown and the battle fought use the same setup |
+| `suggestForce`, `optionsFor`, `legalTargetZones`, `moveTargets`, `blockadeAt` | `game/operations.ts` | What the operation planner offers. `state.blockades` holds the active ones |
 | `runRivals(state): void` | `game/ai.ts` | Plans and acts for every rival under the player's rules |
 
 ### Commands
@@ -626,6 +663,8 @@ export const factionColor = (id: FactionId | null | undefined): string =>
 | `runCommand(session, command): CommandResult` | `game/commands/index.ts` | Pure. Refuses everything once `game.outcome` is set |
 | `previewCommand(session, command): CommandPreview` | `game/commands/index.ts` | Pure. Cost, and whether it is allowed and why not |
 | `checkZoneAction` / `performZoneAction(state, actor, actionId, zoneId)` | `game/zoneActions.ts` | |
+| `relevantZoneActions(state, actor, zoneId)`, `zoneYield(state, actor, kind, zoneId)` | `game/zoneActions.ts` | Pure. Used by the zone bar and by rivals. `state.lastYieldTurn` holds when a zone last paid |
+| `projectsOf`, `ventureIn`, `tickProjects` | `game/commands/projects.ts` | Joint ventures, ports and icebreakers under way, kept in `state.projects` |
 | `checkPolicy` / `performPolicy(state, actor, actionId, target?, zoneId?)` | `game/actions.ts` | Treaties are recorded in `relation.treaties` when accepted |
 | `applyEconomicEffects(state, economy): void` | `game/economics.ts` | Called once by `resolveTurn`; caps are applied after it |
 
@@ -638,13 +677,13 @@ Every `check...` returns a `CommandPreview`. Every `perform...` assumes the chec
 | `LivingMap` (forwards a `MapHandle` ref) | `features/map/index.ts` | `LivingMapProps`; fills its parent | map |
 | `ZoneActionBar` | `features/zone/ZoneActionBar.tsx` | `PanelProps & { zoneId: string; onPlanOperation(zoneId: string): void }` | commands |
 | `ActionPanel` | `components/ActionPanel.tsx` | `PanelProps & { selectedZone: string \| null }`; no End Turn button inside | commands |
-| `EconomicsPanel`, `EconomicsMini` | `components/EconomicsPanel.tsx` | `PanelProps`; `{ session, onClick }` | commands |
+| `EconomicsPanel` | `components/EconomicsPanel.tsx` | `PanelProps` | commands |
 | `CrisisModal` | `components/CrisisModal.tsx` | `{ crisis: CrisisEventState; dispatch; onClose }` | commands |
 | `NuclearModal` | `components/CrisisModal.tsx` | `{ prompt: { level, cause }; dispatch; onClose }` | commands |
 | `AchievementPopup`, `DiscoveryPopup`, `EnvironmentalEventPopup` | `components/CrisisModal.tsx` | as today | commands |
 | `MilitaryPanel` | `components/MilitaryPanel.tsx` | `PanelProps & { selectedZone: string \| null; planTarget: string \| null; onPlanTargetChange(zoneId: string \| null): void; onValidTargets(zoneIds: string[]): void }` | military |
 | `BattleReportModal` | `components/BattleReportModal.tsx` | `{ battle: BattleReport; playerFaction: FactionId; onClose }` | military |
-| `ObjectivesPanel`, `ObjectivesMini` | `components/ObjectivesPanel.tsx` | `{ session, onClose }`; `{ session, onClick }` | engine |
+| `ObjectivesPanel` | `components/ObjectivesPanel.tsx` | `{ session, onClose }` | engine |
 | `GameOver` | `components/GameOver.tsx` | `{ session; onNewGame(); onRematch(seed: number) }` | engine |
 | `SettingsPanel` | `features/settings/SettingsPanel.tsx` | `{ onClose }` | feedback |
 | `ToastStack` | `features/feedback/ToastStack.tsx` | `{ events: GameEvt[]; notice?: { id: number; text: string } \| null }`; `notice` is a refused command | feedback |
@@ -654,12 +693,18 @@ Every `check...` returns a `CommandPreview`. Every `perform...` assumes the chec
 
 Dialogs that open in the modal host render their content only. The host supplies the dimmed backdrop, layer, focus, Escape and the queue. A decision dialog (crisis, nuclear) stays mounted with the data it opened with until it calls `onClose`, so it can show its result after the state has moved on.
 
+**What plays when**
+- The store (`app/store.ts`) sets `presenting` to `'turn'` after End Turn and to `'order'` after an operation with a battle. Until the map has finished, or the player skips, no order is accepted and no dialog, toast or outcome is shown.
+- `MapHandle.playTurn` leaves out the player's own events, unless the list holds nothing else. That is how the player's battles are shown.
+- Every other order gets one effect on the map from `effectsOf(events)` in `app/orderEffects.ts`.
+- The map plays the sounds of what it shows. The store plays the rest.
+
 Other interface functions:
 
 | Function | File | Owner |
 |---|---|---|
 | `autosave(session)`, `loadAutosave(): LoadResult`, `clearAutosave()`, `hasAutosave()` | `features/save/saveStore.ts` | feedback |
-| `playEventSound(evt: GameEvt): void` | `audio/eventSounds.ts` | feedback |
+| `playEventSound(evt, playerFaction?): void`, `playSound(id): void` | `audio/eventSounds.ts` | feedback |
 | `getChiptuneEngine()` | `audio/ChiptuneEngine.ts` | feedback |
 
 `LoadResult` is `{ status: 'ok'; session: GameSession } | { status: 'none' } | { status: 'damaged' | 'incompatible' | 'unavailable'; message: string }`.

@@ -1,0 +1,32 @@
+.prompt h2 {
+  margin-bottom: 8px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.prompt p {
+  color: var(--text-dim);
+}
+
+.prompt__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.prompt__check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.prompt__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}

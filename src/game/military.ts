@@ -1,17 +1,18 @@
-// Military System - Unit Types, Operations, and Combat Resolution
-import { FactionId, GameState, MapZone, CombatSurpriseState } from '../types/game';
+// Units, operations and the battle maths. What a faction may do with them is in operations.ts.
+import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../types/game';
 import { rollCombatSurprise } from './drama';
+import { random, randomInt } from './rng';
 
 export type UnitType = 'surface_fleet' | 'submarine' | 'aircraft' | 'ground_forces' | 'icebreaker_combat' | 'missile_battery';
 
 export type OperationType =
-  | 'patrol'           // Show presence, gather intel
-  | 'blockade'         // Block shipping, economic pressure
-  | 'strike'           // Targeted attack on assets
-  | 'invasion'         // Attempt to take control of zone
-  | 'defense'          // Fortify position
-  | 'intercept'        // Counter enemy operations
-  | 'evacuation'       // Withdraw forces
+  | 'patrol'           // Show presence, train crews, expose submarines
+  | 'blockade'         // Cut the owner's income from a zone
+  | 'strike'           // Hit units and garrison from a distance
+  | 'invasion'         // Take the zone
+  | 'defense'          // Dig in
+  | 'intercept'        // Fight enemy units and drive them off
+  | 'evacuation'       // Bring units home
   | 'nuclear_alert';   // Last resort escalation
 
 export interface MilitaryUnit {
@@ -19,474 +20,455 @@ export interface MilitaryUnit {
   type: UnitType;
   owner: FactionId;
   location: string;      // Zone ID
-  strength: number;      // 1-100
+  strength: number;      // 1-100, 0 when destroyed
   experience: number;    // 0-100, affects combat
   morale: number;        // 0-100
   status: 'ready' | 'deployed' | 'damaged' | 'destroyed';
-  stealthed?: boolean;   // For submarines
+  stealthed?: boolean;   // Submarines: a bonus on their next attack
+  /** Has moved or fought since the last turn tick. */
+  acted?: boolean;
+  /** Dug in by a defence operation. Lost when the unit moves or attacks. */
+  entrenched?: boolean;
 }
 
-export interface MilitaryOperation {
-  id: string;
-  type: OperationType;
-  executor: FactionId;
-  targetZone: string;
-  targetFaction?: FactionId;
-  units: string[];       // Unit IDs involved
-  turn: number;
-  status: 'planned' | 'in_progress' | 'completed' | 'failed' | 'aborted';
-  outcome?: OperationOutcome;
+declare module '../types/game' {
+  interface MilitaryUnitState {
+    acted?: boolean;
+    entrenched?: boolean;
+  }
 }
 
-export interface OperationOutcome {
-  success: boolean;
-  casualties: { unitId: string; damage: number }[];
-  zoneControlChange?: FactionId;
-  tensionIncrease: number;
-  worldReaction: 'ignored' | 'condemned' | 'sanctions' | 'intervention';
-  description: string;
-  combatSurprise?: CombatSurpriseState;
-}
-
-// Unit specifications
-export const UNIT_SPECS: Record<UnitType, {
+export interface UnitSpec {
   name: string;
   icon: string;
   attack: number;
   defense: number;
+  /** Steps along neighbouring zones the unit can go, or attack from. */
   mobility: number;
+  /** Steps it can strike without moving. Only units that never move have one. */
+  strikeRange?: number;
   costEO: number;
   costIP: number;
-  buildTurns: number;
-  specialAbility?: string;
-}> = {
+  naval: boolean;
+  specialAbility: string;
+}
+
+export const UNIT_SPECS: Record<UnitType, UnitSpec> = {
   surface_fleet: {
-    name: 'Surface Fleet',
-    icon: '🚢',
-    attack: 70,
-    defense: 60,
-    mobility: 3,
-    costEO: 80,
-    costIP: 20,
-    buildTurns: 2,
-    specialAbility: 'Blockade capability',
+    name: 'Surface Fleet', icon: '🚢', attack: 70, defense: 60, mobility: 3,
+    costEO: 80, costIP: 20, naval: true, specialAbility: 'Can blockade and carry an invasion',
   },
   submarine: {
-    name: 'Submarine',
-    icon: '🦈',
-    attack: 80,
-    defense: 40,
-    mobility: 4,
-    costEO: 100,
-    costIP: 30,
-    buildTurns: 3,
-    specialAbility: 'Stealth operations',
+    name: 'Submarine', icon: '🦈', attack: 80, defense: 40, mobility: 4,
+    costEO: 100, costIP: 30, naval: true, specialAbility: 'Hits harder while undetected',
   },
   aircraft: {
-    name: 'Air Wing',
-    icon: '✈️',
-    attack: 85,
-    defense: 30,
-    mobility: 6,
-    costEO: 60,
-    costIP: 15,
-    buildTurns: 1,
-    specialAbility: 'Rapid response',
+    name: 'Air Wing', icon: '✈️', attack: 85, defense: 30, mobility: 6,
+    costEO: 60, costIP: 15, naval: false, specialAbility: 'Reaches almost anywhere',
   },
   ground_forces: {
-    name: 'Ground Forces',
-    icon: '🎖️',
-    attack: 60,
-    defense: 80,
-    mobility: 1,
-    costEO: 40,
-    costIP: 10,
-    buildTurns: 1,
-    specialAbility: 'Zone control',
+    name: 'Ground Forces', icon: '🎖️', attack: 60, defense: 80, mobility: 2,
+    costEO: 40, costIP: 10, naval: false, specialAbility: 'The only unit that can take a zone',
   },
   icebreaker_combat: {
-    name: 'Armed Icebreaker',
-    icon: '⛵',
-    attack: 40,
-    defense: 50,
-    mobility: 2,
-    costEO: 70,
-    costIP: 15,
-    buildTurns: 2,
-    specialAbility: 'Ice navigation',
+    name: 'Armed Icebreaker', icon: '⛵', attack: 40, defense: 50, mobility: 2,
+    costEO: 70, costIP: 15, naval: true, specialAbility: 'Fights at full strength in heavy ice',
   },
   missile_battery: {
-    name: 'Missile Battery',
-    icon: '🚀',
-    attack: 95,
-    defense: 20,
-    mobility: 0,
-    costEO: 120,
-    costIP: 40,
-    buildTurns: 3,
-    specialAbility: 'Strategic strike',
+    name: 'Missile Battery', icon: '🚀', attack: 95, defense: 20, mobility: 0, strikeRange: 3,
+    costEO: 120, costIP: 40, naval: false, specialAbility: 'Strikes 3 zones away but cannot move',
   },
 };
 
-// Operation definitions
-export const OPERATION_SPECS: Record<OperationType, {
+export const UNIT_TYPES = Object.keys(UNIT_SPECS) as UnitType[];
+
+export interface OperationSpec {
   name: string;
+  /** What it does, in one plain sentence. */
   description: string;
+  /** Tension added with the target. Exactly this much is charged. */
   tensionCost: number;
+  /** Tension added with every treaty partner of the target. */
+  partnerTension: number;
+  /** Exactly this much is charged. */
   legitimacyCost: number;
+  /** At least one of these must take part. */
   requiredUnits: UnitType[];
+  /** Units outside this list cannot take part. */
+  allowedUnits: UnitType[];
   minUnits: number;
   riskLevel: 'low' | 'medium' | 'high' | 'extreme';
-}> = {
-  patrol: {
-    name: 'Naval Patrol',
-    description: 'Show presence and gather intelligence',
-    tensionCost: 5,
-    legitimacyCost: 0,
-    requiredUnits: ['surface_fleet', 'submarine', 'aircraft'],
-    minUnits: 1,
-    riskLevel: 'low',
-  },
-  blockade: {
-    name: 'Maritime Blockade',
-    description: 'Block shipping lanes, apply economic pressure',
-    tensionCost: 25,
-    legitimacyCost: 10,
-    requiredUnits: ['surface_fleet', 'submarine'],
-    minUnits: 2,
-    riskLevel: 'medium',
+}
+
+const MOBILE: UnitType[] = ['surface_fleet', 'submarine', 'aircraft', 'ground_forces', 'icebreaker_combat'];
+
+export const OPERATION_SPECS: Record<OperationType, OperationSpec> = {
+  invasion: {
+    name: 'Invasion',
+    description: 'Defeat the defenders and garrison and take the zone.',
+    tensionCost: 60, partnerTension: 10, legitimacyCost: 15,
+    requiredUnits: ['ground_forces'],
+    allowedUnits: [...MOBILE, 'missile_battery'],
+    minUnits: 2, riskLevel: 'extreme',
   },
   strike: {
     name: 'Precision Strike',
-    description: 'Targeted attack on military assets',
-    tensionCost: 50,
-    legitimacyCost: 20,
+    description: 'Damage units and garrison from a distance. The zone keeps its owner.',
+    tensionCost: 35, partnerTension: 5, legitimacyCost: 10,
     requiredUnits: ['aircraft', 'submarine', 'missile_battery'],
-    minUnits: 1,
-    riskLevel: 'high',
+    allowedUnits: ['aircraft', 'submarine', 'missile_battery'],
+    minUnits: 1, riskLevel: 'high',
   },
-  invasion: {
-    name: 'Amphibious Invasion',
-    description: 'Seize control of contested zone',
-    tensionCost: 80,
-    legitimacyCost: 40,
-    requiredUnits: ['ground_forces', 'surface_fleet'],
-    minUnits: 3,
-    riskLevel: 'extreme',
-  },
-  defense: {
-    name: 'Defensive Posture',
-    description: 'Fortify position against attack',
-    tensionCost: 5,
-    legitimacyCost: 0,
-    requiredUnits: ['ground_forces', 'surface_fleet', 'aircraft', 'missile_battery'],
-    minUnits: 1,
-    riskLevel: 'low',
+  blockade: {
+    name: 'Maritime Blockade',
+    description: 'Cut the owner\'s income from the zone for 2 turns.',
+    tensionCost: 25, partnerTension: 0, legitimacyCost: 8,
+    requiredUnits: ['surface_fleet', 'submarine'],
+    allowedUnits: ['surface_fleet', 'submarine', 'icebreaker_combat'],
+    minUnits: 1, riskLevel: 'medium',
   },
   intercept: {
-    name: 'Intercept Operation',
-    description: 'Counter enemy forces',
-    tensionCost: 15,
-    legitimacyCost: 5,
+    name: 'Intercept',
+    description: 'Fight enemy units in the zone and drive them off. Breaks blockades.',
+    tensionCost: 15, partnerTension: 0, legitimacyCost: 3,
     requiredUnits: ['aircraft', 'submarine', 'surface_fleet'],
-    minUnits: 1,
-    riskLevel: 'medium',
+    allowedUnits: MOBILE,
+    minUnits: 1, riskLevel: 'medium',
+  },
+  patrol: {
+    name: 'Scouting Patrol',
+    description: 'Enter the zone, train the crews and expose foreign submarines there.',
+    tensionCost: 5, partnerTension: 0, legitimacyCost: 0,
+    requiredUnits: ['surface_fleet', 'submarine', 'aircraft', 'icebreaker_combat'],
+    allowedUnits: ['surface_fleet', 'submarine', 'aircraft', 'icebreaker_combat'],
+    minUnits: 1, riskLevel: 'low',
+  },
+  defense: {
+    name: 'Dig In',
+    description: 'Go to your zone and dig in: these units defend 30% better until they next act.',
+    tensionCost: 0, partnerTension: 0, legitimacyCost: 0,
+    requiredUnits: MOBILE.concat('missile_battery'),
+    allowedUnits: MOBILE.concat('missile_battery'),
+    minUnits: 1, riskLevel: 'low',
   },
   evacuation: {
-    name: 'Strategic Withdrawal',
-    description: 'Withdraw forces to safer position',
-    tensionCost: -5,
-    legitimacyCost: 0,
-    requiredUnits: ['surface_fleet', 'aircraft'],
-    minUnits: 1,
-    riskLevel: 'low',
+    name: 'Withdrawal',
+    description: 'Bring units home from any distance, even damaged ones. They regain 15 strength.',
+    tensionCost: -5, partnerTension: 0, legitimacyCost: 0,
+    requiredUnits: MOBILE, allowedUnits: MOBILE,
+    minUnits: 1, riskLevel: 'low',
   },
   nuclear_alert: {
     name: 'Nuclear Alert',
-    description: 'Raise nuclear readiness - extreme escalation',
-    tensionCost: 100,
-    legitimacyCost: 50,
+    description: 'Raise nuclear readiness. The target lifts its blockades against you and loses 20 influence.',
+    tensionCost: 100, partnerTension: 20, legitimacyCost: 30,
     requiredUnits: ['missile_battery', 'submarine'],
-    minUnits: 1,
-    riskLevel: 'extreme',
+    allowedUnits: ['missile_battery', 'submarine'],
+    minUnits: 1, riskLevel: 'extreme',
   },
 };
 
-// Combat resolution
-export const resolveCombat = (
-  attacker: MilitaryUnit[],
-  defender: MilitaryUnit[],
-  attackerFaction: FactionId,
-  defenderFaction: FactionId,
-  zone: MapZone,
-  operation: OperationType
-): OperationOutcome => {
-  // Roll for combat surprises!
-  const attackerSurprise = rollCombatSurprise(true);
-  const defenderSurprise = rollCombatSurprise(false);
+export const OPERATION_TYPES = Object.keys(OPERATION_SPECS) as OperationType[];
 
-  // Use the most dramatic surprise
-  const activeSurprise = attackerSurprise || defenderSurprise;
+/** Units weaker than this are damaged and cannot attack. */
+export const DAMAGED_BELOW = 50;
+/** A damaged unit is fit again from here. */
+export const REPAIRED_AT = 60;
+/** Defence power of one point of garrison (`zone.militaryPresence` of the owner). */
+export const GARRISON_POWER = 10;
 
-  // Calculate combat power
-  let attackerPower = attacker.reduce((sum, unit) => {
-    const spec = UNIT_SPECS[unit.type];
-    const effectiveness = (unit.strength / 100) * (unit.morale / 100) * (1 + unit.experience / 200);
-    return sum + spec.attack * effectiveness;
+export const unitSpec = (unit: { type: string }): UnitSpec => UNIT_SPECS[unit.type as UnitType];
+export const isAlive = (unit: { status: string }): boolean => unit.status !== 'destroyed';
+
+export const garrisonOf = (zone: MapZone, owner: FactionId | null = zone.controller): number =>
+  owner ? Math.max(0, Math.round(zone.militaryPresence[owner] ?? 0)) : 0;
+
+const clampPercent = (n: number): number => Math.max(0, Math.min(100, Math.round(n)));
+
+/** Changes a unit's strength and keeps strength and status whole and consistent. */
+export const setStrength = (unit: MilitaryUnitState, strength: number): void => {
+  unit.strength = clampPercent(strength);
+  if (unit.strength === 0) {
+    unit.status = 'destroyed';
+    unit.entrenched = false;
+  } else if (unit.strength < DAMAGED_BELOW) {
+    unit.status = 'damaged';
+  } else if (unit.status === 'damaged' && unit.strength >= REPAIRED_AT) {
+    unit.status = 'ready';
+  }
+};
+
+// ---------------------------------------------------------------- battle maths
+
+export interface BattleSide {
+  units: MilitaryUnitState[];
+  /** National readiness, 0-100. */
+  readiness: number;
+  /** Garrison points that take part. Attackers have none. */
+  garrison?: number;
+}
+
+export interface BattleSetup {
+  attacker: BattleSide;
+  defender: BattleSide;
+  zone: MapZone;
+}
+
+/** Switches a single influence off, to measure what it is worth. */
+type Without = 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders';
+
+const condition = (unit: MilitaryUnitState, without?: Without): number =>
+  without === 'condition'
+    ? 1
+    : (unit.strength / 100) * (0.5 + unit.morale / 200) * (1 + unit.experience / 200);
+
+const readinessFactor = (side: BattleSide, without?: Without): number =>
+  without === 'readiness' ? 1 : 0.9 + clampPercent(side.readiness) / 500;
+
+/** Three or more different unit types work better together. */
+const isCombined = (units: MilitaryUnitState[]): boolean => new Set(units.map(u => u.type)).size >= 3;
+
+const inHeavyIce = (zone: MapZone): boolean => zone.iceMonths >= 10;
+
+const terrainFactor = (zone: MapZone): number => (zone.type === 'territorial' ? 1.35 : 1.15);
+
+const attackPower = ({ attacker, zone }: BattleSetup, without?: Without): number => {
+  const sum = attacker.units.reduce((total, unit) => {
+    let power = unitSpec(unit).attack * condition(unit, without);
+    if (unit.stealthed && without !== 'stealth') power *= 1.2;
+    if (inHeavyIce(zone) && unit.type === 'surface_fleet' && without !== 'ice') power *= 0.8;
+    return total + power;
   }, 0);
+  const mix = isCombined(attacker.units) && without !== 'mix' ? 1.15 : 1;
+  return sum * mix * readinessFactor(attacker, without);
+};
 
-  let defenderPower = defender.reduce((sum, unit) => {
-    const spec = UNIT_SPECS[unit.type];
-    const effectiveness = (unit.strength / 100) * (unit.morale / 100) * (1 + unit.experience / 200);
-    // Defender gets terrain bonus
-    const terrainBonus = zone.type === 'territorial' ? 1.5 : 1.2;
-    return sum + spec.defense * effectiveness * terrainBonus;
-  }, 0);
+const defensePower = ({ defender, zone }: BattleSetup, without?: Without): number => {
+  const units = without === 'defenders' ? [] : defender.units;
+  const sum = units.reduce(
+    (total, unit) =>
+      total + unitSpec(unit).defense * condition(unit, without)
+        * (unit.entrenched && without !== 'dugIn' ? 1.3 : 1),
+    0,
+  );
+  const garrison = without === 'garrison' ? 0 : (defender.garrison ?? 0) * GARRISON_POWER;
+  const terrain = without === 'terrain' ? 1 : terrainFactor(zone);
+  return (sum + garrison) * terrain * readinessFactor(defender, without);
+};
 
-  // Apply combat surprise modifiers
-  if (attackerSurprise) {
-    const multiplier = attackerSurprise.damageMultiplier || 1;
-    attackerPower *= multiplier;
-    if (attackerSurprise.bonusEffect === 'self_damage') {
-      // Friendly fire hurts attacker
-      attackerPower *= 0.7;
-    }
-    if (attackerSurprise.bonusEffect === 'mutual_damage') {
-      // Both sides hurt
-      defenderPower *= 0.8;
-    }
+type SurpriseRoll = ReturnType<typeof rollCombatSurprise>;
+
+/** How a surprise moves the two sides' power. `attackerSide` says who rolled it. */
+const surpriseEffect = (surprise: SurpriseRoll, attackerSide: boolean): { attack: number; defense: number } => {
+  if (!surprise) return { attack: 1, defense: 1 };
+  const size = surprise.damageMultiplier ?? 1;
+  if (attackerSide) {
+    return { attack: size, defense: surprise.bonusEffect === 'mutual_damage' ? 0.9 : 1 };
   }
-  if (defenderSurprise) {
-    const multiplier = defenderSurprise.damageMultiplier || 1;
-    defenderPower *= (2 - multiplier); // Invert for defender advantage
-    if (defenderSurprise.bonusEffect === 'defender_boost') {
-      defenderPower *= 1.3;
-    }
+  // Defender surprises are stored as the damage defenders take: below 1 helps them, above 1 hurts them.
+  return { attack: 1, defense: 2 - size };
+};
+
+/** Fog of war: each side's power is multiplied by something between these. */
+const LUCK_MIN = 0.75;
+const LUCK_SPAN = 0.5;
+
+/** Chance that power `a` beats power `d` once each has had its luck. Exact, no sampling. */
+const winChance = (a: number, d: number): number => {
+  if (d <= 0) return 1;
+  if (a <= 0) return 0;
+  // P(a*U > d*V) with U and V uniform on the luck range: average over U of P(V < a*U/d).
+  const steps = 60;
+  let total = 0;
+  for (let i = 0; i < steps; i++) {
+    const u = LUCK_MIN + (LUCK_SPAN * (i + 0.5)) / steps;
+    total += Math.max(0, Math.min(1, ((a * u) / d - LUCK_MIN) / LUCK_SPAN));
   }
+  return total / steps;
+};
 
-  // Add randomness (fog of war)
-  const attackRoll = attackerPower * (0.8 + Math.random() * 0.4);
-  const defenseRoll = defenderPower * (0.8 + Math.random() * 0.4);
+interface SurpriseShare {
+  attack: number;
+  defense: number;
+  share: number;
+}
 
-  const success = attackRoll > defenseRoll;
-  const ratio = success ? attackRoll / defenseRoll : defenseRoll / attackRoll;
+let surpriseTable: SurpriseShare[] | null = null;
 
-  // Calculate casualties with surprise modifiers
-  const casualties: { unitId: string; damage: number }[] = [];
-  const damageMultiplier = activeSurprise?.damageMultiplier || 1;
-
-  // Attacker casualties (more if failed)
-  attacker.forEach(unit => {
-    let baseDamage = success ? 10 + Math.random() * 20 : 20 + Math.random() * 40;
-    // Self damage from friendly fire
-    if (attackerSurprise?.bonusEffect === 'self_damage') {
-      baseDamage *= 1.5;
+/**
+ * How often each pair of surprises comes up. Measured once from the real roll with a private generator,
+ * so the shown odds stay true if the surprise list is ever changed.
+ */
+const surprises = (): SurpriseShare[] => {
+  if (surpriseTable) return surpriseTable;
+  const scratch = { rng: { seed: 7, cursor: 7, nextId: 1 } } as unknown as GameState;
+  const measure = (attackerSide: boolean): SurpriseShare[] => {
+    const rolls = 6000;
+    const counts = new Map<string, SurpriseShare>();
+    for (let i = 0; i < rolls; i++) {
+      const effect = surpriseEffect(rollCombatSurprise(scratch, attackerSide), attackerSide);
+      const key = `${effect.attack}/${effect.defense}`;
+      const entry = counts.get(key) ?? { ...effect, share: 0 };
+      entry.share += 1 / rolls;
+      counts.set(key, entry);
     }
-    const damage = Math.min(unit.strength, Math.round(baseDamage / ratio * damageMultiplier));
-    if (damage > 0) {
-      casualties.push({ unitId: unit.id, damage });
-    }
-  });
+    return [...counts.values()];
+  };
+  const defenders = measure(false);
+  surpriseTable = measure(true).flatMap(a =>
+    defenders.map(d => ({ attack: a.attack * d.attack, defense: a.defense * d.defense, share: a.share * d.share })),
+  );
+  return surpriseTable;
+};
 
-  // Defender casualties (more if attack succeeded)
-  defender.forEach(unit => {
-    let baseDamage = success ? 20 + Math.random() * 30 : 10 + Math.random() * 15;
-    // Defender surprises reduce damage taken
-    if (defenderSurprise) {
-      baseDamage *= (2 - (defenderSurprise.damageMultiplier || 1));
-    }
-    const damage = Math.min(unit.strength, Math.round(baseDamage * (success ? ratio : 1)));
-    if (damage > 0) {
-      casualties.push({ unitId: unit.id, damage });
-    }
-  });
+const chanceToWin = (setup: BattleSetup, without?: Without): number => {
+  const attack = attackPower(setup, without);
+  const defense = defensePower(setup, without);
+  if (attack <= 0) return 0;
+  return 100 * surprises().reduce((sum, s) => sum + s.share * winChance(attack * s.attack, defense * s.defense), 0);
+};
 
-  // Tension increase based on operation type and outcome
-  let tensionIncrease = OPERATION_SPECS[operation].tensionCost;
-  if (casualties.length > 0) tensionIncrease += 20;
-  if (success && operation === 'invasion') tensionIncrease += 30;
+export interface Odds {
+  /** Attacker's win chance, a whole number from 0 to 100. */
+  odds: number;
+  /** Two to four plain reasons, biggest first, e.g. "Defenders dug in: -15". */
+  factors: string[];
+}
 
-  // World reaction
-  let worldReaction: OperationOutcome['worldReaction'] = 'ignored';
-  if (operation === 'strike' || operation === 'invasion') {
-    if (tensionIncrease > 60) worldReaction = 'condemned';
-    if (tensionIncrease > 80) worldReaction = 'sanctions';
-  }
-  if (operation === 'nuclear_alert') worldReaction = 'intervention';
+/** A pure estimate. Never moves the match's random sequence. */
+export const estimateBattle = (setup: BattleSetup): Odds => {
+  const { attacker, defender, zone } = setup;
+  const exact = chanceToWin(setup);
+  const label = (name: string, without: Without, present: boolean): { text: string; size: number } | null => {
+    if (!present) return null;
+    const change = Math.round(exact - chanceToWin(setup, without));
+    return change === 0 ? null : { text: `${name}: ${change > 0 ? '+' : ''}${change}`, size: Math.abs(change) };
+  };
+  const garrison = defender.garrison ?? 0;
+  const count = defender.units.length;
+  const reasons = [
+    label(`Garrison of ${garrison}`, 'garrison', garrison > 0),
+    label(count === 1 ? `${unitSpec(defender.units[0]).name} defending` : `${count} units defending`, 'defenders', count > 0),
+    label('Defenders dug in', 'dugIn', defender.units.some(u => u.entrenched)),
+    label(zone.type === 'territorial' ? 'Home ground' : 'Defenders hold the zone', 'terrain', count > 0 || garrison > 0),
+    label('Strength, morale and experience', 'condition', true),
+    label('National readiness', 'readiness', true),
+    label('Combined arms', 'mix', isCombined(attacker.units)),
+    label('Undetected submarine', 'stealth', attacker.units.some(u => u.stealthed)),
+    label('Fleet slowed by heavy ice', 'ice', inHeavyIce(zone) && attacker.units.some(u => u.type === 'surface_fleet')),
+  ]
+    .filter((r): r is { text: string; size: number } => r !== null)
+    .sort((a, b) => b.size - a.size)
+    .slice(0, 3)
+    .map(r => r.text);
+  const strength = Math.round(attackPower(setup));
+  const resistance = Math.round(defensePower(setup));
+  const factors = [`Your power ${strength} against ${resistance}`, ...reasons];
+  if (factors.length < 2) factors.push(resistance === 0 ? 'Nobody is defending' : 'Nothing else tips the scale');
+  return { odds: Math.max(0, Math.min(100, Math.round(exact))), factors };
+};
 
-  // Generate description with surprise
-  let description: string;
-  if (activeSurprise) {
-    description = `${activeSurprise.title} ${activeSurprise.description}`;
-  } else {
-    const descriptions = success
-      ? [
-          `${attackerFaction.toUpperCase()} forces achieved their objective in ${zone.name}.`,
-          `Successful ${OPERATION_SPECS[operation].name} in the ${zone.name} region.`,
-          `${defenderFaction.toUpperCase()} defenses overwhelmed in ${zone.name}.`,
-        ]
-      : [
-          `${attackerFaction.toUpperCase()} operation failed in ${zone.name}.`,
-          `${defenderFaction.toUpperCase()} repelled the attack in ${zone.name}.`,
-          `Heavy resistance stopped ${attackerFaction.toUpperCase()} forces.`,
-        ];
-    description = descriptions[Math.floor(Math.random() * descriptions.length)];
-  }
+export interface BattleSurprise {
+  title: string;
+  description: string;
+  /** True when it helped the attacker. */
+  isPositive: boolean;
+}
 
-  // Create surprise state for UI
-  const combatSurpriseState: CombatSurpriseState | undefined = activeSurprise ? {
-    type: activeSurprise.type,
-    title: activeSurprise.title,
-    description: activeSurprise.description,
-    damageMultiplier: activeSurprise.damageMultiplier,
-    bonusEffect: activeSurprise.bonusEffect,
-    isPositive: attackerSurprise !== null && (attackerSurprise.type === 'critical_hit' || attackerSurprise.type === 'ambush'),
-  } : undefined;
+export interface BattleResult {
+  success: boolean;
+  /** Strength lost per unit, attackers first. Whole numbers. */
+  damage: { unit: MilitaryUnitState; amount: number }[];
+  garrisonLoss: number;
+  surprise?: BattleSurprise;
+}
 
+/** Side-neutral wording: the same event is read by the winner and by the loser. */
+const SURPRISE_TEXT: Record<string, { title: string; description: string }> = {
+  critical_hit: { title: 'Critical hit', description: 'The attackers knocked out the enemy command post in the opening minutes.' },
+  critical_miss: { title: 'Friendly fire', description: 'In the confusion the attackers fired on their own side.' },
+  ambush: { title: 'Perfect ambush', description: 'The attackers caught the defenders completely off guard.' },
+  weather_chaos: { title: 'Arctic storm', description: 'A sudden blizzard swallowed the battlefield and hurt both sides.' },
+  heroic_stand: { title: 'Heroic stand', description: 'The defenders held a line nobody expected to hold.' },
+  reinforcements: { title: 'Reinforcements arrive', description: 'Fresh forces reached the defenders in the middle of the fight.' },
+  equipment_failure: { title: 'Equipment failure', description: 'The defenders\' systems froze at the worst moment.' },
+};
+
+/** Fights one battle with the match's own random sequence. Changes nothing but that sequence. */
+export const fightBattle = (state: GameState, setup: BattleSetup): BattleResult => {
+  const fromAttacker = rollCombatSurprise(state, true);
+  const fromDefender = rollCombatSurprise(state, false);
+  const a = surpriseEffect(fromAttacker, true);
+  const d = surpriseEffect(fromDefender, false);
+
+  const luck = (): number => LUCK_MIN + LUCK_SPAN * random(state);
+  const attack = attackPower(setup) * a.attack * d.attack * luck();
+  const defense = defensePower(setup) * a.defense * d.defense * luck();
+  const success = attack > defense || defense <= 0;
+  const ratio = Math.min(2, success ? attack / Math.max(1, defense) : defense / Math.max(1, attack));
+
+  const loss = (won: boolean): number =>
+    won ? randomInt(state, 8, 22) / Math.max(1, ratio) : randomInt(state, 22, 42) * (0.75 + ratio / 4);
+  const opposed = setup.defender.units.length > 0 || (setup.defender.garrison ?? 0) > 0;
+
+  const damage = [
+    ...setup.attacker.units.map(unit => {
+      // Missiles are fired from far away, so nothing shoots back at them.
+      const safe = !opposed || unit.type === 'missile_battery';
+      const extra = fromAttacker?.bonusEffect === 'self_damage' ? 1.4 : 1;
+      return { unit, amount: safe ? 0 : Math.round(loss(success) * extra) };
+    }),
+    ...setup.defender.units.map(unit => ({ unit, amount: Math.round(loss(!success)) })),
+  ]
+    .map(({ unit, amount }) => ({ unit, amount: Math.min(unit.strength, amount) }))
+    .filter(entry => entry.amount > 0);
+
+  const garrison = setup.defender.garrison ?? 0;
+  const garrisonLoss = Math.min(garrison, success ? randomInt(state, 3, 6) : randomInt(state, 0, 2));
+
+  const main = fromAttacker ?? fromDefender;
+  const text = main && (SURPRISE_TEXT[main.type] ?? { title: main.title, description: main.description });
+  const effect = fromAttacker ? a : d;
   return {
     success,
-    casualties,
-    zoneControlChange: success && operation === 'invasion' ? attackerFaction : undefined,
-    tensionIncrease,
-    worldReaction,
-    description,
-    combatSurprise: combatSurpriseState,
+    damage,
+    garrisonLoss,
+    surprise: main && text ? { ...text, isPositive: effect.attack / effect.defense > 1 } : undefined,
   };
 };
 
-// Generate starting military units for a faction
-export const generateStartingUnits = (faction: FactionId): MilitaryUnit[] => {
-  const units: MilitaryUnit[] = [];
-  let idCounter = 0;
+// ---------------------------------------------------------------- starting forces
 
-  const createUnit = (type: UnitType, location: string, strength: number = 100): MilitaryUnit => ({
-    id: `${faction}_unit_${idCounter++}`,
+const STARTING_FORCES: Partial<Record<FactionId, [UnitType, string][]>> = {
+  usa: [
+    ['surface_fleet', 'alaska'], ['surface_fleet', 'bering_us'], ['submarine', 'beaufort_us'],
+    ['aircraft', 'alaska'], ['ground_forces', 'alaska'],
+  ],
+  russia: [
+    ['surface_fleet', 'murmansk'], ['surface_fleet', 'nsr_west'], ['submarine', 'kara'], ['submarine', 'laptev'],
+    ['icebreaker_combat', 'nsr_east'], ['icebreaker_combat', 'east_siberian'], ['aircraft', 'murmansk'],
+    ['ground_forces', 'murmansk'], ['missile_battery', 'kara'],
+  ],
+  china: [['surface_fleet', 'high_arctic_east'], ['icebreaker_combat', 'lomonosov_ridge']],
+  canada: [['surface_fleet', 'nwp_west'], ['icebreaker_combat', 'canadian_archipelago'], ['aircraft', 'nwp_east']],
+  norway: [['surface_fleet', 'barents_no'], ['submarine', 'norwegian_sea'], ['aircraft', 'svalbard']],
+  denmark: [['surface_fleet', 'greenland_south'], ['aircraft', 'greenland_north']],
+  eu: [
+    ['surface_fleet', 'barents_no'], ['submarine', 'norwegian_sea'], ['aircraft', 'svalbard'],
+    ['icebreaker_combat', 'high_arctic_west'],
+  ],
+};
+
+/** Same seed, same crews. */
+export const generateStartingUnits = (state: GameState, faction: FactionId): MilitaryUnit[] =>
+  (STARTING_FORCES[faction] ?? []).map(([type, location], index) => ({
+    id: `${faction}_unit_${index}`,
     type,
     owner: faction,
     location,
-    strength,
-    experience: 20 + Math.random() * 30,
-    morale: 70 + Math.random() * 30,
-    status: 'ready',
+    strength: 100,
+    experience: randomInt(state, 20, 50),
+    morale: randomInt(state, 70, 100),
+    status: 'ready' as const,
     stealthed: type === 'submarine',
-  });
-
-  switch (faction) {
-    case 'usa':
-      units.push(createUnit('surface_fleet', 'alaska'));
-      units.push(createUnit('surface_fleet', 'bering_us'));
-      units.push(createUnit('submarine', 'beaufort_us'));
-      units.push(createUnit('aircraft', 'alaska'));
-      units.push(createUnit('ground_forces', 'alaska'));
-      break;
-
-    case 'russia':
-      units.push(createUnit('surface_fleet', 'murmansk'));
-      units.push(createUnit('surface_fleet', 'nsr_west'));
-      units.push(createUnit('submarine', 'kara'));
-      units.push(createUnit('submarine', 'laptev'));
-      units.push(createUnit('icebreaker_combat', 'nsr_east'));
-      units.push(createUnit('icebreaker_combat', 'east_siberian'));
-      units.push(createUnit('aircraft', 'murmansk'));
-      units.push(createUnit('ground_forces', 'murmansk'));
-      units.push(createUnit('missile_battery', 'kara'));
-      break;
-
-    case 'china':
-      units.push(createUnit('surface_fleet', 'high_arctic_east')); // Expeditionary
-      units.push(createUnit('icebreaker_combat', 'lomonosov_ridge'));
-      break;
-
-    case 'canada':
-      units.push(createUnit('surface_fleet', 'nwp_west'));
-      units.push(createUnit('icebreaker_combat', 'canadian_archipelago'));
-      units.push(createUnit('aircraft', 'nwp_east'));
-      break;
-
-    case 'norway':
-      units.push(createUnit('surface_fleet', 'barents_no'));
-      units.push(createUnit('submarine', 'norwegian_sea'));
-      units.push(createUnit('aircraft', 'svalbard'));
-      break;
-
-    case 'denmark':
-      units.push(createUnit('surface_fleet', 'greenland_south'));
-      units.push(createUnit('aircraft', 'greenland_north'));
-      break;
-
-    case 'eu':
-      units.push(createUnit('surface_fleet', 'barents_no')); // EU naval presence
-      units.push(createUnit('submarine', 'norwegian_sea'));
-      units.push(createUnit('aircraft', 'svalbard'));
-      units.push(createUnit('icebreaker_combat', 'high_arctic_west'));
-      break;
-  }
-
-  return units;
-};
-
-// Check if an operation is valid
-export const canExecuteOperation = (
-  state: GameState,
-  operation: OperationType,
-  units: MilitaryUnit[],
-  _targetZone: string
-): { valid: boolean; reason?: string } => {
-  const spec = OPERATION_SPECS[operation];
-
-  // Check minimum units
-  if (units.length < spec.minUnits) {
-    return { valid: false, reason: `Requires at least ${spec.minUnits} units` };
-  }
-
-  // Check unit types
-  const hasRequiredType = units.some(u => spec.requiredUnits.includes(u.type));
-  if (!hasRequiredType) {
-    return { valid: false, reason: `Requires one of: ${spec.requiredUnits.join(', ')}` };
-  }
-
-  // Check unit readiness
-  const allReady = units.every(u => u.status === 'ready' || u.status === 'deployed');
-  if (!allReady) {
-    return { valid: false, reason: 'Some units are not ready' };
-  }
-
-  // Check legitimacy
-  const faction = state.factions[state.playerFaction];
-  if (faction.resources.legitimacy < spec.legitimacyCost) {
-    return { valid: false, reason: 'Insufficient legitimacy' };
-  }
-
-  // Nuclear operations require crisis or conflict state
-  if (operation === 'nuclear_alert') {
-    const hasConflict = state.relations.some(
-      r => r.factions.includes(state.playerFaction) && r.tensionLevel === 'conflict'
-    );
-    if (!hasConflict) {
-      return { valid: false, reason: 'Nuclear alert only available during active conflict' };
-    }
-  }
-
-  return { valid: true };
-};
-
-// Get available operations for a zone
-export const getAvailableOperations = (
-  state: GameState,
-  units: MilitaryUnit[],
-  zoneId: string
-): OperationType[] => {
-  const zone = state.zones[zoneId];
-  if (!zone) return [];
-
-  const operations: OperationType[] = [];
-
-  Object.entries(OPERATION_SPECS).forEach(([opType, _spec]) => {
-    const result = canExecuteOperation(state, opType as OperationType, units, zoneId);
-    if (result.valid) {
-      operations.push(opType as OperationType);
-    }
-  });
-
-  return operations;
-};
+  }));

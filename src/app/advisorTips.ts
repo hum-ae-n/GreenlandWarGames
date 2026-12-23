@@ -1,0 +1,134 @@
+import type { FactionId } from '../types/game';
+import type { LeaderId } from '../components/PixelArt';
+import { FACTIONS } from '../data/factions';
+import { RULES, apOf } from '../game/rules';
+import type { GameSession } from '../game/session';
+import { goalProgress } from '../game/victory';
+import { nuclearStatus, standings } from './hud';
+
+export type AdviceTone = 'urgent' | 'warning' | 'chance' | 'plan';
+
+export interface Advice {
+  id: string;
+  tone: AdviceTone;
+  /** Higher is said first. */
+  priority: number;
+  message: string;
+  /** What to do about it, naming the place in the interface. */
+  next: string;
+}
+
+/** Hawks phrase advice as strength, everyone else as caution. The facts are the same. */
+type Temper = 'hawk' | 'calm';
+
+export const ADVISORS: Record<FactionId, { leader: LeaderId; title: string; temper: Temper }> = {
+  usa: { leader: 'starmer', title: 'UK Special Advisor', temper: 'calm' },
+  russia: { leader: 'lukashenko', title: 'Belarus Strategic Counsel', temper: 'hawk' },
+  china: { leader: 'kim', title: 'DPRK Military Liaison', temper: 'hawk' },
+  eu: { leader: 'macron', title: 'French Strategic Advisor', temper: 'calm' },
+  canada: { leader: 'carney', title: 'Arctic Council Representative', temper: 'calm' },
+  norway: { leader: 'store', title: 'Nordic Coordinator', temper: 'calm' },
+  denmark: { leader: 'frederiksen', title: 'Greenland Specialist', temper: 'calm' },
+  nato: { leader: 'nato_chief', title: 'Alliance Commander', temper: 'calm' },
+  indigenous: { leader: 'indigenous_elder', title: 'Elder Council', temper: 'calm' },
+};
+
+const LOW_ECONOMY = 25;
+const LOW_LEGITIMACY = 40;
+const LEAD_THAT_WORRIES = 30;
+const GOAL_IN_REACH = 50;
+const LATE_TURN = 16;
+
+export const adviceFor = (session: GameSession, selectedZone: string | null): Advice[] => {
+  const { game, tech } = session;
+  const me = game.playerFaction;
+  const hawk = ADVISORS[me].temper === 'hawk';
+  const { resources } = game.factions[me];
+  const tips: Advice[] = [];
+  const say = (id: string, tone: AdviceTone, priority: number, message: string, next: string): void => {
+    tips.push({ id, tone, priority, message, next });
+  };
+  const nameOf = (id: FactionId): string => FACTIONS[id].shortName;
+
+  const relations = game.relations
+    .filter(r => r.factions.includes(me))
+    .map(r => ({ other: r.factions[0] === me ? r.factions[1] : r.factions[0], level: r.tensionLevel }));
+  const inCrisis = relations.filter(r => r.level === 'crisis' || r.level === 'conflict');
+  const confronted = relations.filter(r => r.level === 'confrontation');
+
+  const nuclear = nuclearStatus(game);
+  if (nuclear.step >= 3) {
+    say('nuclear', 'urgent', 99,
+      hawk ? `We are at ${nuclear.label}. They must know we do not bluff, but nobody wins this one.`
+        : `We are at ${nuclear.label}. One mistake ends everything.`,
+      'Lower tension: propose a treaty or negotiate access.');
+  }
+  if (inCrisis.length > 0) {
+    const name = nameOf(inCrisis[0].other);
+    say('crisis', 'urgent', 92,
+      hawk ? `${name} has pushed us to the brink. Make them blink.` : `We are in crisis with ${name}. Incidents can start on their own now.`,
+      hawk ? 'Move units next to their zones, then talk.' : 'Negotiate access in one of their zones.');
+  }
+  if (resources.legitimacy < LOW_LEGITIMACY) {
+    say('legitimacy', 'warning', resources.legitimacy < 20 ? 97 : 84,
+      `Legitimacy is down to ${Math.round(resources.legitimacy)}%. At zero our government falls.`,
+      'Hold off on force and sanctions, and sign treaties.');
+  }
+  if (resources.economicOutput < LOW_ECONOMY) {
+    say('economy', 'warning', 88, 'The treasury is nearly empty. We cannot build or survey.',
+      'Extract resources in one of our zones, or sign a trade deal in Economy.');
+  }
+  if (confronted.length >= 2) {
+    say('fronts', 'warning', 80,
+      `We face ${confronted.map(r => nameOf(r.other)).join(' and ')} at once. Pick one rival.`,
+      'Calm the other side with a treaty.');
+  }
+
+  const table = standings(game);
+  const leader = table[0];
+  const mine = table.find(s => s.faction === me);
+  if (mine && leader.faction !== me && leader.points > mine.points + LEAD_THAT_WORRIES) {
+    say('behind', 'warning', 78, `${leader.name} leads us by ${leader.points - mine.points} points.`,
+      hawk ? 'Take a zone from them.' : 'Pressure or sanction them, and claim what is still free.');
+  }
+
+  for (const goal of goalProgress(session)) {
+    if (goal.type === 'points' || goal.progress < GOAL_IN_REACH) continue;
+    say(`goal_${goal.type}`, 'chance', 60 + goal.progress / 4, `${goal.name} is within reach: ${goal.detail}.`, goal.howToWin);
+  }
+
+  const free = Object.values(game.zones).filter(z => !z.controller);
+  if (free.length > 0 && game.turn <= 6) {
+    say('expand', 'plan', 74, `${free.length} zones still belong to no one, and our rivals are claiming them.`,
+      `Choose a dark zone on the map and claim it for ${RULES.zoneActionCosts.claim.ip} influence.`);
+  }
+  if (!tech.currentResearch && game.turn <= RULES.maxTurns - 4) {
+    say('research', 'plan', 71, 'Our laboratories are idle. Technology pays off for the rest of the match.', 'Start a project in Technology.');
+  }
+  if (!game.militaryUnits.some(u => u.owner === me && u.status !== 'destroyed')) {
+    say('unarmed', 'warning', 82, 'We have no forces at all. Any rival can walk in.', 'Build a unit in the Military tab.');
+  }
+
+  const zone = selectedZone ? game.zones[selectedZone] : null;
+  if (zone && !zone.controller) {
+    say('zone_free', 'chance', 77, `${zone.name} is free to take.`, 'Claim it from the bar below the map.');
+  } else if (zone?.controller && zone.controller !== me) {
+    const level = relations.find(r => r.other === zone.controller)?.level;
+    const friendly = level === 'cooperation' || level === 'competition';
+    say('zone_foreign', 'chance', 62, `${zone.name} belongs to ${nameOf(zone.controller)}.`,
+      friendly ? 'A joint venture there pays both sides.' : 'Pressure or a patrol there will be felt.');
+  }
+
+  const left = RULES.maxTurns - game.turn;
+  if (game.turn >= LATE_TURN) {
+    say('late', 'plan', 73, left === 0 ? 'This is the last turn.' : `Only ${left} ${left === 1 ? 'turn' : 'turns'} remain after this one.`,
+      'Zones and chokepoints are worth the most points.');
+  }
+  if (apOf(game, me) === 0) {
+    say('spent', 'plan', 90, 'We have done what we can for now.', 'End the turn.');
+  }
+  if (tips.length === 0) {
+    say('calm', 'plan', 0, 'All quiet. A good time to build for later.', 'Fortify a border zone or invest abroad.');
+  }
+  return tips.sort((a, b) => b.priority - a.priority);
+};

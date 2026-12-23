@@ -1,0 +1,209 @@
+import type { Season } from '../../types/game';
+import type { Camera } from './camera';
+import { along, smoothPath } from './geometry';
+import { ROUTES, TOWNS } from './land';
+import type { Scene } from './scene';
+import { drawSprite, sprite } from './sprites';
+import type { SpriteName } from './sprites';
+import { worldTransform } from './staticLayer';
+import { coastAt, iceRadius, surfaceAt } from './terrain';
+import { clamp, hash, lerp, makeCanvas, TAU } from './util';
+import type { Vec } from './util';
+
+interface Glint extends Vec {
+  phase: number;
+  w: number;
+}
+
+interface Floe extends Vec {
+  sprite: SpriteName;
+  size: number;
+  phase: number;
+}
+
+const AURORA_W = 120;
+const AURORA_H = 110;
+/** The aurora stands on a ring around the pole, over the land, so that the board stays calm. */
+const AURORA_HALF = 1050;
+
+/** Quiet background life: water, floes, ships, aurora or low sun, snow. Never drawn over names. */
+export class Ambient {
+  private season: Season = 'summer';
+  private glints: Glint[] = [];
+  private floes: Floe[] = [];
+  private lanes: Vec[][] = [];
+  /** Aurora or low sun: a small picture that the page scales up under the names. */
+  readonly sky = makeCanvas(AURORA_W, AURORA_H);
+  /** World rectangle that the sky picture covers. */
+  readonly skyBox = { x: -AURORA_HALF * 1.15, y: -AURORA_HALF * 1.05, w: AURORA_HALF * 2.3 };
+  private auroraAt = -1e9;
+
+  /** Re-seeds the scenery for a new season or ice edge. */
+  configure(scene: Scene): void {
+    const { season, globalIceExtent } = scene.state;
+    this.season = season;
+    this.auroraAt = -1e9;
+    const edge = iceRadius(globalIceExtent, season);
+    this.glints = [];
+    this.floes = [];
+    for (let i = 0; i < 1400 && this.glints.length < 260; i++) {
+      const x = (hash(i, 1) - 0.5) * 1700;
+      const y = (hash(i, 2) - 0.5) * 1700;
+      if (surfaceAt(x, y, edge) !== 'sea' || coastAt(x, y) < 10) continue;
+      this.glints.push({ x: Math.round(x / 4) * 4, y: Math.round(y / 4) * 4, phase: hash(i, 3), w: 8 + Math.floor(hash(i, 4) * 5) * 4 });
+    }
+    const kinds: SpriteName[] = ['floe1', 'floe2', 'floe3'];
+    for (let i = 0; i < 1600 && this.floes.length < 34; i++) {
+      const a = hash(i, 11) * TAU;
+      const r = edge * (0.85 + hash(i, 12) * 0.42);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (surfaceAt(x, y, edge) !== 'sea' || coastAt(x, y) < 18) continue;
+      // Keep clear of the names and units in the middle of each zone.
+      if (scene.board.zones.some(z => Math.abs(z.c.x - x) < 78 && Math.abs(z.c.y - y) < 74)) continue;
+      const k = Math.floor(hash(i, 13) * 3);
+      this.floes.push({ x, y, sprite: kinds[k], size: [27, 18, 11][k], phase: hash(i, 14) });
+    }
+    this.lanes = ROUTES
+      .filter(r => r.zones.every(z => (scene.state.zones[z]?.iceMonths ?? 12) <= (season === 'summer' ? 11 : 7) + (75 - globalIceExtent) / 12))
+      .map(r => smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10));
+  }
+
+  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, now: number, still: boolean): void {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    worldTransform(ctx, cam, dpr);
+    const t = still ? 4 : now / 1000;
+    this.drawWater(ctx, t);
+    this.drawShips(ctx, t);
+    if (this.season === 'winter') {
+      this.drawTowns(ctx, t);
+      if (!still) this.drawSnow(ctx, cam, dpr, t);
+    }
+    this.paintSky(still ? 4000 : now);
+  }
+
+  private paintSky(now: number): void {
+    const winter = this.season === 'winter';
+    if (Math.abs(now - this.auroraAt) < (winter ? 110 : 1500)) return;
+    this.auroraAt = now;
+    if (winter) this.paintAurora(now / 1000);
+    else this.paintSun(now / 1000);
+  }
+
+  private drawWater(ctx: CanvasRenderingContext2D, t: number): void {
+    ctx.fillStyle = this.season === 'winter' ? '#7fb0cf' : '#d6f3f6';
+    this.glints.forEach(g => {
+      const a = Math.sin((t * 0.16 + g.phase) * TAU);
+      if (a <= 0.05) return;
+      ctx.globalAlpha = a * 0.3;
+      const shift = Math.floor(t * 0.7 + g.phase * 9) % 3;
+      ctx.fillRect(g.x + shift * 4, g.y, g.w * (0.5 + a * 0.5), 4);
+    });
+    ctx.globalAlpha = 0.8;
+    this.floes.forEach(f => {
+      const a = (t * 0.02 + f.phase) * TAU;
+      drawSprite(ctx, f.sprite, undefined, f.x + Math.cos(a) * 11, f.y + Math.sin(a * 2) * 5, f.size);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  private drawShips(ctx: CanvasRenderingContext2D, t: number): void {
+    this.lanes.forEach((path, i) => {
+      for (let k = 0; k < 2; k++) {
+        const raw = (t / (95 + i * 14) + k * 0.5 + i * 0.23) % 1;
+        const back = k === 1;
+        const u = back ? 1 - raw : raw;
+        const p = along(path, u);
+        ctx.fillStyle = 'rgba(225,244,250,0.5)';
+        for (let w = 1; w <= 5; w++) {
+          const q = along(path, clamp(u + (back ? 1 : -1) * (0.004 + w * 0.0045), 0, 1));
+          ctx.globalAlpha = (0.6 - w * 0.1) * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
+          ctx.fillRect(q.x - 2, q.y + 3, 4, 3);
+        }
+        ctx.globalAlpha = 0.95 * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
+        const right = Math.cos(p.angle) >= 0 !== back;
+        drawSprite(ctx, 'cargo', undefined, p.x, p.y, 26, !right);
+      }
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  private drawTowns(ctx: CanvasRenderingContext2D, t: number): void {
+    TOWNS.forEach(([x, y], i) => {
+      const flick = 0.75 + 0.25 * Math.sin(t * 1.3 + i * 2.1);
+      ctx.fillStyle = `rgba(255,196,96,${0.16 * flick})`;
+      ctx.fillRect(x - 10, y - 6, 20, 12);
+      ctx.fillRect(x - 6, y - 10, 12, 20);
+      ctx.fillStyle = `rgba(255,220,140,${0.9 * flick})`;
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+      if (i % 2) ctx.fillRect(x + 6, y + 2, 4, 4);
+      if (i % 3) ctx.fillRect(x - 6, y + 2, 4, 4);
+    });
+  }
+
+  private paintAurora(t: number): void {
+    const ctx = this.sky.getContext('2d')!;
+    const img = ctx.createImageData(AURORA_W, AURORA_H);
+    for (let y = 0; y < AURORA_H; y++) {
+      for (let x = 0; x < AURORA_W; x++) {
+        const nx = (x / AURORA_W) * 2 - 1;
+        const ny = (y / AURORA_H) * 2 - 1;
+        const r = Math.sqrt(nx * nx + ny * ny);
+        if (r < 0.42 || r > 0.98) continue;
+        const a = Math.atan2(ny, nx);
+        const wave = Math.sin(a * 3 + t * 0.11) * 0.05 + Math.sin(a * 7 - t * 0.17) * 0.022;
+        const base = 0.6 + wave;
+        const out = r - base;
+        // Sharp lower hem on the pole side, long soft curtain outwards.
+        const curtain = out < 0 ? clamp(1 + out * 22, 0, 1) : Math.exp(-out * 9);
+        const folds = 0.55 + 0.45 * Math.sin(a * 34 + Math.sin(a * 9 + t * 0.35) * 3 + t * 0.4);
+        const patch = clamp(0.5 + 0.75 * Math.sin(a * 2 - t * 0.07 + 1.2), 0, 1);
+        const v = curtain * folds * patch;
+        if (v < 0.01) continue;
+        const high = clamp(out * 5, 0, 1);
+        const o = (y * AURORA_W + x) * 4;
+        img.data[o] = lerp(40, 150, high);
+        img.data[o + 1] = lerp(240, 90, high);
+        img.data[o + 2] = lerp(150, 235, high);
+        img.data[o + 3] = v * 150;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  private paintSun(t: number): void {
+    const ctx = this.sky.getContext('2d')!;
+    // The midnight sun circles the pole without setting.
+    const a = -2.5 + t * 0.012;
+    const x = AURORA_W * (0.5 + Math.cos(a) * 0.36);
+    const y = AURORA_H * (0.5 + Math.sin(a) * 0.34);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, AURORA_W * 0.42);
+    g.addColorStop(0, 'rgba(255,214,140,0.42)');
+    g.addColorStop(0.35, 'rgba(255,186,110,0.17)');
+    g.addColorStop(1, 'rgba(255,160,90,0)');
+    ctx.clearRect(0, 0, AURORA_W, AURORA_H);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, AURORA_W, AURORA_H);
+  }
+
+  private drawSnow(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, t: number): void {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(clamp((cam.w * cam.h) / 13000, 20, 130));
+    ctx.fillStyle = '#eaf6ff';
+    for (let i = 0; i < n; i++) {
+      const near = hash(i, 23);
+      const x = (hash(i, 21) * cam.w * 1.1 + t * (9 + near * 16) + Math.sin(t * 0.6 + i) * 9) % (cam.w * 1.1);
+      const y = (hash(i, 22) * cam.h + t * (13 + near * 26)) % cam.h;
+      ctx.globalAlpha = 0.25 + near * 0.4;
+      const s = near > 0.7 ? 3 : 2;
+      ctx.fillRect(Math.round(x), Math.round(y), s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Warms the sprite cache so that the first frame does not stutter. */
+  static prepare(): void {
+    (['floe1', 'floe2', 'floe3', 'cargo'] as SpriteName[]).forEach(n => sprite(n));
+  }
+}

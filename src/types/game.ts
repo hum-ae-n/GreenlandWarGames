@@ -64,57 +64,6 @@ export interface BilateralRelation {
   incidents: string[];
 }
 
-export interface GameAction {
-  id: string;
-  name: string;
-  category: ActionCategory;
-  cost: Partial<Resources>;
-  requirements: {
-    minLegitimacy?: number;
-    controlsZone?: string;
-    tensionMax?: TensionLevel;
-  };
-  effects: {
-    targetZone?: string;
-    targetFaction?: FactionId;
-    resourceChanges?: Partial<Resources>;
-    tensionChange?: number;
-    zoneControl?: boolean;
-  };
-  description: string;
-}
-
-export interface GameEvent {
-  id: string;
-  name: string;
-  description: string;
-  turn: number | 'random';
-  probability?: number;
-  effects: {
-    globalIceMelt?: number;
-    factionEffects?: Partial<Record<FactionId, Partial<Resources>>>;
-    zoneEffects?: { zoneId: string; changes: Partial<MapZone> }[];
-    tensionEffects?: { factions: [FactionId, FactionId]; change: number }[];
-  };
-  choices?: {
-    text: string;
-    effects: GameEvent['effects'];
-  }[];
-}
-
-export interface TurnRecord {
-  turn: number;
-  year: number;
-  season: Season;
-  events: GameEvent[];
-  actions: { faction: FactionId; action: GameAction }[];
-  stateSnapshot: {
-    factions: Record<FactionId, Faction>;
-    zones: Record<string, MapZone>;
-    relations: BilateralRelation[];
-  };
-}
-
 export interface GameState {
   turn: number;
   year: number;
@@ -125,29 +74,17 @@ export interface GameState {
   zones: Record<string, MapZone>;
   relations: BilateralRelation[];
   globalIceExtent: number;      // 0-100, decreases over time
-  history: TurnRecord[];
-  pendingEvents: GameEvent[];
-  availableActions: GameAction[];
-  selectedAction: GameAction | null;
   gameOver: boolean;
   winner: FactionId | null;
-  // Military additions
   militaryUnits: MilitaryUnitState[];
-  activeOperation: ActiveOperation | null;
-  combatResult: CombatResultState | null;
-  leaderDialog: LeaderDialogState | null;
   // Drama system additions
   unlockedAchievements: string[];
   activeCrisis: CrisisEventState | null;
   pendingDiscovery: ResourceDiscoveryState | null;
   pendingEnvironmentalEvent: EnvironmentalEventState | null;
   nuclearReadiness: NuclearReadinessLevel;
-  combatSurprise: CombatSurpriseState | null;
-  notifications: GameNotification[];
   // Reputation system
   playerReputation: PlayerReputation | null;
-  // Economics system
-  economicState: EconomicStateData | null;
 }
 
 // Economic system types
@@ -165,48 +102,6 @@ export type SanctionType =
   | 'financial_sanctions'
   | 'technology_ban'
   | 'shipping_ban';
-
-export interface TradeDealData {
-  id: string;
-  type: TradeDealType;
-  factions: [FactionId, FactionId];
-  name: string;
-  description: string;
-  turnsRemaining: number;
-  isActive: boolean;
-  signedOnTurn: number;
-}
-
-export interface SanctionData {
-  id: string;
-  type: SanctionType;
-  imposedBy: FactionId[];
-  targetFaction: FactionId;
-  name: string;
-  description: string;
-  turnsActive: number;
-  worldReaction: 'supported' | 'controversial' | 'opposed';
-}
-
-export interface EconomicStateData {
-  tradeDeals: TradeDealData[];
-  activeSanctions: SanctionData[];
-  marketPrices: {
-    oil: number;
-    gas: number;
-    minerals: number;
-    shipping: number;
-  };
-  globalTradeIndex: number;
-}
-
-// Technology state
-export interface TechStateData {
-  researched: string[];
-  currentResearch: string | null;
-  researchProgress: number;
-  techPoints: number;
-}
 
 // Player reputation tracking
 export interface PlayerReputation {
@@ -274,23 +169,6 @@ export interface EnvironmentalEventState {
   };
 }
 
-export interface CombatSurpriseState {
-  type: string;
-  title: string;
-  description: string;
-  damageMultiplier?: number;
-  bonusEffect?: string;
-  isPositive: boolean;
-}
-
-export interface GameNotification {
-  id: string;
-  type: 'achievement' | 'discovery' | 'crisis' | 'combat' | 'environmental';
-  title: string;
-  description: string;
-  timestamp: number;
-}
-
 // Military state types
 export interface MilitaryUnitState {
   id: string;
@@ -302,47 +180,4 @@ export interface MilitaryUnitState {
   morale: number;
   status: 'ready' | 'deployed' | 'damaged' | 'destroyed';
   stealthed?: boolean;
-}
-
-export interface ActiveOperation {
-  type: string;
-  executor: FactionId;
-  targetZone: string;
-  targetFaction?: FactionId;
-  selectedUnits: string[];
-}
-
-export interface CombatResultState {
-  success: boolean;
-  attackerFaction: FactionId;
-  defenderFaction: FactionId;
-  zoneName: string;
-  casualties: { unitId: string; unitName: string; damage: number }[];
-  description: string;
-  worldReaction: string;
-}
-
-export interface LeaderDialogState {
-  leaderId: string;
-  context: string;
-  onComplete?: () => void;
-}
-
-export interface VictoryCondition {
-  type: 'hegemonic' | 'economic' | 'stability' | 'survival';
-  faction: FactionId;
-  description: string;
-  checkCondition: (state: GameState) => boolean;
-  progress: (state: GameState) => number;  // 0-100
-}
-
-// Polar projection utilities
-export interface PolarCoord {
-  latitude: number;   // 60-90 for Arctic
-  longitude: number;  // -180 to 180
-}
-
-export interface ScreenCoord {
-  x: number;
-  y: number;
 }

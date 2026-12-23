@@ -1,0 +1,185 @@
+.shell {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 58px minmax(0, 1fr) 64px / 256px minmax(0, 1fr) 312px;
+  grid-template-areas:
+    'top top top'
+    'left stage dock'
+    'bar bar bar';
+  background: var(--bg-deep);
+}
+
+.shell--narrow {
+  grid-template-columns: minmax(0, 1fr) 312px;
+  grid-template-areas:
+    'top top'
+    'stage dock'
+    'bar bar';
+}
+
+.shell > .topbar { grid-area: top; }
+.shell > .stage { grid-area: stage; }
+.shell > .cmdbar,
+.shell > .tabbar { grid-area: bar; }
+
+.shell__left {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 8px 8px;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--line);
+}
+
+.shell__left > .world {
+  flex: 1;
+  min-height: 0;
+  padding: 0 4px;
+  overflow-y: auto;
+}
+
+.shell__dock {
+  grid-area: dock;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+}
+
+.shell__tabs {
+  display: flex;
+  flex: none;
+}
+
+.shell__tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  background: var(--bg-deep);
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  color: var(--text-dim);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.shell__tabs button:hover { color: var(--text); }
+
+.shell__tabs button[aria-selected='true'] {
+  background: var(--bg-panel);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.shell--narrow .shell__tabs button {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 50px;
+  font-size: 12px;
+}
+
+.shell__section {
+  --fb-log-height: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shell__loading {
+  color: var(--text-dim);
+}
+
+/* Messages stay over the map, clear of its zoom buttons and of every other control. */
+.shell__toasts {
+  --fb-toast-bottom: 12px;
+  grid-area: stage;
+  contain: layout;
+  margin-right: 48px;
+  z-index: var(--z-toast);
+  pointer-events: none;
+}
+
+/* While something plays, the map has the stage to itself and nothing beside it gives the result away. */
+.shell__left > *,
+.shell__dock > * {
+  transition: opacity 300ms;
+}
+
+.is-presenting .shell__left > *,
+.is-presenting .shell__dock > * {
+  opacity: 0.08;
+}
+
+.is-presenting .shell__sheet {
+  visibility: hidden;
+}
+
+/* The captions of the turn on screen need this space. */
+.shell__toasts.is-away {
+  visibility: hidden;
+}
+
+.shell__toasts.is-raised {
+  --fb-toast-bottom: 200px;
+}
+
+.shell--compact .shell__toasts {
+  margin-right: 0;
+}
+
+.shell--compact .shell__toasts.is-raised {
+  --fb-toast-bottom: 48%;
+}
+
+/* Phones: the map fills the screen, sections slide up over its lower part. */
+.shell--compact {
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: 'top' 'stage' 'bar';
+}
+
+.shell__sheet {
+  grid-area: stage;
+  align-self: end;
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  max-height: 72%;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+  animation: sheet-in var(--dur) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.shell__sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 4px 6px 0 16px;
+}
+
+.shell__sheet-head h2 {
+  font-size: 18px;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(60%); opacity: 0; }
+}
+
+@media (max-height: 500px) {
+  .shell__sheet { max-height: 100%; }
+}

@@ -1,0 +1,88 @@
+// Shared by the browser checks. Start the game first: npm run build && npx vite preview --port 4173 --strictPort
+const { chromium } = require('playwright');
+
+const URL = process.env.URL || 'http://localhost:4173';
+const POWERS = { usa: 'United States of America', russia: 'Russian Federation', china: "People's Republic of China", eu: 'European Union' };
+
+/** A page that writes down everything that goes wrong on it. */
+const open = async ({ width = 1366, height = 768, instant = true, tutorial = false, init } = {}) => {
+  // The default autoplay policy is what players get, so no audio flags here.
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width, height } });
+  const problems = [];
+  const requests = [];
+  page.on('pageerror', e => problems.push(`page error: ${e.message}`));
+  page.on('console', m => {
+    // Chromium says this when a screenshot reads a WebGL canvas without a graphics card.
+    if (/GPU stall due to ReadPixels/.test(m.text())) return;
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(`console ${m.type()}: ${m.text().slice(0, 300)}`);
+  });
+  page.on('request', r => {
+    requests.push(r.url());
+    if (/^https?:/.test(r.url()) && !r.url().startsWith(URL)) problems.push(`request to another site: ${r.url()}`);
+  });
+  await page.addInitScript(({ instant, tutorial }) => {
+    if (instant && !localStorage.getItem('arctic_dominion_settings'))
+      localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'instant', confirmEndTurn: false }));
+    if (!tutorial) localStorage.setItem('arctic_dominion_tutorial_seen', 'true');
+  }, { instant, tutorial });
+  if (init) await init(page);
+  await page.goto(URL);
+  return { browser, page, problems, requests };
+};
+
+const start = async (page, faction = 'usa') => {
+  await page.locator('button.power', { hasText: POWERS[faction] }).click();
+  await page.locator('.shell').waitFor();
+};
+
+const turnOf = page => page.locator('.topbar__date').innerText().then(t => Number(/Turn (\d+)/.exec(t)[1]));
+const isOver = page => page.locator('.ending').count().then(n => n > 0);
+
+/** Answers and closes every dialog. Fails if two are ever open together. Returns what was seen. */
+const clearDialogs = async (page, problems) => {
+  const seen = [];
+  for (let i = 0; i < 40; i++) {
+    const count = await page.locator('.dlg').count();
+    if (count > 1) problems.push(`${count} dialogs open at once`);
+    if (count === 0) break;
+    const dialog = page.locator('.dlg__body').first();
+    const label = await dialog.getAttribute('aria-label').catch(() => null);
+    if (label && seen[seen.length - 1] !== label) seen.push(label);
+    const picks = [
+      dialog.locator('.crisis-choice-calm'),
+      dialog.locator('button.crisis-primary:enabled'),
+      dialog.locator('label.crisis-choice'),
+      dialog.locator('.battle-continue'),
+      dialog.locator('.leader .ui-btn'),
+      dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }),
+      dialog.locator('.dlg__close'),
+    ];
+    for (const pick of picks) {
+      if (await pick.count()) {
+        await pick.first().click({ timeout: 4000 }).catch(() => undefined);
+        break;
+      }
+    }
+    await page.waitForTimeout(60);
+  }
+  if (await page.locator('.dlg').count()) problems.push('a dialog could not be closed');
+  return seen;
+};
+
+/** Presses End turn and waits until the match moves on. */
+const endTurn = async (page, problems) => {
+  const before = await turnOf(page);
+  await page.locator('.endturn__btn').click({ timeout: 5000 });
+  await page.waitForFunction(
+    turn => document.querySelector('.ending') || document.querySelector('.dlg')
+      || (!document.querySelector('.playback') && !document.querySelector('.topbar__date')?.textContent.includes(`Turn ${turn} `)),
+    before,
+    { timeout: 20000 },
+  ).catch(() => problems.push(`turn ${before} did not end`));
+};
+
+const selectZone = (page, name) =>
+  page.locator('.living-map__zones button', { hasText: name }).first().evaluate(b => b.click());
+
+module.exports = { URL, open, start, turnOf, isOver, clearDialogs, endTurn, selectZone };

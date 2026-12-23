@@ -1,195 +1,106 @@
 import { useState } from 'react';
-import { GameState, GameAction, FactionId, ActionCategory } from '../types/game';
-import { getAvailableActions } from '../game/actions';
-import { FACTIONS } from '../data/factions';
+import type { ActionCategory, FactionId } from '../types/game';
+import { GAME_ACTIONS, nextTreaty } from '../game/actions';
+import type { PolicyAction } from '../game/actions';
+import { previewCommand } from '../game/commands';
+import { relationOf } from '../game/commands/effects';
+import { treatyOdds } from '../game/reputation';
+import type { PanelProps } from '../game/session';
+import { ActionPips, CostTags, FactionPicker, OrderNoteBox } from '../features/zone/OrderBits';
+import { OrderIcon } from '../features/zone/OrderIcon';
+import { useOrder } from '../features/zone/useOrder';
+import './ActionPanel.css';
 
-interface ActionPanelProps {
-  gameState: GameState;
+export interface ActionPanelProps extends PanelProps {
   selectedZone: string | null;
-  onExecuteAction: (action: GameAction, targetFaction?: FactionId, targetZone?: string) => void;
-  onEndTurn: () => void;
 }
 
-const CATEGORY_ICONS: Record<ActionCategory, string> = {
-  diplomatic: '🏛',
-  economic: '📈',
-  military: '⚔',
-  covert: '🕵',
-};
+const CATEGORIES: { id: ActionCategory; name: string }[] = [
+  { id: 'diplomatic', name: 'Diplomacy' },
+  { id: 'economic', name: 'Economy' },
+  { id: 'military', name: 'Military' },
+  { id: 'covert', name: 'Covert' },
+];
 
-const CATEGORY_COLORS: Record<ActionCategory, string> = {
-  diplomatic: '#60a5fa',
-  economic: '#34d399',
-  military: '#f87171',
-  covert: '#a78bfa',
-};
+export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onClose, selectedZone }) => {
+  const { game } = session;
+  const player = game.playerFaction;
+  const [category, setCategory] = useState<ActionCategory>('diplomatic');
+  const [target, setTarget] = useState<FactionId | null>(null);
+  const { note, send, clear } = useOrder(dispatch);
 
-export const ActionPanel: React.FC<ActionPanelProps> = ({
-  gameState,
-  selectedZone,
-  onExecuteAction,
-  onEndTurn,
-}) => {
-  const [selectedCategory, setSelectedCategory] = useState<ActionCategory | null>(null);
-  const [selectedAction, setSelectedAction] = useState<GameAction | null>(null);
-  const [targetFaction, setTargetFaction] = useState<FactionId | null>(null);
+  const factions = (Object.keys(game.factions) as FactionId[]).filter(id => id !== player && relationOf(game, player, id));
+  const actions = GAME_ACTIONS.filter(action => action.category === category);
+  const zone = selectedZone ? game.zones[selectedZone] : null;
 
-  const availableActions = getAvailableActions(gameState);
-  const playerFaction = gameState.factions[gameState.playerFaction];
-
-  const categories: ActionCategory[] = ['diplomatic', 'economic', 'military', 'covert'];
-
-  const handleActionSelect = (action: GameAction) => {
-    setSelectedAction(action);
-    // Auto-select target for tension-affecting actions
-    if (action.effects.tensionChange) {
-      setTargetFaction(null); // Require manual selection
-    } else {
-      setTargetFaction(null);
-    }
+  const preview = (action: PolicyAction) => {
+    const command = {
+      type: 'policy', actionId: action.id,
+      target: action.needsTarget ? target ?? undefined : undefined,
+      zoneId: action.needsOwnZone ? selectedZone ?? undefined : undefined,
+    } as const;
+    return { command, ...previewCommand(session, command) };
   };
 
-  const handleExecute = () => {
-    if (selectedAction) {
-      onExecuteAction(
-        selectedAction,
-        targetFaction || undefined,
-        selectedZone || undefined
-      );
-      setSelectedAction(null);
-      setTargetFaction(null);
-    }
+  /** What this order is aimed at, with the odds when they matter. */
+  const aim = (action: PolicyAction): string | null => {
+    if (action.needsOwnZone) return zone && zone.controller === player ? `In ${zone.name}` : null;
+    if (!action.needsTarget || !target) return null;
+    const name = game.factions[target].shortName;
+    if (action.id !== 'propose_treaty') return `Aimed at ${name}`;
+    const treaty = nextTreaty(game, player, target);
+    return treaty && `${name}: ${treaty}, ${treatyOdds(game, player, target).chance}% chance`;
   };
-
-  const canExecute = () => {
-    if (!selectedAction) return false;
-    // If action affects tension, need a target faction
-    if (selectedAction.effects.tensionChange && !targetFaction) return false;
-    // If action requires zone control, need a selected zone we control
-    if (selectedAction.requirements.controlsZone === 'any') {
-      if (!selectedZone) return false;
-      if (gameState.zones[selectedZone]?.controller !== gameState.playerFaction) return false;
-    }
-    return true;
-  };
-
-  const otherFactions: FactionId[] = ['usa', 'russia', 'china'].filter(
-    f => f !== gameState.playerFaction
-  ) as FactionId[];
 
   return (
-    <div className="action-panel">
-      <div className="action-header">
-        <h3>Actions</h3>
-        <div className="action-budget">
-          <span>IP: {Math.round(playerFaction.resources.influencePoints)}</span>
-          <span>EO: {Math.round(playerFaction.resources.economicOutput)}</span>
-        </div>
-      </div>
+    <section className="act-panel" aria-label="National policy">
+      <header className="act-header">
+        <h2>National policy</h2>
+        <ActionPips game={game} />
+        {onClose && (
+          <button type="button" className="act-close" onClick={onClose} aria-label="Close policies">
+            <OrderIcon name="close" />
+          </button>
+        )}
+      </header>
 
-      <div className="category-tabs">
-        {categories.map(cat => (
+      <div className="act-tabs" role="group" aria-label="Policy categories">
+        {CATEGORIES.map(({ id, name }) => (
           <button
-            key={cat}
-            className={`category-tab ${selectedCategory === cat ? 'active' : ''}`}
-            style={{
-              borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : 'transparent',
-              color: selectedCategory === cat ? CATEGORY_COLORS[cat] : '#888',
-            }}
-            onClick={() => setSelectedCategory(selectedCategory === cat ? null : cat)}
+            key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}
+            className={`act-tab ${category === id ? 'act-tab-on' : ''}`}
           >
-            <span className="icon">{CATEGORY_ICONS[cat]}</span>
-            <span className="label">{cat}</span>
+            <OrderIcon name={id} />{name}
           </button>
         ))}
       </div>
 
-      {selectedCategory && (
-        <div className="action-list">
-          {availableActions
-            .filter(a => a.category === selectedCategory)
-            .map(action => (
-              <div
-                key={action.id}
-                className={`action-item ${selectedAction?.id === action.id ? 'selected' : ''}`}
-                onClick={() => handleActionSelect(action)}
-              >
-                <div className="action-name">{action.name}</div>
-                <div className="action-cost">
-                  {action.cost.influencePoints && <span>IP: {action.cost.influencePoints}</span>}
-                  {action.cost.economicOutput && <span>EO: {action.cost.economicOutput}</span>}
-                </div>
-                <div className="action-desc">{action.description}</div>
-              </div>
-            ))}
-          {availableActions.filter(a => a.category === selectedCategory).length === 0 && (
-            <div className="no-actions">No available actions in this category</div>
-          )}
+      {actions.some(action => action.needsTarget) && (
+        <div className="act-block">
+          <h3>Who is it about?</h3>
+          <FactionPicker game={game} factions={factions} value={target} onChange={setTarget} label="Target faction" />
         </div>
       )}
 
-      {selectedAction && (
-        <div className="action-config">
-          <h4>Configure: {selectedAction.name}</h4>
+      <OrderNoteBox note={note} onDismiss={clear} />
 
-          {selectedAction.effects.tensionChange && (
-            <div className="target-select">
-              <label>Target Faction:</label>
-              <div className="faction-buttons">
-                {otherFactions.map(fid => (
-                  <button
-                    key={fid}
-                    className={`faction-btn ${targetFaction === fid ? 'selected' : ''}`}
-                    style={{
-                      borderColor: targetFaction === fid ? FACTIONS[fid].color : '#444',
-                      color: FACTIONS[fid].color,
-                    }}
-                    onClick={() => setTargetFaction(fid)}
-                  >
-                    {FACTIONS[fid].shortName}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {selectedAction.requirements.controlsZone && (
-            <div className="zone-requirement">
-              {selectedZone ? (
-                <span>Target Zone: {gameState.zones[selectedZone]?.name || selectedZone}</span>
-              ) : (
-                <span className="warning">Select a zone you control on the map</span>
-              )}
-            </div>
-          )}
-
-          <div className="action-effects">
-            <h5>Effects:</h5>
-            {selectedAction.effects.tensionChange && (
-              <div className={selectedAction.effects.tensionChange > 0 ? 'negative' : 'positive'}>
-                Tension: {selectedAction.effects.tensionChange > 0 ? '+' : ''}{selectedAction.effects.tensionChange}
-              </div>
-            )}
-            {selectedAction.effects.resourceChanges && Object.entries(selectedAction.effects.resourceChanges).map(([key, val]) => (
-              <div key={key} className={val > 0 ? 'positive' : 'negative'}>
-                {key}: {val > 0 ? '+' : ''}{val}
-              </div>
-            ))}
-          </div>
-
-          <button
-            className="execute-btn"
-            disabled={!canExecute()}
-            onClick={handleExecute}
-          >
-            Execute Action
-          </button>
-        </div>
-      )}
-
-      <button className="end-turn-btn" onClick={onEndTurn}>
-        End Turn →
-      </button>
-    </div>
+      <ul className="act-list" key={category}>
+        {actions.map(action => {
+          const { command, ok, reason, cost } = preview(action);
+          const subject = aim(action);
+          return (
+            <li key={action.id}>
+              <button type="button" className="act-order" disabled={!ok} onClick={() => send(command)}>
+                <span className="act-name">{action.name}</span>
+                <span className="act-effect">{action.description}</span>
+                {subject && <span className="act-aim">{subject}</span>}
+                {!ok && <span className="act-reason">{reason}</span>}
+                <CostTags cost={cost} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 };

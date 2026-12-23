@@ -1,0 +1,166 @@
+.dlg {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 8, 16, 0.74);
+  animation: dlg-fade var(--dur-fast) ease-out;
+}
+
+.dlg--moment,
+.dlg--scene {
+  z-index: var(--z-moment);
+  flex-direction: column;
+}
+
+.dlg--scene {
+  justify-content: flex-end;
+  padding: 24px 24px 40px;
+  background: linear-gradient(180deg, rgba(3, 8, 16, 0.25) 0%, rgba(3, 8, 16, 0.5) 45%, rgba(3, 8, 16, 0.95) 66%);
+}
+
+.dlg__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  outline: none;
+}
+
+.dlg--panel .dlg__body {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  animation: dlg-rise var(--dur) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.dlg__content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dlg--panel .dlg__content {
+  padding: 24px;
+}
+
+.dlg--moment .dlg__content,
+.dlg--scene .dlg__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Beside the frame, so it never covers what the panel puts in its own corner. */
+.dlg__close {
+  position: absolute;
+  top: 0;
+  right: -56px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dlg__close:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dlg__note {
+  position: relative;
+  margin-top: 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.dlg__note--loud {
+  color: var(--bg-deep);
+  background: var(--warn);
+  font-weight: 600;
+}
+
+.dlg__body--nudge {
+  animation: dlg-nudge 320ms ease-out;
+}
+
+.dlg__loading {
+  padding: 48px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+@keyframes dlg-fade {
+  from { opacity: 0; }
+}
+
+@keyframes dlg-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+
+@keyframes dlg-nudge {
+  25% { transform: translateX(-8px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-3px); }
+}
+
+/* No room beside the frame: the button gets a strip of its own above the content. */
+@media (max-width: 1220px), (max-height: 500px) {
+  .dlg__close {
+    top: 6px;
+    right: 8px;
+    border-color: transparent;
+    background: none;
+  }
+
+  .dlg--panel .dlg__content {
+    margin-top: 46px;
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+  .dlg {
+    padding: 12px;
+  }
+
+  .dlg--panel {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dlg--panel .dlg__body {
+    max-width: none !important;
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+    border-width: 1px 0 0;
+    animation-name: dlg-sheet;
+  }
+
+  .dlg--panel .dlg__content {
+    padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .dlg--scene {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+@keyframes dlg-sheet {
+  from { transform: translateY(100%); }
+}

@@ -1,472 +1,434 @@
-// Victory Conditions & End Game System
-// Multiple paths to victory (and defeat)
+// Goals, defeats and the one function that decides how a match ends.
 
-import { GameState, FactionId } from '../types/game';
+import type { FactionId, GameState } from '../types/game';
+import type { EndType, MatchOutcome } from './events';
+import { emit } from './events';
+import { READINESS_NAMES } from './drama';
+import { trackOf } from './history';
+import { RULES } from './rules';
+import type { GameSession } from './session';
+import { newTreaties } from './state';
+import type { TechState } from './technology';
+import { TECH_TREE } from './technology';
 
-export type VictoryType =
-  | 'hegemonic'      // Control 60%+ of Arctic
-  | 'economic'       // Economic domination
-  | 'nobel_peace'    // Achieve lasting peace
-  | 'scientific'     // Climate/research victory
-  | 'diplomatic'     // Grand alliance
-  | 'military'       // Total military supremacy
-  | 'survival';      // Survive with dignity
+/** The powers competing to win. Regional states and organisations take part but cannot win the match. */
+export const MAJOR_POWERS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
 
-export type DefeatType =
-  | 'nuclear_apocalypse'  // Nuclear war - everyone loses
-  | 'climate_catastrophe' // Ice melts completely
-  | 'regime_collapse'     // Your legitimacy hits 0
-  | 'total_defeat'        // All territory lost, military destroyed
-  | 'assassination';      // Leader killed (random event)
+export type VictoryType = Extract<
+  EndType,
+  'hegemonic' | 'economic' | 'diplomatic' | 'military' | 'scientific' | 'nobel_peace' | 'points'
+>;
+export type DefeatType = Exclude<EndType, VictoryType>;
+type StreakGoal = Exclude<VictoryType, 'points'>;
 
-export interface VictoryCondition {
-  id: VictoryType;
-  name: string;
-  icon: string;
-  description: string;
-  howToWin: string;
-  threshold: number;      // Target progress percentage
-  priority: number;       // Display order
-}
-
-export interface DefeatCondition {
-  id: DefeatType;
-  name: string;
-  icon: string;
-  description: string;
-  warningThreshold: number;  // When to warn player
-}
-
-export interface VictoryProgress {
+export interface GoalInfo {
   type: VictoryType;
-  progress: number;        // 0-100
-  details: string;
-  isAchievable: boolean;
+  name: string;
+  /** What has to be true, with the real numbers. */
+  howToWin: string;
+  /** How a rival pursuing this goal can be stopped. */
+  counter: string;
 }
 
-export interface GameEndState {
-  isGameOver: boolean;
-  victory: VictoryType | null;
-  defeat: DefeatType | null;
-  winner: FactionId | null;
-  description: string;
-  epilogue: string;
-}
+const END = RULES.end;
 
-// Define all victory conditions
-export const VICTORY_CONDITIONS: VictoryCondition[] = [
+export const VICTORY_GOALS: readonly GoalInfo[] = [
   {
-    id: 'hegemonic',
-    name: 'Arctic Hegemon',
-    icon: '👑',
-    description: 'Dominate the Arctic through territorial control',
-    howToWin: 'Control 60% or more of all Arctic zones',
-    threshold: 60,
-    priority: 1,
+    type: 'hegemonic',
+    name: 'Arctic Hegemony',
+    howToWin: `Control ${END.hegemonicZones} zones for ${END.hegemonicTurns} turns in a row.`,
+    counter: 'Take or contest one of its zones to stop it.',
   },
   {
-    id: 'economic',
-    name: 'Economic Superpower',
-    icon: '💰',
-    description: 'Achieve overwhelming economic dominance',
-    howToWin: 'Accumulate 500+ economic output',
-    threshold: 500,
-    priority: 2,
+    type: 'economic',
+    name: 'Economic Leadership',
+    howToWin: `Earn at least ${END.economicIncome} economy a turn, more than any other major power, for ${END.economicTurns} turns in a row.`,
+    counter: 'Sanctions, blockades and lost zones all cut its income.',
   },
   {
-    id: 'nobel_peace',
-    name: 'Nobel Peace Prize',
-    icon: '🕊️',
-    description: 'Achieve lasting peace in the Arctic',
-    howToWin: 'Maintain cooperation with ALL factions for 5+ turns',
-    threshold: 100,
-    priority: 3,
-  },
-  {
-    id: 'scientific',
-    name: 'Climate Savior',
-    icon: '🔬',
-    description: 'Lead global climate research efforts',
-    howToWin: 'High legitimacy (90+) and slow ice melt through cooperation',
-    threshold: 90,
-    priority: 4,
-  },
-  {
-    id: 'diplomatic',
+    type: 'diplomatic',
     name: 'Grand Alliance',
-    icon: '🤝',
-    description: 'Form a coalition that dominates Arctic policy',
-    howToWin: 'Achieve alliance treaties with 4+ factions',
-    threshold: 4,
-    priority: 5,
+    howToWin: `Sign ${END.diplomaticTreaties} treaties during the match and hold them for ${END.diplomaticTurns} turns. Treaties from before the match do not count.`,
+    counter: 'Its treaties stop counting with any partner it falls into crisis with.',
   },
   {
-    id: 'military',
-    name: 'Supreme Commander',
-    icon: '⚔️',
-    description: 'Achieve total military supremacy',
-    howToWin: 'Destroy or neutralize all opposing military forces',
-    threshold: 80,
-    priority: 6,
+    type: 'military',
+    name: 'Military Supremacy',
+    howToWin: `Keep the forces of both your strongest rivals below ${Math.round(END.militaryRivalShare * 100)}% of yours for ${END.militaryTurns} turns.`,
+    counter: 'Build or repair forces to stay in contention.',
   },
   {
-    id: 'survival',
-    name: 'Survivor',
-    icon: '🏆',
-    description: 'Outlast all competitors',
-    howToWin: 'Highest victory points after 20 turns',
-    threshold: 20,
-    priority: 7,
+    type: 'scientific',
+    name: 'Climate Science Leadership',
+    howToWin: `Complete ${END.scientificTechs} final-tier technologies with legitimacy at ${END.scientificLegitimacy} or more.`,
+    counter: 'Lower its legitimacy.',
+  },
+  {
+    type: 'nobel_peace',
+    name: 'Arctic Peace',
+    howToWin: `Stay at cooperation with every major power for ${END.peaceTurns} turns, counted from turn ${END.peaceFromTurn}.`,
+    counter: 'Any relation worse than cooperation breaks the streak.',
+  },
+  {
+    type: 'points',
+    name: 'Arctic Leadership',
+    howToWin: `Have the most points of the major powers after turn ${RULES.maxTurns}.`,
+    counter: 'Zones and chokepoints are worth the most points.',
   },
 ];
 
-// Define defeat conditions
-export const DEFEAT_CONDITIONS: DefeatCondition[] = [
-  {
-    id: 'nuclear_apocalypse',
-    name: 'Nuclear Apocalypse',
-    icon: '☢️',
-    description: 'Global nuclear war destroys civilization',
-    warningThreshold: 80,
-  },
-  {
-    id: 'climate_catastrophe',
-    name: 'Climate Catastrophe',
-    icon: '🌊',
-    description: 'Arctic ice melts completely, triggering global disaster',
-    warningThreshold: 20,
-  },
-  {
-    id: 'regime_collapse',
-    name: 'Regime Collapse',
-    icon: '💀',
-    description: 'Your government falls due to loss of legitimacy',
-    warningThreshold: 15,
-  },
-  {
-    id: 'total_defeat',
-    name: 'Total Defeat',
-    icon: '🏳️',
-    description: 'Your nation is completely defeated',
-    warningThreshold: 10,
-  },
-  {
-    id: 'assassination',
-    name: 'Assassination',
-    icon: '🎯',
-    description: 'Your leader is assassinated (rare event)',
-    warningThreshold: 0,
-  },
+export interface DefeatInfo {
+  type: DefeatType;
+  name: string;
+  description: string;
+}
+
+export const DEFEATS: readonly DefeatInfo[] = [
+  { type: 'nuclear_apocalypse', name: 'Nuclear War', description: 'A first strike, or standing at DEFCON 1 for too long.' },
+  { type: 'regime_collapse', name: 'Regime Collapse', description: 'Your legitimacy falls to 0.' },
+  { type: 'total_defeat', name: 'Total Defeat', description: 'You lose every zone and every unit.' },
+  { type: 'climate_catastrophe', name: 'Climate Catastrophe', description: 'Arctic ice falls to 0%.' },
 ];
 
-// Calculate progress toward each victory
-export const calculateVictoryProgress = (state: GameState): VictoryProgress[] => {
-  const player = state.factions[state.playerFaction];
-  const totalZones = Object.keys(state.zones).length;
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction).length;
-  const playerRelations = state.relations.filter(r => r.factions.includes(state.playerFaction));
+export const endName = (type: EndType): string =>
+  VICTORY_GOALS.find(g => g.type === type)?.name ?? DEFEATS.find(d => d.type === type)?.name ?? type;
 
-  return VICTORY_CONDITIONS.map(vc => {
-    let progress = 0;
-    let details = '';
-    let isAchievable = true;
+// --- What each goal measures ---
 
-    switch (vc.id) {
-      case 'hegemonic': {
-        const controlPercent = (playerZones / totalZones) * 100;
-        progress = Math.min(100, (controlPercent / 60) * 100);
-        details = `Control ${playerZones}/${totalZones} zones (${controlPercent.toFixed(0)}%)`;
-        break;
-      }
+const zoneCount = (state: GameState, faction: FactionId): number =>
+  Object.values(state.zones).filter(z => z.controller === faction).length;
 
-      case 'economic': {
-        progress = Math.min(100, (player.resources.economicOutput / 500) * 100);
-        details = `Economy: ${player.resources.economicOutput}/500`;
-        break;
-      }
+/** Combined strength of a faction's surviving units. */
+export const forceStrength = (state: GameState, faction: FactionId): number =>
+  state.militaryUnits
+    .filter(u => u.owner === faction && u.status !== 'destroyed')
+    .reduce((sum, u) => sum + u.strength, 0);
 
-      case 'nobel_peace': {
-        const cooperativeRelations = playerRelations.filter(r => r.tensionLevel === 'cooperation').length;
-        const totalRelations = playerRelations.length;
-        const allCooperative = cooperativeRelations === totalRelations;
-        // Track turns of peace (simplified - would need state tracking)
-        const peaceTurns = allCooperative ? Math.min(5, state.turn) : 0;
-        progress = (peaceTurns / 5) * 100;
-        details = `${cooperativeRelations}/${totalRelations} peaceful relations`;
-        if (!allCooperative) {
-          details += ' (need ALL cooperative)';
-          isAchievable = cooperativeRelations > totalRelations / 2;
-        }
-        break;
-      }
+const finalTechs = (tech: TechState): number => tech.researched.filter(id => TECH_TREE[id]?.tier === 3).length;
 
-      case 'scientific': {
-        const legitimacyScore = player.resources.legitimacy;
-        const iceStability = state.globalIceExtent;
-        const combined = (legitimacyScore + iceStability) / 2;
-        progress = Math.min(100, (combined / 90) * 100);
-        details = `Legitimacy: ${legitimacyScore}%, Ice: ${iceStability}%`;
-        break;
-      }
+interface Measure {
+  met: boolean;
+  /** 0-1: how close the condition itself is. */
+  share: number;
+  detail: string;
+  needed: number;
+}
 
-      case 'diplomatic': {
-        const alliances = playerRelations.filter(r =>
-          r.tensionLevel === 'cooperation' && r.treaties.length > 0
-        ).length;
-        progress = (alliances / 4) * 100;
-        details = `${alliances}/4 allied factions`;
-        break;
-      }
+const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
 
-      case 'military': {
-        const playerUnits = state.militaryUnits.filter(
-          u => u.owner === state.playerFaction && u.status !== 'destroyed'
-        );
-        const enemyUnits = state.militaryUnits.filter(
-          u => u.owner !== state.playerFaction && u.status !== 'destroyed'
-        );
-        const totalStrength = (units: typeof playerUnits) =>
-          units.reduce((sum, u) => sum + u.strength, 0);
-
-        const playerStrength = totalStrength(playerUnits);
-        const enemyStrength = totalStrength(enemyUnits);
-        const ratio = enemyStrength > 0 ? playerStrength / (playerStrength + enemyStrength) : 1;
-        progress = ratio * 100;
-        details = `Military strength: ${playerStrength} vs ${enemyStrength}`;
-        break;
-      }
-
-      case 'survival': {
-        progress = (state.turn / 20) * 100;
-        details = `Turn ${state.turn}/20 - VP: ${player.victoryPoints}`;
-        break;
-      }
+const measure = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): Measure => {
+  const name = game.factions[faction].shortName;
+  switch (goal) {
+    case 'hegemonic': {
+      const zones = zoneCount(game, faction);
+      return {
+        met: zones >= END.hegemonicZones,
+        share: clamp01(zones / END.hegemonicZones),
+        detail: `${zones} of ${END.hegemonicZones} zones`,
+        needed: END.hegemonicTurns,
+      };
     }
+    case 'economic': {
+      const incomes = trackOf(game).income;
+      const own = Math.round(incomes[faction] ?? 0);
+      const rivals = MAJOR_POWERS.filter(f => f !== faction)
+        .map(f => ({ f, income: Math.round(incomes[f] ?? 0) }))
+        .sort((a, b) => b.income - a.income);
+      const best = rivals[0];
+      const bar = Math.max(END.economicIncome, best.income + 1);
+      return {
+        met: own >= bar,
+        share: clamp01(own / bar),
+        detail: incomes[faction] === undefined
+          ? `Needs ${END.economicIncome} income a turn. Yours is counted when the turn ends`
+          : best.income >= own
+          ? `Income ${own} a turn, ${game.factions[best.f].shortName} earns ${best.income}`
+          : `Income ${own} of ${END.economicIncome} a turn`,
+        needed: END.economicTurns,
+      };
+    }
+    case 'diplomatic': {
+      const signed = newTreaties(game, faction);
+      return {
+        met: signed >= END.diplomaticTreaties,
+        share: clamp01(signed / END.diplomaticTreaties),
+        detail: `${signed} of ${END.diplomaticTreaties} treaties signed this match`,
+        needed: END.diplomaticTurns,
+      };
+    }
+    case 'military': {
+      const own = forceStrength(game, faction);
+      const rivals = MAJOR_POWERS.filter(f => f !== faction)
+        .map(f => ({ f, force: forceStrength(game, f) }))
+        .sort((a, b) => b.force - a.force)
+        .slice(0, 2);
+      const limit = own * END.militaryRivalShare;
+      const percent = (force: number): string => (own > 0 ? `${Math.round((force / own) * 100)}%` : 'far above');
+      return {
+        met: own > 0 && rivals.every(r => r.force < limit),
+        share: own <= 0 ? 0 : clamp01(limit / Math.max(rivals[0].force, 1)),
+        detail: `${rivals.map(r => `${game.factions[r.f].shortName} at ${percent(r.force)}`).join(', ')} of ${name}'s forces`,
+        needed: END.militaryTurns,
+      };
+    }
+    case 'scientific': {
+      if (faction !== game.playerFaction || !tech)
+        return { met: false, share: 0, detail: 'No research programme', needed: 1 };
+      const done = finalTechs(tech);
+      const legitimacy = Math.floor(game.factions[faction].resources.legitimacy);
+      const prep = Math.min(tech.researched.length, 6) / 6;
+      return {
+        met: done >= END.scientificTechs && legitimacy >= END.scientificLegitimacy,
+        share: 0.35 * prep + 0.5 * clamp01(done / END.scientificTechs)
+          + 0.15 * clamp01(legitimacy / END.scientificLegitimacy) * (tech.researched.length > 0 ? 1 : 0),
+        detail: `${done} of ${END.scientificTechs} final-tier technologies, legitimacy ${legitimacy} of ${END.scientificLegitimacy}`,
+        needed: 1,
+      };
+    }
+    case 'nobel_peace': {
+      const powers = MAJOR_POWERS.filter(f => f !== faction);
+      const friendly = powers.filter(f =>
+        game.relations.some(r => r.factions.includes(f) && r.factions.includes(faction) && r.tensionLevel === 'cooperation')
+      ).length;
+      const waiting = game.turn < END.peaceFromTurn;
+      return {
+        met: friendly === powers.length && !waiting,
+        share: clamp01(friendly / powers.length),
+        detail: `Cooperation with ${friendly} of ${powers.length} major powers${waiting ? `, counted from turn ${END.peaceFromTurn}` : ''}`,
+        needed: END.peaceTurns,
+      };
+    }
+  }
+};
 
-    return { type: vc.id, progress: Math.round(progress), details, isAchievable };
+const STREAK_GOALS = VICTORY_GOALS.map(g => g.type).filter((t): t is StreakGoal => t !== 'points');
+
+// --- Progress for the interface ---
+
+export interface GoalProgress extends GoalInfo {
+  /** 0-100. Reaches 100 only when the goal is complete. */
+  progress: number;
+  /** Where the faction stands now, with numbers. */
+  detail: string;
+  /** The condition is true right now. */
+  met: boolean;
+  /** Turns in a row it has been held, and how many are needed. */
+  held: number;
+  needed: number;
+}
+
+/** Major powers by points. Ties go to the one with more zones, then more legitimacy. */
+export const standings = (state: GameState): { faction: FactionId; points: number; zones: number }[] =>
+  MAJOR_POWERS.map(faction => ({ faction, points: state.factions[faction].victoryPoints, zones: zoneCount(state, faction) }))
+    .sort((a, b) =>
+      b.points - a.points
+      || b.zones - a.zones
+      || state.factions[b.faction].resources.legitimacy - state.factions[a.faction].resources.legitimacy
+    );
+
+const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+
+/** Where a major power stands on points, in words: "2nd". */
+export const placeOf = (state: GameState, faction: FactionId): string =>
+  ORDINALS[standings(state).findIndex(row => row.faction === faction)] ?? 'Not ranked';
+
+export const goalProgress = (session: GameSession, faction: FactionId = session.game.playerFaction): GoalProgress[] => {
+  const { game, tech } = session;
+  return VICTORY_GOALS.map((info): GoalProgress => {
+    if (info.type === 'points') {
+      const table = standings(game);
+      const place = table.findIndex(row => row.faction === faction);
+      const own = table[place]?.points ?? 0;
+      const other = place === 0 ? table[1] : table[0];
+      const gap = Math.abs(own - other.points);
+      const turnsDone = Math.min(game.turn - 1, RULES.maxTurns);
+      const won = game.outcome?.type === 'points' && game.outcome.winner === faction;
+      return {
+        ...info,
+        progress: won ? 100 : Math.min(99, Math.round((turnsDone / RULES.maxTurns) * 100)),
+        detail: `${placeOf(game, faction)} with ${own} points, ${gap} ${place === 0 ? 'ahead of' : 'behind'} ${game.factions[other.faction].shortName}`,
+        met: place === 0,
+        held: turnsDone,
+        needed: RULES.maxTurns,
+      };
+    }
+    const m = measure(game, tech, faction, info.type);
+    const held = Math.min(m.needed, trackOf(game).streaks[faction]?.[info.type] ?? 0);
+    const done = held >= m.needed;
+    return {
+      ...info,
+      progress: done ? 100 : Math.min(99, Math.round((m.share * 0.7 + (held / m.needed) * 0.3) * 100)),
+      detail: m.detail,
+      met: m.met,
+      held,
+      needed: m.needed,
+    };
   });
 };
 
-// Check for victory
-export const checkVictory = (state: GameState): VictoryType | null => {
-  const progress = calculateVictoryProgress(state);
+// --- Turn bookkeeping ---
 
-  // Check hegemonic (60% control)
-  const hegemonic = progress.find(p => p.type === 'hegemonic');
-  if (hegemonic && hegemonic.progress >= 100) return 'hegemonic';
-
-  // Check economic (500+ output)
-  const player = state.factions[state.playerFaction];
-  if (player.resources.economicOutput >= 500) return 'economic';
-
-  // Check military (80%+ strength ratio)
-  const military = progress.find(p => p.type === 'military');
-  if (military && military.progress >= 80) return 'military';
-
-  // Check diplomatic (4+ alliances)
-  const diplomatic = progress.find(p => p.type === 'diplomatic');
-  if (diplomatic && diplomatic.progress >= 100) return 'diplomatic';
-
-  // Check survival (turn 20)
-  if (state.turn >= 20) return 'survival';
-
-  // Nobel Peace requires special tracking - simplified check
-  const playerRelations = state.relations.filter(r => r.factions.includes(state.playerFaction));
-  const allCooperative = playerRelations.every(r => r.tensionLevel === 'cooperation');
-  if (allCooperative && state.turn >= 5) return 'nobel_peace';
-
-  // Scientific victory
-  if (player.resources.legitimacy >= 95 && state.globalIceExtent >= 50) return 'scientific';
-
-  return null;
+/** Advances or resets every streak and announces each one that starts or grows. Once per turn. */
+export const updateStreaks = (session: GameSession): void => {
+  const { game, tech } = session;
+  const track = trackOf(game);
+  for (const faction of MAJOR_POWERS) {
+    const streaks = (track.streaks[faction] ??= {});
+    for (const goal of STREAK_GOALS) {
+      const m = measure(game, tech, faction, goal);
+      if (!m.met) {
+        delete streaks[goal];
+        continue;
+      }
+      const held = (streaks[goal] ?? 0) + 1;
+      streaks[goal] = held;
+      if (held >= m.needed) continue;
+      const you = faction === game.playerFaction;
+      const name = game.factions[faction].shortName;
+      const info = VICTORY_GOALS.find(g => g.type === goal)!;
+      const left = m.needed - held;
+      emit(game, {
+        kind: 'goal',
+        actor: faction,
+        importance: !you && left === 1 ? 3 : 2,
+        title: you ? `${info.name}: ${held} of ${m.needed} turns` : `${name} is close to winning: ${info.name}`,
+        text: you
+          ? `${m.detail}. Hold it for ${left} more ${left === 1 ? 'turn' : 'turns'} to win the match.`
+          : `${name}: ${m.detail}. It wins in ${left} ${left === 1 ? 'turn' : 'turns'} unless stopped. ${info.counter}`,
+        data: { endType: goal, held, needed: m.needed },
+      });
+    }
+  }
 };
 
-// Check for defeat
-export const checkDefeat = (state: GameState): DefeatType | null => {
-  const player = state.factions[state.playerFaction];
+// --- The judge ---
 
-  // Nuclear apocalypse - any conflict with nuclear powers at defcon1
-  if (state.nuclearReadiness === 'defcon1') {
-    const hasConflict = state.relations.some(r =>
-      r.factions.includes(state.playerFaction) && r.tensionLevel === 'conflict'
-    );
-    if (hasConflict) return 'nuclear_apocalypse';
-  }
-
-  // Climate catastrophe - ice extent drops to 0
-  if (state.globalIceExtent <= 0) return 'climate_catastrophe';
-
-  // Regime collapse - legitimacy drops to 0
-  if (player.resources.legitimacy <= 0) return 'regime_collapse';
-
-  // Total defeat - no zones, no military
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-  const playerUnits = state.militaryUnits.filter(
-    u => u.owner === state.playerFaction && u.status !== 'destroyed'
-  );
-  if (playerZones.length === 0 && playerUnits.length === 0) return 'total_defeat';
-
-  return null;
-};
-
-// Get game end state
-export const getGameEndState = (state: GameState): GameEndState => {
-  const victory = checkVictory(state);
-  const defeat = checkDefeat(state);
-
-  if (victory) {
-    return {
-      isGameOver: true,
-      victory,
-      defeat: null,
-      winner: state.playerFaction,
-      description: getVictoryDescription(victory, state),
-      epilogue: getVictoryEpilogue(victory, state),
-    };
-  }
-
-  if (defeat) {
-    return {
-      isGameOver: true,
-      victory: null,
-      defeat,
-      winner: null,
-      description: getDefeatDescription(defeat, state),
-      epilogue: getDefeatEpilogue(defeat, state),
-    };
-  }
-
+const outcome = (game: GameState, type: EndType, winner: FactionId | null): MatchOutcome => {
+  const table = standings(game);
+  const runnerUp = winner ? table.find(row => row.faction !== winner)?.faction ?? null : null;
+  const points = (f: FactionId | null): number => (f ? game.factions[f].victoryPoints : 0);
   return {
-    isGameOver: false,
-    victory: null,
-    defeat: null,
-    winner: null,
-    description: '',
-    epilogue: '',
+    result: winner === game.playerFaction ? 'victory' : 'defeat',
+    type,
+    winner,
+    runnerUp,
+    margin: winner ? Math.max(0, points(winner) - points(runnerUp)) : 0,
+    turn: game.turn,
   };
 };
 
-// Victory descriptions
-const getVictoryDescription = (victory: VictoryType, state: GameState): string => {
-  const faction = state.factions[state.playerFaction];
+const judge = (game: GameState): MatchOutcome | null => {
+  if (game.outcome) return game.outcome;
+  const player = game.playerFaction;
+  const track = trackOf(game);
+  const leadingRival = (): FactionId => standings(game).find(row => row.faction !== player)!.faction;
 
-  switch (victory) {
-    case 'hegemonic':
-      return `${faction.name} has achieved Arctic dominance! With control over the majority of Arctic territories, you have secured your nation's future.`;
-    case 'economic':
-      return `${faction.name} has become the economic superpower of the Arctic! Your investments and trade routes have paid off spectacularly.`;
-    case 'nobel_peace':
-      return `The Nobel Peace Prize goes to ${faction.name}! Your diplomatic efforts have brought lasting peace to the Arctic.`;
-    case 'scientific':
-      return `${faction.name} leads the world in climate science! Your research has shown the path to saving the Arctic.`;
-    case 'diplomatic':
-      return `${faction.name} has forged an unbreakable Arctic alliance! Through diplomacy, you've united the world.`;
-    case 'military':
-      return `${faction.name} has achieved total military supremacy! None dare challenge your Arctic dominance.`;
-    case 'survival':
-      return `${faction.name} has survived the Arctic wars! With ${faction.victoryPoints} victory points, you've outlasted all competitors.`;
-    default:
-      return 'Victory achieved!';
-  }
+  if (track.nuclearWar) return outcome(game, 'nuclear_apocalypse', null);
+  if (game.globalIceExtent <= 0) return outcome(game, 'climate_catastrophe', null);
+  if (game.factions[player].resources.legitimacy <= 0) return outcome(game, 'regime_collapse', leadingRival());
+  if (track.heldZone.includes(player) && zoneCount(game, player) === 0 && forceStrength(game, player) <= 0)
+    return outcome(game, 'total_defeat', leadingRival());
+
+  for (const faction of [player, ...MAJOR_POWERS.filter(f => f !== player)])
+    for (const goal of STREAK_GOALS)
+      if ((track.streaks[faction]?.[goal] ?? 0) >= neededTurns(goal)) return outcome(game, goal, faction);
+
+  // Points are only counted while a turn is being resolved, so turn 20 can be played in full.
+  if (game.phase === 'assessment' && game.turn >= RULES.maxTurns)
+    return outcome(game, 'points', standings(game)[0].faction);
+  return null;
 };
 
-const getVictoryEpilogue = (victory: VictoryType, state: GameState): string => {
-  const year = state.year;
+const neededTurns = (goal: StreakGoal): number => ({
+  hegemonic: END.hegemonicTurns,
+  economic: END.economicTurns,
+  diplomatic: END.diplomaticTurns,
+  military: END.militaryTurns,
+  scientific: 1,
+  nobel_peace: END.peaceTurns,
+})[goal];
 
-  switch (victory) {
-    case 'hegemonic':
-      return `By ${year}, the Arctic had become a new frontier under your control. The shipping routes, resources, and strategic positions are all yours. History will remember this as the dawn of a new era.`;
-    case 'economic':
-      return `The Arctic economy thrives under your leadership. By ${year}, your investments have created unprecedented prosperity. The Polar Silk Road carries your goods to every corner of the globe.`;
-    case 'nobel_peace':
-      return `In ${year}, Oslo erupts in celebration as you receive the Nobel Peace Prize. Your achievement of Arctic peace stands as a beacon of hope for humanity. The world has learned to cooperate.`;
-    case 'scientific':
-      return `Your climate research has changed the world. By ${year}, new technologies developed under your leadership have begun reversing Arctic ice loss. You've given the planet a second chance.`;
-    case 'diplomatic':
-      return `The Arctic Council, reformed under your leadership, has become the model for international cooperation. By ${year}, conflicts are resolved through dialogue, not force.`;
-    case 'military':
-      return `By ${year}, your military dominance is absolute. Other nations speak of peace because they have no choice. The Arctic is yours, won through strength and determination.`;
-    case 'survival':
-      return `Through 20 turns of strategy, diplomacy, and occasional conflict, you've proven yourself the master of Arctic politics. In ${year}, the world recognizes your achievement.`;
-    default:
-      return 'The future is yours to shape.';
-  }
-};
+/**
+ * The only judge of a match. Defeats first, then every goal for the player and the major rivals, then points.
+ * Changes nothing. Streaks and income come from the last updateStreaks.
+ */
+export const evaluateEnd = (session: GameSession): MatchOutcome | null => judge(session.game);
 
-// Defeat descriptions
-const getDefeatDescription = (defeat: DefeatType, state: GameState): string => {
-  const faction = state.factions[state.playerFaction];
-
-  switch (defeat) {
+const describeOutcome = (game: GameState, o: MatchOutcome): { title: string; text: string } => {
+  const you = game.factions[game.playerFaction].shortName;
+  const winner = o.winner ? game.factions[o.winner].shortName : '';
+  switch (o.type) {
     case 'nuclear_apocalypse':
-      return `The unthinkable has happened. Nuclear war has ended civilization as we know it. There are no winners.`;
+      return { title: 'Nuclear war', text: `${trackOf(game).nuclearWar?.cause ?? 'The missiles flew.'} Nobody wins.` };
     case 'climate_catastrophe':
-      return `The Arctic ice has melted completely. Rising seas and climate chaos have rendered the game meaningless. Humanity faces extinction.`;
+      return { title: 'The ice is gone', text: `Arctic ice reached 0% on turn ${o.turn}. There is nothing left to win.` };
     case 'regime_collapse':
-      return `${faction.name}'s government has collapsed! Your legitimacy reached zero, and your people have risen up.`;
+      return { title: `${you}'s government falls`, text: `Legitimacy reached 0 on turn ${o.turn}. ${winner} is left leading the Arctic.` };
     case 'total_defeat':
-      return `${faction.name} has been completely defeated. With no territory and no military, your nation's Arctic ambitions are over.`;
-    case 'assassination':
-      return `Your leader has been assassinated! Without leadership, your government falls into chaos.`;
-    default:
-      return 'Defeat.';
-  }
-};
-
-const getDefeatEpilogue = (defeat: DefeatType, state: GameState): string => {
-  const year = state.year;
-
-  switch (defeat) {
-    case 'nuclear_apocalypse':
-      return `The year ${year} marked the end of human civilization. In the ashes of nuclear winter, no nation survives. The Arctic ice, ironically, begins to regrow - but there is no one left to see it.`;
-    case 'climate_catastrophe':
-      return `By ${year}, the last Arctic ice has melted. Coastal cities flood. Climate refugees number in the billions. The game you played for Arctic dominance now seems tragically pointless.`;
-    case 'regime_collapse':
-      return `In ${year}, protests turned to revolution. Your government fell, your leaders fled. History will remember you as a cautionary tale about the price of losing the people's trust.`;
-    case 'total_defeat':
-      return `By ${year}, your nation's Arctic presence was erased. Territories lost, military destroyed. Other powers divide what was once your sphere of influence.`;
-    case 'assassination':
-      return `The assassination in ${year} changed everything. Without your leader, the government fractured. Some say it was a foreign plot. Others blame internal enemies. The truth may never be known.`;
-    default:
-      return 'Your Arctic ambitions have ended in failure.';
-  }
-};
-
-// Get advisor tips for current victory progress
-export const getVictoryAdvisorTips = (state: GameState): string[] => {
-  const progress = calculateVictoryProgress(state);
-  const tips: string[] = [];
-
-  // Find closest victory paths
-  const achievable = progress
-    .filter(p => p.isAchievable)
-    .sort((a, b) => b.progress - a.progress);
-
-  if (achievable.length > 0) {
-    const closest = achievable[0];
-    const condition = VICTORY_CONDITIONS.find(v => v.id === closest.type)!;
-
-    if (closest.progress >= 75) {
-      tips.push(`You're close to ${condition.name}! ${closest.details}`);
-    } else if (closest.progress >= 50) {
-      tips.push(`${condition.name} is within reach. ${condition.howToWin}`);
+      return { title: `${you} is driven from the Arctic`, text: `No zones and no forces remain on turn ${o.turn}. ${winner} is left leading the Arctic.` };
+    case 'points': {
+      const second = o.runnerUp ? game.factions[o.runnerUp].shortName : 'the rest';
+      return {
+        title: `${winner} leads the Arctic`,
+        text: `After ${RULES.maxTurns} turns ${winner} has ${game.factions[o.winner!].victoryPoints} points, ${o.margin} more than ${second}.`,
+      };
     }
+    default:
+      return { title: `${winner} wins: ${endName(o.type)}`, text: `${winner} completed ${endName(o.type)} on turn ${o.turn}.` };
   }
+};
 
-  // Warn about defeat conditions
-  const player = state.factions[state.playerFaction];
+/** Judges the match and, if it is over, writes the result everywhere once. True when the match has ended. */
+export const settleMatch = (game: GameState): boolean => {
+  if (game.outcome) return true;
+  const result = judge(game);
+  if (!result) return false;
+  game.outcome = result;
+  game.gameOver = true;
+  game.winner = result.winner;
+  game.nuclearPrompt = null;
+  emit(game, {
+    kind: 'end',
+    actor: result.winner ?? 'world',
+    importance: 3,
+    ...describeOutcome(game, result),
+    data: result,
+  });
+  return true;
+};
 
-  if (state.nuclearReadiness === 'defcon2' || state.nuclearReadiness === 'defcon1') {
-    tips.push('⚠️ Nuclear war is imminent! De-escalate or face annihilation!');
-  }
+// --- Dangers, for the interface ---
 
-  if (state.globalIceExtent <= 30) {
-    tips.push('🌊 Climate catastrophe approaching! Ice is melting fast!');
-  }
+export interface DangerLevel extends DefeatInfo {
+  /** 0-100. */
+  danger: number;
+  detail: string;
+}
 
-  if (player.resources.legitimacy <= 20) {
-    tips.push('💀 Your legitimacy is dangerously low! Risk of regime collapse!');
-  }
+export const dangerLevels = (state: GameState): DangerLevel[] => {
+  const player = state.playerFaction;
+  const zones = zoneCount(state, player);
+  const units = state.militaryUnits.filter(u => u.owner === player && u.status !== 'destroyed').length;
+  const legitimacy = Math.floor(state.factions[player].resources.legitimacy);
+  const nuclear = { peacetime: 0, elevated: 20, defcon3: 45, defcon2: 75, defcon1: 95 }[state.nuclearReadiness];
+  const held = trackOf(state).heldZone.includes(player);
+  const values: Record<DefeatType, { danger: number; detail: string }> = {
+    nuclear_apocalypse: { danger: nuclear, detail: READINESS_NAMES[state.nuclearReadiness] },
+    regime_collapse: { danger: Math.max(0, Math.min(100, Math.round((60 - legitimacy) / 0.6))), detail: `Legitimacy ${legitimacy}` },
+    total_defeat: {
+      danger: held ? Math.max(0, 100 - zones * 25 - units * 15) : 0,
+      detail: `${zones} ${zones === 1 ? 'zone' : 'zones'}, ${units} ${units === 1 ? 'unit' : 'units'}`,
+    },
+    climate_catastrophe: {
+      danger: Math.max(0, Math.min(100, Math.round((60 - state.globalIceExtent) / 0.6))),
+      detail: `Ice at ${Math.round(state.globalIceExtent)}%`,
+    },
+  };
+  return DEFEATS.map(d => ({ ...d, ...values[d.type] }));
+};
 
-  return tips;
+/** The goal the player is closest to. Points only leads when nothing else has got going. */
+export const leadingGoal = (goals: GoalProgress[]): GoalProgress => {
+  const [best] = goals.filter(g => g.type !== 'points').sort((a, b) => b.held / b.needed - a.held / a.needed || b.progress - a.progress);
+  return best.held > 0 || best.progress >= 40 ? best : goals.find(g => g.type === 'points')!;
 };

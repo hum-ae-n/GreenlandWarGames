@@ -1,339 +1,187 @@
-import { useEffect, useState } from 'react';
-import { FactionId } from '../types/game';
+import { useState } from 'react';
+import { AudioControls } from '../app/titleSlots';
 import { getPlayableFactions } from '../data/factions';
-import { getChiptuneEngine } from '../audio/ChiptuneEngine';
-import { PixelPortrait, LeaderId, LEADER_NAMES } from './PixelArt';
+import { hasAutosave } from '../features/save/saveStore';
+import { parseSeed } from '../game/rng';
+import { RULES } from '../game/rules';
+import { DEFEATS, VICTORY_GOALS } from '../game/victory';
+import type { FactionId } from '../types/game';
+import { Icon } from '../ui/Icon';
+import type { IconName } from '../ui/Icon';
+import { FACTION_VISUALS, factionColor } from '../ui/factionVisuals';
+import { LEADER_NAMES, PixelPortrait } from './PixelArt';
+import type { LeaderId } from './PixelArt';
 import './FactionSelect.css';
 
 interface FactionSelectProps {
-  onSelect: (faction: FactionId) => void;
+  onSelect: (faction: FactionId, seed?: number) => void;
+  /** Resumes the autosave. Returns what went wrong, or null. */
+  onContinue: () => string | null;
+  onOpenPanel: (panel: 'save' | 'settings' | 'help') => void;
 }
 
-// All world leaders for the showcase
-const ALL_LEADERS: { id: LeaderId; faction: string; color: string }[] = [
-  { id: 'trump', faction: 'USA', color: '#3b5998' },
-  { id: 'putin', faction: 'Russia', color: '#cc0000' },
-  { id: 'xi', faction: 'China', color: '#de2910' },
-  { id: 'carney', faction: 'Canada', color: '#ff0000' },
-  { id: 'frederiksen', faction: 'Denmark', color: '#c8102e' },
-  { id: 'store', faction: 'Norway', color: '#ba0c2f' },
-  { id: 'nato_chief', faction: 'NATO', color: '#004990' },
-  { id: 'kim', faction: 'DPRK', color: '#024fa2' },
-  { id: 'macron', faction: 'France', color: '#0055a4' },
-  { id: 'scholz', faction: 'Germany', color: '#ffcc00' },
-  { id: 'starmer', faction: 'UK', color: '#c8102e' },
-  { id: 'eu_president', faction: 'EU', color: '#003399' },
-  { id: 'stubb', faction: 'Finland', color: '#003580' },
-  { id: 'modi', faction: 'India', color: '#ff9933' },
-  { id: 'erdogan', faction: 'Turkey', color: '#e30a17' },
-  { id: 'indigenous_elder', faction: 'Arctic Council', color: '#2e8b57' },
+const CAST: { id: LeaderId; from: string }[] = [
+  { id: 'trump', from: 'USA' },
+  { id: 'putin', from: 'Russia' },
+  { id: 'xi', from: 'China' },
+  { id: 'eu_president', from: 'EU' },
+  { id: 'carney', from: 'Canada' },
+  { id: 'frederiksen', from: 'Denmark' },
+  { id: 'store', from: 'Norway' },
+  { id: 'nato_chief', from: 'NATO' },
+  { id: 'indigenous_elder', from: 'Arctic Council' },
+  { id: 'kim', from: 'DPRK' },
+  { id: 'macron', from: 'France' },
+  { id: 'scholz', from: 'Germany' },
+  { id: 'starmer', from: 'UK' },
+  { id: 'stubb', from: 'Finland' },
+  { id: 'modi', from: 'India' },
+  { id: 'erdogan', from: 'Turkey' },
 ];
 
-// Map faction to leader
-const FACTION_LEADERS: Record<FactionId, LeaderId> = {
-  usa: 'trump',
-  russia: 'putin',
-  china: 'xi',
-  eu: 'eu_president',
-  canada: 'carney',
-  denmark: 'frederiksen',
-  norway: 'store',
-  nato: 'nato_chief',
-  indigenous: 'indigenous_elder',
-};
+const SNOW = Array.from({ length: 28 }, (_, i) => ({
+  left: `${(i * 37) % 100}%`,
+  animationDelay: `${-((i * 53) % 24)}s`,
+  animationDuration: `${16 + ((i * 7) % 14)}s`,
+  scale: `${0.5 + ((i * 11) % 10) / 10}`,
+}));
 
-export const FactionSelect: React.FC<FactionSelectProps> = ({ onSelect }) => {
-  const playableFactions = getPlayableFactions();
-  const [musicEnabled, setMusicEnabled] = useState(true);
-  const [volume, setVolume] = useState(50);
-  const [hoveredFaction, setHoveredFaction] = useState<FactionId | null>(null);
-  const [selectedLeader, setSelectedLeader] = useState<LeaderId | null>(null);
+export const FactionSelect: React.FC<FactionSelectProps> = ({ onSelect, onContinue, onOpenPanel }) => {
+  const [seedText, setSeedText] = useState('');
+  const [canContinue] = useState(hasAutosave);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  // Start menu music
-  useEffect(() => {
-    const engine = getChiptuneEngine();
-    engine.setMood('menu');
-    if (musicEnabled) {
-      engine.start();
-      engine.setVolume(volume / 100);
-    } else {
-      engine.stop();
-    }
+  const play = (faction: FactionId): void =>
+    onSelect(faction, seedText.trim() ? parseSeed(seedText) : undefined);
 
-    return () => {
-      // Don't stop - let it continue into gameplay
-    };
-  }, [musicEnabled, volume]);
-
-  const toggleMusic = () => {
-    const engine = getChiptuneEngine();
-    if (musicEnabled) {
-      engine.stop();
-    } else {
-      engine.start();
-    }
-    setMusicEnabled(!musicEnabled);
-  };
-
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newVolume = parseInt(e.target.value);
-    setVolume(newVolume);
-    getChiptuneEngine().setVolume(newVolume / 100);
-  };
+  const stats = (faction: ReturnType<typeof getPlayableFactions>[number]): [IconName, string, string][] => [
+    ['influence', 'Influence', `${faction.resources.influencePoints}`],
+    ['economy', 'Economy', `${faction.resources.economicOutput}`],
+    ['legitimacy', 'Legitimacy', `${faction.resources.legitimacy}%`],
+    ['icebreaker', 'Icebreakers', `${faction.resources.icebreakerCapacity}`],
+    ['objectives', 'Zones', `${faction.controlledZones.length}`],
+  ];
 
   return (
-    <div className="faction-select-screen">
-      {/* Animated background */}
-      <div className="animated-bg">
-        <div className="ice-particle"></div>
-        <div className="ice-particle"></div>
-        <div className="ice-particle"></div>
-        <div className="ice-particle"></div>
-        <div className="ice-particle"></div>
+    <main className="title">
+      <div className="title__sky" aria-hidden="true">
+        <div className="title__aurora" />
+        <div className="title__aurora title__aurora--two" />
+        {SNOW.map((style, i) => <i key={i} style={style} />)}
       </div>
 
-      {/* Audio Controls */}
-      <div className="audio-controls-menu">
-        <button className="audio-toggle" onClick={toggleMusic}>
-          {musicEnabled ? '🔊' : '🔇'}
-        </button>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={volume}
-          onChange={handleVolumeChange}
-          className="volume-slider"
-        />
+      <div className="title__tools">
+        <AudioControls />
+        <button className="ui-btn" onClick={() => onOpenPanel('save')}>Saved games</button>
+        <button className="ui-btn" onClick={() => onOpenPanel('settings')}>Settings</button>
+        <button className="ui-btn" onClick={() => onOpenPanel('help')}>How to play</button>
       </div>
 
-      {/* Title Section */}
-      <div className="title-container">
-        <div className="title-glow">
-          <h1>
-            <span className="title-arctic">ARCTIC</span>
-            <span className="title-dominion">DOMINION</span>
-          </h1>
-        </div>
-        <h2>War Games Simulator 2030-2050</h2>
-        <p className="tagline">The ice is melting. The great powers are converging.</p>
-      </div>
-
-      {/* World Leaders Showcase */}
-      <div className="leaders-showcase">
-        <h3>🌍 World Leaders</h3>
-        <div className="leaders-carousel">
-          {ALL_LEADERS.map((leader) => (
-            <div
-              key={leader.id}
-              className={`leader-preview ${selectedLeader === leader.id ? 'selected' : ''}`}
-              style={{ borderColor: leader.color }}
-              onClick={() => setSelectedLeader(selectedLeader === leader.id ? null : leader.id)}
-            >
-              <PixelPortrait leader={leader.id} size={48} />
-              <span className="leader-faction" style={{ color: leader.color }}>
-                {leader.faction}
-              </span>
-            </div>
-          ))}
-        </div>
-        {selectedLeader && (
-          <div className="leader-spotlight">
-            <PixelPortrait leader={selectedLeader} size={96} />
-            <div className="spotlight-info">
-              <span className="spotlight-name">{LEADER_NAMES[selectedLeader]}</span>
-              <span className="spotlight-faction">
-                {ALL_LEADERS.find(l => l.id === selectedLeader)?.faction}
-              </span>
-            </div>
-          </div>
+      <header className="title__hero">
+        <h1><span>Arctic</span> <span>Dominion</span></h1>
+        <p>The ice is melting. The great powers are converging. You have {RULES.maxTurns} turns, from 2030 to 2039.</p>
+        {canContinue && (
+          <button className="ui-btn ui-btn--primary title__continue" onClick={() => setProblem(onContinue())}>
+            <Icon name="play" />
+            Continue your match
+          </button>
         )}
-      </div>
+        {problem && <p className="title__problem" role="alert">{problem}</p>}
+      </header>
 
-      {/* Faction Selection */}
-      <div className="faction-selection">
-        <h3>⚔️ Choose Your Faction</h3>
-        <div className="faction-cards">
-          {playableFactions.map(faction => {
-            const leaderId = FACTION_LEADERS[faction.id];
-            const isHovered = hoveredFaction === faction.id;
-
+      <section className="title__pick" aria-labelledby="pick-heading">
+        <div className="title__pick-head">
+          <h2 id="pick-heading">{canContinue ? 'Or start again as' : 'Choose your power'}</h2>
+          <label className="title__seed">
+            <Icon name="dice" />
+            <span>Seed</span>
+            <input
+              value={seedText}
+              onChange={e => setSeedText(e.target.value)}
+              placeholder="Random"
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              title="Same seed, same faction and same choices give the same match. Leave empty for a new one."
+            />
+          </label>
+        </div>
+        <div className="title__cards">
+          {getPlayableFactions().map(faction => {
+            const { leader } = FACTION_VISUALS[faction.id];
             return (
-              <div
+              <button
                 key={faction.id}
-                className={`faction-card ${isHovered ? 'hovered' : ''}`}
-                style={{
-                  borderColor: faction.color,
-                  boxShadow: isHovered ? `0 0 30px ${faction.color}60` : 'none'
-                }}
-                onClick={() => onSelect(faction.id)}
-                onMouseEnter={() => setHoveredFaction(faction.id)}
-                onMouseLeave={() => setHoveredFaction(null)}
+                className="power"
+                style={{ '--power': factionColor(faction.id) } as React.CSSProperties}
+                onClick={() => play(faction.id)}
               >
-                <div className="faction-header" style={{ backgroundColor: faction.color }}>
-                  <div className="faction-leader-portrait">
-                    <PixelPortrait leader={leaderId} size={64} />
-                  </div>
-                  <div className="faction-title">
-                    <h4>{faction.name}</h4>
-                    <span className="leader-name">{LEADER_NAMES[leaderId]}</span>
-                  </div>
-                </div>
-                <div className="faction-body">
-                  <p className="faction-desc">{faction.description}</p>
-                  <div className="faction-stats">
-                    <div className="stat">
-                      <span className="stat-icon">🌐</span>
-                      <span className="stat-value">{faction.resources.influencePoints}</span>
-                      <span className="stat-label">Influence</span>
-                    </div>
-                    <div className="stat">
-                      <span className="stat-icon">💰</span>
-                      <span className="stat-value">{faction.resources.economicOutput}</span>
-                      <span className="stat-label">Economy</span>
-                    </div>
-                    <div className="stat">
-                      <span className="stat-icon">🚢</span>
-                      <span className="stat-value">{faction.resources.icebreakerCapacity}</span>
-                      <span className="stat-label">Ships</span>
-                    </div>
-                    <div className="stat">
-                      <span className="stat-icon">⚔️</span>
-                      <span className="stat-value">{faction.resources.militaryReadiness}%</span>
-                      <span className="stat-label">Military</span>
-                    </div>
-                  </div>
-                  <div className="special-mechanic">
-                    <span className="special-icon">⭐</span>
-                    <span>{faction.specialMechanic}</span>
-                  </div>
-                </div>
-                <button
-                  className="select-btn"
-                  style={{ backgroundColor: faction.color }}
-                >
-                  Play as {faction.shortName}
-                </button>
-              </div>
+                <span className="power__top">
+                  {leader && <PixelPortrait leader={leader} size={84} />}
+                  <span>
+                    <strong>{faction.name}</strong>
+                    {leader && <small>{LEADER_NAMES[leader]}</small>}
+                  </span>
+                </span>
+                <span className="power__desc">{faction.description}</span>
+                <span className="power__stats">
+                  {stats(faction).map(([icon, label, value]) => (
+                    <span key={label} title={label} aria-label={`${label}: ${value}`}>
+                      <Icon name={icon} size={16} />
+                      {value}
+                    </span>
+                  ))}
+                </span>
+                <span className="power__go">Play as {faction.shortName}<Icon name="chevronRight" /></span>
+              </button>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* How to Win */}
-      <div className="how-to-win">
-        <h3>🏆 Victory Paths</h3>
-        <p className="win-intro">Choose your strategy - multiple paths lead to victory!</p>
-        <div className="victory-conditions">
-          <div className="victory-card">
-            <span className="victory-icon">👑</span>
-            <h4>Arctic Hegemon</h4>
-            <p>Control 60%+ of all Arctic zones</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">💰</span>
-            <h4>Economic Superpower</h4>
-            <p>Accumulate 500+ economic output</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">🕊️</span>
-            <h4>Nobel Peace Prize</h4>
-            <p>Achieve peace with ALL factions for 5+ turns</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">🔬</span>
-            <h4>Climate Savior</h4>
-            <p>High legitimacy (90+) + protect Arctic ice</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">🤝</span>
-            <h4>Grand Alliance</h4>
-            <p>Form alliance treaties with 4+ factions</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">⚔️</span>
-            <h4>Supreme Commander</h4>
-            <p>Achieve total military supremacy</p>
-          </div>
-          <div className="victory-card">
-            <span className="victory-icon">🏆</span>
-            <h4>Survivor</h4>
-            <p>Highest victory points after 20 turns</p>
-          </div>
+      <section className="title__ways">
+        <div>
+          <h2>Ways to win</h2>
+          <dl>
+            {VICTORY_GOALS.map(goal => (
+              <div key={goal.type}><dt>{goal.name}</dt><dd>{goal.howToWin}</dd></div>
+            ))}
+          </dl>
         </div>
-      </div>
+        <div className="title__lose">
+          <h2>Ways to lose</h2>
+          <dl>
+            {DEFEATS.map(defeat => (
+              <div key={defeat.type}><dt>{defeat.name}</dt><dd>{defeat.description}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
-      {/* Ways to Lose */}
-      <div className="how-to-lose">
-        <h3>☠️ Ways to Lose</h3>
-        <div className="defeat-conditions">
-          <div className="defeat-card">
-            <span className="defeat-icon">☢️</span>
-            <span className="defeat-text">Nuclear War - Everyone loses!</span>
-          </div>
-          <div className="defeat-card">
-            <span className="defeat-icon">🌊</span>
-            <span className="defeat-text">Climate Collapse - Ice melts completely</span>
-          </div>
-          <div className="defeat-card">
-            <span className="defeat-icon">💀</span>
-            <span className="defeat-text">Regime Collapse - Legitimacy hits zero</span>
-          </div>
-          <div className="defeat-card">
-            <span className="defeat-icon">🏳️</span>
-            <span className="defeat-text">Total Defeat - Lose all territory & military</span>
-          </div>
-        </div>
-      </div>
+      <section className="title__cast">
+        <h2>You will hear from</h2>
+        <ul>
+          {CAST.map(({ id, from }) => (
+            <li key={id}>
+              <PixelPortrait leader={id} size={56} />
+              <strong>{LEADER_NAMES[id]}</strong>
+              <span>{from}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      {/* Quick Guide */}
-      <div className="quick-guide">
-        <h3>📖 Quick Guide</h3>
-        <div className="guide-steps">
-          <div className="guide-step">
-            <span className="step-number">1</span>
-            <span className="step-text">Select zones on the map to claim territory</span>
-          </div>
-          <div className="guide-step">
-            <span className="step-number">2</span>
-            <span className="step-text">Your advisor will suggest actions based on your chosen strategy</span>
-          </div>
-          <div className="guide-step">
-            <span className="step-number">3</span>
-            <span className="step-text">Build military in Military tab, or focus on diplomacy</span>
-          </div>
-          <div className="guide-step">
-            <span className="step-number">4</span>
-            <span className="step-text">Watch tension levels - avoid nuclear war!</span>
-          </div>
-          <div className="guide-step">
-            <span className="step-number">5</span>
-            <span className="step-text">Check Objectives panel to track your progress toward victory</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Credits */}
-      <div className="credits">
-        <div className="credits-content">
-          <span className="credits-label">Developed by</span>
-          <span className="credits-names">
-            <span className="credit-claude">Claude</span>
-            <span className="credit-and">&</span>
-            <span className="credit-kaipability">Kaipability Ltd.</span>
-          </span>
-        </div>
-        <div className="credits-links">
+      <footer className="title__credits">
+        <p>Developed by <strong>Claude</strong> and <strong>Kaipability Ltd.</strong></p>
+        <p>
           <a href="https://www.kaipability.com" target="_blank" rel="noopener noreferrer">kaipability.com</a>
-          <span className="link-sep">|</span>
           <a href="https://www.airl.io" target="_blank" rel="noopener noreferrer">airl.io</a>
-          <span className="link-sep">|</span>
           <a href="https://github.com/hum-ae-n/GreenlandWarGames" target="_blank" rel="noopener noreferrer">GitHub</a>
-        </div>
-        <div className="credits-copyright">© 2025 Kaipability Ltd. All Rights Reserved.</div>
-        <div className="credits-disclaimer">This is a game, not real life.</div>
-        <div className="version">v0.14</div>
-      </div>
-    </div>
+        </p>
+        <p>© 2025 Kaipability Ltd. All Rights Reserved. This is a game, not real life.</p>
+      </footer>
+    </main>
   );
 };
+
+export default FactionSelect;

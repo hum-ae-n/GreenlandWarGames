@@ -1,7 +1,9 @@
-// Enhanced Chiptune Music Engine - 60+ second loops per faction
-// Culturally-appropriate music with proper song structures
+// Chiptune music and effects engine - 60+ second loops per faction.
+// No public method throws: without working audio the game simply stays silent.
+import { getSettings, subscribeSettings } from '../features/settings/settingsStore';
+import type { Settings } from '../features/settings/settingsStore';
 
-type TensionMood = 'peaceful' | 'tense' | 'crisis' | 'combat' | 'menu' | 'victory' | 'defeat';
+export type TensionMood = 'peaceful' | 'tense' | 'crisis' | 'combat' | 'menu' | 'victory' | 'defeat';
 type FactionStyle = 'usa' | 'russia' | 'china' | 'eu' | 'canada' | 'norway' | 'denmark' | 'neutral';
 
 // Musical notes (A4 = 440Hz)
@@ -659,123 +661,306 @@ const FACTION_SONGS: Record<FactionStyle, typeof USA_SONGS> = {
 // MUSIC ENGINE CLASS
 // ============================================================================
 
+/** One synthesised note or noise burst. Times are seconds after the moment of playing. */
+export interface Voice {
+  at: number;
+  dur: number;
+  /** Peak gain, 0-1. */
+  vol: number;
+  /** Pitch in hertz. For noise, the filter frequency. */
+  freq: number;
+  /** Pitch at the end of the note, for sweeps. */
+  to?: number;
+  wave?: OscillatorType | 'noise';
+  /** Filter for noise voices. */
+  filter?: BiquadFilterType;
+}
+
+export type SfxName = 'click' | 'alert' | 'success' | 'warning' | 'action';
+
+const SFX: Record<SfxName, Voice[]> = {
+  click: [{ at: 0, dur: 0.04, vol: 0.1, freq: 600, wave: 'sine' }],
+  alert: [
+    { at: 0, dur: 0.08, vol: 0.15, freq: 440 },
+    { at: 0.1, dur: 0.08, vol: 0.15, freq: 660 },
+  ],
+  success: [
+    { at: 0, dur: 0.1, vol: 0.12, freq: 523.25, wave: 'sine' },
+    { at: 0.1, dur: 0.1, vol: 0.12, freq: 659.25, wave: 'sine' },
+    { at: 0.2, dur: 0.15, vol: 0.12, freq: 783.99, wave: 'sine' },
+  ],
+  warning: [
+    { at: 0, dur: 0.12, vol: 0.15, freq: 330 },
+    { at: 0.15, dur: 0.12, vol: 0.15, freq: 330 },
+  ],
+  action: [
+    { at: 0, dur: 0.06, vol: 0.12, freq: 200, wave: 'sine' },
+    { at: 0.05, dur: 0.06, vol: 0.1, freq: 300, wave: 'sine' },
+  ],
+};
+
+/** Seconds of music scheduled ahead, enough to ride out a throttled background tab. */
+const LOOKAHEAD = 1.2;
+const TICK_MS = 100;
+const BEATS_PER_SECTION = 64;
+const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'touchend'] as const;
+
+const clamp01 = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
+
+/** Runs audio work and swallows any failure: sound must never stop the game. */
+const quietly = <T>(fn: () => T, fallback: T): T => {
+  try {
+    return fn();
+  } catch (error) {
+    console.warn('Audio skipped:', error);
+    return fallback;
+  }
+};
+
 export class ChiptuneEngine {
   private audioContext: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  /** One per run of the music, so stopping also silences notes already scheduled. */
+  private musicBus: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private unavailable = false;
   private isPlaying = false;
+  /** Music was asked for before the browser allowed sound; the first gesture starts it. */
+  private wanted = false;
   private currentMood: TensionMood = 'peaceful';
   private currentFaction: FactionStyle = 'neutral';
-  private bpm = 100;
-  private beatIndex = 0;
+  private bpm = 85;
   private scheduledTime = 0;
-  private lookahead = 0.1;
-  private scheduleInterval: number | null = null;
+  private scheduleInterval: ReturnType<typeof setInterval> | null = null;
   private currentSection = 0;
   private currentSectionBeat = 0;
+  private volumeOverride: number | null = null;
+  private lastSettings: Settings | null = null;
+  private listeners = new Set<(playing: boolean) => void>();
 
-  constructor() {}
+  constructor() {
+    quietly(() => {
+      this.lastSettings = getSettings();
+      subscribeSettings(() => this.onSettingsChange());
+    }, undefined);
+    quietly(() => {
+      if (typeof window === 'undefined') return;
+      UNLOCK_EVENTS.forEach(type =>
+        window.addEventListener(type, this.unlock, { capture: true, passive: true }));
+    }, undefined);
+  }
+
+  /**
+   * First gesture anywhere wakes the audio. The audio button is left out: it wakes the context
+   * from its own click handler, so its label cannot change between press and release.
+   */
+  private unlock = (event: Event): void => {
+    quietly(() => {
+      const target = event.target as Element | null;
+      if (target?.closest?.('[data-audio-control]')) return;
+      if (!this.initAudio()) return;
+      if (this.wanted) this.start();
+      else this.resume();
+    }, undefined);
+  };
 
   private initAudio(): boolean {
     if (this.audioContext) return true;
+    // A context made before the first gesture only earns a browser warning. Older browsers cannot say.
+    if (this.unavailable || globalThis.navigator?.userActivation?.hasBeenActive === false) return false;
     try {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      this.masterGain = this.audioContext.createGain();
-      this.masterGain.connect(this.audioContext.destination);
-      this.masterGain.gain.value = 0.25;
+      const scope = globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+      const Ctor = scope.AudioContext || scope.webkitAudioContext;
+      if (!Ctor) {
+        this.unavailable = true;
+        return false;
+      }
+      const context = new Ctor();
+      const master = context.createGain();
+      const sfx = context.createGain();
+      const music = context.createGain();
+      master.connect(context.destination);
+      sfx.connect(master);
+      music.connect(master);
+      this.audioContext = context;
+      this.sfxGain = sfx;
+      this.musicGain = music;
+      context.onstatechange = () => this.notify();
+      this.applyGains();
       return true;
-    } catch (e) {
-      console.warn('Web Audio API not supported');
+    } catch (error) {
+      this.unavailable = true;
+      console.warn('Web Audio is not available:', error);
       return false;
     }
   }
 
+  private resume(): void {
+    quietly(() => {
+      const context = this.audioContext;
+      if (!context || context.state === 'running' || context.state === 'closed') return;
+      context.resume()?.then(() => this.notify(), () => undefined);
+    }, undefined);
+  }
+
+  private isRunning(): boolean {
+    return this.audioContext?.state === 'running';
+  }
+
+  private musicLevel(): number {
+    const settings = getSettings();
+    if (settings.muted) return 0;
+    return clamp01(this.volumeOverride ?? settings.musicVolume / 100) * 0.8;
+  }
+
+  private applyGains(): void {
+    quietly(() => {
+      const context = this.audioContext;
+      if (!context || !this.sfxGain || !this.musicGain) return;
+      const settings = getSettings();
+      const at = Math.max(0, context.currentTime);
+      this.musicGain.gain.setValueAtTime(this.musicLevel(), at);
+      this.sfxGain.gain.setValueAtTime(settings.muted ? 0 : clamp01(settings.sfxVolume / 100), at);
+    }, undefined);
+  }
+
+  private onSettingsChange(): void {
+    quietly(() => {
+      const next = getSettings();
+      if (next.musicVolume !== this.lastSettings?.musicVolume) this.volumeOverride = null;
+      this.lastSettings = next;
+      this.applyGains();
+      this.notify();
+    }, undefined);
+  }
+
+  private notify(): void {
+    this.listeners.forEach(fn => quietly(() => fn(this.isPlaying), undefined));
+  }
+
+  /** Calls fn when music starts or stops, or when the browser allows or suspends sound. */
+  public subscribe(fn: (playing: boolean) => void): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  /** One oscillator note with an envelope that always fits inside the note. */
   private playNote(
+    out: AudioNode,
     frequency: number,
     startTime: number,
     duration: number,
-    volume: number = 0.2,
-    type: OscillatorType = 'triangle'
+    volume: number,
+    type: OscillatorType = 'triangle',
+    slideTo?: number,
   ): void {
-    if (!this.audioContext || !this.masterGain || frequency === 0) return;
+    const context = this.audioContext;
+    if (!context || !(frequency > 0) || !Number.isFinite(startTime) || !(duration > 0)) return;
 
-    const oscillator = this.audioContext.createOscillator();
-    const gainNode = this.audioContext.createGain();
-    const filter = this.audioContext.createBiquadFilter();
+    const start = Math.max(startTime, context.currentTime, 0);
+    const length = Math.max(duration, 0.02);
+    const attack = Math.min(0.02, length * 0.25);
+    const release = Math.min(0.15, length * 0.4);
+    const decay = Math.min(0.1, length - attack - release);
+    const sustain = volume * 0.6;
+
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const filter = context.createBiquadFilter();
 
     filter.type = 'lowpass';
     filter.frequency.value = 2000;
     filter.Q.value = 1;
 
     oscillator.type = type;
-    oscillator.frequency.value = frequency;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (slideTo && slideTo > 0) oscillator.frequency.exponentialRampToValueAtTime(slideTo, start + length);
 
-    const attackTime = 0.02;
-    const decayTime = 0.1;
-    const sustainLevel = volume * 0.6;
-    const releaseTime = 0.15;
-
-    gainNode.gain.setValueAtTime(0, startTime);
-    gainNode.gain.linearRampToValueAtTime(volume, startTime + attackTime);
-    gainNode.gain.linearRampToValueAtTime(sustainLevel, startTime + attackTime + decayTime);
-    gainNode.gain.setValueAtTime(sustainLevel, startTime + duration - releaseTime);
-    gainNode.gain.linearRampToValueAtTime(0, startTime + duration);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + attack);
+    gain.gain.linearRampToValueAtTime(sustain, start + attack + decay);
+    gain.gain.setValueAtTime(sustain, Math.max(start + attack + decay, start + length - release));
+    gain.gain.linearRampToValueAtTime(0, start + length);
 
     oscillator.connect(filter);
-    filter.connect(gainNode);
-    gainNode.connect(this.masterGain);
+    filter.connect(gain);
+    gain.connect(out);
 
-    oscillator.start(startTime);
-    oscillator.stop(startTime + duration + 0.1);
+    oscillator.start(start);
+    oscillator.stop(start + length + 0.05);
   }
 
-  private playArpeggio(notes: string[], startTime: number, totalDuration: number, volume: number = 0.1): void {
-    const noteDuration = totalDuration / notes.length;
+  private getNoise(context: AudioContext): AudioBuffer {
+    if (!this.noiseBuffer) {
+      const size = Math.max(1, Math.floor(context.sampleRate * 0.5));
+      this.noiseBuffer = context.createBuffer(1, size, context.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return this.noiseBuffer;
+  }
+
+  private playNoise(
+    out: AudioNode,
+    startTime: number,
+    duration: number,
+    volume: number,
+    filterType: BiquadFilterType,
+    frequency: number,
+  ): void {
+    const context = this.audioContext;
+    if (!context || !Number.isFinite(startTime) || !(duration > 0)) return;
+    const start = Math.max(startTime, context.currentTime, 0);
+    const length = Math.min(duration, 0.5);
+
+    const source = context.createBufferSource();
+    source.buffer = this.getNoise(context);
+    const filter = context.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = frequency;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(Math.max(volume, 0.001), start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    source.start(start);
+    source.stop(start + length);
+  }
+
+  private playArpeggio(out: AudioNode, notes: string[], startTime: number, totalDuration: number, volume: number): void {
+    const step = totalDuration / notes.length;
     notes.forEach((note, i) => {
       const freq = NOTES[note];
-      if (freq) {
-        this.playNote(freq, startTime + i * noteDuration, noteDuration * 0.9, volume, 'sine');
-      }
+      if (freq) this.playNote(out, freq, startTime + i * step, step * 0.9, volume, 'sine');
     });
   }
 
-  private playDrum(startTime: number, type: 'kick' | 'snare' | 'hihat', soft: boolean = true): void {
-    if (!this.audioContext || !this.masterGain) return;
-    const volumeMult = soft ? 0.5 : 1.0;
+  private playDrum(out: AudioNode, startTime: number, type: 'kick' | 'snare' | 'hihat', soft: boolean): void {
+    const context = this.audioContext;
+    if (!context) return;
+    const level = soft ? 0.5 : 1.0;
 
     if (type === 'kick') {
-      const oscillator = this.audioContext.createOscillator();
-      const gainNode = this.audioContext.createGain();
+      const start = Math.max(startTime, context.currentTime, 0);
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
       oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(100, startTime);
-      oscillator.frequency.exponentialRampToValueAtTime(30, startTime + 0.15);
-      gainNode.gain.setValueAtTime(0.3 * volumeMult, startTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + 0.2);
-      oscillator.connect(gainNode);
-      gainNode.connect(this.masterGain);
-      oscillator.start(startTime);
-      oscillator.stop(startTime + 0.2);
-    } else if (type === 'snare' || type === 'hihat') {
-      const bufferSize = this.audioContext.sampleRate * 0.08;
-      const buffer = this.audioContext.createBuffer(1, bufferSize, this.audioContext.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      const noise = this.audioContext.createBufferSource();
-      noise.buffer = buffer;
-      const filter = this.audioContext.createBiquadFilter();
-      filter.type = type === 'hihat' ? 'highpass' : 'bandpass';
-      filter.frequency.value = type === 'hihat' ? 9000 : 2500;
-      const gainNode = this.audioContext.createGain();
-      const vol = (type === 'hihat' ? 0.06 : 0.15) * volumeMult;
-      const dur = type === 'hihat' ? 0.04 : 0.08;
-      gainNode.gain.setValueAtTime(vol, startTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + dur);
-      noise.connect(filter);
-      filter.connect(gainNode);
-      gainNode.connect(this.masterGain);
-      noise.start(startTime);
-      noise.stop(startTime + dur);
+      oscillator.frequency.setValueAtTime(100, start);
+      oscillator.frequency.exponentialRampToValueAtTime(30, start + 0.15);
+      gain.gain.setValueAtTime(0.3 * level, start);
+      gain.gain.exponentialRampToValueAtTime(0.01, start + 0.2);
+      oscillator.connect(gain);
+      gain.connect(out);
+      oscillator.start(start);
+      oscillator.stop(start + 0.2);
+    } else if (type === 'snare') {
+      this.playNoise(out, startTime, 0.08, 0.15 * level, 'bandpass', 2500);
+    } else {
+      this.playNoise(out, startTime, 0.04, 0.06 * level, 'highpass', 9000);
     }
   }
 
@@ -786,106 +971,114 @@ export class ChiptuneEngine {
     return songs[moodKey] || songs.peaceful;
   }
 
-  private scheduleNextBeat(): void {
-    if (!this.audioContext || !this.isPlaying) return;
+  private playBeat(out: AudioNode, time: number, beatDuration: number): void {
+    const songData = this.getSongData();
+    const sectionKey = songData.sections[this.currentSection % songData.sections.length];
 
-    const currentTime = this.audioContext.currentTime;
-    const beatDuration = 60 / this.bpm / 4;
+    const melody = (songData.melodies as Record<string, string[]>)[sectionKey];
+    const bass = (songData.bass as Record<string, string[]>)[sectionKey];
+    const chords = (songData.chords as Record<string, string[][]>)[sectionKey];
+    const beat = this.currentSectionBeat;
 
-    while (this.scheduledTime < currentTime + this.lookahead) {
-      const songData = this.getSongData();
-      const sections = songData.sections;
-      const sectionKey = sections[this.currentSection % sections.length];
-
-      const melody = (songData.melodies as Record<string, string[]>)[sectionKey];
-      const bass = (songData.bass as Record<string, string[]>)[sectionKey];
-      const chords = (songData.chords as Record<string, string[][]>)[sectionKey];
-
-      const beatInSection = this.currentSectionBeat % 64;
-      const barIndex = Math.floor(beatInSection / 16) % chords.length;
-
-      // Melody
-      if (melody && melody[beatInSection]) {
-        const melodyNote = melody[beatInSection];
-        if (melodyNote && melodyNote !== 'REST') {
-          const freq = NOTES[melodyNote];
-          if (freq) {
-            const waveType: OscillatorType = this.currentFaction === 'china' ? 'sine'
-              : this.currentFaction === 'russia' ? 'sawtooth' : 'triangle';
-            this.playNote(freq, this.scheduledTime, beatDuration * 0.85, 0.15, waveType);
-          }
-        }
-      }
-
-      // Bass (every 2 beats)
-      if (beatInSection % 2 === 0 && bass) {
-        const bassNote = bass[beatInSection % bass.length];
-        if (bassNote && bassNote !== 'REST') {
-          const freq = NOTES[bassNote];
-          if (freq) {
-            this.playNote(freq, this.scheduledTime, beatDuration * 1.5, 0.18, 'sine');
-          }
-        }
-      }
-
-      // Chord arpeggio (start of each bar)
-      if (beatInSection % 16 === 0 && chords) {
-        const chord = chords[barIndex];
-        if (chord) {
-          this.playArpeggio(chord, this.scheduledTime, beatDuration * 3, 0.08);
-        }
-      }
-
-      // Drums
-      const softDrums = this.currentMood !== 'combat' && this.currentMood !== 'crisis';
-      if (this.currentMood === 'combat') {
-        if (beatInSection % 4 === 0) this.playDrum(this.scheduledTime, 'kick', false);
-        if (beatInSection % 4 === 2) this.playDrum(this.scheduledTime, 'snare', false);
-        if (beatInSection % 2 === 1) this.playDrum(this.scheduledTime, 'hihat', true);
-      } else if (this.currentMood === 'crisis') {
-        if (beatInSection === 0 || beatInSection === 32) this.playDrum(this.scheduledTime, 'kick', false);
-        if (beatInSection === 16 || beatInSection === 48) this.playDrum(this.scheduledTime, 'snare', true);
-      } else if (this.currentMood === 'tense') {
-        if (beatInSection === 0) this.playDrum(this.scheduledTime, 'kick', softDrums);
-        if (beatInSection === 48) this.playDrum(this.scheduledTime, 'hihat', softDrums);
-      } else {
-        if (beatInSection === 0) this.playDrum(this.scheduledTime, 'kick', true);
-        if (beatInSection === 32) this.playDrum(this.scheduledTime, 'hihat', true);
-      }
-
-      this.scheduledTime += beatDuration;
-      this.currentSectionBeat++;
-      this.beatIndex++;
-
-      // Move to next section after 64 beats (4 bars)
-      if (this.currentSectionBeat >= 64) {
-        this.currentSectionBeat = 0;
-        this.currentSection++;
-      }
+    const melodyNote = melody?.[beat];
+    if (melodyNote && NOTES[melodyNote]) {
+      const wave: OscillatorType = this.currentFaction === 'china' ? 'sine'
+        : this.currentFaction === 'russia' ? 'sawtooth' : 'triangle';
+      this.playNote(out, NOTES[melodyNote], time, beatDuration * 0.85, 0.15, wave);
     }
+
+    // Bass every 2 beats
+    if (beat % 2 === 0 && bass) {
+      const bassNote = bass[beat % bass.length];
+      if (bassNote && NOTES[bassNote]) this.playNote(out, NOTES[bassNote], time, beatDuration * 1.5, 0.18, 'sine');
+    }
+
+    // Chord arpeggio at the start of each bar
+    if (beat % 16 === 0 && chords) {
+      const chord = chords[Math.floor(beat / 16) % chords.length];
+      if (chord) this.playArpeggio(out, chord, time, beatDuration * 3, 0.08);
+    }
+
+    if (this.currentMood === 'combat') {
+      if (beat % 4 === 0) this.playDrum(out, time, 'kick', false);
+      if (beat % 4 === 2) this.playDrum(out, time, 'snare', false);
+      if (beat % 2 === 1) this.playDrum(out, time, 'hihat', true);
+    } else if (this.currentMood === 'crisis') {
+      if (beat === 0 || beat === 32) this.playDrum(out, time, 'kick', false);
+      if (beat === 16 || beat === 48) this.playDrum(out, time, 'snare', true);
+    } else if (this.currentMood === 'tense') {
+      if (beat === 0) this.playDrum(out, time, 'kick', true);
+      if (beat === 48) this.playDrum(out, time, 'hihat', true);
+    } else {
+      if (beat === 0) this.playDrum(out, time, 'kick', true);
+      if (beat === 32) this.playDrum(out, time, 'hihat', true);
+    }
+  }
+
+  private advance(beats: number): void {
+    const total = this.currentSectionBeat + beats;
+    this.currentSection += Math.floor(total / BEATS_PER_SECTION);
+    this.currentSectionBeat = total % BEATS_PER_SECTION;
+  }
+
+  private scheduleAhead(): void {
+    quietly(() => {
+      const context = this.audioContext;
+      if (!context || !this.isPlaying || !this.musicBus || !this.isRunning()) return;
+
+      const now = context.currentTime;
+      const beatDuration = 60 / this.bpm / 4;
+
+      // After a long pause, skip the missed beats rather than playing them all at once.
+      if (this.scheduledTime < now) {
+        const missed = Math.ceil((now - this.scheduledTime) / beatDuration);
+        this.advance(missed);
+        this.scheduledTime += missed * beatDuration;
+      }
+
+      const silent = this.musicLevel() === 0;
+      while (this.scheduledTime < now + LOOKAHEAD) {
+        if (!silent) this.playBeat(this.musicBus, this.scheduledTime, beatDuration);
+        this.scheduledTime += beatDuration;
+        this.advance(1);
+      }
+    }, undefined);
   }
 
   public start(): void {
-    if (this.isPlaying) return;
-    if (!this.initAudio()) return;
+    quietly(() => {
+      this.wanted = true;
+      if (!this.initAudio() || !this.audioContext || !this.musicGain) return;
+      this.wanted = false;
+      this.resume();
+      if (this.isPlaying) return;
 
-    this.isPlaying = true;
-    this.scheduledTime = this.audioContext!.currentTime;
-    this.beatIndex = 0;
-    this.currentSection = 0;
-    this.currentSectionBeat = 0;
-
-    this.scheduleInterval = window.setInterval(() => {
-      this.scheduleNextBeat();
-    }, 25);
+      this.musicBus = this.audioContext.createGain();
+      this.musicBus.connect(this.musicGain);
+      this.isPlaying = true;
+      this.scheduledTime = Math.max(0, this.audioContext.currentTime);
+      this.currentSection = 0;
+      this.currentSectionBeat = 0;
+      this.scheduleInterval = setInterval(() => this.scheduleAhead(), TICK_MS);
+      this.scheduleAhead();
+      this.notify();
+    }, undefined);
   }
 
   public stop(): void {
-    this.isPlaying = false;
-    if (this.scheduleInterval) {
-      clearInterval(this.scheduleInterval);
-      this.scheduleInterval = null;
-    }
+    this.wanted = false;
+    quietly(() => {
+      if (this.scheduleInterval !== null) {
+        clearInterval(this.scheduleInterval);
+        this.scheduleInterval = null;
+      }
+      const wasPlaying = this.isPlaying;
+      this.isPlaying = false;
+      const bus = this.musicBus;
+      this.musicBus = null;
+      if (wasPlaying) this.notify();
+      bus?.disconnect();
+    }, undefined);
   }
 
   public setMood(mood: TensionMood): void {
@@ -902,21 +1095,25 @@ export class ChiptuneEngine {
   }
 
   public setFaction(faction: string): void {
-    const factionMap: Record<string, FactionStyle> = {
-      'usa': 'usa', 'russia': 'russia', 'china': 'china', 'eu': 'eu',
-      'canada': 'canada', 'norway': 'norway', 'denmark': 'denmark',
-    };
-    this.currentFaction = factionMap[faction.toLowerCase()] || 'neutral';
+    quietly(() => {
+      const style = faction.toLowerCase() as FactionStyle;
+      this.currentFaction = Object.prototype.hasOwnProperty.call(FACTION_SONGS, style) ? style : 'neutral';
+    }, undefined);
   }
 
+  /** Music volume 0-1 for this visit. The saved setting takes over again when the player changes it. */
   public setVolume(volume: number): void {
-    if (this.masterGain) {
-      this.masterGain.gain.value = Math.max(0, Math.min(1, volume * 0.5));
-    }
+    this.volumeOverride = clamp01(volume);
+    this.applyGains();
   }
 
   public isActive(): boolean {
     return this.isPlaying;
+  }
+
+  /** True only when music can actually be heard. */
+  public isAudible(): boolean {
+    return quietly(() => this.isPlaying && this.isRunning() && this.musicLevel() > 0, false);
   }
 
   public static tensionToMood(tensionLevel: string): TensionMood {
@@ -930,31 +1127,34 @@ export class ChiptuneEngine {
     }
   }
 
-  public playSfx(type: 'click' | 'alert' | 'success' | 'warning' | 'action'): void {
-    if (!this.initAudio() || !this.audioContext || !this.masterGain) return;
-    const now = this.audioContext.currentTime;
-    switch (type) {
-      case 'click':
-        this.playNote(600, now, 0.04, 0.1, 'sine');
-        break;
-      case 'alert':
-        this.playNote(440, now, 0.08, 0.15, 'triangle');
-        this.playNote(660, now + 0.1, 0.08, 0.15, 'triangle');
-        break;
-      case 'success':
-        this.playNote(523.25, now, 0.1, 0.12, 'sine');
-        this.playNote(659.25, now + 0.1, 0.1, 0.12, 'sine');
-        this.playNote(783.99, now + 0.2, 0.15, 0.12, 'sine');
-        break;
-      case 'warning':
-        this.playNote(330, now, 0.12, 0.15, 'triangle');
-        this.playNote(330, now + 0.15, 0.12, 0.15, 'triangle');
-        break;
-      case 'action':
-        this.playNote(200, now, 0.06, 0.12, 'sine');
-        this.playNote(300, now + 0.05, 0.06, 0.1, 'sine');
-        break;
-    }
+  /**
+   * Plays effect voices now. They are dropped, never queued, while sound is muted or the
+   * browser has not allowed it yet. Returns whether anything was scheduled.
+   */
+  public playVoices(voices: readonly Voice[], volumeScale = 1): boolean {
+    return quietly(() => {
+      const settings = getSettings();
+      if (settings.muted || settings.sfxVolume <= 0) return false;
+      if (!this.initAudio() || !this.audioContext || !this.sfxGain) return false;
+      if (!this.isRunning()) {
+        this.resume();
+        return false;
+      }
+      const now = Math.max(0, this.audioContext.currentTime);
+      for (const v of voices) {
+        const vol = v.vol * volumeScale;
+        if (v.wave === 'noise') {
+          this.playNoise(this.sfxGain, now + v.at, v.dur, vol, v.filter ?? 'bandpass', v.freq);
+        } else {
+          this.playNote(this.sfxGain, v.freq, now + v.at, v.dur, vol, v.wave ?? 'triangle', v.to);
+        }
+      }
+      return true;
+    }, false);
+  }
+
+  public playSfx(type: SfxName): void {
+    this.playVoices(SFX[type] ?? []);
   }
 }
 

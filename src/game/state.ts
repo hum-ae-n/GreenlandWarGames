@@ -1,8 +1,12 @@
-import { GameState, FactionId, BilateralRelation, TensionLevel, MilitaryUnitState, EconomicStateData } from '../types/game';
+import { GameState, FactionId, BilateralRelation, TensionLevel, MilitaryUnitState } from '../types/game';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { generateStartingUnits } from './military';
-import { createInitialEconomicState } from './economics';
+import { emit } from './events';
+import { nuclearHeat, readinessFor } from './drama';
+import { trackOf } from './history';
+import { newSeed, seedRng } from './rng';
+import { RULES, refreshActionPoints } from './rules';
 
 const TENSION_LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
 
@@ -80,34 +84,47 @@ const createInitialRelations = (): BilateralRelation[] => {
   return relations;
 };
 
-// Convert military units to state format
-const convertUnitsToState = (factionId: FactionId): MilitaryUnitState[] => {
-  const units = generateStartingUnits(factionId);
-  return units.map(u => ({
-    id: u.id,
-    type: u.type,
-    owner: u.owner,
-    location: u.location,
-    strength: u.strength,
-    experience: u.experience,
-    morale: u.morale,
-    status: u.status,
-    stealthed: u.stealthed,
-  }));
+/** The treaties that exist before anyone has done anything. Goals count only what is added to these. */
+export const STARTING_TREATIES: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  createInitialRelations().map(r => [r.factions.join('|'), r.treaties])
+);
+
+const UNIT_FACTIONS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'norway', 'denmark'];
+
+/** Builds a new match. The same faction and seed always give the same state. */
+export const createInitialGameState = (playerFaction: FactionId, seed: number = newSeed()): GameState => {
+  const state = createBaseState(playerFaction);
+  seedRng(state, seed);
+  state.militaryUnits = UNIT_FACTIONS.flatMap(f =>
+    generateStartingUnits(state, f).map((u): MilitaryUnitState => ({
+      id: u.id,
+      type: u.type,
+      owner: u.owner,
+      location: u.location,
+      strength: u.strength,
+      experience: u.experience,
+      morale: u.morale,
+      status: u.status,
+      stealthed: u.stealthed,
+    }))
+  );
+  (Object.keys(state.factions) as FactionId[]).forEach(id => {
+    state.factions[id].victoryPoints = calculateVictoryPoints(state, id);
+  });
+  const track = trackOf(state);
+  track.heldZone = UNIT_FACTIONS.filter(id => state.factions[id].controlledZones.length > 0);
+  state.nuclearReadiness = readinessFor(nuclearHeat(state).heat);
+  track.lastReadiness = state.nuclearReadiness;
+  refreshActionPoints(state);
+  state.eventQueue = [];
+  state.log = [];
+  state.outcome = null;
+  state.nuclearPrompt = null;
+  state.blockedZones = {};
+  return state;
 };
 
-export const createInitialGameState = (playerFaction: FactionId): GameState => {
-  // Generate military units for all major factions
-  const allUnits: MilitaryUnitState[] = [
-    ...convertUnitsToState('usa'),
-    ...convertUnitsToState('russia'),
-    ...convertUnitsToState('china'),
-    ...convertUnitsToState('eu'),
-    ...convertUnitsToState('canada'),
-    ...convertUnitsToState('norway'),
-    ...convertUnitsToState('denmark'),
-  ];
-
+const createBaseState = (playerFaction: FactionId): GameState => {
   return {
     turn: 1,
     year: 2030,
@@ -118,25 +135,16 @@ export const createInitialGameState = (playerFaction: FactionId): GameState => {
     zones: JSON.parse(JSON.stringify(ZONES)),
     relations: createInitialRelations(),
     globalIceExtent: 75,  // Starting ice extent (will decrease)
-    history: [],
-    pendingEvents: [],
-    availableActions: [],
-    selectedAction: null,
     gameOver: false,
     winner: null,
     // Military state
-    militaryUnits: allUnits,
-    activeOperation: null,
-    combatResult: null,
-    leaderDialog: null,
+    militaryUnits: [],
     // Drama system state
     unlockedAchievements: [],
     activeCrisis: null,
     pendingDiscovery: null,
     pendingEnvironmentalEvent: null,
     nuclearReadiness: 'peacetime',
-    combatSurprise: null,
-    notifications: [],
     // Reputation system - starts neutral/positive
     playerReputation: {
       militarism: 50,
@@ -153,36 +161,8 @@ export const createInitialGameState = (playerFaction: FactionId): GameState => {
       zonesConquered: 0,
       zonesLiberated: 0,
     },
-    // Economics system
-    economicState: convertEconomicState(createInitialEconomicState()),
   };
 };
-
-// Convert internal economic state to serializable format
-const convertEconomicState = (state: ReturnType<typeof createInitialEconomicState>): EconomicStateData => ({
-  tradeDeals: state.tradeDeals.map(d => ({
-    id: d.id,
-    type: d.type,
-    factions: d.factions,
-    name: d.name,
-    description: d.description,
-    turnsRemaining: d.turnsRemaining,
-    isActive: d.isActive,
-    signedOnTurn: d.signedOnTurn,
-  })),
-  activeSanctions: state.activeSanctions.map(s => ({
-    id: s.id,
-    type: s.type,
-    imposedBy: s.imposedBy,
-    targetFaction: s.targetFaction,
-    name: s.name,
-    description: s.description,
-    turnsActive: s.turnsActive,
-    worldReaction: s.worldReaction,
-  })),
-  marketPrices: state.marketPrices,
-  globalTradeIndex: state.globalTradeIndex,
-});
 
 export const getTensionBetween = (
   state: GameState,
@@ -195,6 +175,15 @@ export const getTensionBetween = (
   );
 };
 
+const LEVEL_NAMES: Record<TensionLevel, string> = {
+  cooperation: 'cooperation',
+  competition: 'competition',
+  confrontation: 'confrontation',
+  crisis: 'crisis',
+  conflict: 'open conflict',
+};
+
+/** Changes tension and moves the level when it passes 0 or 100. Tells the player when their own relations shift. */
 export const updateTension = (
   state: GameState,
   f1: FactionId,
@@ -202,28 +191,58 @@ export const updateTension = (
   change: number
 ): void => {
   const relation = getTensionBetween(state, f1, f2);
-  if (!relation) return;
+  if (!relation || !change) return;
 
+  const from = relation.tensionLevel;
+  const index = TENSION_LEVELS.indexOf(from);
   relation.tensionValue += change;
 
-  // Handle level transitions
   if (relation.tensionValue >= 100) {
-    const currentIndex = TENSION_LEVELS.indexOf(relation.tensionLevel);
-    if (currentIndex < TENSION_LEVELS.length - 1) {
-      relation.tensionLevel = TENSION_LEVELS[currentIndex + 1];
+    if (index < TENSION_LEVELS.length - 1) {
+      relation.tensionLevel = TENSION_LEVELS[index + 1];
       relation.tensionValue = 50;
     } else {
       relation.tensionValue = 100;
     }
   } else if (relation.tensionValue <= 0) {
-    const currentIndex = TENSION_LEVELS.indexOf(relation.tensionLevel);
-    if (currentIndex > 0) {
-      relation.tensionLevel = TENSION_LEVELS[currentIndex - 1];
+    if (index > 0) {
+      relation.tensionLevel = TENSION_LEVELS[index - 1];
       relation.tensionValue = 50;
     } else {
       relation.tensionValue = 0;
     }
   }
+
+  const to = relation.tensionLevel;
+  if (to === from || !relation.factions.includes(state.playerFaction)) return;
+  const other = relation.factions.find(f => f !== state.playerFaction)!;
+  const name = state.factions[other].shortName;
+  const worse = TENSION_LEVELS.indexOf(to) > index;
+  emit(state, {
+    kind: 'tension',
+    actor: 'world',
+    target: other,
+    importance: to === 'crisis' || to === 'conflict' ? 3 : 2,
+    title: worse ? `Relations with ${name} slide into ${LEVEL_NAMES[to]}` : `Relations with ${name} ease to ${LEVEL_NAMES[to]}`,
+    text: `Your standing with ${name} moved from ${LEVEL_NAMES[from]} to ${LEVEL_NAMES[to]}.`,
+    data: { with: other, from, to },
+  });
+};
+
+/**
+ * The only way to change who owns a zone. Keeps every faction's zone list right.
+ * Emits nothing: the caller knows whether this was a claim or a capture.
+ */
+export const setZoneController = (state: GameState, zoneId: string, owner: FactionId | null): void => {
+  const zone = state.zones[zoneId];
+  if (!zone) return;
+  zone.controller = owner;
+  zone.contestedBy = zone.contestedBy.filter(f => f !== owner);
+  (Object.keys(state.factions) as FactionId[]).forEach(id => {
+    const faction = state.factions[id];
+    faction.controlledZones = faction.controlledZones.filter(z => z !== zoneId);
+  });
+  if (owner) state.factions[owner].controlledZones.push(zoneId);
 };
 
 export const getZoneControl = (state: GameState): Record<FactionId, number> => {
@@ -241,6 +260,14 @@ export const getZoneControl = (state: GameState): Record<FactionId, number> => {
   return control;
 };
 
+/** Treaties this faction has signed during the match, leaving out partners it is now in crisis with. */
+export const newTreaties = (state: GameState, faction: FactionId): number =>
+  state.relations.reduce((total, r) => {
+    if (!r.factions.includes(faction) || r.tensionLevel === 'crisis' || r.tensionLevel === 'conflict') return total;
+    const before = STARTING_TREATIES[r.factions.join('|')] ?? [];
+    return total + r.treaties.filter(name => !before.includes(name)).length;
+  }, 0);
+
 export const calculateVictoryPoints = (state: GameState, faction: FactionId): number => {
   let points = 0;
   const factionData = state.factions[faction];
@@ -252,12 +279,15 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
       points += zone.resources.shipping * 2;
       points += (zone.resources.oil + zone.resources.gas) * 1.5;
       if (zone.type === 'chokepoint') points += 20;
+      if (ZONES[zone.id]?.controller !== faction) points += RULES.expansionPoints;
     }
   });
 
   // Resource bonuses
   points += factionData.resources.influencePoints * 0.5;
   points += factionData.resources.legitimacy * 0.3;
+
+  points += newTreaties(state, faction) * RULES.treatyPoints;
 
   return Math.round(points);
 };

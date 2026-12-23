@@ -1,0 +1,99 @@
+import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
+import type { UnitType } from '../../game/military';
+import type { Board, ZoneGeo } from './geometry';
+import { isUnitType } from './sprites';
+
+export interface UnitGroup {
+  owner: FactionId;
+  type: UnitType;
+  count: number;
+  /** Average strength, 0-100. */
+  strength: number;
+}
+
+export interface ZoneView {
+  geo: ZoneGeo;
+  zone: MapZone;
+  owner: FactionId | null;
+  groups: UnitGroup[];
+  garrison: number;
+  /** False when the zone is in the fog: numbers and types stay hidden. */
+  visible: boolean;
+}
+
+/**
+ * What the map shows. Usually the current state, but during turn playback a zone can be
+ * held on its older picture until its moment comes.
+ */
+export class Scene {
+  state: GameState;
+  before: GameState | null = null;
+  /** Owner shown instead of the real one. */
+  readonly owners = new Map<string, FactionId | null>();
+  /** Zones still drawn from the state before the turn. */
+  readonly held = new Set<string>();
+
+  constructor(state: GameState, readonly board: Board) {
+    this.state = state;
+  }
+
+  setState(next: GameState): void {
+    if (next.turn !== this.state.turn) this.before = this.state;
+    this.state = next;
+  }
+
+  release(): void {
+    this.owners.clear();
+    this.held.clear();
+  }
+
+  private source(id: string): GameState {
+    return this.before && this.held.has(id) ? this.before : this.state;
+  }
+
+  ownerOf(id: string): FactionId | null {
+    const o = this.owners.get(id);
+    return o !== undefined ? o : (this.source(id).zones[id]?.controller ?? null);
+  }
+
+  private unitsIn(id: string): MilitaryUnitState[] {
+    return (this.source(id).militaryUnits ?? []).filter(u => u.location === id && u.status !== 'destroyed');
+  }
+
+  isVisible(geo: ZoneGeo): boolean {
+    const me = this.state.playerFaction;
+    if (this.ownerOf(geo.id) === me) return true;
+    if (geo.across.some(n => n !== null && this.ownerOf(n) === me)) return true;
+    return this.unitsIn(geo.id).some(u => u.owner === me);
+  }
+
+  view(geo: ZoneGeo): ZoneView {
+    const zone = this.source(geo.id).zones[geo.id] ?? this.state.zones[geo.id];
+    const owner = this.ownerOf(geo.id);
+    const groups: UnitGroup[] = [];
+    this.unitsIn(geo.id).forEach(u => {
+      if (!isUnitType(u.type)) return;
+      const g = groups.find(x => x.owner === u.owner && x.type === u.type);
+      if (g) {
+        g.strength = (g.strength * g.count + u.strength) / (g.count + 1);
+        g.count++;
+      } else groups.push({ owner: u.owner, type: u.type, count: 1, strength: u.strength });
+    });
+    const me = this.state.playerFaction;
+    groups.sort((a, b) => Number(b.owner === me) - Number(a.owner === me) || b.count - a.count);
+    return {
+      geo,
+      zone,
+      owner,
+      groups,
+      garrison: owner
+        ? Math.round(zone.militaryPresence[owner] ?? this.state.zones[geo.id]?.militaryPresence[owner] ?? 0)
+        : 0,
+      visible: this.isVisible(geo),
+    };
+  }
+
+  views(): ZoneView[] {
+    return this.board.zones.map(z => this.view(z));
+  }
+}

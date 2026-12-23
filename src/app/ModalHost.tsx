@@ -1,0 +1,132 @@
+import { Suspense } from 'react';
+import type { ReactNode } from 'react';
+import { ACHIEVEMENTS } from '../game/drama';
+import type { GameSession } from '../game/session';
+import { LeaderDialog } from '../components/LeaderDialog';
+import { Tutorial } from '../components/Tutorial';
+import { Dialog } from './Dialog';
+import { EndTurnPrompt, LeavePrompt } from './prompts';
+import { isDecision, pendingDecisions } from './moments';
+import type { Moment } from './moments';
+import {
+  AchievementPopup, BattleReportModal, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup,
+  NuclearModal, ObjectivesPanel, ReputationPanel, SavePanel, SettingsPanel, TechPanel,
+} from './slots';
+import { closeMoment, closePanel, dispatch, loadSession, useApp } from './store';
+import type { PanelId } from './store';
+import { markTutorialSeen } from './tutorialSeen';
+
+const closeHelp = (): void => {
+  markTutorialSeen();
+  closePanel();
+};
+
+interface PanelSpec {
+  label: string;
+  width: number;
+  /** Panels marked here also work on the title screen. */
+  render: (session: GameSession | null) => ReactNode;
+  onClose?: () => void;
+}
+
+const inMatch = (render: (session: GameSession) => ReactNode) => (session: GameSession | null): ReactNode =>
+  session && render(session);
+
+const PANELS: Record<PanelId, PanelSpec> = {
+  economy: {
+    label: 'Economy',
+    width: 860,
+    render: inMatch(session => <EconomicsPanel session={session} dispatch={dispatch} />),
+  },
+  tech: {
+    label: 'Technology',
+    width: 1080,
+    render: inMatch(session => <TechPanel session={session} dispatch={dispatch} />),
+  },
+  reputation: {
+    label: 'Reputation',
+    width: 640,
+    render: inMatch(session => <ReputationPanel gameState={session.game} />),
+  },
+  objectives: {
+    label: 'Objectives',
+    width: 700,
+    render: inMatch(session => <ObjectivesPanel session={session} onClose={closePanel} />),
+  },
+  save: {
+    label: 'Saved games',
+    width: 570,
+    render: session => <SavePanel session={session} onLoad={loadSession} onClose={closePanel} />,
+  },
+  settings: { label: 'Settings', width: 510, render: () => <SettingsPanel onClose={closePanel} /> },
+  help: { label: 'How to play', width: 640, render: () => <Tutorial onComplete={closeHelp} />, onClose: closeHelp },
+  leave: { label: 'Leave match', width: 440, render: () => <LeavePrompt /> },
+  endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />) },
+};
+
+const MOMENT_LABELS: Record<Moment['kind'], string> = {
+  nuclear: 'Nuclear decision',
+  crisis: 'Crisis',
+  battle: 'Battle report',
+  discovery: 'Discovery',
+  environment: 'Environmental event',
+  achievement: 'Achievement unlocked',
+  leader: 'Message from a leader',
+};
+
+const renderMoment = (moment: Moment): ReactNode => {
+  switch (moment.kind) {
+    case 'nuclear':
+      return <NuclearModal prompt={moment.prompt} dispatch={dispatch} onClose={closeMoment} />;
+    case 'crisis':
+      return <CrisisModal crisis={moment.crisis} dispatch={dispatch} onClose={closeMoment} />;
+    case 'battle':
+      return <BattleReportModal battle={moment.battle} playerFaction={moment.playerFaction} onClose={closeMoment} />;
+    case 'discovery':
+      return <DiscoveryPopup discovery={moment.discovery} zoneName={moment.zoneName} onClose={closeMoment} />;
+    case 'environment':
+      return <EnvironmentalEventPopup event={moment.event} onClose={closeMoment} />;
+    case 'achievement': {
+      const achievement = ACHIEVEMENTS[moment.achievementId];
+      return achievement
+        ? <AchievementPopup achievement={achievement} onClose={closeMoment} />
+        : <button className="ui-btn" onClick={closeMoment}>Achievement unlocked. Continue</button>;
+    }
+    case 'leader':
+      return (
+        <LeaderDialog leaderId={moment.leaderId} tone={moment.tone} message={moment.message} onDismiss={closeMoment} />
+      );
+  }
+};
+
+/** Shows the one panel or moment that is on stage. The store decides which, so two can never overlap. */
+export const ModalHost: React.FC = () => {
+  const moment = useApp(app => app.moment);
+  const panel = useApp(app => app.panel);
+  const session = useApp(app => app.session);
+  const loading = <p className="dlg__loading">Loading…</p>;
+
+  if (moment) {
+    // Once answered, a decision only shows its result and closes like anything else.
+    const open = isDecision(moment) && !!session && pendingDecisions(session).some(m => m.key === moment.key);
+    return (
+      <Dialog
+        key={moment.key}
+        label={MOMENT_LABELS[moment.kind]}
+        look={moment.kind === 'leader' ? 'scene' : 'moment'}
+        width={moment.kind === 'battle' ? 860 : 640}
+        dismissible={!open}
+        onClose={closeMoment}
+      >
+        <Suspense fallback={loading}>{renderMoment(moment)}</Suspense>
+      </Dialog>
+    );
+  }
+  if (!panel) return null;
+  const spec = PANELS[panel];
+  return (
+    <Dialog key={panel} label={spec.label} width={spec.width} onClose={spec.onClose ?? closePanel}>
+      <Suspense fallback={loading}>{spec.render(session)}</Suspense>
+    </Dialog>
+  );
+};

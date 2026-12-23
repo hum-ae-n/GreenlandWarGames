@@ -1,0 +1,30 @@
+:root {
+  /* Layers. Nothing in the app may use a raw z-index above 10. */
+  --z-map: 0;
+  --z-hud: 20;
+  --z-panel: 40;
+  --z-modal: 100;
+  --z-moment: 200;
+  --z-toast: 300;
+  --z-system: 400;
+
+  /* Surfaces and text */
+  --bg-deep: #060d18;
+  --bg-panel: #101b2d;
+  --bg-raised: #1a2940;
+  --line: #2b4365;
+  --text: #e6eef8;
+  --text-dim: #9fb3cc;
+  --accent: #6cc6ff;
+  --good: #5bd68a;
+  --warn: #ffc93c;
+  --bad: #ff6b61;
+
+  /* Shape, type and motion */
+  --radius: 8px;
+  --space: 8px;
+  --font-ui: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --dur-fast: 150ms;
+  --dur: 250ms;
+}

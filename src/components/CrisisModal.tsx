@@ -1,269 +1,317 @@
-// Crisis Event Modal - Urgent decisions that can't wait
-import { useState } from 'react';
-import { CrisisEvent, CrisisChoice, Achievement, ResourceDiscovery, EnvironmentalEvent, NuclearEscalationEvent } from '../game/drama';
+// Decisions and announcements shown in the modal host. The host supplies the backdrop, layer and focus.
+import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type {
+  CrisisChoiceState, CrisisEventState, EnvironmentalEventState, NuclearReadinessLevel, ResourceDiscoveryState,
+} from '../types/game';
+import { FACTIONS } from '../data/factions';
+import { ZONES } from '../data/zones';
+import type { Achievement, CrisisChoice } from '../game/drama';
+import type { Dispatch } from '../game/session';
+import { factionColor } from '../ui/factionVisuals';
 import './CrisisModal.css';
 
-interface CrisisModalProps {
-  crisis: CrisisEvent;
-  onResolve: (choice: CrisisChoice, success: boolean) => void;
+type Consequences = CrisisChoice['consequences'];
+
+interface Chip { text: string; tone: 'good' | 'bad' | 'plain' }
+
+const chip = (amount: number | undefined, label: string, goodWhenUp = true): Chip[] =>
+  amount ? [{ text: `${amount > 0 ? '+' : ''}${amount} ${label}`, tone: (amount > 0) === goodWhenUp ? 'good' : 'bad' }] : [];
+
+const consequenceChips = (effects: Consequences | undefined): Chip[] => {
+  if (!effects) return [];
+  const chips: Chip[] = [
+    ...(effects.tensionChange ?? []).flatMap(t => chip(t.amount, `tension with ${FACTIONS[t.faction].shortName}`, false)),
+    ...chip(effects.legitimacyChange, 'legitimacy'),
+    ...chip(effects.economicChange, 'economy'),
+    ...chip(effects.influenceChange, 'influence'),
+    ...chip(effects.militaryReadinessChange, 'readiness'),
+  ];
+  if (effects.unitLoss) chips.push({ text: 'a unit is lost', tone: 'bad' });
+  if (effects.triggerCombat)
+    chips.push({ text: `fighting in ${ZONES[effects.triggerCombat.zone]?.name ?? 'the area'}`, tone: 'bad' });
+  if (effects.zoneControlChange) {
+    const { zone, newController } = effects.zoneControlChange;
+    chips.push({ text: `${ZONES[zone]?.name ?? zone} goes to ${FACTIONS[newController].shortName}`, tone: 'plain' });
+  }
+  if (effects.achievementUnlock) chips.push({ text: 'achievement', tone: 'good' });
+  return chips;
+};
+
+const Chips: React.FC<{ chips: Chip[] }> = ({ chips }) => (
+  <span className="crisis-chips">
+    {chips.length === 0 && <span className="crisis-chip">nothing changes</span>}
+    {chips.map((c, i) => <span key={i} className={`crisis-chip crisis-chip-${c.tone}`}>{c.text}</span>)}
+  </span>
+);
+
+interface Answer {
+  tone: 'good' | 'bad' | 'plain';
+  stamp: string;
+  title: string;
+  details: string[];
 }
 
-export const CrisisModal = ({ crisis, onResolve }: CrisisModalProps) => {
-  const [selectedChoice, setSelectedChoice] = useState<CrisisChoice | null>(null);
-  const [resolving, setResolving] = useState(false);
-  const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
+const AnswerCard: React.FC<{ answer: Answer; onClose: () => void }> = ({ answer, onClose }) => (
+  <div className={`crisis-answer crisis-answer-${answer.tone}`} role="status">
+    <span className="crisis-stamp">{answer.stamp}</span>
+    <h3>{answer.title}</h3>
+    {answer.details.map((line, i) => <p key={i}>{line}</p>)}
+    <button type="button" className="crisis-primary" onClick={onClose} autoFocus>Continue</button>
+  </div>
+);
 
-  const handleChoiceSelect = (choice: CrisisChoice) => {
-    setSelectedChoice(choice);
-  };
+export interface CrisisModalProps {
+  crisis: CrisisEventState;
+  dispatch: Dispatch;
+  onClose: () => void;
+}
 
-  const handleConfirm = () => {
-    if (!selectedChoice) return;
+const URGENCY: Record<CrisisEventState['urgency'], string> = {
+  immediate: 'Answer now',
+  urgent: 'Urgent',
+  developing: 'Developing',
+};
 
-    setResolving(true);
+export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onClose }) => {
+  const [selected, setSelected] = useState<CrisisChoiceState | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const sent = useRef(false);
 
-    // Calculate success if there's a chance of failure
-    const success = selectedChoice.successChance
-      ? Math.random() * 100 < selectedChoice.successChance
-      : true;
-
-    // Show result briefly before closing
-    setResult({
-      success,
-      message: success
-        ? 'Action successful!'
-        : 'Action failed! Consequences incoming...',
+  const confirm = (): void => {
+    if (!selected || sent.current) return;
+    sent.current = true;
+    const result = dispatch({ type: 'resolve_crisis', choiceId: selected.id });
+    if (!result.ok) {
+      setAnswer({ tone: 'plain', stamp: 'No longer open', title: crisis.title, details: [result.reason ?? ''] });
+      return;
+    }
+    const outcome = result.events.find(evt => evt.kind === 'crisis_resolved');
+    const success = outcome?.kind === 'crisis_resolved' ? outcome.data.success : true;
+    const aftermath = result.events
+      .filter(evt => evt !== outcome && evt.importance > 1 && ['tension', 'capture', 'battle', 'nuclear'].includes(evt.kind))
+      .map(evt => evt.title);
+    setAnswer({
+      tone: success ? 'good' : 'bad',
+      stamp: success ? 'It worked' : 'It failed',
+      title: selected.label,
+      details: [outcome?.text ?? '', ...aftermath].filter(Boolean),
     });
-
-    setTimeout(() => {
-      onResolve(selectedChoice, success);
-    }, 1500);
   };
 
-  const urgencyClass = crisis.urgency === 'immediate' ? 'crisis-immediate' :
-                       crisis.urgency === 'urgent' ? 'crisis-urgent' : 'crisis-developing';
+  const place = crisis.targetZone ? ZONES[crisis.targetZone]?.name : undefined;
 
   return (
-    <div className="crisis-overlay">
-      <div className={`crisis-modal ${urgencyClass}`}>
-        <div className="crisis-header">
-          <span className="crisis-urgency-badge">{crisis.urgency.toUpperCase()}</span>
-          <h2>{crisis.title}</h2>
-          {crisis.turnsToRespond > 0 && (
-            <span className="crisis-timer">{crisis.turnsToRespond} turn(s) to respond</span>
-          )}
-        </div>
-
-        <div className="crisis-body">
-          <p className="crisis-description">{crisis.description}</p>
-
+    <article className={`crisis-card crisis-${crisis.urgency}`}>
+      <header className="crisis-head">
+        <span className="crisis-urgency">{URGENCY[crisis.urgency]}</span>
+        <h2>{crisis.title}</h2>
+        <p className="crisis-where">
           {crisis.instigator && (
-            <p className="crisis-instigator">
-              Instigator: <strong>{crisis.instigator.toUpperCase()}</strong>
-            </p>
+            <strong style={{ color: factionColor(crisis.instigator) }}>{FACTIONS[crisis.instigator].shortName}</strong>
           )}
+          {place && <span>{place}</span>}
+        </p>
+      </header>
+
+      {answer ? <AnswerCard answer={answer} onClose={onClose} /> : (
+        <div className="crisis-body">
+          <p className="crisis-text">{crisis.description}</p>
+          <div className="crisis-choices" role="radiogroup" aria-label="Your response">
+            {crisis.choices.map(choice => {
+              const risky = choice.successChance !== undefined && choice.successChance < 100;
+              return (
+                <label key={choice.id} className={`crisis-choice ${selected?.id === choice.id ? 'crisis-choice-on' : ''}`}>
+                  <input
+                    type="radio" name="crisis-choice" checked={selected?.id === choice.id}
+                    onChange={() => setSelected(choice)}
+                  />
+                  <span className="crisis-choice-head">
+                    <strong>{choice.label}</strong>
+                    {risky && <span className="crisis-odds">{choice.successChance}% chance</span>}
+                  </span>
+                  <span className="crisis-choice-text">{choice.description}</span>
+                  <span className="crisis-effects">
+                    {risky && <span className="crisis-effects-label">If it works</span>}
+                    <Chips chips={consequenceChips(choice.consequences as Consequences)} />
+                  </span>
+                  {risky && (
+                    <span className="crisis-effects">
+                      <span className="crisis-effects-label">If it fails</span>
+                      <Chips chips={consequenceChips(choice.failureConsequences as Consequences | undefined)} />
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+          <button type="button" className="crisis-primary" disabled={!selected} onClick={confirm}>
+            {selected ? `Order: ${selected.label}` : 'Choose a response'}
+          </button>
         </div>
-
-        {!result ? (
-          <div className="crisis-choices">
-            <h3>Your Response:</h3>
-            {crisis.choices.map((choice) => (
-              <div
-                key={choice.id}
-                className={`crisis-choice ${selectedChoice?.id === choice.id ? 'selected' : ''}`}
-                onClick={() => handleChoiceSelect(choice)}
-              >
-                <div className="choice-header">
-                  <span className="choice-label">{choice.label}</span>
-                  {choice.successChance && choice.successChance < 100 && (
-                    <span className="choice-chance">{choice.successChance}% success</span>
-                  )}
-                </div>
-                <p className="choice-description">{choice.description}</p>
-                <div className="choice-consequences">
-                  {choice.consequences.tensionChange?.map((tc, i) => (
-                    <span key={i} className={tc.amount > 0 ? 'negative' : 'positive'}>
-                      {tc.amount > 0 ? '+' : ''}{tc.amount} tension with {tc.faction.toUpperCase()}
-                    </span>
-                  ))}
-                  {choice.consequences.legitimacyChange && (
-                    <span className={choice.consequences.legitimacyChange > 0 ? 'positive' : 'negative'}>
-                      {choice.consequences.legitimacyChange > 0 ? '+' : ''}{choice.consequences.legitimacyChange} legitimacy
-                    </span>
-                  )}
-                  {choice.consequences.economicChange && (
-                    <span className={choice.consequences.economicChange > 0 ? 'positive' : 'negative'}>
-                      {choice.consequences.economicChange > 0 ? '+' : ''}{choice.consequences.economicChange} EO
-                    </span>
-                  )}
-                  {choice.consequences.influenceChange && (
-                    <span className={choice.consequences.influenceChange > 0 ? 'positive' : 'negative'}>
-                      {choice.consequences.influenceChange > 0 ? '+' : ''}{choice.consequences.influenceChange} IP
-                    </span>
-                  )}
-                  {choice.consequences.achievementUnlock && (
-                    <span className="achievement-hint">May unlock achievement!</span>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            <button
-              className="crisis-confirm"
-              disabled={!selectedChoice || resolving}
-              onClick={handleConfirm}
-            >
-              {resolving ? 'Executing...' : 'Confirm Decision'}
-            </button>
-          </div>
-        ) : (
-          <div className={`crisis-result ${result.success ? 'success' : 'failure'}`}>
-            <h3>{result.success ? '✓ SUCCESS' : '✗ FAILED'}</h3>
-            <p>{result.message}</p>
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </article>
   );
 };
 
-// Achievement Notification
+export interface NuclearModalProps {
+  prompt: { level: NuclearReadinessLevel; cause: string };
+  dispatch: Dispatch;
+  onClose: () => void;
+}
+
+const LEVEL_TITLES: Record<NuclearReadinessLevel, string> = {
+  peacetime: 'Nuclear forces stand down',
+  elevated: 'Nuclear forces on alert',
+  defcon3: 'DEFCON 3',
+  defcon2: 'DEFCON 2',
+  defcon1: 'DEFCON 1',
+};
+
+const LEVEL_TEXT: Record<NuclearReadinessLevel, string> = {
+  peacetime: 'The danger has passed for now.',
+  elevated: 'Crews have been called back to their posts.',
+  defcon3: 'Bombers can be in the air within fifteen minutes.',
+  defcon2: 'Bombers are armed. Submarine crews are waiting for orders.',
+  defcon1: 'Strategic forces are at maximum readiness. One mistake is enough.',
+};
+
+export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, onClose }) => {
+  const [arming, setArming] = useState(false);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const sent = useRef(false);
+
+  const decide = (choice: 'escalate' | 'maintain' | 'deescalate'): void => {
+    if (sent.current) return;
+    sent.current = true;
+    const result = dispatch({ type: 'resolve_nuclear', choice });
+    if (!result.ok) {
+      setAnswer({ tone: 'plain', stamp: 'No longer open', title: LEVEL_TITLES[prompt.level], details: [result.reason ?? ''] });
+      return;
+    }
+    if (choice === 'escalate') {
+      setAnswer({ tone: 'bad', stamp: 'Launch confirmed', title: 'The order cannot be recalled', details: ['The other side has launched too.'] });
+      return;
+    }
+    const outcome = result.events.find(evt => evt.kind === 'nuclear' && evt.scope === 'you') ?? result.events[0];
+    setAnswer({
+      tone: 'plain',
+      stamp: choice === 'maintain' ? 'Holding' : 'Their answer',
+      title: outcome?.title ?? 'Your order has gone out',
+      details: outcome?.text ? [outcome.text] : [],
+    });
+  };
+
+  return (
+    <article className={`crisis-card crisis-nuclear ${prompt.level === 'defcon1' ? 'crisis-brink' : ''}`}>
+      <header className="crisis-head crisis-nuclear-head">
+        <svg className="crisis-trefoil" viewBox="-50 -50 100 100" width="72" height="72" aria-hidden="true">
+          <circle r="8" />
+          {[0, 120, 240].map(angle => (
+            <path key={angle} transform={`rotate(${angle})`} d="M-6.5 -11.3 -22 -38.1A44 44 0 0 1 22 -38.1L6.5 -11.3A13 13 0 0 0 -6.5 -11.3Z" />
+          ))}
+        </svg>
+        <h2>{LEVEL_TITLES[prompt.level]}</h2>
+        <p className="crisis-text">{LEVEL_TEXT[prompt.level]}</p>
+      </header>
+
+      {answer ? <AnswerCard answer={answer} onClose={onClose} /> : arming ? (
+        <div className="crisis-body crisis-arming">
+          <h3>Order a first strike?</h3>
+          <p>This ends the match in defeat. Both sides are destroyed and nobody wins.</p>
+          <button type="button" className="crisis-primary" autoFocus onClick={() => setArming(false)}>Stand down</button>
+          <button type="button" className="crisis-launch" onClick={() => decide('escalate')}>Launch, and end the match</button>
+        </div>
+      ) : (
+        <div className="crisis-body">
+          <p className="crisis-cause"><strong>Why now:</strong> {prompt.cause.replace(/\.$/, '')}.</p>
+          <div className="crisis-choices">
+            <button type="button" className="crisis-choice crisis-choice-calm" onClick={() => decide('deescalate')}>
+              <strong>Open a back channel</strong>
+              <span className="crisis-choice-text">Try to lower tension with your most dangerous rival. It can fail.</span>
+            </button>
+            <button type="button" className="crisis-choice" onClick={() => decide('maintain')}>
+              <strong>Hold this level</strong>
+              <span className="crisis-choice-text">Do not blink, do not escalate. Staying here costs legitimacy.</span>
+            </button>
+            <button type="button" className="crisis-choice crisis-choice-strike" onClick={() => setArming(true)}>
+              <strong>First strike</strong>
+              <span className="crisis-choice-text">Ends the match in defeat. You will be asked to confirm.</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+};
+
+const Card: React.FC<{ tone: string; kicker: string; title: string; onClose: () => void; children: ReactNode }> = ({
+  tone, kicker, title, onClose, children,
+}) => (
+  <article className={`crisis-card crisis-notice crisis-notice-${tone}`}>
+    <p className="crisis-notice-kind">{kicker}</p>
+    <h2>{title}</h2>
+    {children}
+    <button type="button" className="crisis-primary" onClick={onClose} autoFocus>Continue</button>
+  </article>
+);
+
 interface AchievementPopupProps {
   achievement: Achievement;
   onClose: () => void;
 }
 
-export const AchievementPopup = ({ achievement, onClose }: AchievementPopupProps) => {
-  return (
-    <div className="achievement-popup" onClick={onClose}>
-      <div className={`achievement-content rarity-${achievement.rarity}`}>
-        <div className="achievement-icon">{achievement.icon}</div>
-        <div className="achievement-info">
-          <span className="achievement-label">ACHIEVEMENT UNLOCKED!</span>
-          <h3>{achievement.name}</h3>
-          <p>{achievement.description}</p>
-          <div className="achievement-rewards">
-            {achievement.reward.influencePoints && (
-              <span>+{achievement.reward.influencePoints} IP</span>
-            )}
-            {achievement.reward.economicOutput && (
-              <span>+{achievement.reward.economicOutput} EO</span>
-            )}
-            {achievement.reward.legitimacy && (
-              <span>+{achievement.reward.legitimacy} Legitimacy</span>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+export const AchievementPopup: React.FC<AchievementPopupProps> = ({ achievement, onClose }) => (
+  <Card tone={achievement.rarity} kicker={`Achievement unlocked, ${achievement.rarity}`} title={achievement.name} onClose={onClose}>
+    <div className="crisis-medal" aria-hidden="true">{achievement.icon}</div>
+    <p>{achievement.description}</p>
+    <Chips chips={[
+      ...chip(achievement.reward.influencePoints, 'influence'),
+      ...chip(achievement.reward.economicOutput, 'economy'),
+      ...chip(achievement.reward.legitimacy, 'legitimacy'),
+    ]} />
+  </Card>
+);
 
-// Resource Discovery Notification
 interface DiscoveryPopupProps {
-  discovery: ResourceDiscovery;
+  discovery: ResourceDiscoveryState;
   zoneName: string;
   onClose: () => void;
 }
 
-export const DiscoveryPopup = ({ discovery, zoneName, onClose }: DiscoveryPopupProps) => {
-  return (
-    <div className="discovery-popup" onClick={onClose}>
-      <div className="discovery-content">
-        <h3>DISCOVERY!</h3>
-        <h2>{discovery.name}</h2>
-        <p>{discovery.description}</p>
-        <p className="discovery-location">Location: {zoneName}</p>
-        <div className="discovery-bonus">
-          {discovery.bonus.oil && <span>+{discovery.bonus.oil} Oil</span>}
-          {discovery.bonus.gas && <span>+{discovery.bonus.gas} Gas</span>}
-          {discovery.bonus.minerals && <span>+{discovery.bonus.minerals} Minerals</span>}
-          {discovery.bonus.shipping && <span>+{discovery.bonus.shipping} Shipping</span>}
-          {discovery.economicBonus && <span>+{discovery.economicBonus} EO</span>}
-        </div>
-      </div>
-    </div>
-  );
-};
+export const DiscoveryPopup: React.FC<DiscoveryPopupProps> = ({ discovery, zoneName, onClose }) => (
+  <Card tone="discovery" kicker={`Discovery in ${zoneName}`} title={discovery.name} onClose={onClose}>
+    <p>{discovery.description}</p>
+    <Chips chips={[
+      ...chip(discovery.bonus.oil, 'oil'),
+      ...chip(discovery.bonus.gas, 'gas'),
+      ...chip(discovery.bonus.minerals, 'minerals'),
+      ...chip(discovery.bonus.shipping, 'shipping'),
+      ...chip(discovery.economicBonus, 'economy'),
+    ]} />
+  </Card>
+);
 
-// Environmental Event Notification
 interface EnvironmentalEventPopupProps {
-  event: EnvironmentalEvent;
+  event: EnvironmentalEventState;
   onClose: () => void;
 }
 
-export const EnvironmentalEventPopup = ({ event, onClose }: EnvironmentalEventPopupProps) => {
+export const EnvironmentalEventPopup: React.FC<EnvironmentalEventPopupProps> = ({ event, onClose }) => {
+  const { globalIceMelt, zoneEffects, unitEffects } = event.effects;
+  const chips: Chip[] = [
+    ...(globalIceMelt ? [{ text: `-${globalIceMelt}% ice cover`, tone: 'bad' as const }] : []),
+    ...(zoneEffects ?? []).filter(z => z.blocked).map(z => ({
+      text: `${ZONES[z.zoneId]?.name ?? z.zoneId} closed for ${z.turns} ${z.turns === 1 ? 'turn' : 'turns'}`, tone: 'bad' as const,
+    })),
+    ...(unitEffects ?? []).map(u => ({
+      text: `${FACTIONS[u.factionId].shortName} units lose ${u.damagePercent}% strength`, tone: 'bad' as const,
+    })),
+  ];
   return (
-    <div className="environmental-popup" onClick={onClose}>
-      <div className="environmental-content">
-        <h2>{event.name}</h2>
-        <p>{event.description}</p>
-        <div className="environmental-effects">
-          {event.effects.globalIceMelt && (
-            <span>Global ice extent -{event.effects.globalIceMelt}%</span>
-          )}
-          {event.effects.zoneEffects?.map((ze, i) => (
-            <span key={i}>Zone {ze.zoneId} blocked for {ze.turns} turn(s)</span>
-          ))}
-          {event.effects.unitEffects?.map((ue, i) => (
-            <span key={i}>{ue.factionId.toUpperCase()} units -{ue.damagePercent}% strength</span>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Nuclear Escalation Modal
-interface NuclearModalProps {
-  event: NuclearEscalationEvent;
-  onResolve: (effect: 'escalate' | 'maintain' | 'deescalate') => void;
-}
-
-export const NuclearModal = ({ event, onResolve }: NuclearModalProps) => {
-  return (
-    <div className="nuclear-overlay">
-      <div className="nuclear-modal">
-        <div className="nuclear-warning">
-          <div className="nuclear-icon">☢️</div>
-          <h1>{event.title}</h1>
-        </div>
-
-        <p className="nuclear-description">{event.description}</p>
-
-        <div className="nuclear-choices">
-          {event.choices.map((choice, i) => (
-            <button
-              key={i}
-              className={`nuclear-choice nuclear-${choice.effect}`}
-              onClick={() => onResolve(choice.effect)}
-            >
-              <span className="choice-label">{choice.label}</span>
-              <span className="choice-consequence">{choice.consequences}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="nuclear-readiness">
-          <span>Current Readiness: {event.newReadiness.toUpperCase()}</span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Combat Surprise Display
-interface CombatSurpriseProps {
-  title: string;
-  description: string;
-  isPositive: boolean;
-}
-
-export const CombatSurpriseDisplay = ({ title, description, isPositive }: CombatSurpriseProps) => {
-  return (
-    <div className={`combat-surprise ${isPositive ? 'positive' : 'negative'}`}>
-      <h3>{title}</h3>
-      <p>{description}</p>
-    </div>
+    <Card tone="environment" kicker="The Arctic is changing" title={event.name} onClose={onClose}>
+      <p>{event.description}</p>
+      <Chips chips={chips} />
+    </Card>
   );
 };

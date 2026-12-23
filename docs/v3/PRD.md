@@ -76,7 +76,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-001: One game state, one store
 
-**P0** · size **L** · round 1 · status: **in-progress**
+**P0** · size **L** · round 1 · status: **done**
 
 - Game, economy and technology state live in one typed, serialisable object behind a single reducer-style store. The stale `gameState.economicState` copy is gone.
 - Rules never run inside React components: components dispatch an action and render the result.
@@ -85,7 +85,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-002: App.tsx broken into maintainable pieces
 
-**P0** · size **L** · round 1 · status: **in-progress**
+**P0** · size **L** · round 1 · status: **done**
 
 - `src/App.tsx` is under 300 lines and only wires screens together. No file created by the split is over 500 lines.
 - Separate modules exist for: zone actions, combat resolution, the store, the modal host, the game layout, the map stage and shared faction visuals (colour, flag, emblem, leader).
@@ -93,7 +93,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-003: Seeded randomness
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - All rules randomness comes from one seeded generator whose position is stored in game state. No `Math.random()` or `Date.now()` in `src/game/`; cosmetic randomness is separate.
 - The seed is shown on the new-game screen and end screen, and can be typed in.
@@ -101,7 +101,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-004: Typed event stream and match history
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Resolving a turn returns an ordered list of typed events (claim, build, move, battle, tension, crisis, discovery, research, income, ice, achievement, end). Toasts, log, animation, news, audio and recap all read this list.
 - `history` holds one compact record per turn: zone owners, points, key resources and notable events. A 20-turn history adds less than 200 KB to a save.
@@ -109,7 +109,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-005: Automated tests and headless simulation
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - `npm test` runs without a browser and passes. It covers turn advance, victory and defeat, combat, zone actions, action points, AI legality, save round-trip and seed determinism (each area added with its feature).
 - `npm run sim` plays at least 200 seeded matches per playable faction and prints win rates, victory types, battles per game and turn-one alarms.
@@ -131,7 +131,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-007: No blank screens
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - The audio engine never schedules a time in the past or a negative time. `docs/v3/qa/repro-crash.cjs` survives 3 End Turns in 10 out of 10 runs under the default autoplay policy.
 - Any audio failure is silent to the player and never stops the game.
@@ -139,7 +139,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-008: One modal system with a queue
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Reputation, Objectives, Economy and Tech open as centred panels over a dimmed game. Nothing behind them moves.
 - Escape, the close button and clicking outside all close a panel. Decisions that need an answer (crisis, nuclear) say so instead of closing.
@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -167,7 +167,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-011: Save and resume
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - The match autosaves to localStorage after every End Turn and every player action.
 - Reloading or closing the tab, then choosing Continue, restores turn, map, resources, research, deals, pending decisions and the random sequence. Reloading does not re-roll a result.
@@ -215,7 +215,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-016: Comfort and audio settings
 
-**P0** · size **S** · round 1 · status: **in-progress**
+**P0** · size **S** · round 1 · status: **done**
 
 - A settings panel, reachable from the title and in-game, has: reduced motion, screen shake, flashes, animation speed (normal / fast / instant), music volume, effects volume and mute.
 - The system reduced-motion preference is respected by default.
@@ -235,7 +235,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-018: Action points
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Each turn gives 3 action points (starting value, tunable), shown as pips. Zone actions, diplomacy, deals, sanctions, building and operations cost points. Answering a crisis and choosing research do not.
 - Extract Resources and Control Shipping work once per zone per turn and cost a point. Repeated clicking can no longer create money.
@@ -244,7 +244,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-019: Goals that end the game, and endings that are true
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - One function decides the outcome after every turn and nuclear decision, stores it in state and is the only source for the end screen. Defeat is checked first.
 - Every victory type shown to the player can end a match. Multi-turn goals show "held 2 of 3 turns". None starts complete on turn 1.
@@ -254,7 +254,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-020: Military operations that work
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Invasion is available when legal. Success transfers the zone everywhere: map, counts, income and points.
 - The zone's Military Operation button opens the operation planner with that target filled in.
@@ -273,7 +273,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-022: Rivals that play the same game
 
-**P0** · size **M** · round 1 · status: **in-progress**
+**P0** · size **M** · round 1 · status: **done**
 
 - Rivals use the same costs, range, action points and tension effects as the player.
 - The adjacency map is built from hex positions, so every zone has neighbours and no unknown zone IDs remain (checked by a test).
@@ -283,7 +283,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-023: A nuclear ladder that means something
 
-**P0** · size **S** · round 1 · status: **in-progress**
+**P0** · size **S** · round 1 · status: **done**
 
 - No faction starts turn 1 or 2 at DEFCON 2 without a player or rival action causing it (0 of 200 simulated games per faction).
 - Readiness rises and falls with tension and is always visible with its cause.
@@ -352,7 +352,7 @@ One map worth staring at, one visual language.
 
 #### REQ-031: A living primary map
 
-**P0** · size **L** · round 1 · status: **in-progress**
+**P0** · size **L** · round 1 · status: **done**
 
 - The 2D polar hex map is the primary map. It pans and zooms smoothly with mouse, wheel and touch, and is sharp on high-density screens.
 - It shows recognisable coastlines, full zone names, faction borders, units with type and strength, resources and chokepoints.
@@ -371,7 +371,7 @@ One map worth staring at, one visual language.
 
 #### REQ-033: One map done well
 
-**P0** · size **S** · round 1 · status: **in-progress**
+**P0** · size **S** · round 1 · status: **done**
 
 - The World (tile) map is removed, along with its libraries and external tile requests. During play no request leaves the game's own origin.
 - The 3D view is optional, loads on demand, and never blocks or breaks the 2D game if it fails.
@@ -571,17 +571,17 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 ## 5. Starting rules for victory and defeat
 
-Starting values for REQ-019. Tune them with the simulation; keep them in one data file. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
+In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
 
-| Outcome | Proposed condition | Change from today |
+| Outcome | Condition | Change from today |
 |---|---|---|
-| Hegemony | Control 12 zones for 2 turns in a row | Was 16, out of reach |
-| Economic | Highest income of the major powers, above a set level, for 3 turns | Was a stockpile of 500 with a cap of 300 |
-| Diplomatic | 4 treaties signed during the match, held for 3 turns | Starting allies no longer count |
-| Military | Both main rivals' forces below a set share of yours for 2 turns | Never triggered in play |
-| Scientific | Final-tier research complete and legitimacy at least 80 | Was hidden behind Survival |
+| Hegemony | Control 13 zones for 2 turns in a row | Was 16, out of reach |
+| Economic | Highest income of the major powers, at least 230 a turn, for 3 turns | Was a stockpile of 500 with a cap of 300 |
+| Diplomatic | 10 treaties signed during the match, held for 3 turns | Starting allies no longer count |
+| Military | Both main rivals' forces below 35% of yours for 2 turns | Never triggered in play |
+| Scientific | 2 final-tier technologies and legitimacy at least 80 | Was hidden behind Survival |
 | Peace | Cooperation with every major power for 5 turns, from turn 8 | Five turns were never tracked |
-| Points | Most points after turn 20 | Kept; the true winner is shown |
+| Points | Most points of the four major powers after turn 20 | Kept; the true winner is shown |
 | **Defeat:** nuclear war | Any first strike or uncontrolled escalation | Could show a victory |
 | **Defeat:** regime collapse | Legitimacy at 0 | Never checked in play |
 | **Defeat:** total defeat | No zones and no units, for a faction that has held a zone | Never checked in play |

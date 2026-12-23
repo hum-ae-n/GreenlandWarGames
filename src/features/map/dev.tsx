@@ -1,0 +1,117 @@
+/**
+ * Workbench for the map, not part of the game. Run `npx vite --port 5185` and open
+ * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1
+ */
+import { StrictMode, useCallback, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { FactionId, GameState } from '../../types/game';
+import type { EventData, EventInput, EventKind, GameEvt } from '../../game/events';
+import { createInitialGameState } from '../../game/state';
+import { updateSettings, useSettings } from '../settings/settingsStore';
+import { LivingMap } from './index';
+import type { MapEffect, MapHandle } from './index';
+import '../../ui/tokens.css';
+
+const query = new URLSearchParams(location.search);
+const player = (query.get('faction') ?? 'usa') as FactionId;
+
+const start = (): GameState => {
+  const s = createInitialGameState(player, 7);
+  s.season = query.get('season') === 'winter' ? 'winter' : 'summer';
+  s.globalIceExtent = Number(query.get('ice') ?? s.globalIceExtent);
+  if (query.has('ice') || query.has('season')) s.zones.kara.contestedBy = ['china'];
+  return s;
+};
+
+const EFFECTS: Record<string, MapEffect> = {
+  claim: { kind: 'claim', zoneId: 'fram_strait', faction: 'russia' },
+  capture: { kind: 'capture', zoneId: 'barents_no', faction: 'russia', previousOwner: 'norway', fromZoneId: 'kara' },
+  build: { kind: 'build', zoneId: 'alaska', faction: 'usa', unitType: 'surface_fleet' },
+  ship: { kind: 'move', path: ['bering_us', 'alaska', 'nsr_east', 'north_pole'], faction: 'usa', unitType: 'icebreaker_combat' },
+  plane: { kind: 'move', path: ['norwegian_sea', 'svalbard', 'fram_strait', 'high_arctic_west'], faction: 'norway', unitType: 'aircraft' },
+  battle: { kind: 'battle', zoneId: 'barents_no', attacker: 'russia', defender: 'norway', success: true, fromZoneId: 'kara' },
+  repelled: { kind: 'battle', zoneId: 'alaska', attacker: 'russia', defender: 'usa', success: false, fromZoneId: 'chukchi_ru' },
+  crisis: { kind: 'alert', zoneId: 'giuk_gap', tone: 'crisis' },
+  discovery: { kind: 'alert', zoneId: 'greenland_south', tone: 'discovery' },
+  environment: { kind: 'alert', zoneId: 'high_arctic_east', tone: 'environment' },
+  float: { kind: 'float', zoneId: 'alaska', text: '+25 economy', tone: 'good' },
+};
+
+const evt = <K extends EventKind>(i: number, e: Omit<EventInput<K>, 'text'> & { data: EventData[K] }): GameEvt => ({
+  id: `dev_${i}`, turn: 2, scope: e.actor === 'world' ? 'world' : 'rival', importance: 2, text: '', ...e,
+}) as unknown as GameEvt;
+
+const demoTurn = (): GameEvt[] => [
+  evt<'build'>(1, { kind: 'build', actor: 'canada', title: '', zoneId: 'beaufort_ca', data: { unitId: 'x', unitType: 'submarine' } }),
+  evt<'claim'>(2, { kind: 'claim', actor: 'russia', title: '', zoneId: 'north_pole', data: { previousOwner: null } }),
+  evt<'claim'>(3, { kind: 'claim', actor: 'russia', title: '', zoneId: 'high_arctic_east', data: { previousOwner: null } }),
+  evt<'move'>(4, { kind: 'move', actor: 'russia', title: '', zoneId: 'nsr_east', data: { unitIds: [], unitType: 'aircraft', path: ['laptev', 'east_siberian', 'chukchi_ru', 'nsr_east'] } }),
+  evt<'battle'>(5, {
+    kind: 'battle', actor: 'russia', target: 'norway', title: '', zoneId: 'barents_no', importance: 3,
+    data: {
+      attacker: 'russia', defender: 'norway', operation: 'invasion', zoneId: 'barents_no', success: true, captured: true, odds: 60,
+      attackerUnits: ['surface_fleet', 'ground_forces', 'aircraft'], defenderUnits: ['surface_fleet', 'submarine'], losses: [],
+      description: '', worldReaction: '', tensionChange: 0, legitimacyCost: 0,
+    },
+  }),
+  evt<'capture'>(6, { kind: 'capture', actor: 'russia', target: 'norway', title: '', zoneId: 'barents_no', data: { previousOwner: 'norway', fromZoneId: 'kara' } }),
+  evt<'claim'>(7, { kind: 'claim', actor: 'denmark', title: '', zoneId: 'fram_strait', data: { previousOwner: null } }),
+  evt<'environment'>(8, { kind: 'environment', actor: 'world', title: 'A polar storm closes the Lomonosov Ridge', zoneId: 'lomonosov_ridge', data: { name: 'storm', iceChange: 0 } }),
+];
+
+const Bench = () => {
+  const [state, setState] = useState(start);
+  const [zone, setZone] = useState<string | null>(null);
+  const [targets, setTargets] = useState<string[]>([]);
+  const [on, setOn] = useState(true);
+  const map = useRef<MapHandle>(null);
+  const abort = useRef<AbortController | null>(null);
+  const settings = useSettings();
+
+  const play = useCallback(async (e: MapEffect) => map.current?.playEffect(e), []);
+  const turn = useCallback(async () => {
+    const next: GameState = structuredClone(state);
+    next.turn++;
+    next.season = next.season === 'summer' ? 'winter' : 'summer';
+    next.globalIceExtent -= 4;
+    const own = (id: string, f: FactionId) => {
+      next.zones[id].controller = f;
+      next.zones[id].militaryPresence = { [f]: 10 };
+    };
+    own('north_pole', 'russia');
+    own('high_arctic_east', 'russia');
+    own('barents_no', 'russia');
+    own('fram_strait', 'denmark');
+    setState(next);
+    abort.current = new AbortController();
+    await new Promise(r => setTimeout(r, 0));
+    const t = performance.now();
+    await map.current?.playTurn(demoTurn(), abort.current.signal);
+    return performance.now() - t;
+  }, [state]);
+
+  Object.assign(window, { bench: { play, turn, map, abort: () => abort.current?.abort(), setOn, setState, setTargets, setZone, updateSettings, EFFECTS } });
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: '#000', font: '13px system-ui' }}>
+      {!query.has('bare') && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 6 }}>
+          {Object.entries(EFFECTS).map(([k, e]) => <button key={k} onClick={() => void play(e)}>{k}</button>)}
+          <button onClick={() => void turn()}>play turn</button>
+          <button onClick={() => abort.current?.abort()}>abort</button>
+          <button onClick={() => setTargets(t => (t.length ? [] : ['north_pole', 'high_arctic_west', 'nsr_east']))}>targets</button>
+          <button onClick={() => void map.current?.focusZone('svalbard', { zoom: 2 })}>focus</button>
+          <button onClick={() => setState(s => ({ ...s, season: s.season === 'summer' ? 'winter' : 'summer' }))}>season</button>
+          <button onClick={() => updateSettings({ reducedMotion: !settings.reducedMotion })}>reduced motion: {String(settings.reducedMotion)}</button>
+          <button onClick={() => updateSettings({ speed: settings.speed === 'normal' ? 'fast' : settings.speed === 'fast' ? 'instant' : 'normal' })}>speed: {settings.speed}</button>
+          <button onClick={() => setOn(!on)}>mount</button>
+        </div>
+      )}
+      <div style={{ position: 'relative', flex: 1 }}>
+        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} />}
+      </div>
+    </div>
+  );
+};
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Bench /></StrictMode>);

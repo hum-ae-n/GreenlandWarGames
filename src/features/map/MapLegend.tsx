@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import type { FactionId, GameState } from '../../types/game';
+import { FACTION_VISUALS, UNCLAIMED_COLOR } from '../../ui/factionVisuals';
+import { spriteUrl } from './sprites';
+import type { SpriteName } from './sprites';
+
+interface MapLegendProps {
+  gameState: GameState;
+  /** Owner on display, which can lag behind the real one while a turn plays. */
+  ownerOf: (zoneId: string) => FactionId | null;
+  startOpen: boolean;
+}
+
+const SYMBOLS: { icon: SpriteName; label: string }[] = [
+  { icon: 'choke', label: 'Chokepoint' },
+  { icon: 'shield', label: 'Garrison' },
+  { icon: 'contact', label: 'Unknown forces' },
+  { icon: 'oil', label: 'Oil' },
+  { icon: 'gas', label: 'Gas' },
+  { icon: 'minerals', label: 'Minerals' },
+  { icon: 'fish', label: 'Fish' },
+  { icon: 'shipping', label: 'Shipping' },
+];
+
+export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => {
+  const [open, setOpen] = useState(startOpen);
+  const counts = new Map<FactionId | null, number>();
+  Object.keys(gameState.zones).forEach(id => {
+    const o = ownerOf(id);
+    counts.set(o, (counts.get(o) ?? 0) + 1);
+  });
+  const free = counts.get(null) ?? 0;
+  const owners = [...counts]
+    .filter((e): e is [FactionId, number] => e[0] !== null)
+    .sort((a, b) => b[1] - a[1]);
+
+  return (
+    <section className={`map-legend${open ? ' is-open' : ''}`} data-map-ui aria-label="Map legend">
+      <button type="button" className="map-legend__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>Legend</span>
+        <span className="map-legend__chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="map-legend__body" data-map-scroll>
+          <ul className="map-legend__owners">
+            {owners.map(([id, n]) => (
+              <li key={id} className={id === gameState.playerFaction ? 'is-you' : undefined}>
+                <i style={{ background: FACTION_VISUALS[id].color }} />
+                <span>{gameState.factions[id]?.shortName ?? id}{id === gameState.playerFaction ? ' (you)' : ''}</span>
+                <b>{n}</b>
+              </li>
+            ))}
+            {free > 0 && (
+              <li>
+                <i className="is-free" style={{ borderColor: UNCLAIMED_COLOR }} />
+                <span>Unclaimed</span>
+                <b>{free}</b>
+              </li>
+            )}
+          </ul>
+          <ul className="map-legend__symbols">
+            {SYMBOLS.map(s => (
+              <li key={s.icon}>
+                <img src={spriteUrl(s.icon)} alt="" />
+                <span>{s.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+};

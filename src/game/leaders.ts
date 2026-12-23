@@ -1,6 +1,7 @@
 // Leader Dialog & Reaction System
 // Each leader has a personality that affects their responses
 
+import { cosmeticPick } from '../utils/random';
 import { LeaderId } from '../components/PixelArt';
 import { FactionId } from '../types/game';
 import { OperationType } from './military';
@@ -714,7 +715,7 @@ export const getLeaderReaction = (
       pool = leader.reactions[context] || leader.greetings;
   }
 
-  return pool[Math.floor(Math.random() * pool.length)];
+  return cosmeticPick(pool);
 };
 
 // Get the leader for a faction

@@ -1,0 +1,86 @@
+import type { FactionId, GameState } from '../../types/game';
+import type { ActionCost } from '../../game/rules';
+import { apOf, RULES } from '../../game/rules';
+import { relationOf } from '../../game/commands/effects';
+import { FACTION_VISUALS } from '../../ui/factionVisuals';
+import { OrderIcon } from './OrderIcon';
+import type { OrderNote } from './useOrder';
+import './OrderBits.css';
+
+/** Pieces shared by the panels where orders are given. */
+
+export const ActionPips: React.FC<{ game: GameState }> = ({ game }) => {
+  const left = apOf(game, game.playerFaction);
+  const total = Math.max(RULES.actionPoints, left);
+  return (
+    <span className="zone-pips" role="img" aria-label={`${left} of ${total} action points left`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={`zone-pip ${i < left ? 'zone-pip-on' : ''}`} />
+      ))}
+      <span className="zone-pips-text" aria-hidden="true">{left} AP</span>
+    </span>
+  );
+};
+
+export const CostTags: React.FC<{ cost: ActionCost }> = ({ cost }) => (
+  <span className="zone-costs">
+    {cost.ap > 0 && <span className="zone-cost zone-cost-ap">{cost.ap} AP</span>}
+    {!!cost.ip && <span className="zone-cost"><OrderIcon name="influence" size={12} />{cost.ip} influence</span>}
+    {!!cost.eo && <span className="zone-cost"><OrderIcon name="economy" size={12} />{cost.eo} economy</span>}
+    {!!cost.legitimacy && (
+      <span className="zone-cost"><OrderIcon name="legitimacy" size={12} />{cost.legitimacy} legitimacy</span>
+    )}
+    {!cost.ap && !cost.ip && !cost.eo && !cost.legitimacy && <span className="zone-cost">Free</span>}
+  </span>
+);
+
+export const OrderNoteBox: React.FC<{ note: OrderNote | null; onDismiss: () => void }> = ({ note, onDismiss }) => (
+  <div className="zone-note-slot" aria-live="polite">
+    {note && (
+      <div key={note.key} className={`zone-note zone-note-${note.tone}`}>
+        <div className="zone-note-body">
+          <strong>{note.title}</strong>
+          {note.text && <span> {note.text}</span>}
+          {note.lines.length > 0 && (
+            <ul className="zone-note-lines">{note.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
+          )}
+        </div>
+        <button type="button" className="zone-note-close" onClick={onDismiss} aria-label="Dismiss message">
+          <OrderIcon name="close" size={14} />
+        </button>
+      </div>
+    )}
+  </div>
+);
+
+export const FactionCode: React.FC<{ faction: FactionId }> = ({ faction }) => (
+  <span className="zone-code" style={{ borderColor: FACTION_VISUALS[faction].color, color: FACTION_VISUALS[faction].color }}>
+    {FACTION_VISUALS[faction].code}
+  </span>
+);
+
+interface FactionPickerProps {
+  game: GameState;
+  factions: FactionId[];
+  value: FactionId | null;
+  onChange: (faction: FactionId) => void;
+  label: string;
+}
+
+export const FactionPicker: React.FC<FactionPickerProps> = ({ game, factions, value, onChange, label }) => (
+  <div className="zone-picker" role="group" aria-label={label}>
+    {factions.map(id => {
+      const level = relationOf(game, game.playerFaction, id)?.tensionLevel ?? 'competition';
+      return (
+        <button
+          key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
+          className={`zone-picker-btn ${value === id ? 'zone-picker-on' : ''}`}
+          style={{ '--zone-faction': FACTION_VISUALS[id].color } as React.CSSProperties}
+        >
+          <span className="zone-picker-name">{game.factions[id].shortName}</span>
+          <span className={`zone-level zone-level-${level}`}>{level}</span>
+        </button>
+      );
+    })}
+  </div>
+);

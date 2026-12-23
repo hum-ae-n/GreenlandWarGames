@@ -1,0 +1,188 @@
+import { factionColor } from '../../ui/factionVisuals';
+import type { Camera } from './camera';
+import { CORNERS, hexPath } from './geometry';
+import type { ZoneGeo } from './geometry';
+import { PLACE_NAMES } from './land';
+import type { Scene, ZoneView } from './scene';
+import { hash, rgba, TAU } from './util';
+
+/** Sets the transform so that drawing happens in world units. */
+export const worldTransform = (ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, corner = { x: 0, y: 0 }): void => {
+  const s = cam.z * dpr;
+  ctx.setTransform(s, 0, 0, s, (cam.w / 2 - cam.x * cam.z - corner.x) * dpr, (cam.h / 2 - cam.y * cam.z - corner.y) * dpr);
+};
+
+/** Strokes the chosen sides of a hex, pulled inwards by `inset` units. */
+export const strokeEdges = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, edges: number[], inset: number): void => {
+  const k = 1 - inset / 86.6;
+  ctx.beginPath();
+  edges.forEach(i => {
+    const a = CORNERS[i];
+    const b = CORNERS[(i + 1) % 6];
+    ctx.moveTo(geo.c.x + a.x * k, geo.c.y + a.y * k);
+    ctx.lineTo(geo.c.x + b.x * k, geo.c.y + b.y * k);
+  });
+  ctx.stroke();
+};
+
+/** Sides of a zone where the owner on the far side differs. */
+export const outerEdges = (scene: Scene, geo: ZoneGeo, owner = scene.ownerOf(geo.id)): number[] =>
+  geo.across.flatMap((n, i) => (n !== null && scene.ownerOf(n) === owner ? [] : [i]));
+
+const drawGraticule = (ctx: CanvasRenderingContext2D, px: number): void => {
+  ctx.strokeStyle = 'rgba(190,225,245,0.10)';
+  ctx.lineWidth = px;
+  [260, 520, 780, 1040].forEach((r, i) => {
+    ctx.setLineDash(i === 1 ? [6 * px, 6 * px] : []);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const a = (i * TAU) / 12;
+    ctx.moveTo(Math.cos(a) * 520, Math.sin(a) * 520);
+    ctx.lineTo(Math.cos(a) * 1500, Math.sin(a) * 1500);
+  }
+  ctx.stroke();
+};
+
+const drawPlaces = (ctx: CanvasRenderingContext2D, z: number): void => {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  PLACE_NAMES.forEach(p => {
+    const { size } = p;
+    if (size * z < 7) return;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle ?? 0);
+    ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.32}px`;
+    ctx.fillStyle = 'rgba(4,12,22,0.7)';
+    ctx.fillText(p.text, 0, size * 0.07);
+    ctx.fillStyle = 'rgba(236,244,250,0.62)';
+    ctx.fillText(p.text, 0, 0);
+    ctx.restore();
+  });
+};
+
+const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number): void => {
+  ctx.fillStyle = 'rgba(8,24,42,0.34)';
+  hexPath(ctx, geo.c, 0.985);
+  ctx.fill();
+  // Pressure cracks: this ice belongs to nobody yet.
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(214,240,252,0.26)';
+  ctx.lineWidth = 1.6;
+  const seed = Math.round(geo.c.x * 7 + geo.c.y);
+  for (let k = 0; k < 4; k++) {
+    let a = hash(seed, k) * TAU;
+    let x = geo.c.x + Math.cos(a) * 92;
+    let y = geo.c.y + Math.sin(a) * 86;
+    a += Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 4; s++) {
+      a += (hash(seed + s, k + 9) - 0.5) * 1.5;
+      x += Math.cos(a) * 14;
+      y += Math.sin(a) * 14;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.setLineDash([9, 7]);
+  ctx.strokeStyle = 'rgba(206,232,246,0.55)';
+  ctx.lineWidth = Math.max(1.5, 1.2 * px);
+  hexPath(ctx, geo.c, 0.965);
+  ctx.stroke();
+  ctx.setLineDash([]);
+};
+
+/** Fill, inner glow and outer border of an owned zone. Also used by the capture and claim effects. */
+export const drawOwned = (
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+): void => {
+  hexPath(ctx, geo.c, 1.002);
+  ctx.fillStyle = 'rgba(6,16,30,0.46)';
+  ctx.fill();
+  ctx.fillStyle = rgba(color, isPlayer ? 0.42 : 0.34);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.lineCap = 'round';
+  [[46, 0.1], [28, 0.14], [14, 0.2]].forEach(([w, a]) => {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = rgba(color, a * (isPlayer ? 1.5 : 1));
+    strokeEdges(ctx, geo, edges, 0);
+  });
+  ctx.restore();
+  // Thin seam between two zones of the same owner
+  ctx.strokeStyle = rgba(color, 0.3);
+  ctx.lineWidth = Math.max(1, 0.8 * px);
+  strokeEdges(ctx, geo, [0, 1, 2, 3, 4, 5].filter(i => !edges.includes(i)), 0);
+  drawBorder(ctx, geo, color, edges, isPlayer, px);
+};
+
+export const drawBorder = (
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+): void => {
+  const w = Math.max(isPlayer ? 6 : 4.4, (isPlayer ? 3 : 2.2) * px);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(4,10,20,0.75)';
+  ctx.lineWidth = w + Math.max(2, 1.4 * px);
+  strokeEdges(ctx, geo, edges, w * 0.62);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  strokeEdges(ctx, geo, edges, w * 0.62);
+  if (!isPlayer) return;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = Math.max(1.4, px);
+  strokeEdges(ctx, geo, edges, w * 0.62);
+};
+
+/** Diagonal stripes in the colours of the factions disputing a zone. */
+const drawContest = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
+  const rivals = v.zone.contestedBy.filter(f => f !== v.owner);
+  if (rivals.length === 0) return;
+  const { x, y } = v.geo.c;
+  ctx.save();
+  hexPath(ctx, v.geo.c, 0.93);
+  ctx.clip();
+  ctx.lineWidth = 5;
+  for (let k = -6; k <= 6; k++) {
+    ctx.strokeStyle = rgba(factionColor(rivals[Math.abs(k) % rivals.length]), 0.32);
+    ctx.beginPath();
+    ctx.moveTo(x + k * 30 - 100, y + 100);
+    ctx.lineTo(x + k * 30 + 100, y - 100);
+    ctx.stroke();
+  }
+  ctx.restore();
+};
+
+/** Zones, borders and place names. The terrain lies on its own canvas underneath. */
+export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number): void => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  worldTransform(ctx, cam, dpr);
+  const px = 1 / cam.z;
+  drawGraticule(ctx, px);
+  drawPlaces(ctx, cam.z);
+
+  const me = scene.state.playerFaction;
+  const views = scene.views();
+  views.filter(v => !v.owner).forEach(v => {
+    drawUnclaimed(ctx, v.geo, px);
+    drawContest(ctx, v);
+  });
+  // Player zones last, so their brighter border is never covered.
+  views
+    .filter(v => v.owner)
+    .sort((a, b) => Number(a.owner === me) - Number(b.owner === me))
+    .forEach(v => {
+      drawOwned(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+      drawContest(ctx, v);
+    });
+};

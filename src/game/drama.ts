@@ -1,8 +1,11 @@
 // Drama & Excitement System
 // Crises, surprises, achievements, and narrative moments
 
-import { FactionId, GameState } from '../types/game';
-import { LeaderId } from '../components/PixelArt';
+import type { FactionId, GameState, MapZone, NuclearReadinessLevel, TensionLevel } from '../types/game';
+import type { LeaderId } from '../components/PixelArt';
+import { chance, nextId, pick } from './rng';
+import { RULES } from './rules';
+import { offCooldown, startCooldown } from './history';
 
 // =====================
 // CRISIS EVENTS
@@ -54,41 +57,45 @@ export interface CrisisChoice {
   failureConsequences?: CrisisChoice['consequences'];
 }
 
-// Crisis generators
+const zonesOf = (state: GameState): MapZone[] =>
+  Object.values(state.zones).filter(z => z.controller === state.playerFaction);
+
+type CrisisMaker = (state: GameState) => CrisisEvent;
+
+/** Every crisis, with the condition that makes it make sense for this player. */
+const CRISES: { id: string; make: CrisisMaker; when?: (state: GameState) => boolean }[] = [
+  { id: 'submarine', make: s => createSubmarineDetectedCrisis(s), when: s => zonesOf(s).length > 0 },
+  { id: 'aircraft', make: s => createAircraftInterceptCrisis(s) },
+  { id: 'spy', make: s => createDiplomaticIncidentCrisis(s) },
+  { id: 'incursion', make: s => createTerritorialIncursionCrisis(s), when: s => zonesOf(s).length > 0 },
+  { id: 'defector', make: s => createDefectorIntelCrisis(s) },
+  { id: 'greenland', make: s => createGreenlandUnrestCrisis(s) },
+  { id: 'blockade', make: s => createIndigenousBlockadeCrisis(s), when: s => zonesOf(s).length > 0 },
+  { id: 'cyber', make: s => createCyberAttackCrisis(s) },
+  { id: 'sabotage', make: s => createResourceSabotageCrisis(s), when: s => zonesOf(s).some(z => z.resources.oil > 3) },
+  { id: 'climate', make: s => createClimateEmergencyCrisis(s) },
+  { id: 'ally', make: s => createAlliedRequestCrisis(s) },
+];
+
+/** From turn 3, a set chance each turn. The same crisis does not come back within the cooldown. */
 export const generateCrisis = (state: GameState): CrisisEvent | null => {
-  const roll = Math.random();
-
-  // 30% chance of crisis per turn after turn 3
-  if (state.turn < 3 || roll > 0.30) return null;
-
-  const crisisPool: (() => CrisisEvent)[] = [
-    () => createSubmarineDetectedCrisis(state),
-    () => createAircraftInterceptCrisis(state),
-    () => createDiplomaticIncidentCrisis(state),
-    () => createTerritorialIncursionCrisis(state),
-    () => createDefectorIntelCrisis(state),
-    () => createGreenlandUnrestCrisis(state),
-    () => createIndigenousBlockadeCrisis(state),
-    () => createCyberAttackCrisis(state),
-    () => createResourceSabotageCrisis(state),
-    () => createClimateEmergencyCrisis(state),
-    () => createAlliedRequestCrisis(state),
-  ];
-
-  const crisis = crisisPool[Math.floor(Math.random() * crisisPool.length)]();
-  return crisis;
+  if (state.turn < RULES.events.crisisFromTurn || !chance(state, RULES.events.crisisChance)) return null;
+  const pool = CRISES.filter(c => (!c.when || c.when(state)) && offCooldown(state, `crisis:${c.id}`));
+  if (pool.length === 0) return null;
+  const chosen = pick(state, pool);
+  startCooldown(state, `crisis:${chosen.id}`);
+  return chosen.make(state);
 };
 
 const createSubmarineDetectedCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-  const targetZone = playerZones[Math.floor(Math.random() * playerZones.length)]?.id || 'beaufort_us';
+  const targetZone = pick(state, zonesOf(state)).id;
 
   return {
-    id: `crisis_sub_${Date.now()}`,
+    id: nextId(state, 'crisis_sub'),
     type: 'submarine_detected',
-    title: '⚠️ SUBMARINE CONTACT',
-    description: `Sonar arrays have detected an unidentified submarine in ${state.zones[targetZone]?.name || 'your waters'}. Signature analysis suggests it's ${enemyFaction.toUpperCase()}. The vessel is operating in stealth mode near sensitive installations.`,
+    title: 'Submarine contact',
+    description: `Sonar arrays have detected an unidentified submarine in ${state.zones[targetZone]?.name || 'your waters'}. Signature analysis suggests it's ${state.factions[enemyFaction].shortName}. The vessel is operating in stealth mode near sensitive installations.`,
     instigator: enemyFaction,
     targetZone,
     urgency: 'immediate',
@@ -150,10 +157,10 @@ const createAircraftInterceptCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
 
   return {
-    id: `crisis_aircraft_${Date.now()}`,
+    id: nextId(state, 'crisis_aircraft'),
     type: 'aircraft_intercept',
-    title: '🛩️ AIRCRAFT APPROACHING',
-    description: `Two ${enemyFaction.toUpperCase()} military aircraft are approaching your airspace at high speed. They have not responded to radio contact. You have minutes to decide.`,
+    title: 'Aircraft approaching',
+    description: `Two ${state.factions[enemyFaction].shortName} military aircraft are approaching your airspace at high speed. They have not responded to radio contact. You have minutes to decide.`,
     instigator: enemyFaction,
     urgency: 'immediate',
     turnsToRespond: 0,
@@ -199,10 +206,10 @@ const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'china' ? 'usa' : 'china';
 
   return {
-    id: `crisis_diplo_${Date.now()}`,
+    id: nextId(state, 'crisis_diplo'),
     type: 'diplomatic_incident',
-    title: '🕵️ SPY CAPTURED',
-    description: `${enemyFaction.toUpperCase()} intelligence services have detained one of your operatives in their Arctic research station. They're threatening prosecution for espionage.`,
+    title: 'Spy captured',
+    description: `${state.factions[enemyFaction].shortName} intelligence services have detained one of your operatives in their Arctic research station. They're threatening prosecution for espionage.`,
     instigator: enemyFaction,
     urgency: 'urgent',
     turnsToRespond: 2,
@@ -246,14 +253,13 @@ const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
 
 const createTerritorialIncursionCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-  const targetZone = playerZones[Math.floor(Math.random() * playerZones.length)]?.id || 'alaska';
+  const targetZone = pick(state, zonesOf(state)).id;
 
   return {
-    id: `crisis_incursion_${Date.now()}`,
+    id: nextId(state, 'crisis_incursion'),
     type: 'territorial_incursion',
-    title: '⚔️ TERRITORIAL VIOLATION',
-    description: `${enemyFaction.toUpperCase()} naval vessels have entered ${state.zones[targetZone]?.name || 'your territorial waters'} without permission. They claim "freedom of navigation" but this is a clear provocation.`,
+    title: 'Territorial violation',
+    description: `${state.factions[enemyFaction].shortName} naval vessels have entered ${state.zones[targetZone]?.name || 'your territorial waters'} without permission. They claim "freedom of navigation" but this is a clear provocation.`,
     instigator: enemyFaction,
     targetZone,
     urgency: 'immediate',
@@ -300,10 +306,10 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'china' : 'russia';
 
   return {
-    id: `crisis_defector_${Date.now()}`,
+    id: nextId(state, 'crisis_defector'),
     type: 'defector_intel',
-    title: '📋 DEFECTOR OPPORTUNITY',
-    description: `A high-ranking ${enemyFaction.toUpperCase()} Arctic military official wants to defect. They're offering detailed intelligence on enemy submarine patrol routes and missile positions. But it could be a trap.`,
+    title: 'Defector opportunity',
+    description: `A high-ranking ${state.factions[enemyFaction].shortName} Arctic military official wants to defect. They're offering detailed intelligence on enemy submarine patrol routes and missile positions. But it could be a trap.`,
     instigator: enemyFaction,
     urgency: 'urgent',
     turnsToRespond: 1,
@@ -326,11 +332,16 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
       {
         id: 'demand_proof',
         label: 'Demand Proof First',
-        description: 'Ask for sample intel before committing.',
+        description: 'Ask for sample intel before committing. If the channel leaks, the defector is lost.',
         consequences: {
-          influenceChange: 10,
+          influenceChange: 15,
         },
         successChance: 70,
+        failureConsequences: {
+          influenceChange: -10,
+          legitimacyChange: -5,
+          tensionChange: [{ faction: enemyFaction, amount: 15 }],
+        },
       },
       {
         id: 'reject_trap',
@@ -346,11 +357,11 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
   };
 };
 
-const createGreenlandUnrestCrisis = (_state: GameState): CrisisEvent => {
+const createGreenlandUnrestCrisis = (state: GameState): CrisisEvent => {
   return {
-    id: `crisis_greenland_${Date.now()}`,
+    id: nextId(state, 'crisis_greenland'),
     type: 'greenland_unrest',
-    title: '🇬🇱 GREENLAND INDEPENDENCE SURGE',
+    title: 'Greenland independence surge',
     description: `Massive protests in Nuuk demanding independence referendum. Denmark is struggling to maintain control. Both USA and China are courting the independence movement with investment promises.`,
     urgency: 'developing',
     turnsToRespond: 2,
@@ -399,13 +410,12 @@ const createGreenlandUnrestCrisis = (_state: GameState): CrisisEvent => {
 };
 
 const createIndigenousBlockadeCrisis = (state: GameState): CrisisEvent => {
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-  const targetZone = playerZones[Math.floor(Math.random() * playerZones.length)]?.id || 'alaska';
+  const targetZone = pick(state, zonesOf(state)).id;
 
   return {
-    id: `crisis_indigenous_${Date.now()}`,
+    id: nextId(state, 'crisis_indigenous'),
     type: 'indigenous_blockade',
-    title: '✊ INDIGENOUS PROTEST',
+    title: 'Indigenous protest',
     description: `Inuit communities are blockading your resource extraction operations in ${state.zones[targetZone]?.name}. International media is watching. They're demanding consultation rights and environmental protections.`,
     targetZone,
     urgency: 'urgent',
@@ -454,10 +464,10 @@ const createCyberAttackCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'china' ? 'russia' : 'china';
 
   return {
-    id: `crisis_cyber_${Date.now()}`,
+    id: nextId(state, 'crisis_cyber'),
     type: 'cyber_attack',
-    title: '💻 CYBER ATTACK',
-    description: `Your Arctic military command networks are under sophisticated cyber attack. Attribution points to ${enemyFaction.toUpperCase()} state actors. Communications are degraded and you're temporarily blind in some sectors.`,
+    title: 'Cyber attack',
+    description: `Your Arctic military command networks are under sophisticated cyber attack. Attribution points to ${state.factions[enemyFaction].shortName} state actors. Communications are degraded and you're temporarily blind in some sectors.`,
     instigator: enemyFaction,
     urgency: 'immediate',
     turnsToRespond: 1,
@@ -501,14 +511,13 @@ const createCyberAttackCrisis = (state: GameState): CrisisEvent => {
 
 const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
   const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction && z.resources.oil > 3);
-  const targetZone = playerZones[Math.floor(Math.random() * playerZones.length)]?.id || 'beaufort_us';
+  const targetZone = pick(state, zonesOf(state).filter(z => z.resources.oil > 3)).id;
 
   return {
-    id: `crisis_sabotage_${Date.now()}`,
+    id: nextId(state, 'crisis_sabotage'),
     type: 'resource_sabotage',
-    title: '💥 PIPELINE EXPLOSION',
-    description: `A major explosion has crippled your oil pipeline infrastructure in ${state.zones[targetZone]?.name || 'the Arctic'}. Intelligence suggests sabotage, possibly by ${enemyFaction.toUpperCase()} operatives. The damage will take months to repair.`,
+    title: 'Pipeline explosion',
+    description: `A major explosion has crippled your oil pipeline infrastructure in ${state.zones[targetZone]?.name || 'the Arctic'}. Intelligence suggests sabotage, possibly by ${state.factions[enemyFaction].shortName} operatives. The damage will take months to repair.`,
     instigator: enemyFaction,
     targetZone,
     urgency: 'urgent',
@@ -572,11 +581,11 @@ const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
   };
 };
 
-const createClimateEmergencyCrisis = (_state: GameState): CrisisEvent => {
+const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
   return {
-    id: `crisis_climate_${Date.now()}`,
+    id: nextId(state, 'crisis_climate'),
     type: 'nuclear_accident', // Reusing type for similar urgency
-    title: '🌊 CLIMATE EMERGENCY',
+    title: 'Climate emergency',
     description: `A massive ice shelf collapse has created a climate emergency. Rising seas threaten coastal Arctic communities. The world is watching how you respond - this could define your legacy.`,
     urgency: 'developing',
     turnsToRespond: 2,
@@ -648,10 +657,10 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
                      allyFaction === 'norway' ? 'store' : 'carney';
 
   return {
-    id: `crisis_ally_${Date.now()}`,
+    id: nextId(state, 'crisis_ally'),
     type: 'allied_request',
-    title: '🤝 ALLY REQUESTS AID',
-    description: `${allyFaction.toUpperCase()} is facing military pressure from ${enemyFaction.toUpperCase()} and has invoked your mutual defense agreement. They need immediate military support. Refusing could end the alliance.`,
+    title: 'Ally requests aid',
+    description: `${state.factions[allyFaction].shortName} is facing military pressure from ${state.factions[enemyFaction].shortName} and has invoked your mutual defense agreement. They need immediate military support. Refusing could end the alliance.`,
     urgency: 'urgent',
     turnsToRespond: 1,
     choices: [
@@ -725,35 +734,33 @@ export interface CombatSurprise {
   bonusEffect?: string;
 }
 
-export const rollCombatSurprise = (isAttacker: boolean): CombatSurprise | null => {
-  const roll = Math.random();
-
+export const rollCombatSurprise = (state: GameState, isAttacker: boolean): CombatSurprise | null => {
   // 20% chance of something dramatic
-  if (roll > 0.20) return null;
+  if (!chance(state, 20)) return null;
 
   const surprises: CombatSurprise[] = isAttacker ? [
     {
       type: 'critical_hit',
-      title: '💥 CRITICAL HIT!',
+      title: 'Critical hit',
       description: 'Your forces achieved tactical surprise! Enemy command structure disrupted.',
       damageMultiplier: 2.0,
     },
     {
       type: 'critical_miss',
-      title: '😱 FRIENDLY FIRE!',
+      title: 'Friendly fire',
       description: 'Coordination failure led to friendly fire incident!',
       damageMultiplier: 0.5,
       bonusEffect: 'self_damage',
     },
     {
       type: 'ambush',
-      title: '🎯 PERFECT AMBUSH!',
+      title: 'Perfect ambush',
       description: 'Your forces caught the enemy completely off guard!',
       damageMultiplier: 1.8,
     },
     {
       type: 'weather_chaos',
-      title: '🌨️ ARCTIC STORM!',
+      title: 'Arctic storm',
       description: 'Sudden blizzard obscures the battlefield! Both sides take losses.',
       damageMultiplier: 1.2,
       bonusEffect: 'mutual_damage',
@@ -761,26 +768,26 @@ export const rollCombatSurprise = (isAttacker: boolean): CombatSurprise | null =
   ] : [
     {
       type: 'heroic_stand',
-      title: '🛡️ HEROIC STAND!',
+      title: 'Heroic stand',
       description: 'Defenders held the line against overwhelming odds!',
       damageMultiplier: 0.5,
     },
     {
       type: 'reinforcements',
-      title: '🚁 REINFORCEMENTS ARRIVE!',
+      title: 'Reinforcements arrive',
       description: 'Allied forces arrived unexpectedly to bolster defense!',
       damageMultiplier: 0.6,
       bonusEffect: 'defender_boost',
     },
     {
       type: 'equipment_failure',
-      title: '⚠️ EQUIPMENT MALFUNCTION!',
+      title: 'Equipment malfunction',
       description: 'Critical systems failed in the Arctic cold!',
       damageMultiplier: 1.5,
     },
   ];
 
-  return surprises[Math.floor(Math.random() * surprises.length)];
+  return pick(state, surprises);
 };
 
 // =====================
@@ -911,8 +918,8 @@ export interface ResourceDiscovery {
 }
 
 export const generateResourceDiscovery = (state: GameState): ResourceDiscovery | null => {
-  // 15% chance per turn
-  if (Math.random() > 0.15) return null;
+  const playerZones = zonesOf(state);
+  if (playerZones.length === 0 || !chance(state, RULES.events.discoveryChance)) return null;
 
   const discoveries = [
     {
@@ -941,15 +948,14 @@ export const generateResourceDiscovery = (state: GameState): ResourceDiscovery |
     },
   ];
 
-  const discovery = discoveries[Math.floor(Math.random() * discoveries.length)];
-  const playerZones = Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-
-  if (playerZones.length === 0) return null;
-
-  const zone = playerZones[Math.floor(Math.random() * playerZones.length)];
+  const pool = discoveries.filter(d => offCooldown(state, `discovery:${d.name}`));
+  if (pool.length === 0) return null;
+  const discovery = pick(state, pool);
+  startCooldown(state, `discovery:${discovery.name}`);
+  const zone = pick(state, playerZones);
 
   return {
-    id: `discovery_${Date.now()}`,
+    id: nextId(state, 'discovery'),
     ...discovery,
     zoneId: zone.id,
     description: `${discovery.description} Location: ${zone.name}`,
@@ -971,134 +977,121 @@ export interface EnvironmentalEvent {
   };
 }
 
-export const generateEnvironmentalEvent = (_state: GameState): EnvironmentalEvent | null => {
-  // 20% chance
-  if (Math.random() > 0.20) return null;
+const ENVIRONMENTAL_EVENTS: Omit<EnvironmentalEvent, 'id'>[] = [
+  {
+    name: 'Polar vortex',
+    description: 'An extreme cold snap wears down forces across the Arctic.',
+    effects: {
+      unitEffects: [
+        { factionId: 'usa', damagePercent: 5 },
+        { factionId: 'russia', damagePercent: 3 },
+        { factionId: 'china', damagePercent: 8 },
+        { factionId: 'eu', damagePercent: 5 },
+      ],
+    },
+  },
+  {
+    name: 'Record ice melt',
+    description: 'Arctic ice hits a record low. New waters are opening.',
+    effects: { globalIceMelt: 5 },
+  },
+  {
+    name: 'Arctic superstorm',
+    description: 'A huge storm shuts down the central Arctic.',
+    effects: {
+      zoneEffects: [
+        { zoneId: 'north_pole', blocked: true, turns: 2 },
+        { zoneId: 'high_arctic_west', blocked: true, turns: 2 },
+        { zoneId: 'high_arctic_east', blocked: true, turns: 2 },
+      ],
+    },
+  },
+  {
+    name: 'Iceberg calving',
+    description: 'Giant icebergs break off Greenland and drift into the shipping lanes.',
+    effects: {
+      zoneEffects: [
+        { zoneId: 'greenland_east', blocked: true, turns: 1 },
+        { zoneId: 'fram_strait', blocked: true, turns: 1 },
+      ],
+    },
+  },
+];
 
-  const events: EnvironmentalEvent[] = [
-    {
-      id: `env_storm_${Date.now()}`,
-      name: '🌪️ POLAR VORTEX',
-      description: 'Extreme cold snap sweeps across the Arctic. All military operations hampered.',
-      effects: {
-        unitEffects: [
-          { factionId: 'usa', damagePercent: 5 },
-          { factionId: 'russia', damagePercent: 3 }, // Russia better equipped
-          { factionId: 'china', damagePercent: 8 },  // China least prepared
-        ],
-      },
-    },
-    {
-      id: `env_melt_${Date.now()}`,
-      name: '🌡️ RECORD ICE MELT',
-      description: 'Arctic ice hits record low extent. New areas becoming accessible.',
-      effects: {
-        globalIceMelt: 5,
-      },
-    },
-    {
-      id: `env_storm_${Date.now()}`,
-      name: '⛈️ ARCTIC SUPERSTORM',
-      description: 'Massive storm system blocks all operations in the High Arctic.',
-      effects: {
-        zoneEffects: [
-          { zoneId: 'north_pole', blocked: true, turns: 2 },
-          { zoneId: 'high_arctic_west', blocked: true, turns: 2 },
-          { zoneId: 'high_arctic_east', blocked: true, turns: 2 },
-        ],
-      },
-    },
-    {
-      id: `env_calving_${Date.now()}`,
-      name: '🧊 MASSIVE ICEBERG CALVING',
-      description: 'Giant icebergs break off Greenland. Shipping hazards increase.',
-      effects: {
-        zoneEffects: [
-          { zoneId: 'greenland_east', blocked: true, turns: 1 },
-        ],
-      },
-    },
-  ];
-
-  return events[Math.floor(Math.random() * events.length)];
+export const generateEnvironmentalEvent = (state: GameState): EnvironmentalEvent | null => {
+  if (!chance(state, RULES.events.environmentChance)) return null;
+  const pool = ENVIRONMENTAL_EVENTS.filter(e => offCooldown(state, `environment:${e.name}`));
+  if (pool.length === 0) return null;
+  const chosen = structuredClone(pick(state, pool));
+  startCooldown(state, `environment:${chosen.name}`);
+  return { id: nextId(state, 'environment'), ...chosen };
 };
 
 // =====================
-// NUCLEAR ESCALATION
+// NUCLEAR LADDER
 // =====================
 
-export type NuclearReadiness = 'peacetime' | 'elevated' | 'defcon3' | 'defcon2' | 'defcon1';
+export type NuclearReadiness = NuclearReadinessLevel;
 
-export const NUCLEAR_READINESS_THRESHOLDS: Record<NuclearReadiness, number> = {
-  peacetime: 0,
-  elevated: 50,
-  defcon3: 100,
-  defcon2: 150,
-  defcon1: 200,
+export const NUCLEAR_POWERS: readonly FactionId[] = ['usa', 'russia', 'china'];
+
+export const READINESS_ORDER: readonly NuclearReadinessLevel[] = [
+  'peacetime', 'elevated', 'defcon3', 'defcon2', 'defcon1',
+];
+
+export const READINESS_NAMES: Record<NuclearReadinessLevel, string> = {
+  peacetime: 'Peacetime',
+  elevated: 'Elevated',
+  defcon3: 'DEFCON 3',
+  defcon2: 'DEFCON 2',
+  defcon1: 'DEFCON 1',
 };
 
-export interface NuclearEscalationEvent {
-  id: string;
-  title: string;
-  description: string;
-  newReadiness: NuclearReadiness;
-  choices: {
-    label: string;
-    effect: 'escalate' | 'maintain' | 'deescalate';
-    consequences: string;
-  }[];
-}
+const LEVEL_INDEX: Record<TensionLevel, number> = {
+  cooperation: 0, competition: 1, confrontation: 2, crisis: 3, conflict: 4,
+};
 
-export const checkNuclearEscalation = (state: GameState): NuclearEscalationEvent | null => {
-  // Calculate cumulative tension with nuclear powers
-  let totalTension = 0;
-  const nuclearPowers: FactionId[] = ['usa', 'russia', 'china'];
+/**
+ * Tension as one continuous number from -50 (calm cooperation) to 250 (open conflict at its peak).
+ * A level change moves the value to 50 of the next level, so the number never jumps.
+ */
+export const tensionHeat = (level: TensionLevel, value: number): number => LEVEL_INDEX[level] * 50 + value - 50;
 
+/** The hottest relation between the player and a nuclear power. It alone sets the readiness target. */
+export const nuclearHeat = (state: GameState): { heat: number; rival: FactionId | null } => {
+  let heat = -50;
+  let rival: FactionId | null = null;
   state.relations.forEach(rel => {
-    if (rel.factions.includes(state.playerFaction)) {
-      const other = rel.factions.find(f => f !== state.playerFaction);
-      if (other && nuclearPowers.includes(other)) {
-        const tensionMultiplier =
-          rel.tensionLevel === 'conflict' ? 3 :
-          rel.tensionLevel === 'crisis' ? 2 :
-          rel.tensionLevel === 'confrontation' ? 1.5 : 1;
-        totalTension += rel.tensionValue * tensionMultiplier;
-      }
+    if (!rel.factions.includes(state.playerFaction)) return;
+    const other = rel.factions.find(f => f !== state.playerFaction)!;
+    if (!NUCLEAR_POWERS.includes(other)) return;
+    const h = tensionHeat(rel.tensionLevel, rel.tensionValue);
+    if (h > heat || rival === null) {
+      heat = h;
+      rival = other;
     }
   });
+  return { heat, rival };
+};
 
-  // Check if we've crossed a threshold
-  for (const [level, threshold] of Object.entries(NUCLEAR_READINESS_THRESHOLDS)) {
-    if (totalTension >= threshold && totalTension < threshold + 50) {
-      if (level === 'defcon2' || level === 'defcon1') {
-        return {
-          id: `nuclear_${Date.now()}`,
-          title: level === 'defcon1' ? '☢️ NUCLEAR WAR IMMINENT' : '⚠️ DEFCON 2',
-          description: level === 'defcon1'
-            ? 'Strategic nuclear forces are at maximum readiness. One mistake could trigger Armageddon. The world holds its breath.'
-            : 'Nuclear tensions are dangerously high. Bombers are armed and ready. Submarine crews await orders.',
-          newReadiness: level as NuclearReadiness,
-          choices: [
-            {
-              label: 'First Strike Option',
-              effect: 'escalate',
-              consequences: 'GAME OVER - Mutual destruction. No winners.',
-            },
-            {
-              label: 'Back Channel Diplomacy',
-              effect: 'deescalate',
-              consequences: 'Attempt to find off-ramp. -50 tension if successful.',
-            },
-            {
-              label: 'Maintain Readiness',
-              effect: 'maintain',
-              consequences: 'Stand firm but don\'t escalate further.',
-            },
-          ],
-        };
-      }
-    }
-  }
+/** Where readiness settles for a given heat, ignoring hysteresis. */
+export const readinessFor = (heat: number): NuclearReadinessLevel => {
+  const { enter } = RULES.nuclear;
+  if (heat >= enter.defcon1) return 'defcon1';
+  if (heat >= enter.defcon2) return 'defcon2';
+  if (heat >= enter.defcon3) return 'defcon3';
+  if (heat >= enter.elevated) return 'elevated';
+  return 'peacetime';
+};
 
-  return null;
+/**
+ * The readiness after this turn. It moves one step at a time, and only steps down once the heat is
+ * clearly below the line it crossed, so it does not flicker.
+ */
+export const nextReadiness = (current: NuclearReadinessLevel, heat: number): NuclearReadinessLevel => {
+  const index = READINESS_ORDER.indexOf(current);
+  if (READINESS_ORDER.indexOf(readinessFor(heat)) > index) return READINESS_ORDER[index + 1];
+  if (index === 0) return current;
+  const line = RULES.nuclear.enter[current as Exclude<NuclearReadinessLevel, 'peacetime'>];
+  return heat < line - RULES.nuclear.hysteresis ? READINESS_ORDER[index - 1] : current;
 };

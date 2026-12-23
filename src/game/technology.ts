@@ -529,6 +529,12 @@ export const startResearch = (
     return { success: false, reason: 'Already researched' };
   }
 
+  // One project at a time; replacing it silently would lose what was paid
+  if (techState.currentResearch) {
+    const current = TECH_TREE[techState.currentResearch]?.name ?? techState.currentResearch;
+    return { success: false, reason: `Already researching ${current}` };
+  }
+
   // Check prerequisites
   const prereqsMet = tech.prerequisites.every(p => techState.researched.includes(p));
   if (!prereqsMet) {

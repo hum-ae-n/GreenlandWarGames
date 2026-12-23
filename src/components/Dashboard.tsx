@@ -1,153 +1,99 @@
-import { GameState, TensionLevel } from '../types/game';
+import type { FactionId, GameState, TensionLevel } from '../types/game';
 import { FACTIONS } from '../data/factions';
+import { FACTION_VISUALS, factionColor } from '../ui/factionVisuals';
+import { Icon } from '../ui/Icon';
+import { standings } from '../app/hud';
+import { LEADER_NAMES } from './PixelArt';
+import '../app/Dashboard.css';
+
+const LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
+const LEVEL_NAMES: Record<TensionLevel, string> = {
+  cooperation: 'Cooperation',
+  competition: 'Competition',
+  confrontation: 'Confrontation',
+  crisis: 'Crisis',
+  conflict: 'Conflict',
+};
+const LISTED_POWERS = 4;
 
 interface DashboardProps {
-  gameState: GameState;
+  game: GameState;
+  /** Opens a conversation with that power's leader. */
+  onTalk: (faction: FactionId) => void;
 }
 
-const TENSION_COLORS: Record<TensionLevel, string> = {
-  cooperation: '#22c55e',
-  competition: '#eab308',
-  confrontation: '#f97316',
-  crisis: '#ef4444',
-  conflict: '#dc2626',
-};
+/** How the world stands: the ice, every relation and who is ahead. */
+export const Dashboard: React.FC<DashboardProps> = ({ game, onTalk }) => {
+  const me = game.playerFaction;
+  const table = standings(game);
+  const top = table.slice(0, LISTED_POWERS);
+  // The player is always listed, with their true rank, however far down they are.
+  const shown = top.some(s => s.faction === me) ? table.slice(0, LISTED_POWERS + 1) : [...top, ...table.filter(s => s.faction === me)];
+  const best = Math.max(1, table[0]?.points ?? 1);
 
-export const Dashboard: React.FC<DashboardProps> = ({ gameState }) => {
-  const playerFaction = gameState.factions[gameState.playerFaction];
-  const playerColor = FACTIONS[gameState.playerFaction].color;
+  const relations = game.relations
+    .filter(r => r.factions.includes(me))
+    .map(r => ({
+      faction: r.factions[0] === me ? r.factions[1] : r.factions[0],
+      level: r.tensionLevel,
+      step: LEVELS.indexOf(r.tensionLevel),
+      value: Math.round(r.tensionValue),
+    }))
+    .sort((a, b) => b.step - a.step || b.value - a.value);
 
   return (
-    <div className="dashboard">
-      <div className="game-status">
-        <div className="turn-info">
-          <span className="year">{gameState.year}</span>
-          <span className="season">{gameState.season.toUpperCase()}</span>
-          <span className="turn">Turn {gameState.turn}/20</span>
+    <div className="world">
+      <section className="world__ice">
+        <h2><Icon name="ice" size={16} />Sea ice</h2>
+        <div className="world__ice-bar">
+          <i style={{ transform: `scaleX(${game.globalIceExtent / 100})` }} />
         </div>
-        <div className="ice-status">
-          <span>Ice Extent</span>
-          <div className="ice-bar">
-            <div
-              className="ice-fill"
-              style={{ width: `${gameState.globalIceExtent}%` }}
-            />
-          </div>
-          <span>{gameState.globalIceExtent}%</span>
-        </div>
-      </div>
+        <span>{Math.round(game.globalIceExtent)}%</span>
+      </section>
 
-      <div className="faction-status" style={{ borderColor: playerColor }}>
-        <h3 style={{ color: playerColor }}>{playerFaction.name}</h3>
-        <div className="victory-points">
-          VP: <span className="vp-value">{playerFaction.victoryPoints}</span>
-        </div>
-
-        <div className="resources">
-          <div className="resource">
-            <span className="label">Influence</span>
-            <span className="value">{Math.round(playerFaction.resources.influencePoints)}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Economy</span>
-            <span className="value">{Math.round(playerFaction.resources.economicOutput)}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Icebreakers</span>
-            <span className="value">{playerFaction.resources.icebreakerCapacity}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Military</span>
-            <div className="stat-bar">
-              <div
-                className="stat-fill military"
-                style={{ width: `${playerFaction.resources.militaryReadiness}%` }}
-              />
-            </div>
-            <span className="value">{playerFaction.resources.militaryReadiness}%</span>
-          </div>
-          <div className="resource">
-            <span className="label">Legitimacy</span>
-            <div className="stat-bar">
-              <div
-                className="stat-fill legitimacy"
-                style={{ width: `${playerFaction.resources.legitimacy}%` }}
-              />
-            </div>
-            <span className="value">{playerFaction.resources.legitimacy}%</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="relations-panel">
-        <h4>Relations</h4>
-        {gameState.relations
-          .filter(r => r.factions.includes(gameState.playerFaction))
-          .map(relation => {
-            const otherFactionId = relation.factions.find(f => f !== gameState.playerFaction)!;
-            const otherFaction = FACTIONS[otherFactionId];
-
+      <section>
+        <h2>Relations</h2>
+        <ul className="world__relations">
+          {relations.map(({ faction, level, step, value }) => {
+            const leader = FACTION_VISUALS[faction].leader;
             return (
-              <div key={otherFactionId} className="relation-row">
-                <span style={{ color: otherFaction.color }}>{otherFaction.shortName}</span>
-                <span
-                  className="tension-badge"
-                  style={{ backgroundColor: TENSION_COLORS[relation.tensionLevel] }}
+              <li key={faction}>
+                <button
+                  onClick={() => onTalk(faction)}
+                  title={leader ? `Talk to ${LEADER_NAMES[leader]}` : undefined}
+                  aria-label={`${FACTIONS[faction].shortName}: ${LEVEL_NAMES[level]}, ${value} of 100. Talk to their leader.`}
                 >
-                  {relation.tensionLevel}
-                </span>
-                <div className="tension-bar">
-                  <div
-                    className="tension-fill"
-                    style={{
-                      width: `${relation.tensionValue}%`,
-                      backgroundColor: TENSION_COLORS[relation.tensionLevel],
-                    }}
-                  />
-                </div>
-              </div>
+                  <strong style={{ color: factionColor(faction) }}>{FACTIONS[faction].shortName}</strong>
+                  <span className={`world__level level-${step}`}>{LEVEL_NAMES[level]}</span>
+                  <span className={`world__steps level-${step}`} aria-hidden="true">
+                    {LEVELS.map((name, i) => (
+                      <i key={name}>
+                        <b style={{ transform: `scaleX(${i < step ? 1 : i === step ? Math.max(0.08, value / 100) : 0})` }} />
+                      </i>
+                    ))}
+                  </span>
+                </button>
+              </li>
             );
           })}
-      </div>
+        </ul>
+      </section>
 
-      <div className="leaderboard">
-        <h4>Victory Points</h4>
-        {Object.values(gameState.factions)
-          .filter(f => ['usa', 'russia', 'china'].includes(f.id))
-          .sort((a, b) => b.victoryPoints - a.victoryPoints)
-          .map((faction, index) => (
-            <div
-              key={faction.id}
-              className={`leaderboard-row ${faction.id === gameState.playerFaction ? 'player' : ''}`}
-            >
-              <span className="rank">{index + 1}</span>
-              <span style={{ color: FACTIONS[faction.id].color }}>{faction.shortName}</span>
-              <span className="vp">{faction.victoryPoints}</span>
-            </div>
+      <section>
+        <h2>Leading powers</h2>
+        <ol className="world__powers">
+          {shown.map(({ faction, name, points, rank }) => (
+            <li key={faction} className={faction === me ? 'is-me' : ''}>
+              <span>{rank}</span>
+              <strong style={{ color: factionColor(faction) }}>{name}</strong>
+              <span className="world__points-bar" aria-hidden="true">
+                <i style={{ transform: `scaleX(${Math.max(0, points) / best})`, background: factionColor(faction) }} />
+              </span>
+              <b>{points}</b>
+            </li>
           ))}
-      </div>
-    </div>
-  );
-};
-
-interface EventLogProps {
-  gameState: GameState;
-}
-
-export const EventLog: React.FC<EventLogProps> = ({ gameState }) => {
-  return (
-    <div className="event-log">
-      <h4>Recent Events</h4>
-      {gameState.pendingEvents.length === 0 ? (
-        <div className="no-events">No events this turn</div>
-      ) : (
-        gameState.pendingEvents.map((event, index) => (
-          <div key={index} className="event-item">
-            <div className="event-name">{event.name}</div>
-            <div className="event-desc">{event.description}</div>
-          </div>
-        ))
-      )}
+        </ol>
+      </section>
     </div>
   );
 };

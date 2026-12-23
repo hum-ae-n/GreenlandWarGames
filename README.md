@@ -257,6 +257,11 @@ npm run dev
 
 # Build for production
 npm run build
+
+# Checks: rules and interface tests, simulated matches, lint
+npm test
+npm run sim
+npm run lint
 ```
 
 ### Requirements
@@ -272,51 +277,23 @@ npm run build
 GreenlandWarGames/
 │
 ├── src/
-│   ├── audio/
-│   │   └── ChiptuneEngine.ts    # Procedural music generator
-│   │
-│   ├── components/
-│   │   ├── Advisor.tsx          # Strategic advisor system
-│   │   ├── ArcticMap.tsx        # Polar hex map with territory legend
-│   │   ├── CrisisModal.tsx      # Crisis event dialogs
-│   │   ├── Dashboard.tsx        # Resource & status display
-│   │   ├── EconomicsPanel.tsx   # Trade, sanctions, supply chains (NEW)
-│   │   ├── FactionSelect.tsx    # Faction selection screen
-│   │   ├── GameOver.tsx         # Victory/defeat celebration
-│   │   ├── LeaderDialog.tsx     # Leader conversation popups
-│   │   ├── LeaderPopup.tsx      # Civ V-style random popups
-│   │   ├── MilitaryPanel.tsx    # Unit management & combat
-│   │   ├── ObjectivesPanel.tsx  # Objectives tracking
-│   │   ├── PixelArt.tsx         # 16x16 leader portraits
-│   │   ├── ReputationPanel.tsx  # Reputation display (NEW)
-│   │   ├── TechPanel.tsx        # Technology research tree (NEW)
-│   │   └── Tutorial.tsx         # New player onboarding
-│   │
-│   ├── data/
-│   │   ├── factions.ts          # Faction definitions
-│   │   └── zones.ts             # Arctic zone data
-│   │
-│   ├── game/
-│   │   ├── actions.ts           # Action execution logic
-│   │   ├── ai.ts                # AI opponent decision engine
-│   │   ├── drama.ts             # Events & achievements
-│   │   ├── economics.ts         # Trade deals, sanctions (NEW)
-│   │   ├── leaders.ts           # Leader AI & reactions
-│   │   ├── military.ts          # Combat resolution
-│   │   ├── reputation.ts        # Player reputation system
-│   │   ├── state.ts             # Game state management
-│   │   ├── technology.ts        # Tech tree system (NEW)
-│   │   ├── turns.ts             # Turn progression
-│   │   └── victory.ts           # Victory conditions
-│   │
-│   ├── types/
-│   │   └── game.ts              # TypeScript definitions
-│   │
-│   └── utils/
-│       └── polar.ts             # Hex & projection math
+│   ├── app/            # Screens, layout, store, dialogs, turn playback, 3D parts
+│   ├── audio/          # Procedural music and sound effects
+│   ├── components/     # Panels, dialogs, portraits, title and end screens
+│   ├── data/           # Factions and zones
+│   ├── features/
+│   │   ├── feedback/   # Toasts and the turn log
+│   │   ├── map/        # The animated 2D polar map
+│   │   ├── save/       # Autosave and save slots
+│   │   ├── settings/   # Comfort and sound settings
+│   │   └── zone/       # Zone orders
+│   ├── game/           # Rules only: no React, no browser. Commands, turns, rivals, victory
+│   ├── types/          # Shared types
+│   └── ui/             # Design tokens, icons, small hooks
 │
-└── public/
-    └── index.html
+├── tests/              # Vitest suites
+├── scripts/sim.ts      # Plays seeded matches and prints balance figures
+└── docs/v3/            # Requirements, issues, code contracts, changelog, browser checks
 ```
 
 ---

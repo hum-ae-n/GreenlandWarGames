@@ -1,0 +1,82 @@
+import { getSettings } from '../settings/settingsStore';
+import type { Ambient } from './ambient';
+import type { Camera } from './camera';
+import { WORLD_X, WORLD_Y } from './geometry';
+import type { Scene } from './scene';
+import { CELL, iceRadius, terrainPainter } from './terrain';
+
+const FADE_MS = 900;
+
+/** Terrain and sky: small pictures that the browser scales and moves, which costs next to nothing. */
+export class Backdrop {
+  private terrain: HTMLCanvasElement | null = null;
+  private painter: ReturnType<typeof terrainPainter> | null = null;
+  private fading = new Map<HTMLCanvasElement, ReturnType<typeof setTimeout>>();
+  private key = '';
+
+  constructor(private stage: HTMLElement, private ambient: Ambient) {
+    ambient.sky.className = 'living-map__world living-map__world--sky';
+  }
+
+  get painting(): boolean {
+    return this.painter !== null;
+  }
+
+  /** Starts a new terrain picture when the season or the ice changed. */
+  refresh(scene: Scene, gradual: boolean): void {
+    const { season, globalIceExtent } = scene.state;
+    const key = `${season}|${Math.round(globalIceExtent)}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.ambient.configure(scene);
+    this.painter = terrainPainter(season, iceRadius(globalIceExtent, season));
+    // The first picture is needed at once; later ones are painted a little per frame.
+    if (!gradual || document.hidden) this.paint(Infinity);
+  }
+
+  /** Continues painting. Returns true when a new picture went up. */
+  paint(budgetMs: number): boolean {
+    const image = this.painter?.(budgetMs);
+    if (!image) return false;
+    this.painter = null;
+    const old = this.terrain;
+    image.className = 'living-map__world';
+    this.stage.prepend(image);
+    this.terrain = image;
+    if (!old) return true;
+    const s = getSettings();
+    if (s.reducedMotion || s.speed === 'instant' || document.hidden) old.remove();
+    else {
+      // The old picture lies on top and fades away.
+      old.style.opacity = '0';
+      this.fading.set(old, setTimeout(() => {
+        old.remove();
+        this.fading.delete(old);
+      }, FADE_MS));
+    }
+    return true;
+  }
+
+  place(cam: Camera): void {
+    const put = (c: HTMLCanvasElement, x: number, y: number, width: number): void => {
+      const p = cam.toScreen({ x, y });
+      c.style.transform = `translate(${p.x}px, ${p.y}px) scale(${(width * cam.z) / c.width})`;
+    };
+    const ground = [...this.fading.keys()];
+    if (this.terrain) ground.push(this.terrain);
+    ground.forEach(c => put(c, -WORLD_X, -WORLD_Y, c.width * CELL));
+    const { x, y, w } = this.ambient.skyBox;
+    put(this.ambient.sky, x, y, w);
+  }
+
+  destroy(): void {
+    this.painter = null;
+    this.fading.forEach((timer, c) => {
+      clearTimeout(timer);
+      c.remove();
+    });
+    this.fading.clear();
+    this.terrain?.remove();
+    this.ambient.sky.remove();
+  }
+}

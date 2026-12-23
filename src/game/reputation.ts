@@ -1,5 +1,5 @@
 // Reputation System - Track player decisions and their cascading effects
-import { GameState, FactionId } from '../types/game';
+import type { FactionId, GameState, PlayerReputation } from '../types/game';
 import { getTensionBetween } from './state';
 
 // Reputation categories - how the world perceives the player
@@ -16,23 +16,14 @@ export interface ReputationProfile {
   overallReputation: number; // Calculated from above
 
   // Historical records
-  decisionsHistory: PlayerDecision[];
+  /** Kept so older callers compile. Nothing is recorded here: the match log is the history. */
+  decisionsHistory: unknown[];
   treatiesBroken: number;
   treatiesHonored: number;
   warsDeclared: number;
   peaceTreatiesSigned: number;
   zonesConquered: number;
   zonesLiberated: number;
-}
-
-// Player decision record
-export interface PlayerDecision {
-  turn: number;
-  type: DecisionType;
-  description: string;
-  affectedFactions: FactionId[];
-  reputationEffects: Partial<Record<keyof Omit<ReputationProfile, 'decisionsHistory' | 'overallReputation'>, number>>;
-  timestamp: number;
 }
 
 export type DecisionType =
@@ -55,99 +46,36 @@ export type DecisionType =
   | 'crisis_deescalation'
   | 'nuclear_threat';
 
-// Initialize reputation for a player
-export const createInitialReputation = (): ReputationProfile => ({
-  militarism: 50,
-  reliability: 70,
-  diplomacy: 60,
-  environmentalism: 50,
-  humanRights: 60,
-  economicFairness: 60,
-  overallReputation: 60,
-  decisionsHistory: [],
-  treatiesBroken: 0,
-  treatiesHonored: 0,
-  warsDeclared: 0,
-  peaceTreatiesSigned: 0,
-  zonesConquered: 0,
-  zonesLiberated: 0,
-});
+type Trait = 'militarism' | 'reliability' | 'diplomacy' | 'environmentalism' | 'humanRights' | 'economicFairness';
 
-// Record a player decision and update reputation
-export const recordDecision = (
-  reputation: ReputationProfile,
-  decision: Omit<PlayerDecision, 'timestamp'>
-): void => {
-  // Add to history
-  reputation.decisionsHistory.push({
-    ...decision,
-    timestamp: Date.now(),
-  });
-
-  // Apply reputation effects
-  if (decision.reputationEffects) {
-    Object.entries(decision.reputationEffects).forEach(([key, value]) => {
-      if (key in reputation && typeof reputation[key as keyof ReputationProfile] === 'number') {
-        const currentValue = reputation[key as keyof ReputationProfile] as number;
-        (reputation[key as keyof ReputationProfile] as number) = Math.max(0, Math.min(100, currentValue + (value as number)));
-      }
-    });
-  }
-
-  // Update counters based on decision type
-  switch (decision.type) {
-    case 'treaty_broken':
-      reputation.treatiesBroken++;
-      break;
-    case 'treaty_signed':
-      reputation.treatiesHonored++;
-      reputation.peaceTreatiesSigned++;
-      break;
-    case 'military_aggression':
-      reputation.warsDeclared++;
-      break;
-    case 'territorial_claim':
-      reputation.zonesConquered++;
-      break;
-    case 'territorial_liberation':
-      reputation.zonesLiberated++;
-      break;
-  }
-
-  // Recalculate overall reputation
-  reputation.overallReputation = calculateOverallReputation(reputation);
+const TRAIT_WEIGHTS: Record<Trait, number> = {
+  militarism: 0.1,
+  reliability: 0.25,
+  diplomacy: 0.2,
+  environmentalism: 0.15,
+  humanRights: 0.15,
+  economicFairness: 0.15,
 };
 
-// Calculate overall reputation from individual metrics
-const calculateOverallReputation = (rep: ReputationProfile): number => {
-  // Weighted average - reliability and diplomacy matter most
-  const weights = {
-    militarism: 0.1,  // Neutral - being military can be good or bad
-    reliability: 0.25,
-    diplomacy: 0.2,
-    environmentalism: 0.15,
-    humanRights: 0.15,
-    economicFairness: 0.15,
-  };
+const TRAITS = Object.keys(TRAIT_WEIGHTS) as Trait[];
 
-  // Militarism is inverted - lower militarism = better reputation (generally)
-  const militarismScore = 100 - rep.militarism;
+/** Weighted average of the traits. Militarism counts against you. */
+export const overallReputation = (rep: Pick<PlayerReputation, Trait>): number =>
+  Math.round(TRAITS.reduce((sum, trait) =>
+    sum + (trait === 'militarism' ? 100 - rep.militarism : rep[trait]) * TRAIT_WEIGHTS[trait], 0));
 
-  const weighted =
-    militarismScore * weights.militarism +
-    rep.reliability * weights.reliability +
-    rep.diplomacy * weights.diplomacy +
-    rep.environmentalism * weights.environmentalism +
-    rep.humanRights * weights.humanRights +
-    rep.economicFairness * weights.economicFairness;
-
-  return Math.round(weighted);
+/** Applies one kind of decision to a reputation. `scale` softens routine acts. */
+export const applyDecision = (rep: PlayerReputation, type: DecisionType, scale = 1): void => {
+  const effects = DECISION_TEMPLATES[type].effects;
+  for (const trait of TRAITS)
+    rep[trait] = Math.max(0, Math.min(100, rep[trait] + Math.round((effects[trait] ?? 0) * scale)));
+  rep.overallReputation = overallReputation(rep);
 };
 
 // Decision templates - standard reputation effects for common actions
 export const DECISION_TEMPLATES: Record<DecisionType, {
   description: string;
-  effects: Partial<Record<keyof Omit<ReputationProfile, 'decisionsHistory' | 'overallReputation'>, number>>;
+  effects: Partial<Record<Trait, number>>;
 }> = {
   military_aggression: {
     description: 'Initiated military action',
@@ -370,71 +298,35 @@ export const getReputationAssessment = (reputation: ReputationProfile): {
   return { title, description, warnings, opportunities };
 };
 
-// Check if a faction would accept a treaty based on reputation
-export const wouldAcceptTreaty = (
+/** Odds that a faction signs a treaty, from relations and standing. Pure: the roll happens in performPolicy. */
+export const treatyOdds = (
   state: GameState,
-  reputation: ReputationProfile,
-  targetFaction: FactionId
-): { accepted: boolean; reason: string; chance: number } => {
-  const modifiers = getReputationModifiers(reputation);
-  const relation = getTensionBetween(state, state.playerFaction, targetFaction);
+  proposer: FactionId,
+  target: FactionId
+): { chance: number; reason: string } => {
+  const relation = getTensionBetween(state, proposer, target);
+  if (!relation) return { chance: 0, reason: 'There are no diplomatic relations.' };
+  const name = state.factions[target].shortName;
 
-  if (!relation) {
-    return { accepted: false, reason: 'No diplomatic relations', chance: 0 };
-  }
+  const base = { cooperation: 80, competition: 50, confrontation: 25, crisis: 10, conflict: 5 }[relation.tensionLevel];
+  let chance = base - (relation.tensionValue - 50) * 0.2 - Math.max(0, relation.treaties.length - 1) * 10;
+  let reason = `${name} sees too little in it for now.`;
 
-  // Base acceptance chance based on tension level
-  let baseChance = 0;
-  switch (relation.tensionLevel) {
-    case 'cooperation': baseChance = 80; break;
-    case 'competition': baseChance = 50; break;
-    case 'confrontation': baseChance = 25; break;
-    case 'crisis': baseChance = 10; break;
-    case 'conflict': baseChance = 5; break;
-  }
-
-  // Apply reputation modifiers
-  let finalChance = baseChance + modifiers.treatyAcceptanceBonus;
-
-  // Broken treaties severely hurt chances
-  if (reputation.treatiesBroken > 0) {
-    finalChance -= reputation.treatiesBroken * 15;
-  }
-
-  // Low reliability is devastating
-  if (reputation.reliability < 30) {
-    finalChance -= 30;
-  }
-
-  // Cap between 5 and 95
-  finalChance = Math.max(5, Math.min(95, finalChance));
-
-  // Roll the dice
-  const roll = Math.random() * 100;
-  const accepted = roll < finalChance;
-
-  let reason: string;
-  if (accepted) {
-    if (reputation.reliability > 70) {
-      reason = `${targetFaction} values your reliability and accepts.`;
-    } else if (relation.tensionLevel === 'cooperation') {
-      reason = `Good existing relations facilitate agreement.`;
-    } else {
-      reason = `${targetFaction} sees potential benefit in cooperation.`;
-    }
+  const rep = proposer === state.playerFaction ? state.playerReputation : null;
+  if (rep) {
+    chance += Math.round((rep.overallReputation - 50) * 0.5 + (rep.diplomacy - 50) * 0.3) - rep.treatiesBroken * 15;
+    if (rep.reliability < 30) chance -= 30;
   } else {
-    if (reputation.treatiesBroken > 0) {
-      reason = `${targetFaction} remembers your broken treaties.`;
-    } else if (reputation.reliability < 40) {
-      reason = `${targetFaction} doubts your reliability.`;
-    } else if (relation.tensionLevel === 'crisis' || relation.tensionLevel === 'conflict') {
-      reason = `Tensions are too high for diplomatic progress.`;
-    } else {
-      reason = `${targetFaction} declines at this time.`;
-    }
+    chance += (state.factions[proposer].resources.legitimacy - 50) * 0.3;
   }
 
-  return { accepted, reason, chance: finalChance };
+  if (rep && rep.treatiesBroken > 0) reason = `${name} remembers the agreements you broke.`;
+  else if (rep && rep.reliability < 40) reason = `${name} doubts that you keep your word.`;
+  else if (relation.tensionLevel === 'crisis' || relation.tensionLevel === 'conflict')
+    reason = `Tension with ${name} is too high.`;
+  else if (relation.tensionLevel === 'confrontation') reason = `${name} does not trust you yet. Lower tension first.`;
+
+  return { chance: Math.round(Math.max(5, Math.min(95, chance))), reason };
 };
 
 // Get reputation-based event modifications

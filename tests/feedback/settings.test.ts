@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeStorage } from './fakes';
+
+let storage: FakeStorage;
+
+const load = async () => {
+  vi.resetModules();
+  return import('../../src/features/settings/settingsStore');
+};
+
+beforeEach(() => {
+  storage = new FakeStorage();
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('window', {});
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('settings', () => {
+  it('starts from the defaults', async () => {
+    const { getSettings } = await load();
+    expect(getSettings()).toEqual({
+      reducedMotion: false, shake: true, flashes: true, speed: 'normal',
+      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true,
+    });
+  });
+
+  it('follows the system reduced motion preference', async () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    const { getSettings } = await load();
+    expect(getSettings().reducedMotion).toBe(true);
+  });
+
+  it('keeps changes across a reload and tells subscribers', async () => {
+    const first = await load();
+    const listener = vi.fn();
+    const stop = first.subscribeSettings(listener);
+    first.updateSettings({ speed: 'instant', muted: true });
+    stop();
+    first.updateSettings({ musicVolume: 0 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    const second = await load();
+    expect(second.getSettings()).toMatchObject({ speed: 'instant', muted: true, musicVolume: 0, shake: true });
+  });
+
+  it('copes with damaged or blocked storage', async () => {
+    storage.data.set('arctic_dominion_settings', '{bad');
+    const damaged = await load();
+    expect(damaged.getSettings().musicVolume).toBe(30);
+    storage.mode = 'blocked';
+    const blocked = await load();
+    expect(() => blocked.updateSettings({ shake: false })).not.toThrow();
+    expect(blocked.getSettings().shake).toBe(false);
+  });
+});

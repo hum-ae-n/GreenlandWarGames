@@ -1,182 +1,127 @@
 import { useState } from 'react';
+import { RULES } from '../game/rules';
+import { VICTORY_GOALS } from '../game/victory';
+import { Icon } from '../ui/Icon';
+import type { IconName } from '../ui/Icon';
 import './Tutorial.css';
 
 interface TutorialProps {
   onComplete: () => void;
 }
 
-const TUTORIAL_STEPS = [
-  {
-    title: 'Welcome to Arctic Dominion',
-    content: `You are a superpower vying for control of the Arctic in 2030-2050.
+interface Step {
+  title: string;
+  icon: IconName;
+  text: string;
+  points?: [string, string][];
+}
 
-The Arctic ice is melting, revealing vast resources and new shipping routes. Your goal: dominate the region through diplomacy, economics, or military force.`,
-    icon: '🌍',
+const STEPS: Step[] = [
+  {
+    title: 'The race for the Arctic',
+    icon: 'ice',
+    text:
+      `The ice is melting and the great powers are moving in. You lead one of them for ${RULES.maxTurns} turns, from summer 2030 to winter 2039. ` +
+      'Each turn is half a year. Every turn is a safe place to stop: the match saves itself.',
+    points: [
+      ['Take ground', 'before your rivals do. Six zones have no owner at the start.'],
+      ['Make friends', 'or make demands. Every power remembers how you treat it.'],
+      ['Keep the peace', 'at least enough. If it comes to nuclear war, everyone loses.'],
+    ],
   },
   {
-    title: 'The Map',
-    content: `The polar map shows the Arctic from above. Each hexagon is a strategic zone.
-
-• Green landmasses show countries (Russia, Canada, Greenland, etc.)
-• Zone colors show who controls them
-• Stars (★) indicate valuable resources
-• Click a zone to see details and take actions`,
-    icon: '🗺️',
+    title: 'The map',
+    icon: 'world',
+    text: 'You look down on the North Pole. Each hexagon is a zone, coloured by the power that holds it.',
+    points: [
+      ['Choose a zone', 'to see what it is worth and what you can do there.'],
+      ['Unclaimed zones', 'are free to claim, and rivals want them too.'],
+      ['3D', 'shows the same zones as a landscape.'],
+    ],
   },
   {
-    title: 'Resources & Victory',
-    content: `Build your power through three main resources:
-
-• Influence Points (IP) - Political capital for actions
-• Economic Output (EO) - Money for building & operations
-• Legitimacy - World opinion of your actions
-
-Control zones, maintain high legitimacy, and accumulate Victory Points to win!`,
-    icon: '📊',
+    title: `${RULES.actionPoints} action points a turn`,
+    icon: 'actions',
+    text:
+      'Almost everything you do costs action points, and often influence or economy as well. ' +
+      'Points do not carry over, so spend them before you end the turn.',
+    points: [
+      ['Influence', 'pays for claims, talks and pressure.'],
+      ['Economy', 'pays for units, surveys and investment.'],
+      ['Legitimacy', 'is how the world sees you. Let it reach zero and your government falls.'],
+    ],
   },
   {
-    title: 'Actions Tab',
-    content: `The right panel lets you take diplomatic, military, and economic actions:
-
-• DIPLOMATIC: Treaties, summits, alliances
-• MILITARY: Exercises, patrols, buildups
-• ECONOMIC: Investments, sanctions, trade
-
-Each action costs resources and affects tensions with other powers.`,
-    icon: '⚡',
+    title: 'Diplomacy, trade and force',
+    icon: 'legitimacy',
+    text: 'The Actions tab holds diplomatic, economic, military and covert moves. The Military tab builds units and plans operations.',
+    points: [
+      ['Economy', 'is where you sign trade deals and impose sanctions.'],
+      ['Technology', 'gives lasting bonuses. Start something early.'],
+      ['Operations', 'show their odds before you commit.'],
+    ],
   },
   {
-    title: 'Military Tab',
-    content: `Switch to the Military tab to manage your forces:
-
-• Build units: Ships, submarines, aircraft, troops
-• Launch operations: Patrol, blockade, strike, invade
-• Select a target zone on the map first!
-
-Warning: Aggressive actions increase tension and risk escalation.`,
-    icon: '⚔️',
+    title: 'Tension',
+    icon: 'nuclear',
+    text:
+      'Relations run from cooperation through competition, confrontation and crisis to conflict. ' +
+      'Push several powers at once and nuclear readiness climbs. The bar at the top shows how close you are, and why.',
+    points: [['Crises', 'stop the game for a decision. Read the odds before you answer.']],
   },
   {
-    title: 'Crises & Events',
-    content: `Random events will challenge you:
-
-• Crisis Events demand immediate decisions
-• Combat can have surprising outcomes
-• Achievements reward smart play
-• Environmental events affect the whole Arctic
-
-Watch for popup notifications and respond quickly!`,
-    icon: '⚠️',
-  },
-  {
-    title: 'Tension & Escalation',
-    content: `Relations with other powers range from Cooperation to Conflict:
-
-Cooperation → Competition → Confrontation → Crisis → Conflict
-
-Push too hard and you risk nuclear war.
-De-escalate before it's too late!`,
-    icon: '☢️',
-  },
-  {
-    title: 'Tips for Success',
-    content: `• Start with diplomacy - build alliances before fighting
-• Secure resource-rich zones early
-• Watch your legitimacy - the world is watching
-• Don't fight on multiple fronts
-• Use crises as opportunities
-
-Click "End Turn" when ready to advance time. Good luck!`,
-    icon: '💡',
+    title: 'Ways to win',
+    icon: 'objectives',
+    text: 'Objectives shows your progress on every path. Pick one by the middle of the match.',
+    points: VICTORY_GOALS.map((v): [string, string] => [v.name, v.howToWin]),
   },
 ];
 
+/** How to play. Opens by itself for first-time players only; afterwards it lives behind Help. */
 export const Tutorial: React.FC<TutorialProps> = ({ onComplete }) => {
-  const [step, setStep] = useState(0);
-
-  const handleNext = () => {
-    if (step < TUTORIAL_STEPS.length - 1) {
-      setStep(step + 1);
-    } else {
-      onComplete();
-    }
-  };
-
-  const handlePrev = () => {
-    if (step > 0) {
-      setStep(step - 1);
-    }
-  };
-
-  const handleSkip = () => {
-    onComplete();
-  };
-
-  const current = TUTORIAL_STEPS[step];
+  const [index, setIndex] = useState(0);
+  const step = STEPS[index];
+  const last = index === STEPS.length - 1;
 
   return (
-    <div className="tutorial-overlay">
-      <div className="tutorial-modal">
-        <div className="tutorial-header">
-          <span className="tutorial-icon">{current.icon}</span>
-          <h2>{current.title}</h2>
-          <span className="tutorial-progress">{step + 1} / {TUTORIAL_STEPS.length}</span>
-        </div>
-
-        <div className="tutorial-content">
-          {current.content.split('\n').map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
-        </div>
-
-        <div className="tutorial-dots">
-          {TUTORIAL_STEPS.map((_, i) => (
-            <span
-              key={i}
-              className={`dot ${i === step ? 'active' : ''} ${i < step ? 'completed' : ''}`}
-              onClick={() => setStep(i)}
+    <div className="tut">
+      <div className="tut__head">
+        <Icon name={step.icon} size={30} />
+        <h2>{step.title}</h2>
+      </div>
+      <div className="tut__body" key={index}>
+        <p>{step.text}</p>
+        {step.points && (
+          <dl>
+            {step.points.map(([term, text]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+      <div className="tut__foot">
+        <div className="tut__dots">
+          {STEPS.map((s, i) => (
+            <button
+              key={s.title}
+              className={i === index ? 'is-here' : ''}
+              aria-label={`Page ${i + 1}: ${s.title}`}
+              aria-current={i === index ? 'step' : undefined}
+              onClick={() => setIndex(i)}
             />
           ))}
         </div>
-
-        <div className="tutorial-actions">
-          <button
-            className="tutorial-btn secondary"
-            onClick={handleSkip}
-          >
-            Skip Tutorial
-          </button>
-          <div className="tutorial-nav">
-            <button
-              className="tutorial-btn"
-              onClick={handlePrev}
-              disabled={step === 0}
-            >
-              ← Back
-            </button>
-            <button
-              className="tutorial-btn primary"
-              onClick={handleNext}
-            >
-              {step === TUTORIAL_STEPS.length - 1 ? 'Start Game' : 'Next →'}
-            </button>
-          </div>
-        </div>
+        {index > 0
+          ? <button className="ui-btn" onClick={() => setIndex(index - 1)}>Back</button>
+          : <button className="ui-btn" onClick={onComplete}>Skip</button>}
+        <button className="ui-btn ui-btn--primary" onClick={last ? onComplete : () => setIndex(index + 1)}>
+          {last ? 'Play' : 'Next'}
+        </button>
       </div>
     </div>
-  );
-};
-
-// Help button for accessing tutorial later
-interface HelpButtonProps {
-  onClick: () => void;
-}
-
-export const HelpButton: React.FC<HelpButtonProps> = ({ onClick }) => {
-  return (
-    <button className="help-button" onClick={onClick} title="How to Play">
-      ?
-    </button>
   );
 };
 
