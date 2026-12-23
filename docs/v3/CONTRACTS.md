@@ -1,0 +1,665 @@
+# Arctic Dominion v3: code contracts
+
+The interfaces that let several people build at the same time. Requirements are in [PRD.md](PRD.md).
+
+**Rules**
+- Each file in section 1 is created by its owner, **exactly as printed here**, before anything else.
+- If you need one that is not in the tree yet, create it yourself by copying it from here. After that, only its owner changes it.
+- Owners may add to a contract file. They do not rename or remove what is here without updating this document.
+- New `GameState` fields are added with `declare module` in the file that owns them, as shown below. That avoids editing `src/types/game.ts` in parallel.
+- Everything printed in section 1 has been type-checked against the code at commit `f9ae654`. `createInitialGameState` needs its new `seed` parameter first (section 2).
+
+## 0. How a command flows
+
+1. The interface calls `dispatch(command)`.
+2. `runCommand` copies the session, checks the rules, pays the cost, changes the copy and calls `emit` for everything that happens.
+3. It drains the event queue into the match log and returns `{ session, ok, reason, events }`.
+4. The store keeps the new session. Toasts, sounds, map effects, popups and the log all read `events`. Nothing reads `state.notifications` any more.
+
+Rules code never touches React, the DOM, audio or storage. Interface code never changes a session itself.
+
+**Acting faction.** Rule functions take the acting faction as an argument, because rivals use the same functions. Never swap `state.playerFaction` to act as someone else.
+
+## 1. Contract files
+
+### `src/game/rng.ts` (owner: engine)
+
+```ts
+import type { GameState } from '../types/game';
+
+/** Seeded randomness for rules. The position lives in GameState, so a save restores it. */
+export interface RngState {
+  seed: number;
+  cursor: number;
+  nextId: number;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    rng?: RngState;
+  }
+}
+
+/** Pick a fresh seed for a new match. The only non-deterministic call in src/game. */
+export const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0];
+
+/** Accepts a number or any text ("polar-42") and returns a 32-bit seed. */
+export const parseSeed = (text: string): number => {
+  const t = text.trim();
+  if (/^\d+$/.test(t)) return Number(t) >>> 0;
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+export const seedRng = (state: GameState, seed: number): void => {
+  state.rng = { seed: seed >>> 0, cursor: seed >>> 0, nextId: 1 };
+};
+
+const rngOf = (state: GameState): RngState => {
+  if (!state.rng) seedRng(state, 1);
+  return state.rng!;
+};
+
+/** Uniform in [0, 1). Advances the stored position. */
+export const random = (state: GameState): number => {
+  const rng = rngOf(state);
+  rng.cursor = (rng.cursor + 0x6d2b79f5) >>> 0;
+  let t = rng.cursor;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+/** Integer from min to max, both included. */
+export const randomInt = (state: GameState, min: number, max: number): number =>
+  min + Math.floor(random(state) * (max - min + 1));
+
+export const chance = (state: GameState, percent: number): boolean => random(state) * 100 < percent;
+
+export const pick = <T>(state: GameState, items: readonly T[]): T =>
+  items[Math.floor(random(state) * items.length)];
+
+/** Deterministic unique id. Replaces every Date.now() id. */
+export const nextId = (state: GameState, prefix: string): string => `${prefix}_${rngOf(state).nextId++}`;
+```
+
+### `src/game/events.ts` (owner: engine)
+
+```ts
+import type {
+  FactionId, GameState, NuclearReadinessLevel, Resources, TensionLevel,
+} from '../types/game';
+import type { OperationType, UnitType } from './military';
+import { nextId } from './rng';
+
+export type EndType =
+  | 'hegemonic' | 'economic' | 'diplomatic' | 'military' | 'scientific' | 'nobel_peace' | 'points'
+  | 'nuclear_apocalypse' | 'regime_collapse' | 'total_defeat' | 'climate_catastrophe';
+
+/** The one source of truth for how a match ended, told from the player's side. */
+export interface MatchOutcome {
+  result: 'victory' | 'defeat';
+  type: EndType;
+  winner: FactionId | null;
+  runnerUp: FactionId | null;
+  margin: number;
+  turn: number;
+}
+
+export interface BattleLoss {
+  unitId: string;
+  unitType: UnitType;
+  owner: FactionId;
+  damage: number;
+  destroyed: boolean;
+}
+
+export interface BattleReport {
+  attacker: FactionId;
+  defender: FactionId;
+  operation: OperationType;
+  zoneId: string;
+  /** From the attacker's side. */
+  success: boolean;
+  /** True when the zone changed hands. */
+  captured: boolean;
+  /** Attacker's win chance shown before the battle, 0-100. */
+  odds: number;
+  attackerUnits: UnitType[];
+  defenderUnits: UnitType[];
+  losses: BattleLoss[];
+  surprise?: { title: string; description: string; isPositive: boolean };
+  description: string;
+  worldReaction: string;
+  tensionChange: number;
+  legitimacyCost: number;
+}
+
+/** What each kind of event carries. Add kinds here; never reuse one for another meaning. */
+export interface EventData {
+  claim: { previousOwner: null };
+  capture: { previousOwner: FactionId | null; fromZoneId?: string };
+  build: { unitId: string; unitType: UnitType };
+  move: { unitIds: string[]; unitType: UnitType; path: string[] };
+  battle: BattleReport;
+  zone_action: { actionId: string; delta?: Partial<Resources> };
+  policy: { actionId: string; accepted: boolean; delta?: Partial<Resources> };
+  intel: { lines: string[] };
+  deal: { dealId?: string; dealName: string; status: 'signed' | 'refused' | 'cancelled' | 'expired' };
+  sanction: { sanctionId?: string; sanctionName: string; status: 'imposed' | 'lifted' };
+  tension: { with: FactionId; from: TensionLevel; to: TensionLevel };
+  income: { delta: Partial<Resources> };
+  crisis: { crisisId: string };
+  crisis_resolved: { crisisId: string; choiceId: string; success: boolean };
+  discovery: { name: string };
+  environment: { name: string; iceChange: number };
+  world: { eventId: string };
+  research: { techId: string; status: 'started' | 'completed' | 'cancelled' };
+  nuclear: { from: NuclearReadinessLevel; to: NuclearReadinessLevel; cause: string };
+  achievement: { achievementId: string };
+  goal: { endType: EndType; held: number; needed: number };
+  end: MatchOutcome;
+}
+
+export type EventKind = keyof EventData;
+
+/** 1 routine, 2 worth a toast, 3 worth stopping for. */
+export type Importance = 1 | 2 | 3;
+
+interface EventBase {
+  id: string;
+  turn: number;
+  actor: FactionId | 'world';
+  /** Filter used by the log: the player's own acts, a rival's acts, or the world. */
+  scope: 'you' | 'rival' | 'world';
+  importance: Importance;
+  /** Short headline, e.g. "Russia claims Fram Strait". */
+  title: string;
+  /** One sentence with the numbers that changed. */
+  text: string;
+  zoneId?: string;
+  /** The faction acted on, when there is one. */
+  target?: FactionId;
+}
+
+export type GameEvt<K extends EventKind = EventKind> = {
+  [P in K]: EventBase & { kind: P; data: EventData[P] };
+}[K];
+
+export interface EventInput<K extends EventKind> {
+  kind: K;
+  actor: FactionId | 'world';
+  title: string;
+  text: string;
+  data: EventData[K];
+  zoneId?: string;
+  target?: FactionId;
+  importance?: Importance;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    /** Events emitted since the last drain, in the order they happened. */
+    eventQueue?: GameEvt[];
+    /** The persistent match log, oldest first. */
+    log?: GameEvt[];
+    /** Set once, when the match ends. */
+    outcome?: MatchOutcome | null;
+    /** A nuclear decision the player still has to make. */
+    nuclearPrompt?: { level: NuclearReadinessLevel; cause: string } | null;
+  }
+}
+
+const LOG_LIMIT = 500;
+
+export const emit = <K extends EventKind>(state: GameState, input: EventInput<K>): void => {
+  const evt = {
+    importance: 1,
+    ...input,
+    id: nextId(state, 'evt'),
+    turn: state.turn,
+    scope: input.actor === 'world' ? 'world' : input.actor === state.playerFaction ? 'you' : 'rival',
+  } as unknown as GameEvt;
+  (state.eventQueue ??= []).push(evt);
+};
+
+/** Moves queued events into the log and returns them in order. Called once per command. */
+export const drainEvents = (state: GameState): GameEvt[] => {
+  const events = state.eventQueue ?? [];
+  state.eventQueue = [];
+  state.log = [...(state.log ?? []), ...events].slice(-LOG_LIMIT);
+  return events;
+};
+```
+
+### `src/game/rules.ts` (owner: engine)
+
+Numbers are starting values. The engine owner tunes them with the simulation.
+
+```ts
+import type { FactionId, GameState } from '../types/game';
+
+/** Every tunable number that more than one module needs. Change balance here, not in code. */
+
+export type ZoneActionId =
+  | 'claim' | 'explore' | 'fortify' | 'extract' | 'toll' | 'negotiate'
+  | 'invest' | 'pressure' | 'patrol' | 'intel';
+
+export interface ActionCost {
+  /** Action points. */
+  ap: number;
+  /** Influence points. */
+  ip?: number;
+  /** Economic output. */
+  eo?: number;
+  legitimacy?: number;
+}
+
+export const RULES = {
+  maxTurns: 20,
+  actionPoints: 3,
+  influenceCap: 200,
+  economyCap: 300,
+  zoneActionCosts: {
+    claim: { ap: 1, ip: 25 },
+    explore: { ap: 1, eo: 20 },
+    fortify: { ap: 1, eo: 30 },
+    extract: { ap: 1 },
+    toll: { ap: 1 },
+    negotiate: { ap: 1, ip: 15 },
+    invest: { ap: 1, eo: 40 },
+    pressure: { ap: 1, ip: 20 },
+    patrol: { ap: 1, eo: 15 },
+    intel: { ap: 1, ip: 10 },
+  } satisfies Record<ZoneActionId, ActionCost>,
+  policyAp: 1,
+  dealAp: 1,
+  sanctionAp: 1,
+  buildAp: 1,
+  moveAp: 1,
+  operationAp: 1,
+  invasionAp: 2,
+  end: {
+    hegemonicZones: 12,
+    hegemonicTurns: 2,
+    economicIncome: 60,
+    economicTurns: 3,
+    diplomaticTreaties: 4,
+    diplomaticTurns: 3,
+    militaryRivalShare: 0.35,
+    militaryTurns: 2,
+    scientificLegitimacy: 80,
+    peaceTurns: 5,
+    peaceFromTurn: 8,
+  },
+} as const;
+
+declare module '../types/game' {
+  interface GameState {
+    actionPoints?: Partial<Record<FactionId, number>>;
+    /** Keys of once-per-turn actions already used, cleared at the start of each turn. */
+    usedThisTurn?: string[];
+    /** Zones closed by weather: turns left. No operation, move or claim there. */
+    blockedZones?: Record<string, number>;
+  }
+}
+
+export interface Check {
+  ok: boolean;
+  /** Plain sentence for the player when ok is false. */
+  reason?: string;
+}
+
+export const apOf = (state: GameState, faction: FactionId): number =>
+  state.actionPoints?.[faction] ?? RULES.actionPoints;
+
+export const refreshActionPoints = (state: GameState): void => {
+  state.actionPoints = {};
+  state.usedThisTurn = [];
+};
+
+export const canPay = (state: GameState, faction: FactionId, cost: ActionCost): Check => {
+  const res = state.factions[faction].resources;
+  if (apOf(state, faction) < cost.ap) return { ok: false, reason: 'No action points left this turn.' };
+  if (cost.ip && res.influencePoints < cost.ip)
+    return { ok: false, reason: `Needs ${cost.ip} influence, you have ${Math.floor(res.influencePoints)}.` };
+  if (cost.eo && res.economicOutput < cost.eo)
+    return { ok: false, reason: `Needs ${cost.eo} economy, you have ${Math.floor(res.economicOutput)}.` };
+  if (cost.legitimacy && res.legitimacy < cost.legitimacy)
+    return { ok: false, reason: `Needs ${cost.legitimacy} legitimacy, you have ${Math.floor(res.legitimacy)}.` };
+  return { ok: true };
+};
+
+/** Call canPay first. */
+export const pay = (state: GameState, faction: FactionId, cost: ActionCost): void => {
+  const res = state.factions[faction].resources;
+  state.actionPoints = { ...state.actionPoints, [faction]: apOf(state, faction) - cost.ap };
+  res.influencePoints -= cost.ip ?? 0;
+  res.economicOutput -= cost.eo ?? 0;
+  res.legitimacy -= cost.legitimacy ?? 0;
+};
+
+export const onceKey = (faction: FactionId, actionId: string, subject: string): string =>
+  `${faction}:${actionId}:${subject}`;
+
+export const wasUsed = (state: GameState, key: string): boolean => (state.usedThisTurn ?? []).includes(key);
+
+export const markUsed = (state: GameState, key: string): void => {
+  (state.usedThisTurn ??= []).push(key);
+};
+
+export const isBlocked = (state: GameState, zoneId: string): boolean =>
+  (state.blockedZones?.[zoneId] ?? 0) > 0;
+```
+
+### `src/game/session.ts` (owner: commands)
+
+```ts
+import type { FactionId, GameState, SanctionType, TradeDealType } from '../types/game';
+import { createInitialEconomicState } from './economics';
+import type { EconomicState } from './economics';
+import { createInitialTechState } from './technology';
+import type { TechState } from './technology';
+import type { GameEvt } from './events';
+import type { OperationType, UnitType } from './military';
+import type { ActionCost, Check, ZoneActionId } from './rules';
+import { createInitialGameState } from './state';
+import { newSeed } from './rng';
+
+/** Everything a match is. Plain JSON: this exact object is what gets saved. */
+export interface GameSession {
+  game: GameState;
+  economy: EconomicState;
+  tech: TechState;
+}
+
+export const createSession = (faction: FactionId, seed: number = newSeed()): GameSession => ({
+  game: createInitialGameState(faction, seed),
+  economy: createInitialEconomicState(),
+  tech: createInitialTechState(),
+});
+
+/** Every way the player can change a match. */
+export type GameCommand =
+  | { type: 'zone_action'; actionId: ZoneActionId; zoneId: string }
+  | { type: 'policy'; actionId: string; target?: FactionId; zoneId?: string }
+  | { type: 'operation'; operation: OperationType; unitIds: string[]; zoneId: string; target?: FactionId }
+  | { type: 'move_units'; unitIds: string[]; toZoneId: string }
+  | { type: 'build_unit'; unitType: UnitType; zoneId: string }
+  | { type: 'propose_deal'; dealType: TradeDealType; partner: FactionId }
+  | { type: 'cancel_deal'; dealId: string }
+  | { type: 'impose_sanction'; sanctionType: SanctionType; target: FactionId }
+  | { type: 'lift_sanction'; sanctionId: string }
+  | { type: 'start_research'; techId: string }
+  | { type: 'cancel_research' }
+  | { type: 'resolve_crisis'; choiceId: string }
+  | { type: 'resolve_nuclear'; choice: 'escalate' | 'maintain' | 'deescalate' }
+  | { type: 'end_turn' };
+
+export interface CommandResult {
+  /** A new session when ok; the untouched input session when not. */
+  session: GameSession;
+  ok: boolean;
+  reason?: string;
+  /** What happened, in order. Empty when not ok. */
+  events: GameEvt[];
+}
+
+export interface CommandPreview extends Check {
+  cost: ActionCost;
+}
+
+export type Dispatch = (command: GameCommand) => CommandResult;
+
+/** Props shared by every panel that can change the match. */
+export interface PanelProps {
+  session: GameSession;
+  dispatch: Dispatch;
+  onClose?: () => void;
+}
+```
+
+### `src/features/settings/settingsStore.ts` (owner: feedback)
+
+```ts
+import { useSyncExternalStore } from 'react';
+
+export interface Settings {
+  reducedMotion: boolean;
+  shake: boolean;
+  flashes: boolean;
+  speed: 'normal' | 'fast' | 'instant';
+  /** 0-100. */
+  musicVolume: number;
+  /** 0-100. */
+  sfxVolume: number;
+  muted: boolean;
+  /** Ask before ending a turn with action points left. */
+  confirmEndTurn: boolean;
+}
+
+const KEY = 'arctic_dominion_settings';
+
+const defaults = (): Settings => ({
+  reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  shake: true,
+  flashes: true,
+  speed: 'normal',
+  musicVolume: 30,
+  sfxVolume: 60,
+  muted: false,
+  confirmEndTurn: true,
+});
+
+const load = (): Settings => {
+  try {
+    return { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+  } catch {
+    return defaults();
+  }
+};
+
+let current: Settings | null = null;
+const listeners = new Set<() => void>();
+
+export const getSettings = (): Settings => (current ??= load());
+
+export const updateSettings = (patch: Partial<Settings>): void => {
+  current = { ...getSettings(), ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+  } catch {
+    // Storage can be blocked; settings then last for this visit only.
+  }
+  listeners.forEach(fn => fn());
+};
+
+export const subscribeSettings = (fn: () => void): (() => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+export const useSettings = (): Settings => useSyncExternalStore(subscribeSettings, getSettings);
+```
+
+### `src/features/map/types.ts` (owner: map)
+
+```ts
+import type { FactionId, GameState } from '../../types/game';
+import type { UnitType } from '../../game/military';
+import type { GameEvt } from '../../game/events';
+
+export type MapEffect =
+  | { kind: 'claim'; zoneId: string; faction: FactionId }
+  | { kind: 'capture'; zoneId: string; faction: FactionId; previousOwner: FactionId | null; fromZoneId?: string }
+  | { kind: 'build'; zoneId: string; faction: FactionId; unitType: UnitType }
+  | { kind: 'move'; path: string[]; faction: FactionId; unitType: UnitType }
+  | { kind: 'battle'; zoneId: string; attacker: FactionId; defender: FactionId; success: boolean; fromZoneId?: string }
+  | { kind: 'alert'; zoneId: string; tone: 'crisis' | 'discovery' | 'environment' }
+  | { kind: 'float'; zoneId: string; text: string; tone: 'good' | 'bad' | 'neutral' };
+
+export interface MapHandle {
+  /** Resolves when the camera arrives. */
+  focusZone(zoneId: string, options?: { zoom?: number; durationMs?: number }): Promise<void>;
+  /** Fits the whole map. */
+  resetCamera(options?: { durationMs?: number }): Promise<void>;
+  /** Resolves when the effect ends. */
+  playEffect(effect: MapEffect): Promise<void>;
+  /** Plays the rivals' and world's events of a turn in order: camera, effect, caption. */
+  playTurn(events: GameEvt[], signal: AbortSignal): Promise<void>;
+}
+
+export interface LivingMapProps {
+  gameState: GameState;
+  selectedZone: string | null;
+  onZoneSelect: (zoneId: string | null) => void;
+  /** Zones to mark as legal targets while the player is planning. */
+  validTargets?: string[];
+}
+```
+
+### `src/ui/factionVisuals.ts` (owner: shell)
+
+```ts
+import type { FactionId } from '../types/game';
+import type { LeaderId } from '../components/PixelArt';
+
+export interface FactionVisual {
+  /** Fill and border colour. Readable as text on the dark panels (at least 4.5:1). */
+  color: string;
+  /** Two-letter or three-letter code used where an emoji flag would not render on Windows. */
+  code: string;
+  leader: LeaderId | null;
+}
+
+export const FACTION_VISUALS: Record<FactionId, FactionVisual> = {
+  usa: { color: '#5b9bff', code: 'US', leader: 'trump' },
+  russia: { color: '#ff5f56', code: 'RU', leader: 'putin' },
+  china: { color: '#ffc93c', code: 'CN', leader: 'xi' },
+  eu: { color: '#b08cff', code: 'EU', leader: 'eu_president' },
+  canada: { color: '#ff9f6b', code: 'CA', leader: 'carney' },
+  denmark: { color: '#4fd08a', code: 'DK', leader: 'frederiksen' },
+  norway: { color: '#3fd0d8', code: 'NO', leader: 'store' },
+  nato: { color: '#9db4d6', code: 'NATO', leader: 'nato_chief' },
+  indigenous: { color: '#e0a96d', code: 'IND', leader: 'indigenous_elder' },
+};
+
+export const UNCLAIMED_COLOR = '#5f7f9f';
+
+export const factionColor = (id: FactionId | null | undefined): string =>
+  id ? FACTION_VISUALS[id].color : UNCLAIMED_COLOR;
+```
+
+### `src/ui/tokens.css` (owner: shell)
+
+```css
+:root {
+  /* Layers. Nothing in the app may use a raw z-index above 10. */
+  --z-map: 0;
+  --z-hud: 20;
+  --z-panel: 40;
+  --z-modal: 100;
+  --z-moment: 200;
+  --z-toast: 300;
+  --z-system: 400;
+
+  /* Surfaces and text */
+  --bg-deep: #060d18;
+  --bg-panel: #101b2d;
+  --bg-raised: #1a2940;
+  --line: #2b4365;
+  --text: #e6eef8;
+  --text-dim: #9fb3cc;
+  --accent: #6cc6ff;
+  --good: #5bd68a;
+  --warn: #ffc93c;
+  --bad: #ff6b61;
+
+  /* Shape, type and motion */
+  --radius: 8px;
+  --space: 8px;
+  --font-ui: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --dur-fast: 150ms;
+  --dur: 250ms;
+}
+```
+
+## 2. Functions other modules call
+
+"Mutates" means it changes the state it is given; `runCommand` has already made a copy.
+
+### Engine
+
+| Function | File | Behaviour |
+|---|---|---|
+| `createInitialGameState(faction, seed?)` | `game/state.ts` | Calls `seedRng` before anything random. With no seed it uses `newSeed()` |
+| `setZoneController(state, zoneId, owner): void` | `game/state.ts` | The only way to change ownership. Keeps `controlledZones` right for both sides. Emits nothing: the caller emits `claim` or `capture` |
+| `updateTension(state, f1, f2, change): void` | `game/state.ts` | As today, and emits `tension` when the level changes and the player is one of the two |
+| `resolveTurn(session): void` | `game/turns.ts` | Mutates. The whole End Turn |
+| `applyCrisisChoice(state, choiceId): { success: boolean }` | `game/turns.ts` | Mutates. Rolls the chance itself |
+| `resolveNuclear(state, choice): { success: boolean }` | `game/turns.ts` | Mutates. Rolls itself and clears `nuclearPrompt` |
+| `unlockAchievement(state, id): void` | `game/turns.ts` | Mutates, emits `achievement` |
+| `evaluateEnd(session): MatchOutcome \| null` | `game/victory.ts` | Pure |
+| `rollCombatSurprise(state, isAttacker)` | `game/drama.ts` | As today, using the seeded generator |
+
+### Military
+
+| Function | File | Behaviour |
+|---|---|---|
+| `neighborsOf(zoneId): string[]` | `game/adjacency.ts` | From hex positions |
+| `areAdjacent(a, b): boolean`, `zoneDistance(a, b): number` | `game/adjacency.ts` | Steps along neighbouring zones |
+| `pathBetween(a, b): string[]` | `game/adjacency.ts` | Shortest path, both ends included |
+| `generateStartingUnits(state, faction)` | `game/military.ts` | Uses the seeded generator |
+| `checkOperation(state, actor, order): CommandPreview & { odds: number; factors: string[] }` | `game/operations.ts` | `order` is `{ operation, unitIds, zoneId, target? }` |
+| `performOperation(state, actor, order): void` | `game/operations.ts` | Mutates, pays, emits `battle` and `capture` |
+| `checkBuild` / `performBuild(state, actor, unitType, zoneId)` | `game/operations.ts` | |
+| `checkMove` / `performMove(state, actor, unitIds, toZoneId)` | `game/operations.ts` | |
+| `tickMilitary(state): void` | `game/operations.ts` | Once per turn: recovery, repair, blockade income loss and expiry |
+| `runRivals(state): void` | `game/ai.ts` | Plans and acts for every rival under the player's rules |
+
+### Commands
+
+| Function | File | Behaviour |
+|---|---|---|
+| `runCommand(session, command): CommandResult` | `game/commands/index.ts` | Pure. Refuses everything once `game.outcome` is set |
+| `previewCommand(session, command): CommandPreview` | `game/commands/index.ts` | Pure. Cost, and whether it is allowed and why not |
+| `checkZoneAction` / `performZoneAction(state, actor, actionId, zoneId)` | `game/zoneActions.ts` | |
+| `checkPolicy` / `performPolicy(state, actor, actionId, target?, zoneId?)` | `game/actions.ts` | Treaties are recorded in `relation.treaties` when accepted |
+| `applyEconomicEffects(state, economy): void` | `game/economics.ts` | Called once by `resolveTurn`; caps are applied after it |
+
+Every `check...` returns a `CommandPreview`. Every `perform...` assumes the check passed, pays the cost and emits the event.
+
+## 3. Interface pieces
+
+| Component | File | Props | Owner |
+|---|---|---|---|
+| `LivingMap` (forwards a `MapHandle` ref) | `features/map/index.ts` | `LivingMapProps`; fills its parent | map |
+| `ZoneActionBar` | `features/zone/ZoneActionBar.tsx` | `PanelProps & { zoneId: string; onPlanOperation(zoneId: string): void }` | commands |
+| `ActionPanel` | `components/ActionPanel.tsx` | `PanelProps & { selectedZone: string \| null }`; no End Turn button inside | commands |
+| `EconomicsPanel`, `EconomicsMini` | `components/EconomicsPanel.tsx` | `PanelProps`; `{ session, onClick }` | commands |
+| `CrisisModal` | `components/CrisisModal.tsx` | `{ crisis: CrisisEventState; dispatch; onClose }` | commands |
+| `NuclearModal` | `components/CrisisModal.tsx` | `{ prompt: { level, cause }; dispatch; onClose }` | commands |
+| `AchievementPopup`, `DiscoveryPopup`, `EnvironmentalEventPopup` | `components/CrisisModal.tsx` | as today | commands |
+| `MilitaryPanel` | `components/MilitaryPanel.tsx` | `PanelProps & { selectedZone: string \| null; planTarget: string \| null; onPlanTargetChange(zoneId: string \| null): void; onValidTargets(zoneIds: string[]): void }` | military |
+| `BattleReportModal` | `components/BattleReportModal.tsx` | `{ battle: BattleReport; playerFaction: FactionId; onClose }` | military |
+| `ObjectivesPanel`, `ObjectivesMini` | `components/ObjectivesPanel.tsx` | `{ session, onClose }`; `{ session, onClick }` | engine |
+| `GameOver` | `components/GameOver.tsx` | `{ session; onNewGame(); onRematch(seed: number) }` | engine |
+| `SettingsPanel` | `features/settings/SettingsPanel.tsx` | `{ onClose }` | feedback |
+| `ToastStack` | `features/feedback/ToastStack.tsx` | `{ events: GameEvt[]; notice?: { id: number; text: string } \| null }`; `notice` is a refused command | feedback |
+| `TurnLog` | `features/feedback/TurnLog.tsx` | `{ log: GameEvt[]; currentTurn: number; onZoneFocus?(zoneId: string): void }` | feedback |
+| `SavePanel` | `features/save/SavePanel.tsx` | `{ session: GameSession \| null; onLoad(session: GameSession): void; onClose }` | feedback |
+| `AudioControls` | `components/AudioControls.tsx` | none | feedback |
+
+Dialogs that open in the modal host render their content only. The host supplies the dimmed backdrop, layer, focus, Escape and the queue. A decision dialog (crisis, nuclear) stays mounted with the data it opened with until it calls `onClose`, so it can show its result after the state has moved on.
+
+Other interface functions:
+
+| Function | File | Owner |
+|---|---|---|
+| `autosave(session)`, `loadAutosave(): LoadResult`, `clearAutosave()`, `hasAutosave()` | `features/save/saveStore.ts` | feedback |
+| `playEventSound(evt: GameEvt): void` | `audio/eventSounds.ts` | feedback |
+| `getChiptuneEngine()` | `audio/ChiptuneEngine.ts` | feedback |
+
+`LoadResult` is `{ status: 'ok'; session: GameSession } | { status: 'none' } | { status: 'damaged' | 'incompatible' | 'unavailable'; message: string }`.
