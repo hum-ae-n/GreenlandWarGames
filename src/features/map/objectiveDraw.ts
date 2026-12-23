@@ -1,11 +1,11 @@
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import type { IntentKind } from '../../game/rivalMind';
 import type { ZoneGeo } from './geometry';
-import { hexPath } from './geometry';
+import { CORNERS, hexPath } from './geometry';
 import { drawSprite } from './sprites';
 import type { SpriteName } from './sprites';
-import type { FlashpointMark, IntentMark, ProjectMark } from './types';
-import { TAU, clamp, mix, rgba } from './util';
+import type { FlashpointMark, IntentMark, ProjectMark, SupportMark } from './types';
+import { TAU, clamp, lerp, mix, rgba } from './util';
 
 /** Pictures of the long game: rivals' intents, grand projects and contested objectives. */
 
@@ -13,7 +13,7 @@ export const PRIZE_COLOR = '#ffd24a';
 
 export const INTENT_ICONS: Record<IntentKind, SpriteName> = {
   expand: 'flag', strike: 'strike', build: 'hammer', fortify: 'shield', court: 'talk',
-  pressure: 'squeeze', invest: 'coin', project: 'crane', contest: 'cup', consolidate: 'hold',
+  pressure: 'squeeze', invest: 'coin', project: 'crane', contest: 'cup', campaign: 'ballot', consolidate: 'hold',
 };
 
 /**
@@ -150,4 +150,66 @@ export const drawPrizeRim = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: Fla
   ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = Math.max(1.6, px);
   ctx.stroke();
+};
+
+/** Support as a ring that closes round the zone from the top, clockwise, in the campaigner's colour. World units. */
+export const drawSupportRing = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: SupportMark, now: number, still: boolean, px: number): void => {
+  const color = mix(factionColor(m.by), '#ffffff', 0.2);
+  const scale = 0.8;
+  hexPath(ctx, geo.c, scale);
+  ctx.strokeStyle = 'rgba(3,9,18,0.78)';
+  ctx.lineWidth = Math.max(11, 5.6 * px);
+  ctx.stroke();
+  // The first corner is the one that points up, wherever the list begins.
+  const top = CORNERS.reduce((best, k, i) => (k.y < CORNERS[best].y ? i : best), 0);
+  const step = CORNERS[(top + 1) % 6].x > CORNERS[top].x ? 1 : 5;
+  const corner = (i: number): { x: number; y: number } => {
+    const k = CORNERS[(top + step * i) % 6];
+    return { x: geo.c.x + k.x * scale, y: geo.c.y + k.y * scale };
+  };
+  const sides = clamp(m.support / 100, 0, 1) * 6;
+  ctx.beginPath();
+  const start = corner(0);
+  ctx.moveTo(start.x, start.y);
+  for (let i = 0; i < Math.ceil(sides); i++) {
+    const a = corner(i);
+    const b = corner(i + 1);
+    const u = Math.min(1, sides - i);
+    ctx.lineTo(lerp(a.x, b.x, u), lerp(a.y, b.y, u));
+  }
+  const due = m.support >= 65;
+  ctx.globalAlpha = still || !due ? 1 : 0.78 + 0.22 * Math.sin(now / 420);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(7, 3.4 * px);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+};
+
+/** The plate under a zone that is being won over: who, how far, and the first turn it could vote. Stands on the lower edge. */
+export const drawSupportPlate = (ctx: CanvasRenderingContext2D, all: SupportMark[], x: number, y: number, r: number): void => {
+  const [m] = all;
+  const small = r < 50;
+  const size = clamp(r * 0.15, 10, 17);
+  const color = mix(factionColor(m.by), '#ffffff', 0.12);
+  const more = all.length > 1 ? ` +${all.length - 1}` : '';
+  const text = `${m.support}%${m.voteTurn === null ? '' : ` T${m.voteTurn}`}${small ? '' : more}`;
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = ctx.measureText(text).width + size * 2;
+  const h = size * 1.55;
+  ctx.fillStyle = 'rgba(3,9,18,0.95)';
+  ctx.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);
+  ctx.fillStyle = mix(color, '#050d18', 0.8);
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y + h / 2 - 3, (w * clamp(m.support, 0, 100)) / 100, 3);
+  if (m.mine) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  }
+  drawSprite(ctx, 'ballot', color, x - w / 2 + size * 0.85, y - 1, size * 1.05);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x - w / 2 + size * 1.6, y);
 };

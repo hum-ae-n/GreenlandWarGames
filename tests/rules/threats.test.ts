@@ -54,7 +54,8 @@ describe('announced attacks (ISS-160)', () => {
         }
       });
     }
-    expect(invasions).toBeGreaterThan(20);
+    // Enough of them for the check above to mean something. Rivals also win zones by a vote now.
+    expect(invasions).toBeGreaterThan(12);
     expect(calledOff).toBeGreaterThan(5);
   }, 240_000);
 

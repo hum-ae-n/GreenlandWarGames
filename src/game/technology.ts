@@ -1,5 +1,6 @@
 // Technology Tree System - Unlockable capabilities and progression
 import { GameState } from '../types/game';
+import { researchTime } from './modifiers';
 
 // Technology categories
 export type TechCategory = 'military' | 'economic' | 'diplomatic' | 'infrastructure';
@@ -513,6 +514,12 @@ export const getTechsByTier = (tier: TechTier): Technology[] => {
   return Object.values(TECH_TREE).filter(tech => tech.tier === tier);
 };
 
+/** Turns a project takes in this match. */
+export const turnsToResearch = (state: GameState, tech: Technology): number => researchTime(state, tech.cost.turnsToResearch, tech.tier === 3);
+
+/** Turns that a modifier takes off. A project starts with them done. */
+const headStart = (state: GameState, tech: Technology): number => tech.cost.turnsToResearch - turnsToResearch(state, tech);
+
 // Start researching a technology
 export const startResearch = (
   state: GameState,
@@ -556,7 +563,8 @@ export const startResearch = (
 
   // Start research
   techState.currentResearch = techId;
-  techState.researchProgress = 0;
+  // With a modifier the first turns are already behind it, so everything that counts turns stays right.
+  techState.researchProgress = headStart(state, tech);
 
   return { success: true };
 };
@@ -678,6 +686,12 @@ export const getTechBonuses = (techState: TechState): {
   return bonuses;
 };
 
+/** Turns until the project under way is ready, the coming one included. 0 when the laboratories are idle. */
+export const turnsLeft = (techState: TechState): number => {
+  const tech = techState.currentResearch ? TECH_TREE[techState.currentResearch] : undefined;
+  return tech ? tech.cost.turnsToResearch - techState.researchProgress : 0;
+};
+
 // Get research status summary
 export const getResearchSummary = (techState: TechState): {
   totalResearched: number;
@@ -690,9 +704,7 @@ export const getResearchSummary = (techState: TechState): {
   const totalTechs = Object.keys(TECH_TREE).length;
   const totalResearched = techState.researched.length;
   const currentTech = techState.currentResearch ? TECH_TREE[techState.currentResearch] : null;
-  const turnsRemaining = currentTech
-    ? currentTech.cost.turnsToResearch - techState.researchProgress
-    : 0;
+  const turnsRemaining = turnsLeft(techState);
   const availableCount = getAvailableTechs(techState).length;
 
   return {
@@ -726,7 +738,7 @@ export const cancelResearch = (
   }
 
   // Calculate refund (50% of remaining turns proportion)
-  const remainingProportion = 1 - (techState.researchProgress / tech.cost.turnsToResearch);
+  const remainingProportion = 1 - (techState.researchProgress - headStart(state, tech)) / turnsToResearch(state, tech);
   const ipRefund = Math.round(tech.cost.influencePoints * remainingProportion * 0.5);
   const eoRefund = Math.round(tech.cost.economicOutput * remainingProportion * 0.5);
 

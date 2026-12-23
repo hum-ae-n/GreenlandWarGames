@@ -2,6 +2,7 @@ import type { FactionId, GameState } from '../../types/game';
 import type { ActionCost } from '../../game/rules';
 import { apAllowance, apOf } from '../../game/rules';
 import { describeCost, relationOf } from '../../game/commands/effects';
+import { SUPPORT, campaignsIn, describeVote } from '../../game/support';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { OrderIcon } from './OrderIcon';
 import type { OrderNote } from './useOrder';
@@ -64,6 +65,30 @@ export const FactionCode: React.FC<{ faction: FactionId }> = ({ faction }) => (
     {FACTION_VISUALS[faction].code}
   </span>
 );
+
+/** Who is winning over the people of a zone, how far they are and when the vote could come. Nothing without a campaign. */
+export const SupportMeters: React.FC<{ game: GameState; zoneId: string }> = ({ game, zoneId }) => {
+  const campaigns = campaignsIn(game, zoneId);
+  if (campaigns.length === 0) return null;
+  const own = game.zones[zoneId].controller === game.playerFaction;
+  return (
+    <ul className="zone-support" aria-label="Local support">
+      {campaigns.map(campaign => {
+        const support = Math.round(campaign.support);
+        const mine = campaign.by === game.playerFaction;
+        return (
+          <li key={campaign.by} style={{ '--zone-faction': FACTION_VISUALS[campaign.by].color } as React.CSSProperties}>
+            <span className="zone-support-who">
+              Support for {mine ? 'you' : game.factions[campaign.by].shortName} <b>{support} of {SUPPORT.needed}</b>
+            </span>
+            <span className="zone-support-bar" aria-hidden="true"><i style={{ width: `${support}%` }} /></span>
+            <span className={`zone-support-when ${own ? 'zone-warn' : mine ? 'zone-good' : ''}`}>{describeVote(game, campaign)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 interface FactionPickerProps {
   game: GameState;

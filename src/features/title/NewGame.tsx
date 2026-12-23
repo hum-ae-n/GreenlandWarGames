@@ -3,11 +3,14 @@ import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../../data/factions';
 import { CHALLENGE, DEFAULT_DIFFICULTY, DIFFICULTIES } from '../../game/difficulty';
 import type { DifficultyId } from '../../game/difficulty';
+import { MODIFIERS } from '../../game/modifiers';
+import type { ModifierId } from '../../game/modifiers';
 import { parseSeed } from '../../game/rng';
 import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
+import { ModifierPicker } from './ModifierPicker';
 import { PixelStage } from './PixelStage';
 import { moveByArrow } from './arrowKeys';
 import { WAYS } from './notes';
@@ -86,11 +89,12 @@ const PowerCard: React.FC<{ id: FactionId; difficulty: DifficultyId; onStart(): 
   );
 };
 
-/** One screen for the whole choice: the power, how hard, and the seed for those who share one. */
+/** One screen for the whole choice: the power, how hard, any modifiers, and the seed for those who share one. */
 export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack }) => {
   const [difficulty, setDifficulty] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
   const [guided, setGuided] = useState(firstVisit);
   const [seedText, setSeedText] = useState('');
+  const [modifiers, setModifiers] = useState<ModifierId[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const rules = useRef<HTMLElement>(null);
@@ -102,7 +106,11 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
 
   const start = (faction: FactionId): void => {
     const seed = seedText.trim() ? parseSeed(seedText) : undefined;
-    onStart({ faction, difficulty, guided, ...(seed === undefined ? {} : { seed }) });
+    onStart({
+      faction, difficulty, guided,
+      ...(seed === undefined ? {} : { seed }),
+      ...(modifiers.length > 0 ? { modifiers } : {}),
+    });
   };
 
   const toRules = (): void => {
@@ -123,7 +131,7 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
         <button type="button" className="title-back" onClick={onBack}><Icon name="chevronLeft" size={20} />Back</button>
         <h2>Choose your power</h2>
         <button type="button" className="pick-level" onClick={toRules}>
-          <span>{level?.name}{guided ? ', guided' : ''}</span>
+          <span>{level?.name}{guided ? ', guided' : ''}{modifiers.length > 0 ? `, ${modifiers.length} modifier${modifiers.length > 1 ? 's' : ''}` : ''}</span>
           <u>Change</u>
         </button>
       </header>
@@ -169,6 +177,8 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
           </details>
         </div>
       </section>
+
+      {MODIFIERS.length > 0 && <ModifierPicker chosen={modifiers} onChange={setModifiers} />}
     </div>
   );
 };

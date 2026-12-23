@@ -6,6 +6,7 @@ import type { ActionCost, ZoneActionId } from '../../game/rules';
 import type { GameCommand, GameSession } from '../../game/session';
 import { tensionPercent, tensionStep } from '../../game/drama';
 import { updateTension } from '../../game/state';
+import { answerCampaigns, describeAnswer, describeCampaign, runCampaign } from '../../game/support';
 import { checkZoneAction, describeZoneAction, performZoneAction } from '../../game/zoneActions';
 import type { FactionId, GameState, Resources, TensionLevel } from '../../types/game';
 
@@ -39,12 +40,15 @@ export interface OrderOutlook {
 
 type ZoneCommand = Extract<GameCommand, { type: 'zone_action' }>;
 type PolicyCommand = Extract<GameCommand, { type: 'policy' }>;
+type SupportCommand = Extract<GameCommand, { type: 'campaign' | 'answer_campaign' }>;
 
 /** The match after the order, or null when dice decide: their result must not show before the player commits. */
-const tryOut = (game: GameState, command: ZoneCommand | PolicyCommand): GameState | null => {
+const tryOut = (game: GameState, command: ZoneCommand | PolicyCommand | SupportCommand): GameState | null => {
   const copy = structuredClone({ ...game, log: [], turnHistory: [], eventQueue: [] });
   const me = game.playerFaction;
   if (command.type === 'zone_action') performZoneAction(copy, me, command.actionId, command.zoneId);
+  else if (command.type === 'campaign') runCampaign(copy, me, command.zoneId);
+  else if (command.type === 'answer_campaign') answerCampaigns(copy, me, command.zoneId);
   else performPolicy(copy, me, command.actionId, command.target, command.zoneId);
   return copy.rng?.cursor === game.rng?.cursor ? copy : null;
 };
@@ -133,6 +137,19 @@ export const zoneOutlook = (session: GameSession, command: ZoneCommand): OrderOu
   return {
     ...base, chips, relations: relationShifts(game, after),
     text: chips.length > 0 ? withoutNumbers(text) : withoutTension(text),
+  };
+};
+
+/** Winning a zone over, or answering those who try. */
+export const supportOutlook = (session: GameSession, command: SupportCommand): OrderOutlook => {
+  const { game } = session;
+  const { ok, reason, cost } = previewCommand(session, command);
+  const describe = command.type === 'campaign' ? describeCampaign : describeAnswer;
+  const after = ok ? tryOut(game, command) : null;
+  return {
+    ok, reason, cost, chips: [], chance: null,
+    text: ok ? describe(game, game.playerFaction, command.zoneId) : '',
+    relations: after ? relationShifts(game, after) : [],
   };
 };
 

@@ -31,6 +31,8 @@ const PLACES: Partial<Record<GoalTask['kind'], GoalPlace>> = {
   research: 'tech', learn: 'tech', deal: 'economy',
 };
 
+const placeFor = (goal: TrayGoal): GoalPlace | undefined => goal.place ?? PLACES[goal.task.kind];
+
 type Milestone = GameEvt<'milestone'>;
 
 const REWARD_MS = 5200;
@@ -42,7 +44,8 @@ const RESOURCES: Partial<Record<keyof Resources, { icon: IconName; label: string
   economicOutput: { icon: 'economy', label: 'economy' },
 };
 
-const timeOf = ({ span, dueTurn }: TrayGoal, turn: number): string => {
+const timeOf = ({ span, dueTurn, task }: TrayGoal, turn: number): string => {
+  if (task.kind === 'survive') return 'In danger';
   if (span === 'match' || dueTurn === undefined) return SPAN_NAMES[span];
   const left = dueTurn - turn + 1;
   return left <= 1 ? 'This turn' : `${left} turns left`;
@@ -67,7 +70,8 @@ const Reward: React.FC<{ goal: TrayGoal }> = ({ goal }) => (
 );
 
 const Goal: React.FC<{ goal: TrayGoal; turn: number; places: boolean; onPick: (() => void) | null }> = ({ goal, turn, places, onPick }) => {
-  const { span, title, text, have, need, status } = goal;
+  const { span, title, text, have, need, status, reason, insteadOf } = goal;
+  const danger = goal.task.kind === 'survive';
   const [done, setDone] = useState(0);
   const before = useRef({ id: goal.id, status });
   useEffect(() => {
@@ -81,7 +85,7 @@ const Goal: React.FC<{ goal: TrayGoal; turn: number; places: boolean; onPick: ((
   const body = (
     <>
       <span className="gt-icon">
-        <Icon name={status === 'done' ? 'check' : status === 'missed' ? 'close' : ICONS[span]} size={18} />
+        <Icon name={status === 'done' ? 'check' : status === 'missed' ? 'close' : danger ? 'warning' : ICONS[span]} size={18} />
         <Burst run={done} tone="good" size="small" />
       </span>
       <span className="gt-copy">
@@ -95,15 +99,21 @@ const Goal: React.FC<{ goal: TrayGoal; turn: number; places: boolean; onPick: ((
           <span className="gt-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, have / need)})` }} /></span>
         )}
         <span className="gt-text">
-          {status === 'done' ? 'The reward comes when you end the turn.' : status === 'missed' ? 'A new goal comes next turn.' : text}
+          {status === 'done' ? (goal.reward ? 'The reward comes when you end the turn.' : 'Well done. The reward went with the first goal.') : status === 'missed' ? `${reason ?? ''} A new goal comes next turn.`.trim() : text}
         </span>
       </span>
       {onPick && <Icon name={places ? 'chevronRight' : 'locate'} size={16} />}
     </>
   );
-  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : ''}`;
+  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : danger ? ' is-danger' : ''}`;
   return (
     <li>
+      {insteadOf && (
+        <p className="gt-lost" role="status">
+          <Icon name="close" size={14} />
+          <span><b>{insteadOf.title}</b> is out of reach. {insteadOf.reason}{status === 'open' && ' Try this instead, without a reward:'}</span>
+        </p>
+      )}
       {onPick
         ? <button type="button" className={className} onClick={onPick} title={span === 'match' ? 'See the race' : places ? 'Open the place where you do it' : 'Show it on the map'}>{body}</button>
         : <div className={className}>{body}</div>}
@@ -159,8 +169,9 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
 
   if (game.outcome) return null;
 
-  const pick = ({ span, zoneId, task }: TrayGoal): (() => void) | null => {
-    const place = onOpenPlace && PLACES[task.kind];
+  const pick = (goal: TrayGoal): (() => void) | null => {
+    const { span, zoneId } = goal;
+    const place = onOpenPlace && placeFor(goal);
     if (span !== 'match' && !place && !zoneId) return null;
     return () => {
       setOpen(false);
@@ -191,7 +202,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   );
   const list = (
     <ul className="gt-list">
-      {goals.map(goal => <Goal key={goal.id} goal={goal} turn={game.turn} places={goal.span === 'match' || !!(onOpenPlace && PLACES[goal.task.kind])} onPick={pick(goal)} />)}
+      {goals.map(goal => <Goal key={goal.id} goal={goal} turn={game.turn} places={goal.span === 'match' || !!(onOpenPlace && placeFor(goal))} onPick={pick(goal)} />)}
     </ul>
   );
   const style = { '--you': factionColor(game.playerFaction) } as CSSProperties;
@@ -207,9 +218,9 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   // The first that still needs doing.
   const next = goals.find(g => g.status === 'open') ?? goals[2];
   return (
-    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
+    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${next.task.kind === 'survive' ? ' is-danger' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
       <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name={ICONS[next.span]} size={18} />
+        <Icon name={next.task.kind === 'survive' ? 'warning' : ICONS[next.span]} size={18} />
         <span><small>{open ? 'Your goals' : timeOf(next, game.turn)}</small>{!open && <strong>{next.title}</strong>}</span>
         <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>
         <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />

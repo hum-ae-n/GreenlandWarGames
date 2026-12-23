@@ -1,5 +1,6 @@
 // Reputation System - Track player decisions and their cascading effects
 import type { FactionId, GameState, PlayerReputation } from '../types/game';
+import { signingShift } from './modifiers';
 import { getTensionBetween } from './state';
 
 // Reputation categories - how the world perceives the player
@@ -319,6 +320,8 @@ export const treatyOdds = (
   } else {
     chance += (state.factions[proposer].resources.legitimacy - 50) * 0.3;
   }
+
+  chance += signingShift(state, proposer, 'treaty');
 
   if (rep && rep.treatiesBroken > 0) reason = `${name} remembers the agreements you broke.`;
   else if (rep && rep.reliability < 40) reason = `${name} doubts that you keep your word.`;

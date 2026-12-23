@@ -2,6 +2,7 @@ import type { FactionId, GameState, MilitaryUnitState } from '../../types/game';
 import { neighborsOf } from '../adjacency';
 import { UNIT_SPECS } from '../military';
 import type { UnitType } from '../military';
+import { intentReport } from '../rivalMind';
 import { garrisonOf, isHostile, relationOf, shortName, tensionScore } from './effects';
 
 /** Turns the real state of the match into short intelligence reports. */
@@ -13,8 +14,14 @@ const roughStrength = (strength: number): string =>
 
 const unitName = (unit: MilitaryUnitState): string => UNIT_SPECS[unit.type as UnitType]?.name ?? unit.type;
 
-/** The faction's most likely next step, read from where its forces stand and what it can afford. */
-export const likelyIntention = (state: GameState, faction: FactionId): string => {
+/**
+ * What a report says about the next step. A rival that has settled on a move is reported with exactly that move.
+ * Only for powers that never show one is it a guess, read from where their forces stand and what they can afford.
+ */
+export const nextStep = (state: GameState, faction: FactionId, onThem = true): string =>
+  intentReport(state, faction, onThem) ?? likelyIntention(state, faction);
+
+const likelyIntention = (state: GameState, faction: FactionId): string => {
   const name = shortName(state, faction);
   const res = state.factions[faction].resources;
   const fighters = state.militaryUnits.filter(u => u.owner === faction && alive(u) && u.strength >= 50);
@@ -59,10 +66,10 @@ export const zoneIntel = (state: GameState, actor: FactionId, zoneId: string): s
   if (zone.controller) {
     lines.push(`Garrison: ${garrisonOf(zone, zone.controller)}.`);
     lines.push(resourcesLine(state, zone.controller));
-    lines.push(likelyIntention(state, zone.controller));
+    lines.push(nextStep(state, zone.controller));
   } else {
     const owners = [...new Set(units.map(u => u.owner))];
-    lines.push(owners.length ? likelyIntention(state, owners[0]) : 'Nobody is close to a claim from inside the zone.');
+    lines.push(owners.length ? nextStep(state, owners[0], false) : 'Nobody is close to a claim from inside the zone.');
   }
   return lines;
 };
@@ -82,6 +89,6 @@ export const factionIntel = (state: GameState, target: FactionId): string[] => {
     .filter(r => r.factions.includes(target) && isHostile(r))
     .map(r => shortName(state, r.factions[0] === target ? r.factions[1] : r.factions[0]));
   lines.push(enemies.length ? `Hostile relations with ${enemies.join(', ')}.` : 'It has no hostile relations.');
-  lines.push(likelyIntention(state, target));
+  lines.push(nextStep(state, target));
   return lines;
 };

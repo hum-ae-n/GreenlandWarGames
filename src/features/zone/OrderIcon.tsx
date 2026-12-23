@@ -20,6 +20,8 @@ const PATHS = {
   pressure: 'M12 3v8M8 7l4 4 4-4M4 15h16M7 19h10',
   patrol: 'M12 5v15M12 5a2 2 0 1 0 0-.01M5 13c0 4 3 7 7 7s7-3 7-7M8 9h8',
   intel: 'M2 12c5-7 15-7 20 0-5 7-15 7-20 0ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  support: 'M4 12h16v9H4v-9ZM8 12V3h8v9M9.500 16.500h5M10.500 7l1.200 1.300L14 5.800',
+  answer: 'M4 10v4h3l7 5V5l-7 5H4ZM17.500 9a4 4 0 0 1 0 6M20 6.500a8 8 0 0 1 0 11',
   operation: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 2v6M12 16v6M2 12h6M16 12h6',
   diplomatic: 'M3 5h12v8H9l-4 3v-3H3V5ZM18 9h3v8h-2v3l-4-3h-4',
   economic: 'M4 19V9M10 19V5M16 19v-7M22 19H2',

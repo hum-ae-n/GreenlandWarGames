@@ -99,11 +99,11 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
             <li key={action.id}>
               <button type="button" className="act-order" disabled={!outlook.ok} onClick={() => send(command)}>
                 <span className="act-name">{action.name}</span>
-                <span className="act-effect">{outlook.text}</span>
-                {subject && <span className="act-aim">{subject}</span>}
-                {!outlook.ok && <span className="act-reason">{outlook.reason}</span>}
-                <OutlookRow game={game} outlook={outlook} />
                 <CostTags cost={outlook.cost} />
+                {subject && <span className="act-aim">{subject}</span>}
+                <OutlookRow game={game} outlook={outlook} />
+                <span className="act-effect">{outlook.text}</span>
+                {!outlook.ok && <span className="act-reason">{outlook.reason}</span>}
               </button>
             </li>
           );

@@ -7,7 +7,7 @@ import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
 import { MapLegend } from './MapLegend';
 import { INTENT_WORDS } from './objectiveMarks';
-import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, ThreatMark } from './types';
+import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, SupportMark, ThreatMark } from './types';
 import './LivingMap.css';
 
 const NO_ZONES: string[] = [];
@@ -15,6 +15,7 @@ const NO_THREATS: ThreatMark[] = [];
 const NO_INTENTS: IntentMark[] = [];
 const NO_PROJECTS: ProjectMark[] = [];
 const NO_FLASHPOINTS: FlashpointMark[] = [];
+const NO_SUPPORTS: SupportMark[] = [];
 
 const TYPE_NAMES: Record<string, string> = {
   territorial: 'Territory', eez: 'Economic zone', continental_shelf: 'Continental shelf',
@@ -29,7 +30,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   {
     gameState, selectedZone, onZoneSelect,
     validTargets = NO_ZONES, claimable = NO_ZONES, threatened = NO_THREATS,
-    intents = NO_INTENTS, projects = NO_PROJECTS, flashpoints = NO_FLASHPOINTS,
+    intents = NO_INTENTS, projects = NO_PROJECTS, flashpoints = NO_FLASHPOINTS, supports = NO_SUPPORTS,
   }, ref,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -68,8 +69,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
   useLayoutEffect(() => engineRef.current?.setState(gameState), [gameState]);
   useEffect(
-    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints }),
-    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints],
+    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports }),
+    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports],
   );
 
   useImperativeHandle(ref, () => ({
@@ -94,6 +95,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   const objectivesIn = (id: string): string[] => (veiled ? [] : [
     ...flashpoints.filter(f => f.zoneId === id).map(f =>
       `Contested: ${f.turnsLeft} ${f.turnsLeft === 1 ? 'turn' : 'turns'} left, ${f.leader ? `${ownerName(gameState, f.leader)} leads` : 'nobody leads'}`),
+    ...supports.filter(s => s.zoneId === id).map(s =>
+      `${ownerName(gameState, s.by)} has ${s.support}% support here, ${s.voteTurn === null ? 'too late for a vote' : `vote on turn ${s.voteTurn} at the earliest`}`),
     ...projects.filter(p => p.zoneId === id).map(p =>
       `Grand project of ${ownerName(gameState, p.faction)}, ${p.finished ? 'finished' : `stage ${p.paid} of ${p.stages}`}`),
     ...intents.filter(m => m.zoneId === id).map(m =>

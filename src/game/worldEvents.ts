@@ -5,6 +5,7 @@ import { eventSeverity } from './difficulty';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { offCooldown, startCooldown } from './history';
+import { meltPerSummer, stormSize } from './modifiers';
 import { chance, random } from './rng';
 import { RULES } from './rules';
 import { addResources, getTensionBetween, meltIce, updateTension } from './state';
@@ -327,19 +328,53 @@ const drawEvent = (state: GameState): WorldEvent | null => {
 };
 
 /** Ice lost by itself in the summer. */
-export const summerMelt = (state: GameState): number => (summer(state) ? 1 : 0);
+export const summerMelt = (state: GameState): number => (summer(state) ? meltPerSummer(state, 1) : 0);
+
+declare module '../types/game' {
+  interface GameState {
+    /** Zones closed by the storm of the last turn, in a match with the storm season. */
+    storm?: string[];
+  }
+}
+
+/**
+ * The storm season: last turn's storm moves on and a new one closes other zones. It runs before the rivals act,
+ * so each storm costs every power exactly one turn of orders there.
+ */
+const moveStorm = (state: GameState): void => {
+  const size = stormSize(state);
+  if (size === 0) return;
+  const blocked = { ...state.blockedZones };
+  // Heavier weather that arrived in the meantime stays.
+  state.storm?.forEach(id => { if (blocked[id] === 1) delete blocked[id]; });
+  const zones = Object.keys(state.zones).filter(id => !blocked[id] && !state.storm?.includes(id))
+    .map(id => ({ id, order: random(state) })).sort((a, b) => a.order - b.order).slice(0, size).map(row => row.id);
+  // One extra, because the countdown at the end of this turn takes one off straight away.
+  zones.forEach(id => { blocked[id] = 2; });
+  state.blockedZones = blocked;
+  state.storm = zones;
+  emit(state, {
+    kind: 'environment', actor: 'world', zoneId: zones[0],
+    title: `Storm over ${joinList(zones.map(id => state.zones[id].name))}`,
+    text: 'Closed until the next turn ends: no claims, moves or operations there. Then the storm moves on.',
+    data: { name: 'Storm season', iceChange: 0 },
+  });
+};
 
 /** The season, what the calendar holds, and up to two surprises. */
 export const runWorldEvents = (state: GameState): void => {
-  if (summerMelt(state) > 0) {
-    meltIce(state, summerMelt(state));
+  const melt = summerMelt(state);
+  if (melt > 0) {
+    meltIce(state, melt);
     emit(state, {
       kind: 'environment', actor: 'world',
       title: 'Summer ice retreat',
-      text: `The ice shrinks by 1 point to ${Math.round(state.globalIceExtent)}%.`,
-      data: { name: 'Summer ice retreat', iceChange: -1 },
+      text: `The ice shrinks by ${melt} ${melt === 1 ? 'point' : 'points'} to ${Math.round(state.globalIceExtent)}%.`,
+      data: { name: 'Summer ice retreat', iceChange: -melt },
     });
   }
+
+  moveStorm(state);
 
   const scripted = SCRIPTED_EVENTS[state.turn];
   if (scripted) applyWorldEvent(state, scripted);

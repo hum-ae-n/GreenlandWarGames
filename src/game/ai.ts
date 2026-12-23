@@ -6,7 +6,7 @@ import { areAdjacent, neighborsOf, zoneDistance } from './adjacency';
 import { planningOf } from './difficulty';
 import { objectiveValue, openFlashpoints } from './flashpoints';
 import { GRAND_PROJECTS, fundProject, fundingIdeas } from './grandProjects';
-import { DAMAGED_BELOW, OPERATION_SPECS, UNIT_SPECS, UNIT_TYPES, garrisonOf, unitSpec } from './military';
+import { DAMAGED_BELOW, UNIT_SPECS, UNIT_TYPES, garrisonOf, unitSpec } from './military';
 import type { OperationType, UnitType } from './military';
 import {
   blockadeAt, blockadeDrain, checkBuild, checkMove, checkOperation, hasTreaty, performBuild, performMove,
@@ -19,10 +19,14 @@ import {
   wantsBack, worstSlight,
 } from './rivalMind';
 import type { ChangeOfMind, Intent, IntentKind, Memory, Reaction, Temper } from './rivalMind';
+import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { RULES, apOf, isBlocked } from './rules';
 import type { ZoneActionId } from './rules';
 import { getTensionBetween } from './state';
+import {
+  answerCampaigns, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, openCampaigns, runCampaign,
+} from './support';
 import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
 import type { AttackPlan } from './threats';
 import { canSee } from './visibility';
@@ -505,11 +509,12 @@ const buildIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { economicOutput } = state.factions[me].resources;
   const wanted = Math.ceil(profile.priorities.military / 12) + mood.grudges.length * 2 + (economicOutput > 200 ? 2 : 0);
   const gap = wanted - mine.length;
-  return UNIT_TYPES.filter(type => checkBuild(state, me, type, base).ok).map((type): Idea => {
+  const possible = UNIT_TYPES.map(type => ({ type, check: checkBuild(state, me, type, base) })).filter(({ check }) => check.ok);
+  return possible.map(({ type, check }): Idea => {
     const spec = UNIT_SPECS[type];
     const liking = profile.arsenal.indexOf(type);
     const owned = mine.filter(u => u.type === type).length;
-    const spare = economicOutput - spec.costEO;
+    const spare = economicOutput - (check.cost.eo ?? 0);
     const score = gap <= 0 ? 0
       : 12 + Math.min(4, gap) * 3
         + (liking >= 0 ? 8 - liking * 2 : -4)
@@ -562,7 +567,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       const order: OperationOrder = { operation, unitIds, zoneId, target };
       const preview = checkOperation(state, me, order);
       if (!preview.ok || preview.odds < lowestOdds) return [];
-      if (legitimacy - OPERATION_SPECS[operation].legitimacyCost < legitimacyReserve(profile)) return [];
+      if (legitimacy - (preview.cost.legitimacy ?? 0) < legitimacyReserve(profile)) return [];
       const worth = {
         invasion: 30 + zoneValue(zone) * (profile.priorities.territorial / 100),
         // A strike also wears down the reserves of a homeland, which opens the way for an invasion.
@@ -685,13 +690,14 @@ const secondThoughts = (state: GameState, me: FactionId, plan: AttackPlan, order
   if (hasTreaty(state, me, player) || heatBetween(state, me, player) <= plan.calmBelow)
     return `Relations have calmed enough for ${name} to send its forces home.`;
   const preview = checkOperation(state, me, order);
+  if (banned(state, me, 'invasion')) return `${name} may not attack in this match.`;
   if (isBlocked(state, zone.id)) return `The weather over ${zone.name} makes an attack impossible.`;
   if (!preview.ok) return `${name} no longer has the forces in place to attack ${zone.name}.`;
   if (preview.odds < oddsWanted(profile) - RULES.threats.oddsSlack)
     return `${zone.name} is defended too well now for ${name} to risk it.`;
   const { legitimacy } = state.factions[me].resources;
   // Backing down in public costs standing too, so half the usual reserve is enough.
-  if (legitimacy - OPERATION_SPECS.invasion.legitimacyCost < legitimacyReserve(profile) / 2)
+  if (legitimacy - (preview.cost.legitimacy ?? 0) < legitimacyReserve(profile) / 2)
     return `${name} cannot afford the outcry an attack on ${zone.name} would bring.`;
   return chance(state, RULES.threats.bluffChance) ? `It was a show of strength. ${name} had other plans all along.` : null;
 };
@@ -725,14 +731,68 @@ const projectIdeas = (state: GameState, mood: Mood): Idea[] => {
   }));
 };
 
+/** How it weighs winning a zone over by a vote, and holding on to one of its own. */
+const VOTES = {
+  base: 26, value: 0.45, momentum: 0.22, lastStep: 14,
+  /** Several campaigns at once stay unfinished, and two powers in one zone spoil it for each other. */
+  spread: 6, crowded: 6,
+  /** Pulling down whoever is first. */
+  leader: 9,
+  /** Nobody starts without the means for the second order. */
+  reserve: 30, unprepared: 10,
+  /** A first order worries nobody much. A zone about to vote does. */
+  answer: -29, answerValue: 0.3, answerSupport: 0.24, lastChance: 15,
+};
+
+const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
+  const { me, profile } = mood;
+  if (!MAJORS.includes(me)) return [];
+  const w = profile.priorities;
+  const drive = 0.5 + (w.territorial + w.diplomatic) / 300;
+  const running = openCampaigns(state).filter(c => c.by === me);
+  // Nobody asks people for their trust with an army at their door, and the quarrel over it must not keep a doubtful attack alive.
+  const marching = !!planOf(state, me);
+  const attempts = campaignOptions(state, me).filter(o => o.check.ok && !(marching && o.against === state.playerFaction)).map((o): Idea => {
+    const zone = state.zones[o.zoneId];
+    const others = running.filter(c => c.zoneId !== o.zoneId).length;
+    const ahead = campaignsIn(state, o.zoneId).some(c => c.by !== me && c.support > o.support);
+    return {
+      key: 'campaign', kind: 'campaign', focus: 'diplomatic', zoneId: o.zoneId, target: o.against,
+      score: (VOTES.base + zoneValue(zone) * VOTES.value) * drive + o.support * VOTES.momentum
+        + (o.orders === 1 ? VOTES.lastStep : 0) + (wantsBack(state, me, o.zoneId) ? 6 : 0)
+        + (leaderOf(state) === o.against ? VOTES.leader : 0)
+        - (o.support === 0 ? others * VOTES.spread + (state.factions[me].resources.influencePoints < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0),
+      words: `campaign for the support of ${zone.name}, held by ${nameFor(state, o.against)}`,
+      run: () => runCampaign(state, me, o.zoneId),
+    };
+  });
+  const threatened = [...new Set(campaignsAgainst(state, me).map(c => c.zoneId))];
+  const answers = threatened.filter(zoneId => checkAnswer(state, me, zoneId).ok).map((zoneId): Idea => {
+    const [first] = campaignsIn(state, zoneId);
+    return {
+      key: 'answer_campaign', kind: 'fortify', focus: 'diplomatic', zoneId, target: first.by,
+      score: VOTES.answer + zoneValue(state.zones[zoneId]) * VOTES.answerValue + first.support * VOTES.answerSupport
+        + (earliestVote(state, first) <= state.turn + 1 ? VOTES.lastChance : 0),
+      words: `answer ${ownerFor(state, first.by)} campaign in ${state.zones[zoneId].name}`,
+      run: () => answerCampaigns(state, me, zoneId),
+    };
+  });
+  return [...attempts, ...answers];
+};
+
+/** The id by which a match modifier or ladder rule knows this order. */
+const ruleOf = (idea: Idea): string =>
+  idea.key.startsWith('war_') ? idea.key.slice('war_'.length) : idea.key === 'build' ? idea.detail ?? 'build' : idea.key;
+
 /** Everything it could do now, with its agendas weighed in. */
 const ideasFor = (state: GameState, mood: Mood): Idea[] => {
   mood.enemies = findEnemies(state, mood);
   return [
     ...zoneIdeas(state, mood), ...policyIdeas(state, mood), ...buildIdeas(state, mood),
     ...warIdeas(state, mood), ...unitIdeas(state, mood), ...projectIdeas(state, mood),
+    ...campaignIdeas(state, mood),
   ]
-    .filter(idea => idea.score > 0)
+    .filter(idea => idea.score > 0 && !banned(state, mood.me, ruleOf(idea)))
     .map(idea => ({ ...idea, score: idea.score * agendaLean(state, mood.me, idea) }));
 };
 
@@ -741,6 +801,7 @@ const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target
 /** The player will hear of it: it is aimed at them, it happens before their eyes, or the whole Arctic talks about it. */
 const makesNews = (state: GameState, idea: Idea): boolean =>
   !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim'
+    || idea.key === 'campaign' || idea.key === 'answer_campaign'
     || idea.key.startsWith('war_') || idea.key === 'propose_treaty'
     || (!!idea.zoneId && canSee(state, state.playerFaction, idea.zoneId)));
 
@@ -768,7 +829,7 @@ const bestOf = (state: GameState, mood: Mood, ideas: Idea[], bonus: (idea: Idea)
 
 /** Kinds that make a turn worth watching. A rival shows one of these as its next move when it has a good one. */
 const MAIN_MOVES: Partial<Record<IntentKind, number>> = {
-  expand: 10, contest: 12, strike: 10, project: 9, court: 5, pressure: 4, build: 3, invest: 2,
+  expand: 10, contest: 12, strike: 10, project: 9, campaign: 8, court: 5, pressure: 4, build: 3, invest: 2,
 };
 
 /** Settles what this rival feels like and will try first when the coming turn ends. Changes nothing but the dice. */
@@ -807,7 +868,7 @@ const whyNot = (state: GameState, mood: Mood, intent: Intent, answered: boolean)
   if (zone && isBlocked(state, zone.id) && (key === 'claim' || key === 'move' || key.startsWith('war_')))
     return { exact: `Weather has closed ${zone.name}.`, rough: 'The weather has closed the way.' };
   // A strike is aimed at forces, whoever holds the zone they are in.
-  if (zone?.controller && ![me, intent.target].includes(zone.controller) && ['claim', 'move', 'war_invasion'].includes(key)) {
+  if (zone?.controller && ![me, intent.target].includes(zone.controller) && ['claim', 'move', 'war_invasion', 'campaign'].includes(key)) {
     const you = zone.controller === state.playerFaction;
     const winner = you ? 'You' : state.factions[zone.controller].shortName;
     return key === 'claim'
@@ -823,6 +884,12 @@ const whyNot = (state: GameState, mood: Mood, intent: Intent, answered: boolean)
     return same(force.length === 0 ? 'Its forces are no longer in place.' : 'The odds are no longer good enough.');
   }
   if (intent.target && ['negotiate', 'invest', 'pressure', 'patrol'].includes(key)) return same('Relations have changed since.');
+  if (key === 'campaign') {
+    if (zone?.controller === me) return same('It already has what it wanted.');
+    if (zone?.controller && !campaignOf(state, me, zone.id) && state.factions[me].victoryPoints >= state.factions[zone.controller].victoryPoints)
+      return same('It has caught up on points, and only a power that is behind can start to win a zone over.');
+  }
+  if (key === 'answer_campaign' && !campaignsIn(state, zone!.id).length) return same('The campaign was over before it could answer.');
   if (key === 'build' && zone && blockadeAt(state, zone.id)) return { exact: `${zone.name} is blockaded.`, rough: 'A blockade is in the way.' };
   if (answered) return same('It had to answer you first.');
   if (key === 'defense' || key === 'evacuation' || key === 'move') return same('Its units were needed elsewhere.');
@@ -839,8 +906,9 @@ const isAnswer = (state: GameState, idea: Idea, mood: Reaction['mood']): boolean
   // The answer is given in public, so a secret campaign does not count.
   if (!idea.words && !idea.key.startsWith('war_')) return false;
   const aimed = idea.target === player;
+  if (idea.key === 'answer_campaign') return mood === 'angry' && aimed;
   return mood === 'pleased' ? aimed && (idea.kind === 'court' || idea.kind === 'invest')
-    : aimed && (idea.kind === 'pressure' || idea.kind === 'strike' || idea.kind === 'contest');
+    : aimed && (idea.kind === 'pressure' || idea.kind === 'strike' || idea.kind === 'contest' || idea.kind === 'campaign');
 };
 
 type Notice = Reaction & { memory: Memory };

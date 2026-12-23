@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GameEvt } from '../../src/game/events';
 import { filterOf, KIND_LABEL } from '../../src/features/feedback/kinds';
 import { knownLog } from '../../src/features/feedback/knownLog';
-import { toastsFrom } from '../../src/features/feedback/toastRules';
+import { dodge, toastsFrom } from '../../src/features/feedback/toastRules';
+import type { Box } from '../../src/features/feedback/toastRules';
+import { overlap } from '../../src/features/guide/place';
 import { play, POWERS } from '../news/play';
 
 // Whole matches are played here, which is slow on a busy machine.
@@ -70,5 +72,33 @@ describe('the log', () => {
     const project = evt('p', { ...rival, kind: 'project', data: { projectId: 'polar_cable', status: 'stage', paid: 2, stages: 4 } } as Partial<GameEvt>);
     const contest = evt('f', { ...rival, kind: 'flashpoint', data: { flashpointId: 'f', status: 'lead', winner: 'russia' } } as Partial<GameEvt>);
     expect(knownLog([project, contest], 'usa', () => null)).toEqual([project, contest]);
+  });
+});
+
+describe('where messages go', () => {
+  const inside = (a: Box, room: Box): boolean =>
+    a.left >= room.left && a.top >= room.top && a.left + a.width <= room.left + room.width && a.top + a.height <= room.top + room.height;
+
+  it('stay at home while the guide leaves room', () => {
+    const home = { left: 8, top: 150, width: 374, height: 54 };
+    expect(dodge(home, { left: 8, top: 98, width: 374, height: 640 }, [{ left: 45, top: 515, width: 300, height: 191 }])).toEqual({ left: 8, top: 150, free: true });
+  });
+
+  it.each([
+    ['390x844', { left: 8, top: 98, width: 374, height: 640 }, { left: 8, top: 150, width: 374, height: 54 }, 28],
+    ['1440x900', { left: 276, top: 66, width: 792, height: 758 }, { left: 728, top: 765, width: 340, height: 59 }, 28],
+    ['844x390', { left: 8, top: 66, width: 780, height: 250 }, { left: 8, top: 111, width: 338, height: 54 }, 0],
+  ])('never cover the card of the guide at %s, wherever it is', (_, room, home, step) => {
+    for (let left = room.left; left <= room.left + room.width - 300; left += 24) {
+      for (let top = room.top; top <= room.top + room.height - 180; top += step || 20) {
+        const card = { left, top, width: 300, height: 180 };
+        const spot = dodge(home, room, [card]);
+        const box = { ...home, ...spot };
+        // Only a card in the very middle of a phone on its side leaves no room, and then the message waits.
+        expect(spot.free).toBe(overlap(box, card) === 0);
+        if (step) expect(spot.free).toBe(true);
+        expect(inside(box, room)).toBe(true);
+      }
+    }
   });
 });

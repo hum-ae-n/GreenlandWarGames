@@ -1,16 +1,15 @@
-import { useEffect } from 'react';
-import { GameOver } from '../components/GameOver';
+import { Suspense, useEffect } from 'react';
 import { loadAutosave } from '../features/save/saveStore';
 import { difficultyOf } from '../game/difficulty';
 import type { NewMatch } from '../features/title';
 import { GameLayout } from './GameLayout';
 import { ModalHost } from './ModalHost';
+import { MatchEnd } from './slots';
 import { getAppState, loadSession, openPanel, quit, startMatch, useApp } from './store';
 import type { PanelId, Screen } from './store';
 
 /** What the title can ask for once the rules are here. */
-export const begin = ({ faction, seed, difficulty, guided }: NewMatch): void =>
-  startMatch(faction, seed, { difficulty, guided });
+export const begin = ({ faction, seed, ...options }: NewMatch): void => startMatch(faction, seed, options);
 
 export const show = (panel: PanelId): void => openPanel(panel);
 
@@ -24,10 +23,16 @@ export const resume = (): string | null => {
   return saved.status === 'none' ? 'There is no saved match to continue.' : saved.message;
 };
 
-/** The same power, seed and difficulty, without the guide. */
+/** The same power and rules, without the guide. A daily operation is only itself with its own seed. */
 const rematch = (seed: number): void => {
   const game = getAppState().session?.game;
-  if (game) startMatch(game.playerFaction, seed, { difficulty: difficultyOf(game) });
+  if (!game) return;
+  startMatch(game.playerFaction, seed, {
+    difficulty: difficultyOf(game),
+    modifiers: game.modifiers,
+    ladderRank: game.ladderRank,
+    daily: seed === game.rng?.seed ? game.daily : undefined,
+  });
 };
 
 interface GameProps {
@@ -46,7 +51,11 @@ export const Game: React.FC<GameProps> = ({ onScreen }) => {
   return (
     <>
       {screen === 'playing' && session && <GameLayout key={matchId} session={session} />}
-      {screen === 'over' && session && <GameOver session={session} onNewGame={quit} onRematch={rematch} />}
+      {screen === 'over' && session && (
+        <Suspense fallback={<div className="splash" role="status">The match is over…</div>}>
+          <MatchEnd key={matchId} session={session} onNewGame={quit} onRematch={rematch} />
+        </Suspense>
+      )}
       <ModalHost />
     </>
   );

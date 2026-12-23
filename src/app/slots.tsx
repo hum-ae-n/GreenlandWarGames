@@ -14,25 +14,39 @@ export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
 export { FlashpointCard, ProjectDone } from '../features/projects';
 export { GoalTray } from '../features/goals';
-export { Guide, replayGuide } from '../features/guide';
-export {
-  AchievementPopup, CrisisModal, DiscoveryPopup, EnvironmentalEventPopup, NuclearModal,
-} from '../components/CrisisModal';
+export { replayGuide } from '../features/guide/progress';
 
-// Every match needs these, but only once the first turn ends.
+// Every match needs these, but not for its first picture.
 const importBriefing = () => import('../features/briefing/TurnBriefing');
 const importFrontPage = () => import('../features/news/FrontPage');
 const importBattle = () => import('../components/BattleReportModal');
+const importCrisis = () => import('../components/CrisisModal');
 
-/** Fetches what the first End Turn will open, so that it does not have to wait. */
-export const preloadTurnEnd = (): void => {
+/** Fetches what the first orders and the first End Turn will open, so that they do not have to wait. */
+export const preloadDialogs = (): void => {
   // Only a head start: if this fails, the real request reports the problem.
-  Promise.all([importBriefing(), importFrontPage(), importBattle()]).catch(() => undefined);
+  Promise.all([importBriefing(), importFrontPage(), importBattle(), importCrisis()]).catch(() => undefined);
 };
 
+const importMatchEnd = () => import('./MatchEnd');
+
+/** Fetches the ending while the match is still running, so that it opens without a pause. */
+export const preloadMatchEnd = (): void => {
+  importMatchEnd().catch(() => undefined);
+};
+
+export const MatchEnd = lazy(() => importMatchEnd().then(m => ({ default: m.MatchEnd })));
+export const CareerPanel = lazy(() => import('../features/career').then(m => ({ default: m.CareerPanel })));
 export const TurnBriefing = lazy(() => importBriefing().then(m => ({ default: m.TurnBriefing })));
 export const FrontPage = lazy(() => importFrontPage().then(m => ({ default: m.FrontPage })));
 export const BattleReportModal = lazy(() => importBattle().then(m => ({ default: m.BattleReportModal })));
+export const CrisisModal = lazy(() => importCrisis().then(m => ({ default: m.CrisisModal })));
+export const NuclearModal = lazy(() => importCrisis().then(m => ({ default: m.NuclearModal })));
+export const DiscoveryPopup = lazy(() => importCrisis().then(m => ({ default: m.DiscoveryPopup })));
+export const EnvironmentalEventPopup = lazy(() => importCrisis().then(m => ({ default: m.EnvironmentalEventPopup })));
+export const AchievementPopup = lazy(() => importCrisis().then(m => ({ default: m.AchievementPopup })));
+export const Guide = lazy(() => import('../features/guide').then(m => ({ default: m.Guide })));
+export const Tutorial = lazy(() => import('../components/Tutorial').then(m => ({ default: m.Tutorial })));
 export const MilitaryPanel = lazy(() =>
   import('../components/MilitaryPanel').then(m => ({ default: m.MilitaryPanel })));
 export const EconomicsPanel = lazy(() =>

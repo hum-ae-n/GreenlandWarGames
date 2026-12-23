@@ -117,10 +117,8 @@
 .stat-chip small.is-up { color: var(--good); }
 .stat-chip small.is-down { color: var(--bad); }
 
-/* Changes rise from below the bar, so they never cover the number they belong to. The tag keeps them apart from the news running there. */
+/* A change is a tag inside its own figure; juice.css places it. */
 .stat-chip .juice-delta {
-  top: calc(100% + 16px);
-  padding: 3px 6px;
   border: 1px solid currentColor;
   border-radius: 4px;
   background: var(--bg-deep);

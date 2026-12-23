@@ -11,10 +11,12 @@ import './TitleScreen.css';
 
 const importNewGame = () => import('./NewGame');
 const importCredits = () => import('./Credits');
+const importDaily = () => import('./Daily');
 const NewGame = lazy(() => importNewGame().then(m => ({ default: m.NewGame })));
 const Credits = lazy(() => importCredits().then(m => ({ default: m.Credits })));
+const Daily = lazy(() => importDaily().then(m => ({ default: m.Daily })));
 
-type View = 'menu' | 'new' | 'credits';
+type View = 'menu' | 'new' | 'daily' | 'credits';
 
 const FACTION_NAMES = { usa: 'USA', russia: 'Russia', china: 'China', eu: 'EU' } as Partial<Record<string, string>>;
 
@@ -25,13 +27,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
   const first = useRef<HTMLButtonElement | null>(null);
   const newGame = useRef<HTMLButtonElement | null>(null);
   const credits = useRef<HTMLButtonElement>(null);
+  const daily = useRef<HTMLButtonElement>(null);
   const cameFrom = useRef<View>('menu');
   const started = useRef(false);
 
   useEffect(() => {
     // The next steps follow while the player looks at the menu.
     const timer = window.setTimeout(() => {
-      Promise.all([importNewGame(), importCredits()]).catch(() => undefined);
+      Promise.all([importNewGame(), importCredits(), importDaily()]).catch(() => undefined);
     }, 700);
     return () => window.clearTimeout(timer);
   }, []);
@@ -41,7 +44,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
       cameFrom.current = view;
       return;
     }
-    const back = cameFrom.current === 'new' ? newGame : cameFrom.current === 'credits' ? credits : first;
+    const back = { menu: first, new: newGame, daily, credits }[cameFrom.current];
     back.current?.focus({ preventScroll: true });
   }, [view]);
 
@@ -119,6 +122,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
               <Icon name="flag" size={22} />
               <span><strong>New Game</strong></span>
             </button>
+            <button
+              ref={daily}
+              type="button"
+              className="title-item"
+              onPointerEnter={() => void importDaily().catch(() => undefined)}
+              onClick={() => setView('daily')}
+            >
+              <Icon name="season" />Daily operation
+            </button>
+            <button type="button" className="title-item" onClick={() => onOpenPanel('career')}>
+              <Icon name="trophy" />Career
+            </button>
             <button type="button" className="title-item" onClick={() => onOpenPanel('save')}>
               <Icon name="save" />Saved games
             </button>
@@ -138,9 +153,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
 
       {view !== 'menu' && (
         <Suspense fallback={<p className="title-wait" role="status">One moment…</p>}>
-          {view === 'new'
-            ? <NewGame firstVisit={firstVisit} onStart={start} onBack={toMenu} />
-            : <Credits onBack={toMenu} />}
+          {view === 'new' && <NewGame firstVisit={firstVisit} onStart={start} onBack={toMenu} />}
+          {view === 'daily' && <Daily onStart={start} onBack={toMenu} />}
+          {view === 'credits' && <Credits onBack={toMenu} />}
         </Suspense>
       )}
     </main>

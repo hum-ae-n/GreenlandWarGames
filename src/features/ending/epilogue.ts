@@ -1,0 +1,455 @@
+import { spokenCrisis, spokenZone } from '../../app/leaderLines';
+import { ZONES } from '../../data/zones';
+import type { EndType, GameEvt, MatchOutcome } from '../../game/events';
+import { projectInfo } from '../../game/grandProjects';
+import { trackOf } from '../../game/history';
+import type { GameSession } from '../../game/session';
+import { newTreaties } from '../../game/state';
+import { TECH_TREE } from '../../game/technology';
+import { MAJOR_POWERS, endName, forceStrength, standings } from '../../game/victory';
+import type { FactionId, GameState } from '../../types/game';
+import { hash } from '../map/util';
+import { readingOf } from './reading';
+import type { Reading } from './types';
+import { count, nameOf, plural, several, upper } from './words';
+
+/** What a sentence says happened, for the tests to hold against the match itself. */
+export type Claim =
+  | { kind: 'end'; winner: FactionId | null; turn: number; value?: number; held?: number }
+  | { kind: 'ground'; by: FactionId; zoneId: string; turn: number; more: number }
+  | { kind: 'battle'; turn: number; attacker: FactionId; defender: FactionId; zoneId: string; won: boolean; lost: number; costliest: boolean }
+  | { kind: 'lead'; by: FactionId; from: FactionId | null; turn: number }
+  | { kind: 'vote'; by: FactionId; against: FactionId; zoneId: string; turn: number }
+  | { kind: 'project'; by: FactionId; projectId: string; turn: number; total: number }
+  | { kind: 'treaties'; by: FactionId; total: number }
+  | { kind: 'crisis'; crisisId: string; turn: number; choice: string }
+  | { kind: 'peak'; turn: number; legitimacy: number }
+  | { kind: 'fallen'; zoneId: string; turn: number; to: FactionId }
+  | { kind: 'ice'; from: number; to: number }
+  | { kind: 'holdings'; mine: number; theirs: number; of: FactionId | null }
+  | { kind: 'mood' };
+
+export interface Line {
+  text: string;
+  claim: Claim;
+}
+
+export interface Tale {
+  /** The word on the stamp. */
+  stamp: string;
+  headline: string;
+  /** Three to five sentences. The first says how it ended and who won. */
+  lines: Line[];
+}
+
+interface Told extends Line {
+  /** When it happened, for the order of the story. */
+  at: number;
+  weight: number;
+  topic: string;
+}
+
+/** The log keeps the last 500 events. Superlatives need all of them. */
+const logIsWhole = (log: GameEvt[]): boolean => log.length < 500;
+
+const zoneName = (id: string): string => spokenZone(ZONES[id]?.name ?? id);
+
+/** "you" and "your", or the name of a power. */
+const who = (game: GameState, f: FactionId, start = false): string =>
+  f === game.playerFaction ? (start ? 'You' : 'you') : nameOf(f, start);
+
+// ---------------------------------------------------------------- what happened
+
+const ground = (game: GameState, by: FactionId): Told[] => {
+  const mine = by === game.playerFaction;
+  for (const { turn, owners } of game.turnHistory ?? []) {
+    const [zoneId, ...more] = Object.keys(owners).filter(id => owners[id] === by && ZONES[id] && ZONES[id].controller !== by);
+    if (!zoneId) continue;
+    const what = `${zoneName(zoneId)}${more.length > 0 ? ` and ${several(more.length, 'more zone')}` : ''}`;
+    return [{
+      topic: 'ground', at: turn, weight: mine ? 34 : 22,
+      text: `By the end of turn ${turn} ${what} ${more.length > 0 ? 'were' : 'was'} ${mine ? 'yours' : `in the hands of ${nameOf(by)}`}, the first new ground ${mine ? 'you' : 'it'} kept.`,
+      claim: { kind: 'ground', by, zoneId, turn, more: more.length },
+    }];
+  }
+  return [];
+};
+
+const battles = (game: GameState, sides: FactionId[]): Told[] => {
+  const log = game.log ?? [];
+  const all = log.filter((e): e is GameEvt<'battle'> => e.kind === 'battle' && !!ZONES[e.data.zoneId]);
+  const cost = (e: GameEvt<'battle'>): number =>
+    e.data.losses.reduce((sum, l) => sum + l.damage + (l.destroyed ? 40 : 0), 0) + (e.data.captured ? 1 : 0);
+  const ranked = [...all].sort((a, b) => cost(b) - cost(a));
+  const evt = ranked.find(e => sides.includes(e.data.attacker) || sides.includes(e.data.defender));
+  if (!evt) return [];
+  const { attacker, defender, zoneId, success, captured, losses } = evt.data;
+  const lost = losses.filter(l => l.destroyed).length;
+  const costliest = logIsWhole(log) && evt === ranked[0] && ranked.length > 1 && cost(evt) > cost(ranked[1]);
+  const me = game.playerFaction;
+  const place = zoneName(zoneId);
+  const act = captured ? `took ${place} from ${who(game, defender)} by force`
+    : success ? `struck ${who(game, defender)} at ${place} and came off better`
+      : `attacked ${place} and ${attacker === me ? 'were' : 'was'} beaten back by ${who(game, defender)}`;
+  const tail = [
+    costliest ? 'the costliest battle of the match' : '',
+    lost > 0 ? `${count(lost)} ${lost === 1 ? 'unit was' : 'units were'} lost` : '',
+  ].filter(Boolean);
+  return [{
+    topic: 'battle', at: evt.turn, weight: 40 + (costliest ? 12 : 0) + (sides.length > 0 && (attacker === me || defender === me) ? 10 : 0),
+    text: `On turn ${evt.turn} ${who(game, attacker)} ${act}${costliest ? `, ${tail[0]}` : ''}${lost > 0 ? `${costliest ? ':' : ', and'} ${tail[tail.length - 1]}` : ''}.`,
+    claim: { kind: 'battle', turn: evt.turn, attacker, defender, zoneId, won: success, lost, costliest },
+  }];
+};
+
+/** The one major power strictly ahead of all others, or null. */
+const leaderOf = (points: Partial<Record<FactionId, number>>): FactionId | null => {
+  const [a, b] = MAJOR_POWERS.map(f => ({ f, n: points[f] ?? 0 })).sort((x, y) => y.n - x.n);
+  return a.n > b.n ? a.f : null;
+};
+
+const lead = (game: GameState): Told[] => {
+  const history = game.turnHistory ?? [];
+  const finals = Object.fromEntries(MAJOR_POWERS.map(f => [f, game.factions[f].victoryPoints]));
+  const by = leaderOf(finals);
+  if (!by || history.length < 3) return [];
+  let i = history.length - 1;
+  while (i >= 0 && leaderOf(history[i].points) === by) i--;
+  if (i === history.length - 1) return [];
+  const mine = by === game.playerFaction;
+  if (i < 0) {
+    // A save can begin its history late. Only a full one can say "from the first turn".
+    if (history[0].turn !== 1) return [];
+    return [{
+      topic: 'lead', at: 0, weight: 36,
+      text: `${who(game, by, true)} led on points at the end of every single turn.`,
+      claim: { kind: 'lead', by, from: null, turn: 1 },
+    }];
+  }
+  const from = leaderOf(history[i].points);
+  const { turn } = history[i + 1];
+  if (!from) return [];
+  return [{
+    topic: 'lead', at: turn, weight: mine || from === game.playerFaction ? 52 : 44,
+    text: `On turn ${turn} ${who(game, by)} overtook ${who(game, from)} on points and never gave the lead back.`,
+    claim: { kind: 'lead', by, from, turn },
+  }];
+};
+
+const votes = (game: GameState): Told[] => {
+  const won = (game.log ?? []).filter((e): e is GameEvt<'capture'> =>
+    e.kind === 'capture' && !!e.data.peaceful && !!e.data.previousOwner && e.actor !== 'world' && !!e.zoneId);
+  const me = game.playerFaction;
+  const evt = [...won].reverse().find(e => e.actor === me || e.data.previousOwner === me) ?? won[won.length - 1];
+  if (!evt) return [];
+  const by = evt.actor as FactionId;
+  const against = evt.data.previousOwner!;
+  return [{
+    topic: 'vote', at: evt.turn, weight: 48,
+    text: `On turn ${evt.turn} the people of ${zoneName(evt.zoneId!)} voted to leave ${who(game, against)} for ${who(game, by)}, and no shot was fired over it.`,
+    claim: { kind: 'vote', by, against, zoneId: evt.zoneId!, turn: evt.turn },
+  }];
+};
+
+const projects = (game: GameState, by: FactionId): Told[] => {
+  const done = (game.grandProjects ?? []).filter(p => p.owner === by && p.finishedTurn && projectInfo(p.id))
+    .sort((a, b) => b.finishedTurn! - a.finishedTurn! || projectInfo(b.id)!.points - projectInfo(a.id)!.points);
+  const [last] = done;
+  if (!last) return [];
+  const raw = projectInfo(last.id)!.name;
+  const name = raw.charAt(0).toLowerCase() + raw.slice(1);
+  const mine = by === game.playerFaction;
+  return [{
+    topic: 'project', at: last.finishedTurn!, weight: mine ? 42 : 30,
+    text: `${who(game, by, true)} finished the ${name} on turn ${last.finishedTurn}${done.length > 1 ? `, the last of ${count(done.length)} grand projects` : ''}.`,
+    claim: { kind: 'project', by, projectId: last.id, turn: last.finishedTurn!, total: done.length },
+  }];
+};
+
+const treaties = (game: GameState, by: FactionId): Told[] => {
+  const total = newTreaties(game, by);
+  if (total < 2) return [];
+  return [{
+    topic: 'treaties', at: game.turn - 0.5, weight: 26 + Math.min(12, total * 2),
+    text: `${upper(several(total, 'treaty', 'treaties'))} signed by ${who(game, by)} along the way ${total === 1 ? 'was' : 'were'} still in force at the end.`,
+    claim: { kind: 'treaties', by, total },
+  }];
+};
+
+const crisis = (game: GameState): Told[] => {
+  const log = game.log ?? [];
+  const done = log.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').pop();
+  if (!done) return [];
+  const opened = log.find((e): e is GameEvt<'crisis'> => e.kind === 'crisis' && e.actor === 'world' && e.data.crisisId === done.data.crisisId);
+  if (!opened) return [];
+  const what = spokenCrisis(opened.title);
+  const { rolled, success, choiceId, crisisId } = done.data;
+  const choice = rolled ? done.title.replace(/: it (worked|backfired)$/, '') : done.title.slice(opened.title.length + 2);
+  const text = choiceId === 'timeout'
+    ? `Your last crisis was ${what}, and on turn ${done.turn} its time ran out without an answer.`
+    : `Your last crisis was ${what}: you answered it on turn ${done.turn} with “${choice}”${rolled ? `, and it ${success ? 'worked' : 'backfired'}` : ''}.`;
+  return [{ topic: 'crisis', at: done.turn, weight: 30, text, claim: { kind: 'crisis', crisisId, turn: done.turn, choice } }];
+};
+
+const peak = (game: GameState): Told[] => {
+  const best = [...(game.turnHistory ?? [])].sort((a, b) => b.player.legitimacy - a.player.legitimacy)[0];
+  if (!best || best.player.legitimacy < 5) return [];
+  return [{
+    topic: 'peak', at: best.turn, weight: 60,
+    text: `At its best, on turn ${best.turn}, your legitimacy had stood at ${best.player.legitimacy}.`,
+    claim: { kind: 'peak', turn: best.turn, legitimacy: best.player.legitimacy },
+  }];
+};
+
+/** The last zone the player lost, when none is left. */
+const fallen = (game: GameState): Told[] => {
+  const me = game.playerFaction;
+  if (Object.values(game.zones).some(z => z.controller === me)) return [];
+  const evt = (game.log ?? []).filter((e): e is GameEvt<'capture'> => e.kind === 'capture' && e.data.previousOwner === me && !!e.zoneId && !!ZONES[e.zoneId]).pop();
+  if (!evt || evt.actor === 'world') return [];
+  return [{
+    topic: 'fallen', at: evt.turn + 0.2, weight: 70,
+    text: `Your last zone, ${zoneName(evt.zoneId!)}, went to ${nameOf(evt.actor)} on turn ${evt.turn}.`,
+    claim: { kind: 'fallen', zoneId: evt.zoneId!, turn: evt.turn, to: evt.actor },
+  }];
+};
+
+const ice = (game: GameState): Told[] => {
+  const first = game.turnHistory?.[0];
+  const to = Math.round(game.globalIceExtent);
+  if (!first || first.turn !== 1 || first.ice <= to) return [];
+  return [{
+    topic: 'ice', at: 0.5, weight: to === 0 ? 70 : 12,
+    text: `The ice stood at ${first.ice}% after the first turn and at ${to}% after the last.`,
+    claim: { kind: 'ice', from: first.ice, to },
+  }];
+};
+
+const holdings = (game: GameState, winner: FactionId | null): Told => {
+  const zones = (f: FactionId): number => Object.values(game.zones).filter(z => z.controller === f).length;
+  const me = game.playerFaction;
+  const of = winner && winner !== me ? winner : standings(game).find(row => row.faction !== me)!.faction;
+  const mine = zones(me);
+  const theirs = zones(of);
+  return {
+    topic: 'holdings', at: 99, weight: 4,
+    text: `When it was over you held ${several(mine, 'zone')} and ${nameOf(of)} held ${count(theirs)}.`,
+    claim: { kind: 'holdings', mine, theirs, of },
+  };
+};
+
+// ---------------------------------------------------------------- how it ended
+
+/** The number the ending rests on, measured at the end, and how many turns it was held. */
+export const proofOf = (session: GameSession, o: MatchOutcome): { value: number; held: number } => {
+  const { game, tech } = session;
+  const f = o.winner;
+  if (!f) return { value: 0, held: 0 };
+  const held = trackOf(game).streaks[f]?.[o.type] ?? 0;
+  switch (o.type) {
+    case 'hegemonic': return { value: Object.values(game.zones).filter(z => z.controller === f).length, held };
+    case 'economic': return { value: Math.round(trackOf(game).income[f] ?? 0), held };
+    case 'diplomatic': return { value: newTreaties(game, f), held };
+    case 'military': {
+      const rival = Math.max(...MAJOR_POWERS.filter(x => x !== f).map(x => forceStrength(game, x)));
+      return { value: Math.round((rival / Math.max(1, forceStrength(game, f))) * 100), held };
+    }
+    case 'scientific': return { value: tech.researched.filter(id => TECH_TREE[id]?.tier === 3).length, held };
+    default: return { value: o.margin, held };
+  }
+};
+
+type Opener = (x: { turn: number; you: string; them: string; value: number; held: number; quick: boolean; next: string }) => string;
+
+/** The first sentence: what ended the match, and who won it. */
+const OPENERS: Record<EndType, { mine: Opener; theirs: Opener }> = {
+  hegemonic: {
+    mine: x => `You won the Arctic for ${x.you} on turn ${x.turn}: ${several(x.value, 'zone')}, held for ${several(x.held, 'turn')}.`,
+    theirs: x => `${upper(x.them)} won on turn ${x.turn} with ${several(x.value, 'zone')}, held for ${several(x.held, 'turn')}${x.quick ? ', before the match had found its feet' : ''}.`,
+  },
+  economic: {
+    mine: x => `You won the match for ${x.you} on turn ${x.turn} without a last battle: ${x.value} economy a turn, more than any other major power for ${several(x.held, 'turn')}.`,
+    theirs: x => `${upper(x.them)} bought the Arctic on turn ${x.turn}, earning ${x.value} economy a turn, more than any other major power for ${several(x.held, 'turn')}.`,
+  },
+  diplomatic: {
+    mine: x => `You won the match for ${x.you} at a table on turn ${x.turn}, with ${several(x.value, 'new treaty', 'new treaties')} that held for ${several(x.held, 'turn')}.`,
+    theirs: x => `${upper(x.them)} won on turn ${x.turn} with ${several(x.value, 'new treaty', 'new treaties')} that held for ${several(x.held, 'turn')}, and the last seat was not yours.`,
+  },
+  military: {
+    mine: x => `You won the match for ${x.you} on turn ${x.turn}, when the strongest rival force stood at ${x.value}% of yours.`,
+    theirs: x => `${upper(x.them)} won on turn ${x.turn}, with no other major force above ${x.value}% of its own.`,
+  },
+  scientific: {
+    mine: x => `You won the match for ${x.you} on turn ${x.turn} with ${several(x.value, 'finished masterwork')} of climate science and the trust to use ${x.value === 1 ? 'it' : 'them'}.`,
+    theirs: x => `${upper(x.them)} won on turn ${x.turn} by knowing more about the ice than anyone else.`,
+  },
+  nobel_peace: {
+    mine: x => `You won the match for ${x.you} on turn ${x.turn} by keeping the peace with every major power for ${several(x.held, 'turn')}.`,
+    theirs: x => `${upper(x.them)} won on turn ${x.turn} by staying on good terms with every major power, you included, for ${several(x.held, 'turn')}.`,
+  },
+  points: {
+    mine: x => `You led ${x.you} to the top of the Arctic: after ${x.turn} turns it finished ${x.value === 0 ? `level with ${x.next} on points and won the tie` : `${plural(x.value, 'point')} ahead of ${x.next}`}.`,
+    theirs: x => `${upper(x.them)} led the Arctic when the count stopped after ${x.turn} turns, ${x.value === 0 ? `level with ${x.next} on points and ahead on the tie` : `${plural(x.value, 'point')} ahead of ${x.next}`}.`,
+  },
+  nuclear_apocalypse: { mine: () => '', theirs: x => `Nobody won: the match ended in nuclear war on turn ${x.turn}.` },
+  climate_catastrophe: { mine: () => '', theirs: x => `Nobody won: on turn ${x.turn} the last of the Arctic ice was gone.` },
+  regime_collapse: {
+    mine: () => '',
+    theirs: x => (x.quick
+      ? `Your government lasted ${several(x.turn, 'turn')} before its legitimacy ran out, and ${x.them} was left leading the Arctic.`
+      : `On turn ${x.turn} your government fell with its legitimacy at 0, and ${x.them} was left leading the Arctic.`),
+  },
+  total_defeat: {
+    mine: () => '',
+    theirs: x => (x.quick
+      ? `It took ${several(x.turn, 'turn')} to drive you out of the Arctic, and ${x.them} was left leading it.`
+      : `On turn ${x.turn} you had no zones and no forces left, and ${x.them} was left leading the Arctic.`),
+  },
+};
+
+/** The last sentence is about the feeling. It states nothing that could be untrue. */
+const CLOSERS: Record<EndType, { mine: readonly string[]; theirs: readonly string[] }> = {
+  hegemonic: {
+    mine: ['The ice has no opinion about flags, but it will be seeing a lot of yours.', 'Now somebody has to pay for all those lighthouses.'],
+    theirs: ['The charts are being reprinted, and you know which colour they ordered.', 'You will need permission to look at the sea.'],
+  },
+  economic: {
+    mine: ['The cranes work through the night, and for once nobody minds the noise.', 'History will call it strategy, and the accountants will call it Tuesday.'],
+    theirs: ['From your quay you can see their lights, and that is all the light you get.', 'They sent you a calendar from the new port. It is a very good calendar.'],
+  },
+  diplomatic: {
+    mine: ['Everybody went home with a pen.', 'It will take years to read what you signed, which is rather the point.'],
+    theirs: ['Somebody had kept a chair for you, and then somebody needed the chair.', 'You were sent a copy, for information.'],
+  },
+  military: {
+    mine: ['The best thing to be said for the fleet is that it can now stay at anchor.', 'It is very quiet out there, and it is your quiet.'],
+    theirs: ['Their searchlights pass over your harbour every nine seconds, to say good night.', 'It is very quiet out there, and the quiet is not yours.'],
+  },
+  scientific: {
+    mine: ['The ice was always going to tell its story to whoever sat still long enough.', 'It may yet be the only victory that everyone gets to keep.'],
+    theirs: ['They will publish it, and you will be allowed to quote them.', 'You can read all about it in their journal.'],
+  },
+  nobel_peace: {
+    mine: ['There is no monument to a war that did not happen, so the medal will have to do.', 'Peace makes a poor film and a very good ending.'],
+    theirs: ['You applauded with everyone else, and you nearly meant it.', 'Losing to good manners still counts as losing.'],
+  },
+  points: {
+    mine: ['Nobody will remember the sum, only who was standing next to it.', 'It was decided by arithmetic, which never asks how you felt about it.'],
+    theirs: ['The arithmetic is polite about it, and it does not round in your favour.', 'There is always another count, and it begins at zero.'],
+  },
+  nuclear_apocalypse: {
+    mine: [],
+    theirs: ['There is no one left to say whose fault it was.', 'The snow that falls now is not snow.', 'It was very quiet afterwards.'],
+  },
+  regime_collapse: {
+    mine: [],
+    theirs: ['Someone forgot to switch off the lamp in your office.', 'The crowd outside is singing, and they know all the words.', 'Your chair is still warm, and three people have already measured it.'],
+  },
+  total_defeat: {
+    mine: [],
+    theirs: ['The last flag was folded properly, which is more than anyone asked for.', 'The boat home had room for everybody, because there were so few of you.', 'Whoever is there now has found your coffee.'],
+  },
+  climate_catastrophe: {
+    mine: [],
+    theirs: ['Every flag in the Arctic now stands in the water.', 'You could sail straight across the pole today, and there is no reason to.', 'The race is over because the track has melted.'],
+  },
+};
+
+const HEADLINES: Record<EndType, { mine: (you: string) => string; theirs: (them: string) => string }> = {
+  hegemonic: { mine: () => 'The Arctic is yours', theirs: them => `The Arctic belongs to ${them}` },
+  economic: { mine: () => 'You own the night shift', theirs: them => `${upper(them)} bought the Arctic` },
+  diplomatic: { mine: () => 'The table is yours', theirs: them => `${upper(them)} holds the pen` },
+  military: { mine: () => 'Nobody dares', theirs: them => `Nobody dares cross ${them}` },
+  scientific: { mine: () => 'You read the ice', theirs: them => `${upper(them)} read the ice first` },
+  nobel_peace: { mine: () => 'You kept the peace', theirs: them => `The peace prize goes to ${them}` },
+  points: { mine: () => 'You lead the Arctic', theirs: them => `${upper(them)} leads the Arctic` },
+  nuclear_apocalypse: { mine: () => 'Nobody wins', theirs: () => 'Nobody wins' },
+  regime_collapse: { mine: () => 'Your government falls', theirs: () => 'Your government falls' },
+  total_defeat: { mine: () => 'Driven from the Arctic', theirs: () => 'Driven from the Arctic' },
+  climate_catastrophe: { mine: () => 'The ice is gone', theirs: () => 'The ice is gone' },
+};
+
+/** What each ending is about already. A second sentence on it would repeat the first. */
+const TOLD: Partial<Record<EndType, string[]>> = {
+  diplomatic: ['treaties'], points: ['holdings'], hegemonic: ['holdings'], total_defeat: ['holdings', 'treaties'],
+  climate_catastrophe: ['holdings'], nuclear_apocalypse: ['holdings', 'treaties'],
+};
+
+/** The story of this match in three to five sentences. The same match always gets the same words. */
+export const tell = (session: GameSession): Tale => {
+  const { game } = session;
+  const o = game.outcome!;
+  const me = game.playerFaction;
+  const reading: Reading = readingOf(o);
+  const side = reading.side === 'mine' ? 'mine' : 'theirs';
+  const seed = (game.rng?.seed ?? 0) + o.turn * 31;
+  const winner = o.winner;
+  const { value, held } = proofOf(session, o);
+
+  const first: Line = {
+    text: OPENERS[o.type][side]({
+      turn: o.turn, value, held, quick: o.turn <= 4,
+      you: nameOf(me), them: winner ? nameOf(winner) : 'nobody', next: o.runnerUp ? who(game, o.runnerUp) : 'the rest',
+    }),
+    claim: { kind: 'end', winner, turn: o.turn, value, held },
+  };
+
+  const cause = o.type === 'nuclear_apocalypse' && trackOf(game).nuclearWar?.cause;
+  const rival = winner && winner !== me ? winner : null;
+  const sides = [me, ...(rival ? [rival] : [])];
+  const known: Told[] = [
+    ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
+    ...crisis(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
+    ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),
+    holdings(game, winner),
+  ];
+  // Each topic once, the weightiest first, with a little luck so that two similar matches are not told alike.
+  const picked: Told[] = [];
+  const room = cause ? 2 : 3;
+  known
+    .filter(line => !TOLD[o.type]?.includes(line.topic))
+    .map((line, i) => ({ line, rank: line.weight + hash(seed, i) * 14 }))
+    .sort((a, b) => b.rank - a.rank)
+    .forEach(({ line }) => {
+      const spare = line.topic === 'holdings' && picked.length > 0;
+      if (picked.length < room && !spare && !picked.some(p => p.topic === line.topic)) picked.push(line);
+    });
+  picked.sort((a, b) => a.at - b.at);
+
+  const closers = CLOSERS[o.type][side];
+  return {
+    stamp: side === 'mine' ? 'Victory' : 'Defeat',
+    headline: HEADLINES[o.type][side](side === 'mine' ? nameOf(me) : winner ? nameOf(winner) : ''),
+    lines: [
+      first,
+      ...(cause ? [{ text: cause, claim: { kind: 'mood' } as Claim }] : []),
+      ...picked.map(({ text, claim }) => ({ text, claim })),
+      { text: closers[Math.floor(hash(seed, 77) * closers.length)], claim: { kind: 'mood' } },
+    ],
+  };
+};
+
+/** The words over each shot of the scene. Nothing in them that the match does not bear out. */
+export const captionsOf = (session: GameSession): string[] => {
+  const { game } = session;
+  const o = game.outcome!;
+  const { value, held } = proofOf(session, o);
+  const mine = readingOf(o).side === 'mine';
+  const them = o.winner ? nameOf(o.winner, true) : 'Nobody';
+  const turn = `Turn ${o.turn}`;
+  switch (o.type) {
+    case 'hegemonic': return [`${turn}.`, mine ? `${upper(several(value, 'zone'))} fly your flag.` : `${upper(several(value, 'zone'))} fly the flag of ${nameOf(o.winner!)}.`];
+    case 'economic': return [`${turn}. The night shift.`, `${value} economy a turn. ${mine ? 'No major power earns more.' : 'None of it is yours.'}`];
+    case 'diplomatic': return [`${turn}. The last signature.`, mine ? 'Everybody came.' : 'They began without you.'];
+    case 'military': return [`${turn}. The strongest rival force: ${value}% of ${mine ? 'yours' : 'theirs'}.`, mine ? 'Your fleet stays at anchor.' : `The fleet of ${nameOf(o.winner!)} lies off your coast.`];
+    case 'scientific': return [`${turn}. The ice, turn by turn.`, mine ? 'Someone had to read it.' : `${them} read it first.`];
+    case 'nobel_peace': return [`${turn}. ${upper(several(held, 'turn'))} of peace.`, mine ? 'The hall gets to its feet.' : 'A seat near the back.'];
+    case 'points': return [`${turn}. The last minute.`, 'The count, turn by turn.', mine ? 'First.' : `${them}.`];
+    case 'nuclear_apocalypse': return [`${turn}.`, '', ''];
+    case 'regime_collapse': return [`${turn}. Legitimacy: 0.`, 'Nobody picks up.'];
+    case 'total_defeat': return [`${turn}.`, 'No zones. No forces.'];
+    case 'climate_catastrophe': return [`${turn}.`, 'Ice: 0%.'];
+  }
+};
+
+export const endingName = (type: EndType): string => endName(type);

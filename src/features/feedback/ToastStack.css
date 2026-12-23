@@ -128,6 +128,10 @@
   to { opacity: 1; transform: none; }
 }
 
+.fb-toasts.is-moved .fb-toast { animation-name: fb-toast-fade; }
+@keyframes fb-toast-fade { from { opacity: 0; } }
+
+.fb-toasts.fb-still.is-moved .fb-toast,
 .fb-still .fb-toast { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {

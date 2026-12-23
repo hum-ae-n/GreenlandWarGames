@@ -7,11 +7,13 @@ import { checkOpportunity, dropOvertaken, takeOpportunity } from '../opportuniti
 import {
   checkBuild, checkMove, checkOperation, performBuild, performMove, performOperation,
 } from '../operations';
-import { cancelResearch, startResearch, TECH_TREE } from '../technology';
+import { banned } from '../modifiers';
+import { cancelResearch, startResearch, TECH_TREE, turnsToResearch } from '../technology';
 import { resolveTurn } from '../turns';
 import { fundProject, grandProjectCost, checkFunding } from '../grandProjects';
 import { applyCrisisChoice, checkDeferral, crisisPending, deferCrisis } from './crisis';
 import { resolveNuclear } from './nuclear';
+import { answerCampaigns, checkAnswer, checkCampaign, runCampaign } from '../support';
 import { settleMatch } from '../victory';
 import { checkZoneAction, performZoneAction } from '../zoneActions';
 import {
@@ -93,12 +95,13 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
     check: (session, c) => checkResearch(session, c.techId),
     perform: (session, c) => {
       const item = TECH_TREE[c.techId];
+      const turns = turnsToResearch(session.game, item);
       startResearch(session.game, session.tech, c.techId);
       if (emitted(session, 'research')) return;
       emit(session.game, {
         kind: 'research', actor: session.game.playerFaction, importance: 2,
         title: `Research begins: ${item.name}`,
-        text: `Ready in ${item.cost.turnsToResearch} turns. Paid ${
+        text: `Ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}. Paid ${
           describeCost({ ap: 0, ip: item.cost.influencePoints, eo: item.cost.economicOutput })}.`,
         data: { techId: c.techId, status: 'started' },
       });
@@ -151,6 +154,14 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
     check: ({ game }) => checkDeferral(game),
     perform: ({ game }) => deferCrisis(game),
   },
+  campaign: {
+    check: ({ game }, c) => checkCampaign(game, game.playerFaction, c.zoneId),
+    perform: ({ game }, c) => runCampaign(game, game.playerFaction, c.zoneId),
+  },
+  answer_campaign: {
+    check: ({ game }, c) => checkAnswer(game, game.playerFaction, c.zoneId),
+    perform: ({ game }, c) => answerCampaigns(game, game.playerFaction, c.zoneId),
+  },
   end_turn: {
     check: ({ game }) => {
       if (game.nuclearPrompt) return refuse(FREE, 'Decide on the nuclear alert first.');
@@ -165,10 +176,34 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
 const handlerFor = (command: GameCommand): Handler<GameCommand> =>
   HANDLERS[command.type] as unknown as Handler<GameCommand>;
 
+/** The id a match modifier or ladder rule knows this order by, or null when no rule can forbid it. */
+const ruleId = (command: GameCommand): string | null => {
+  switch (command.type) {
+    case 'zone_action':
+    case 'policy': return command.actionId;
+    case 'operation': return command.operation;
+    case 'build_unit': return command.unitType;
+    case 'start_research': return 'research';
+    case 'campaign': return 'campaign';
+    case 'answer_campaign': return 'answer_campaign';
+    default: return null;
+  }
+};
+
+const forbidden = ({ game }: GameSession, command: GameCommand): string | null => {
+  const player = game.playerFaction;
+  // Only the step up is a nuclear order. Backing down is never forbidden.
+  if (command.type === 'resolve_nuclear') return command.choice === 'escalate' ? banned(game, player, 'nuclear') : null;
+  const id = ruleId(command);
+  return id && banned(game, player, id);
+};
+
 /** Cost, and whether it is allowed and why not. Changes nothing. */
 export const previewCommand = (session: GameSession, command: GameCommand): CommandPreview => {
   const preview = handlerFor(command).check(session, command);
-  return session.game.outcome ? refuse(preview.cost, 'The match is over.') : preview;
+  if (session.game.outcome) return refuse(preview.cost, 'The match is over.');
+  const rule = forbidden(session, command);
+  return rule ? refuse(preview.cost, rule) : preview;
 };
 
 /** Runs one order. The input session is never changed. */

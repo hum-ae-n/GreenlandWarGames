@@ -10,6 +10,7 @@ import {
   garrisonOf, isAlive, openResistance, setStrength, unitSpec,
 } from './military';
 import type { BattleReason, BattleSetup, HomeDefence, OperationStance, OperationType, UnitType } from './military';
+import { movePrice, operationPrice, unitPrice } from './modifiers';
 import { nextId } from './rng';
 import { RULES, canPay, isBlocked, pay } from './rules';
 import type { ActionCost } from './rules';
@@ -235,8 +236,8 @@ export const eligibleUnits = (
 
 // ---------------------------------------------------------------- operations
 
-const operationCost = (operation: OperationType): ActionCost => {
-  const { legitimacyCost } = OPERATION_SPECS[operation];
+const operationCost = (state: GameState, operation: OperationType): ActionCost => {
+  const legitimacyCost = operationPrice(state, OPERATION_SPECS[operation].legitimacyCost);
   return {
     ap: operation === 'invasion' ? RULES.invasionAp : RULES.operationAp,
     ...(legitimacyCost > 0 ? { legitimacy: legitimacyCost } : {}),
@@ -356,7 +357,7 @@ const forceProblem = (
  */
 export const checkOperation = (state: GameState, actor: FactionId, order: OperationOrder): OperationPreview => {
   const zone = state.zones[order.zoneId];
-  const cost = operationCost(order.operation);
+  const cost = operationCost(state, order.operation);
   if (!zone) {
     return {
       ok: false, reason: 'Unknown zone.', cost, odds: 0, factors: [], target: null, battle: false, tension: [], warnings: [],
@@ -531,7 +532,7 @@ export const previewOperation = (state: GameState, viewer: FactionId, order: Ope
         : null;
   if (unseen || !target) {
     return {
-      ok: false, reason: unseen ?? undefined, cost: operationCost(order.operation), odds: 0, factors: [], reasons: [],
+      ok: false, reason: unseen ?? undefined, cost: operationCost(state, order.operation), odds: 0, factors: [], reasons: [],
       target, battle: false, tension: [], warnings: [], known, losses: null, ...words,
     };
   }
@@ -872,7 +873,7 @@ const performNuclearAlert = (state: GameState, actor: FactionId, target: Faction
 
 export const checkBuild = (state: GameState, actor: FactionId, unitType: UnitType, zoneId: string): CommandPreview => {
   const spec = UNIT_SPECS[unitType];
-  const cost: ActionCost = { ap: RULES.buildAp, eo: spec.costEO, ip: spec.costIP };
+  const cost: ActionCost = { ap: RULES.buildAp, eo: unitPrice(state, spec.costEO), ip: spec.costIP };
   const zone = state.zones[zoneId];
   let reason: string | undefined;
   if (!zone) reason = 'Unknown zone.';
@@ -916,7 +917,7 @@ const entryProblem = (state: GameState, actor: FactionId, zoneId: string): strin
 };
 
 export const checkMove = (state: GameState, actor: FactionId, unitIds: string[], toZoneId: string): CommandPreview => {
-  const cost: ActionCost = { ap: RULES.moveAp };
+  const cost: ActionCost = { ap: movePrice(state, RULES.moveAp) };
   const units = findUnits(state, actor, unitIds);
   const problem = (): string | undefined => {
     if (units.length === 0) return 'Choose at least one unit.';
@@ -940,7 +941,7 @@ export const checkMove = (state: GameState, actor: FactionId, unitIds: string[],
 /** Mutates. Assumes checkMove passed. One action point moves the whole group. */
 export const performMove = (state: GameState, actor: FactionId, unitIds: string[], toZoneId: string): void => {
   const units = findUnits(state, actor, unitIds);
-  pay(state, actor, { ap: RULES.moveAp });
+  pay(state, actor, { ap: movePrice(state, RULES.moveAp) });
   units.forEach(markActed);
   relocate(state, actor, units, toZoneId);
   refreshBlockades(state);

@@ -1,6 +1,6 @@
 import { Suspense, forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { flashpointMarks, intentMarks, projectMarks } from '../features/map/objectiveMarks';
+import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../features/map/objectiveMarks';
 import type { MapHandle } from '../features/map/types';
 import { useBattlePending } from './usePlayback';
 import type { GameSession } from '../game/session';
@@ -65,7 +65,12 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   const held = useRef(game);
   if (!useBattlePending()) held.current = game;
   const objectives = useMemo(
-    () => ({ intents: intentMarks(game), projects: projectMarks(game), flashpoints: flashpointMarks(game) }),
+    () => ({
+      intents: intentMarks(game),
+      projects: projectMarks(game),
+      flashpoints: flashpointMarks(game),
+      supports: supportMarks(game),
+    }),
     [game],
   );
 

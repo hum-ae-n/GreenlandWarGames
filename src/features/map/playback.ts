@@ -1,5 +1,6 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
+import { SUPPORT } from '../../game/support';
 import { neighborsOf, pathBetween, zoneDistance } from '../../game/adjacency';
 import { isUntraced } from '../news/newsworthy';
 import type { UnitType } from '../../game/military';
@@ -302,6 +303,16 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'capture': {
         if (!zone || !actor) return;
         const from = e.data.previousOwner;
+        // Nobody fought for it: the people voted.
+        if (e.data.peaceful) {
+          const mine = from === me || actor === me;
+          add(e, i, [zone], mine ? 125 : 88, {
+            kind: 'move', steps: [[{ kind: 'vote', zoneId: zone, faction: actor, previousOwner: from }]],
+            caption: caption(state, actor, `wins the vote in ${name(zone)}${from ? ' from' : ''}`, from),
+            section: mine ? MY_BATTLES : sectionOf(actor), pace: mine ? 1 : 0.8,
+          }).owners.set(zone, actor);
+          return;
+        }
         const fx: RichEffect = { kind: 'capture', zoneId: zone, faction: actor, previousOwner: from, fromZoneId: e.data.fromZoneId };
         const text = caption(state, actor, `captures ${name(zone)}${from ? ' from' : ''}`, from);
         // A capture belongs to its own battle, even when other news came between the two.
@@ -450,6 +461,28 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
           kind: 'news', section: status === 'settled' ? PRIZES : WORLD, faction: lead ?? 'world',
           steps: [[{ kind: 'flashpoint', zoneId: zone, faction: lead, status }]],
           caption: fromTitle(state, e.actor, e.title),
+        });
+        return;
+      }
+      case 'support': {
+        const { status, by, against, support } = e.data;
+        // A vote is told by the change of hands, and an end without one by the log.
+        if (!zone || status === 'won' || status === 'faded') return;
+        const answered = status === 'answered';
+        const before = support + (answered ? SUPPORT.answer : -SUPPORT.gain);
+        const share = (n: number): number => Math.min(1, Math.max(0, n / SUPPORT.needed));
+        const fx: RichEffect = { kind: 'support', zoneId: zone, faction: by, from: share(before), to: share(support) };
+        const mine = by === me || against === me;
+        if (!mine) {
+          if (!answered) note(by, 'support', i, [zone], fx);
+          return;
+        }
+        // The player's own order has been seen when it was given.
+        if (actor === me) return;
+        add(e, i, [zone], answered ? 64 : 82 + support / 10, {
+          kind: 'move', steps: [[fx]],
+          caption: caption(state, answered ? against : by,
+            answered ? `answers your campaign in ${name(zone)}: ${Math.round(support)}%` : `wins support in ${name(zone)}, your zone: ${Math.round(support)}%`),
         });
         return;
       }

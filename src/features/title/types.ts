@@ -1,4 +1,5 @@
 import type { DifficultyId } from '../../game/difficulty';
+import type { ModifierId } from '../../game/modifiers';
 import type { FactionId } from '../../types/game';
 
 export interface NewMatch {
@@ -7,6 +8,10 @@ export interface NewMatch {
   seed?: number;
   /** The guided start. */
   guided: boolean;
+  modifiers?: ModifierId[];
+  ladderRank?: number;
+  /** The UTC date of a daily operation. */
+  daily?: string;
 }
 
 export interface SavedMatch {
@@ -16,7 +21,7 @@ export interface SavedMatch {
   date: string;
 }
 
-export type TitlePanel = 'settings' | 'save' | 'help';
+export type TitlePanel = 'settings' | 'save' | 'help' | 'career';
 
 export interface TitleScreenProps {
   /** The match Continue goes back to. Null when there is none. */

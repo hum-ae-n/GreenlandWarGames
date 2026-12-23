@@ -220,9 +220,35 @@
   }
 
   .shell__sheet-head { padding-top: 0; }
+  .shell__sheet .shell__section { padding-top: 4px; }
   .shell__sheet-head::before { display: none; }
 
   @keyframes sheet-in {
     from { transform: translateX(40%); opacity: 0; }
   }
+}
+
+/*
+ * A column with more to it than fits fades out at that edge. The amount follows the scroll position, so the fade is gone
+ * at either end, and a column that fits has none. An order bar that sticks to the bottom is an edge of its own.
+ */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+@supports (animation-timeline: scroll(self)) {
+  .shell__left > .world,
+  .shell__section {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self);
+  }
+
+  .shell__section:has(.mil-confirm) { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top)); }
+}
+
+@keyframes edge-fade {
+  0% { --fade-top: 0px; --fade-bottom: 44px; }
+  12% { --fade-top: 28px; }
+  88% { --fade-bottom: 44px; }
+  100% { --fade-top: 28px; --fade-bottom: 0px; }
 }

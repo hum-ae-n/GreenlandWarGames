@@ -14,12 +14,14 @@ import { updateGoals } from './goals';
 import { stepGrandProjects } from './grandProjects';
 import { eventsThisTurn, recordTurn, trackOf } from './history';
 import { closeOpportunities, offerOpportunities } from './opportunities';
-import { chooseIntents, ensureMinds, rememberTurn } from './rivalMind';
+import { stepModifiers } from './modifiers';
+import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rivalMind';
 import { RULES, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
+import { stepCampaigns } from './support';
 import { processResearch } from './technology';
-import { measurePlans } from './threats';
+import { dropLostPlans, measurePlans } from './threats';
 import { settleMatch, updateStreaks } from './victory';
 import { runWorldEvents } from './worldEvents';
 
@@ -147,8 +149,8 @@ const checkAchievements = (state: GameState): void => {
       const { attacker, defender, success } = evt.data;
       if ((attacker === player && success) || (defender === player && !success)) track.battlesWon++;
     } else if (evt.kind === 'capture') {
-      const { previousOwner } = evt.data;
-      if (evt.actor === player && previousOwner && previousOwner !== player && evt.zoneId && !track.captured.includes(evt.zoneId))
+      const { previousOwner, peaceful } = evt.data;
+      if (!peaceful && evt.actor === player && previousOwner && previousOwner !== player && evt.zoneId && !track.captured.includes(evt.zoneId))
         track.captured.push(evt.zoneId);
     } else if (evt.kind === 'tension' && LEVELS.indexOf(evt.data.to) >= 3 && !track.crisisWith.includes(evt.data.with)) {
       track.crisisWith.push(evt.data.with);
@@ -211,8 +213,12 @@ export const resolveTurn = (session: GameSession): void => {
   ensureMinds(state);
 
   runWorldEvents(state);
+  stepModifiers(state);
   runRivals(state);
   rememberTurn(state);
+  stepCampaigns(state);
+  rememberVotes(state);
+  dropLostPlans(state);
   stepFlashpoints(state);
   stepCrisis(state);
   rollDiscovery(state);

@@ -57,6 +57,11 @@
 .zone-order-plan .zone-order-name, .zone-order-plan .zone-icon { color: var(--bad); }
 .zone-order-plan:not(:disabled):hover { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--bg-raised)); }
 
+.zone-order-support { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.zone-order-support.is-answer { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.zone-order-support.is-answer .zone-icon { color: var(--warn); }
+.zone-order-support:disabled { border-color: var(--line); }
+
 .zone-pointless { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.35; color: var(--text-dim); }
 .zone-pointless b { font-weight: 600; }
 

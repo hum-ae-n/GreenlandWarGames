@@ -81,7 +81,7 @@ const Agendas: React.FC<{ view: RivalView; major: boolean }> = ({ view, major })
       ) : (
         <div className="dossier__agenda is-locked">
           <span className="dossier__tag"><Icon name="lock" size={14} />In secret</span>
-          <p>There is a second plan. Two intelligence reports on them reveal it.</p>
+          <p>There is a second plan. {view.reportsMissing === 1 ? 'One more intelligence report on them reveals it.' : 'Two intelligence reports on them reveal it.'}</p>
         </div>
       )}
     </Card>

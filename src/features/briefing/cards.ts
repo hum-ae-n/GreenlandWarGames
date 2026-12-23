@@ -4,6 +4,8 @@ import type { GameSession } from '../../game/session';
 import { ACHIEVEMENTS } from '../../game/drama';
 import { TECH_TREE } from '../../game/technology';
 import { grandProjectName } from '../../game/goals';
+import { campaignsAgainst, describeVote } from '../../game/support';
+import { RULES } from '../../game/rules';
 import type { IconName } from '../../ui/Icon';
 
 export interface BriefingCard {
@@ -61,12 +63,34 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
   const me = game.playerFaction;
   const cards: { card: BriefingCard; order: number }[] = [];
   const add = (order: number, card: BriefingCard): void => { cards.push({ order, card }); };
+  // A rival at work on the player's own people comes before all but the battles: it can still be answered.
+  const moved = new Set(events.filter(e => e.kind === 'support' && e.data.against === me).map(e => e.zoneId));
+  for (const campaign of game.outcome ? [] : campaignsAgainst(game, me)) {
+    if (!moved.has(campaign.zoneId)) continue;
+    const zone = game.zones[campaign.zoneId].name;
+    const rival = game.factions[campaign.by].shortName;
+    add(0.5, {
+      id: `campaign:${campaign.by}:${campaign.zoneId}`, tone: 'bad', icon: 'warning', label: `Campaign, ${zone}`,
+      title: campaign.support >= 50 ? `${rival} is winning over ${zone}` : `${rival} campaigns in ${zone}`,
+      text: `Support is ${Math.round(campaign.support)} of 100. ${describeVote(game, campaign)}.${game.turn <= RULES.maxTurns ? ' Answer it from the zone.' : ''}`,
+    });
+  }
   for (const evt of events) {
     switch (evt.kind) {
       case 'battle':
         if (evt.data.attacker === me || evt.data.defender === me)
           add(0, battleCard(evt, me, id => game.factions[id].shortName));
         break;
+      case 'capture': {
+        if (!evt.data.peaceful || (evt.actor !== me && evt.data.previousOwner !== me)) break;
+        const zone = ZONES[evt.zoneId ?? '']?.name ?? 'the High Arctic';
+        const won = evt.actor === me;
+        add(0, {
+          id: evt.id, tone: won ? 'good' : 'bad', icon: 'flag', label: `Vote, ${zone}`,
+          title: won ? `${zone} votes to join you` : `${zone} votes to leave you`, text: evt.text,
+        });
+        break;
+      }
       case 'discovery':
         if (evt.scope !== 'rival')
           add(1, { id: evt.id, tone: 'good', icon: 'minerals', label: 'Discovery', title: evt.title, text: evt.text });
@@ -132,7 +156,7 @@ export interface Note {
 
 const NOTE_ICONS: Partial<Record<GameEvt['kind'], IconName>> = {
   nuclear: 'nuclear', tension: 'handshake', goal: 'crown', income: 'coins', deal: 'handshake', opportunity: 'opportunity',
-  world: 'world', crisis: 'warning', capture: 'flag', flashpoint: 'flag', reaction: 'influence', intent: 'eye',
+  world: 'world', crisis: 'warning', capture: 'flag', flashpoint: 'flag', reaction: 'influence', intent: 'eye', support: 'influence',
 };
 
 /** Other results that touch the player and have no place of their own above: relations, alert level, the race to win, and what the rivals made of it. */
@@ -155,7 +179,8 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       case 'opportunity': return evt.data.status === 'offered';
       case 'world': return evt.target === me;
       // A zone lost or won without a battle, for example in a crisis.
-      case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId);
+      case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId) && !evt.data.peaceful;
+      case 'support': return evt.data.status === 'answered' && evt.data.by === me;
       default: return false;
     }
   };

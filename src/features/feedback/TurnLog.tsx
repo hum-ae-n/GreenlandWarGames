@@ -47,7 +47,7 @@ function Entry({ evt, onZoneFocus }: { evt: GameEvt; onZoneFocus?(zoneId: string
     <>
       <span className="fb-log-meta">
         <span className="fb-log-actor">{actorCode(evt)}</span>
-        <span>{KIND_LABEL[evt.kind]}</span>
+        <span>{evt.kind === 'capture' && evt.data.peaceful ? 'Vote' : KIND_LABEL[evt.kind]}</span>
         {zoneId && onZoneFocus && <span className="fb-log-show">Show on map</span>}
       </span>
       <span className="fb-log-title">{evt.title}</span>

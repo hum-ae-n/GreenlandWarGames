@@ -1,27 +1,34 @@
 // The three goals on show: one for this turn, one for the next few, one for the match.
 // Everything is read from the match as it stands, and only orders the player gives can complete a goal.
 import type { FactionId, GameState, Resources, TradeDealType } from '../types/game';
-import { checkPolicy, nextTreaty } from './actions';
-import { checkDeal, dealOdds } from './commands/deals';
-import { deltaParts, garrisonOf, joinList, relationOf } from './commands/effects';
+import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyById, policyCost } from './actions';
+import { checkDeal, checkLiftSanction, dealOdds } from './commands/deals';
+import { deltaParts, garrisonOf, joinList, refuse, relationOf } from './commands/effects';
+import { readinessCost } from './commands/nuclear';
+import { READINESS_NAMES, nuclearHeat } from './drama';
 import { TRADE_DEAL_TEMPLATES } from './economics';
 import { emit } from './events';
 import type { EndType, GameEvt } from './events';
 import { canContest, flashpointTurnsLeft, openFlashpoints } from './flashpoints';
 import type { Flashpoint } from './flashpoints';
-import { GRAND_PROJECTS, checkFunding, grandProjectViews } from './grandProjects';
-import { checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
+import { legitimacyForecast } from './forecast';
+import { GRAND_PROJECTS, checkFunding, grandProjectCost, grandProjectViews } from './grandProjects';
+import { UNIT_SPECS } from './military';
+import { banned, movePrice, unitPrice } from './modifiers';
+import { checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
 import { checkOpportunity, dropOvertaken, openOpportunities } from './opportunities';
 import { treatyOdds } from './reputation';
 import { RULES, apOf, canPay } from './rules';
-import type { GameSession } from './session';
+import type { ActionCost } from './rules';
+import type { CommandPreview, GameSession } from './session';
 import { createSession } from './session';
 import { addResources, newTreaties } from './state';
-import { TECH_TREE, getAvailableTechs } from './technology';
+import { SUPPORT, campaignOf, campaignOptions, checkCampaign } from './support';
+import { TECH_TREE, getAvailableTechs, turnsLeft, turnsToResearch } from './technology';
 import type { Technology } from './technology';
 import { claimableZones, threatsTo } from './threats';
-import { MAJOR_POWERS, goalProgress, leadingGoal, standings } from './victory';
-import type { GoalProgress, VictoryType } from './victory';
+import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, pointParts, standings } from './victory';
+import type { DefeatType, GoalProgress, PointSource, VictoryType } from './victory';
 import { canSee } from './visibility';
 import { checkZoneAction, zoneYield } from './zoneActions';
 
@@ -52,6 +59,10 @@ export type GoalTask =
   | { kind: 'learn'; techId: string }
   | { kind: 'harvest' }
   | { kind: 'reports' }
+  | { kind: 'campaign'; zoneId: string }
+  | { kind: 'vote'; zoneId: string; against: FactionId }
+  /** Stands in for the goal of this turn while the match is about to be lost. */
+  | { kind: 'survive'; threat: DefeatType }
   | { kind: 'match'; goal: VictoryType };
 
 export interface TrayGoal {
@@ -70,6 +81,12 @@ export interface TrayGoal {
   task: GoalTask;
   /** The first turn whose orders count. */
   fromTurn: number;
+  /** The panel where it is done, when the task alone does not say. */
+  place?: 'actions' | 'economy';
+  /** Set by trayGoals on a goal that is out of reach: what made it so, in a sentence about the player's own orders. */
+  reason?: string;
+  /** Set by trayGoals when this one stands in for a goal that went out of reach this turn. It pays no reward. */
+  insteadOf?: { title: string; reason: string };
   /**
    * 'done': reached, the reward comes when the turn ends. 'missed': it can no longer be done in time.
    * Worked out by trayGoals, never stored.
@@ -80,17 +97,28 @@ export interface TrayGoal {
 declare module '../types/game' {
   interface GameState {
     trayGoals?: TrayGoal[];
+    /** The next best goals for this turn, for when the first one goes out of reach. */
+    spareGoals?: TrayGoal[];
     /** Goals that have left the tray lately, so that they do not come straight back. */
     pastGoals?: { key: string; kind: GoalTask['kind']; turn: number }[];
   }
 }
 
-/** How close a power is to its nearest reachable victory. */
+/** Where one power stands. Points decide a match that nobody wins early, so they are the race. */
 export interface RaceLine {
   faction: FactionId;
-  goal: EndType;
-  /** 0-100. */
+  /** Points as counted at the end of the last turn, and one turn before that. */
+  points: number;
+  before: number | null;
+  /** What the orders of this turn have added so far. It is counted when the turn ends. */
+  pending: number;
+  /** Where the points come from as things stand, largest first. Rounded, without empty ones. */
+  parts: { source: PointSource; points: number }[];
+  /** 0-100: how far along the track it stands, pending points included. */
   percent: number;
+  /** The victory it is closest to and can still reach, how far it is (0-100), and where it stands with numbers. */
+  goal: EndType;
+  goalPercent: number;
   detail: string;
 }
 
@@ -112,7 +140,7 @@ export const grandProjectName = (id: string): string => {
 /** What a goal is about. Two goals with the same key are the same goal. */
 const keyOf = (task: GoalTask): string => {
   switch (task.kind) {
-    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': return `${task.kind}:${task.zoneId}`;
+    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': case 'vote': return `${task.kind}:${task.zoneId}`;
     case 'offer': return `offer:${task.offerId}`;
     case 'fund': case 'finish': return `${task.kind}:${task.projectId}`;
     case 'treaty': case 'calm': return `${task.kind}:${task.target}`;
@@ -121,6 +149,7 @@ const keyOf = (task: GoalTask): string => {
     case 'overtake': return `overtake:${task.rival}`;
     case 'learn': return `learn:${task.techId}`;
     case 'match': return `match:${task.goal}`;
+    case 'survive': return `survive:${task.threat}`;
     default: return task.kind;
   }
 };
@@ -128,7 +157,7 @@ const keyOf = (task: GoalTask): string => {
 /** The place, project or power it turns on. The two short goals never share one. */
 const subjectOf = (task: GoalTask): string => {
   switch (task.kind) {
-    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': return task.zoneId;
+    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': return task.zoneId;
     case 'fund': case 'finish': return task.projectId;
     case 'research': case 'learn': return 'laboratory';
     case 'treaty': case 'treaties': return 'treaty';
@@ -242,13 +271,18 @@ const progressOf = (session: GameSession, goal: TrayGoal): Progress => {
     case 'port': return once(deeds.some(e => e.kind === 'policy' && e.data.actionId === 'shipping_investment'));
     case 'yield': return once(usedZoneAction(deeds, ['extract', 'toll'], task.zoneId) > 0);
     case 'intel': return once(deeds.some(e => e.kind === 'intel' && e.zoneId === task.zoneId));
+    case 'campaign': return once(deeds.some(e => e.kind === 'support' && e.zoneId === task.zoneId && ['started', 'grew'].includes(e.data.status)));
+    case 'vote': {
+      const won = deeds.some(e => e.kind === 'support' && e.zoneId === task.zoneId && e.data.status === 'won');
+      return { have: won ? need : Math.min(need, Math.round(campaignOf(game, me(game), task.zoneId)?.support ?? 0)), need, done: won };
+    }
     case 'order': return once(deeds.some(e => ['zone_action', 'policy', 'intel', 'deal', 'build', 'move', 'battle', 'claim'].includes(e.kind)));
     case 'expand': return upTo(zonesWon(deeds), need);
     case 'treaties': return upTo(treatiesSigned(deeds), need);
     case 'harvest': return upTo(usedZoneAction(deeds, ['extract', 'toll']), need);
     case 'reports': return upTo(deeds.filter(e => e.kind === 'intel').length, need);
     case 'learn': return {
-      have: session.tech.researched.includes(task.techId) ? need : session.tech.currentResearch === task.techId ? session.tech.researchProgress : 0,
+      have: session.tech.researched.includes(task.techId) ? need : session.tech.currentResearch === task.techId ? need - turnsLeft(session.tech) : 0,
       need,
       done: deeds.some(e => e.kind === 'research' && e.data.status === 'completed' && e.data.techId === task.techId),
     };
@@ -272,7 +306,7 @@ const progressOf = (session: GameSession, goal: TrayGoal): Progress => {
       const other = pointsOf(game, task.rival);
       return { have: Math.max(0, Math.min(own, other + 1)), need: other + 1, done: own > other && scoring(deeds) };
     }
-    case 'match': return { have: goal.have, need, done: false };
+    case 'match': case 'survive': return { have: goal.have, need, done: false };
   }
 };
 
@@ -301,10 +335,16 @@ const possible = (session: GameSession, goal: TrayGoal): boolean => {
     case 'expand': return claimableZones(game, me(game)).length >= need - have && canSave(game, 'influencePoints', (need - have) * RULES.zoneActionCosts.claim.ip, turns);
     case 'treaties': return treatyPartners(game).length * turns >= need - have;
     case 'harvest': return ownZones(game).length > 0;
-    case 'reports': return true;
+    case 'reports': return !banned(game, me(game), 'intel');
+    case 'campaign': return checkCampaign(game, me(game), task.zoneId).ok;
+    case 'vote': {
+      const option = campaignOptions(game, me(game)).find(o => o.zoneId === task.zoneId);
+      return !!option && option.against === task.against && option.voteTurn <= due
+        && (option.orders === 0 || canSave(game, 'influencePoints', option.orders * (SUPPORT.cost.ip ?? 0), turns));
+    }
     case 'learn':
       return tech.currentResearch === task.techId
-        ? turns >= need - tech.researchProgress
+        ? turns >= turnsLeft(tech)
         : !tech.currentResearch && !tech.researched.includes(task.techId) && turns >= need && affordableTechs(session).some(t => t.id === task.techId);
     case 'finish': {
       const view = projectView(game, task.projectId);
@@ -316,7 +356,7 @@ const possible = (session: GameSession, goal: TrayGoal): boolean => {
     }
     case 'overtake': return pointsOf(game, task.rival) - pointsOf(game, me(game)) <= CATCHABLE;
     case 'capture': return game.zones[task.zoneId].controller === task.from;
-    case 'match': return true;
+    case 'match': case 'survive': return true;
   }
 };
 
@@ -458,6 +498,14 @@ const turnIdeas = (session: GameSession): Idea[] => {
     });
   }
 
+  const [campaign] = campaignOptions(game, player).filter(o => o.check.ok && o.voteTurn <= RULES.maxTurns);
+  if (campaign) ideas.push({
+    task: { kind: 'campaign', zoneId: campaign.zoneId }, value: campaign.support > 0 ? 79 + campaign.support / 20 : 56, zoneId: campaign.zoneId,
+    title: `Campaign for ${zoneName(game, campaign.zoneId)}`,
+    text: `${campaign.support > 0 ? `Support is ${Math.round(campaign.support)} of ${SUPPORT.needed}, and an order adds ${campaign.gain}`
+      : `Win over its people and the zone leaves ${nameOf(game, campaign.against)} by a vote`}. It could vote at the end of turn ${campaign.voteTurn}.`,
+  });
+
   const partner = treatyPartners(game)[0];
   if (partner) ideas.push({
     task: { kind: 'treaty', target: partner.target }, value: 50 + partner.chance / 20,
@@ -494,7 +542,7 @@ const turnIdeas = (session: GameSession): Idea[] => {
     text: `It is fully rested and pays ${full[0].amount} economy at once.`,
   });
 
-  const unknown = Object.values(game.zones)
+  const unknown = banned(game, player, 'intel') ? [] : Object.values(game.zones)
     .filter(z => z.controller && z.controller !== player && MAJOR_POWERS.includes(z.controller) && checkZoneAction(game, player, 'intel', z.id).ok)
     .sort((a, b) => Number(canSee(game, player, a.id)) - Number(canSee(game, player, b.id)) || zoneWorth(game, b.id) - zoneWorth(game, a.id));
   unknown.slice(0, 2).forEach((zone, i) => ideas.push({
@@ -585,6 +633,16 @@ const soonIdeas = (session: GameSession): Idea[] => {
     }
   }
 
+  const [vote] = campaignOptions(game, player).filter(o => o.voteTurn > game.turn && o.voteTurn <= RULES.maxTurns
+    && canSave(game, 'influencePoints', o.orders * (SUPPORT.cost.ip ?? 0), o.voteTurn - game.turn + 1));
+  if (vote) ideas.push({
+    task: { kind: 'vote', zoneId: vote.zoneId, against: vote.against }, value: vote.support > 0 ? 88 : 66, need: SUPPORT.needed, zoneId: vote.zoneId,
+    // One turn to spare, so that a single answer does not end it.
+    dueTurn: Math.min(RULES.maxTurns, vote.voteTurn + 1),
+    title: `Win the vote in ${zoneName(game, vote.zoneId)}`,
+    text: `${vote.orders === 0 ? 'Support is complete' : `${count(vote.orders, 'more campaign order')} can do it`}. The zone leaves ${nameOf(game, vote.against)} without a shot.`,
+  });
+
   const partners = treatyPartners(game);
   const sign = Math.min(2, turns, partners.length);
   if (sign > 0 && canSave(game, 'influencePoints', sign * 30, turns)) ideas.push({
@@ -594,11 +652,11 @@ const soonIdeas = (session: GameSession): Idea[] => {
   });
 
   if (!tech.currentResearch) {
-    const quick = affordableTechs(session).filter(t => t.cost.turnsToResearch <= turns)
+    const quick = affordableTechs(session).filter(t => turnsToResearch(game, t) <= turns)
       .sort((a, b) => b.tier - a.tier || a.id.localeCompare(b.id))[0];
     if (quick) ideas.push({
-      task: { kind: 'learn', techId: quick.id }, value: 55, need: quick.cost.turnsToResearch,
-      dueTurn: Math.min(RULES.maxTurns, game.turn + Math.max(2, quick.cost.turnsToResearch) - 1),
+      task: { kind: 'learn', techId: quick.id }, value: 55, need: turnsToResearch(game, quick),
+      dueTurn: Math.min(RULES.maxTurns, game.turn + Math.max(2, turnsToResearch(game, quick)) - 1),
       title: `Develop ${quick.name}`,
       text: `Start it this turn. ${quick.description.replace(/\.$/, '')}.`,
     });
@@ -612,6 +670,7 @@ const soonIdeas = (session: GameSession): Idea[] => {
       text: 'Rested zones pay double. Spread it over the map.',
     });
   }
+  // It stands at the end of the list even where reports are banned: then `possible` passes it over.
   ideas.push({
     task: { kind: 'reports' }, value: 10, need: Math.min(2, turns),
     title: `Gather ${count(Math.min(2, turns), 'intelligence report')}`,
@@ -697,7 +756,10 @@ const rewardFor = (state: GameState, span: 'turn' | 'soon'): Partial<Resources> 
   return influence ? { influencePoints: ip } : { economicOutput: eo };
 };
 
-const choose = (session: GameSession, span: 'turn' | 'soon', other: TrayGoal | undefined): TrayGoal => {
+/** How many goals wait in reserve for the turn. */
+const SPARES = 6;
+
+const choose = (session: GameSession, span: 'turn' | 'soon', other: TrayGoal | undefined): [TrayGoal, ...TrayGoal[]] => {
   const { game } = session;
   const past = game.pastGoals ?? [];
   const price = (idea: Idea): number => {
@@ -721,30 +783,40 @@ const choose = (session: GameSession, span: 'turn' | 'soon', other: TrayGoal | u
   const ranked = (span === 'turn' ? turnIdeas(session) : soonIdeas(session))
     .map(idea => ({ goal: make(idea), value: price(idea) }))
     .sort((a, b) => b.value - a.value);
-  return (ranked.find(r => possible(session, r.goal)) ?? ranked[ranked.length - 1]).goal;
+  const best = ranked.find(r => possible(session, r.goal)) ?? ranked[ranked.length - 1];
+  return [best.goal, ...ranked.filter(r => r !== best && r.value > 0).slice(0, SPARES).map(r => r.goal)];
 };
 
-const pick = (session: GameSession, kept: TrayGoal[] = []): TrayGoal[] => {
+interface Picked { goals: TrayGoal[]; spares: TrayGoal[] }
+
+const pick = (session: GameSession, kept: TrayGoal[] = []): Picked => {
   const keptSoon = kept.find(g => g.span === 'soon');
-  const turn = choose(session, 'turn', keptSoon);
-  return [turn, keptSoon ?? choose(session, 'soon', turn)];
+  const [turn, ...others] = choose(session, 'turn', keptSoon);
+  const goals = [turn, keptSoon ?? choose(session, 'soon', turn)[0]];
+  const spares = others.filter(g => subjectOf(g.task) !== subjectOf(goals[1].task)).map(goal => {
+    const spare = { ...goal };
+    delete spare.reward;
+    return spare;
+  });
+  return { goals, spares };
 };
 
 /** Nothing is stored before the first End Turn, and a match keeps the seed that made its opening. */
-let opening: { key: string; goals: TrayGoal[] } | null = null;
+let opening: ({ key: string } & Picked) | null = null;
 
-const openingGoals = ({ game }: GameSession): TrayGoal[] => {
+const openingGoals = ({ game }: GameSession): Picked => {
   const seed = game.rng?.seed ?? 1;
-  const key = `${game.playerFaction}:${seed}:${game.difficulty ?? ''}:${game.guided ?? ''}`;
+  const { difficulty, guided, modifiers, ladderRank } = game;
+  const key = [game.playerFaction, seed, difficulty, guided, modifiers, ladderRank].join(':');
   if (opening?.key !== key)
-    opening = { key, goals: pick(createSession(game.playerFaction, seed, { difficulty: game.difficulty, guided: game.guided })) };
-  return opening.goals;
+    opening = { key, ...pick(createSession(game.playerFaction, seed, { difficulty, guided, modifiers, ladderRank })) };
+  return opening;
 };
 
 /** The two short goals. Matches saved before there were any get theirs from the match as it stands. */
-const shortGoals = (session: GameSession): TrayGoal[] => {
-  const stored = session.game.trayGoals?.filter(g => g.span !== 'match' && g.task);
-  if (stored?.length === 2) return stored;
+const shortGoals = (session: GameSession): Picked => {
+  const goals = session.game.trayGoals?.filter(g => g.span !== 'match' && g.task);
+  if (goals?.length === 2) return { goals, spares: session.game.spareGoals ?? [] };
   return session.game.turn === 1 ? openingGoals(session) : pick(session);
 };
 
@@ -753,7 +825,7 @@ const texts = new WeakMap<GameState, Map<string, string>>();
 
 const textNow = (session: GameSession, goal: TrayGoal): string => {
   if (goal.task.kind === 'learn' && session.tech.currentResearch === goal.task.techId) {
-    const left = goal.need - session.tech.researchProgress;
+    const left = turnsLeft(session.tech);
     return `The work is under way: ${count(left, 'more turn')}. Cancelling it would lose the goal.`;
   }
   if (goal.span !== 'soon' || goal.fromTurn === session.game.turn) return goal.text;
@@ -762,21 +834,271 @@ const textNow = (session: GameSession, goal: TrayGoal): string => {
   return known.get(keyOf(goal.task)) ?? goal.text;
 };
 
-/** The three goals on show, with progress as of now. */
-export const trayGoals = (session: GameSession): TrayGoal[] => [
-  ...shortGoals(session).map((goal): TrayGoal => {
-    const { have, need, done } = progressOf(session, goal);
-    const waiting = !!session.game.activeCrisis || !!session.game.nuclearPrompt;
-    return { ...goal, text: textNow(session, goal), have, need, status: done ? 'done' : waiting || !tooLate(session, goal) ? 'open' : 'missed' };
-  }),
-  matchGoal(session),
-];
+/** The three goals on show, with progress as of now. Staying in the match comes before anything else. */
+export const trayGoals = (session: GameSession): TrayGoal[] => {
+  const { goals: [turn, soon], spares } = shortGoals(session);
+  return [survivalGoal(session) ?? shown(session, turn, spares), shown(session, soon, []), matchGoal(session)];
+};
+
+const shown = (session: GameSession, goal: TrayGoal, spares: TrayGoal[]): TrayGoal => {
+  const { have, need, done } = progressOf(session, goal);
+  const waiting = !!session.game.activeCrisis || !!session.game.nuclearPrompt;
+  const now: TrayGoal = { ...goal, text: textNow(session, goal), have, need, status: done ? 'done' : 'open' };
+  if (done || waiting || !tooLate(session, goal)) return now;
+  const reason = whyMissed(session, goal);
+  // One that is still open, or else one that has been done in the meantime.
+  const rows = spares.map(spare => ({ spare, ...progressOf(session, spare) }));
+  const next = rows.find(r => !r.done && possible(session, r.spare)) ?? rows.find(r => r.done);
+  if (!next) return { ...now, status: 'missed', reason };
+  return { ...next.spare, have: next.have, need: next.need, status: next.done ? 'done' : 'open', insteadOf: { title: goal.title, reason } };
+};
 
 /** Orders of this turn may have used up what the goal needs. Goals that run on have next turn as well. */
-const tooLate = (session: GameSession, goal: TrayGoal): boolean =>
-  goal.dueTurn === session.game.turn && !['contest', 'finish', 'learn', 'overtake'].includes(goal.task.kind)
-  && (apOf(session.game, me(session.game)) <= 0 ? goal.task.kind !== 'research' || !possible(session, goal)
-    : goal.span === 'turn' && !possible(session, goal));
+const tooLate = (session: GameSession, goal: TrayGoal): boolean => {
+  if (goal.dueTurn !== session.game.turn) return false;
+  if (goal.span === 'turn') return !possible(session, goal);
+  if (goal.task.kind === 'vote') return !possible(session, goal) && (campaignOf(session.game, me(session.game), goal.task.zoneId)?.support ?? 0) < SUPPORT.needed;
+  return !['contest', 'finish', 'learn', 'overtake'].includes(goal.task.kind) && apOf(session.game, me(session.game)) <= 0;
+};
+
+// --- Why a goal went out of reach ---
+
+/** One of the player's orders, as it reads after "on", and what it cost. */
+const orderOf = (state: GameState, e: GameEvt): { name: string; cost: ActionCost } | null => {
+  const place = e.zoneId ? zoneName(state, e.zoneId) : '';
+  const rival = e.target ? nameOf(state, e.target) : '';
+  switch (e.kind) {
+    case 'claim': return { name: `the claim to ${place}`, cost: RULES.zoneActionCosts.claim };
+    case 'project': return {
+      name: `the ${grandProjectName(e.data.projectId)}`, cost: grandProjectCost(state, me(state), e.data.projectId),
+    };
+    case 'build': {
+      const { costEO, costIP, name } = UNIT_SPECS[e.data.unitType];
+      return { name: `new ${lower(name)} in ${place}`, cost: { ap: RULES.buildAp, eo: unitPrice(state, costEO), ip: costIP } };
+    }
+    case 'move': return { name: `the move to ${place}`, cost: { ap: movePrice(state, RULES.moveAp) } };
+    case 'battle': return { name: `the attack on ${place}`, cost: { ap: RULES.operationAp, legitimacy: e.data.legitimacyCost } };
+    case 'support': return ['started', 'grew'].includes(e.data.status) ? { name: `the campaign in ${place}`, cost: SUPPORT.cost }
+      : e.data.status === 'answered' ? { name: `the answer in ${place}`, cost: SUPPORT.answerCost } : null;
+    case 'policy': {
+      const policy = policyById(e.data.actionId);
+      return policy ? {
+        name: policy.id === 'propose_treaty' ? `the treaty proposal to ${rival}` : `the order "${policy.name}"${rival ? ` on ${rival}` : ''}`,
+        cost: e.data.accepted ? policyCost(policy) : { ap: RULES.policyAp },
+      } : null;
+    }
+    case 'zone_action': {
+      const id = e.data.actionId;
+      const cost = (RULES.zoneActionCosts as Record<string, ActionCost>)[id] ?? { ap: RULES.operationAp };
+      return { name: `${ZONE_ORDERS[id] ?? 'the order'} in ${place}`, cost };
+    }
+    case 'intel': return { name: place ? `the report on ${place}` : `the report on ${rival}`, cost: RULES.zoneActionCosts.intel };
+    case 'deal': return { name: `the ${e.data.dealName}`, cost: { ap: RULES.dealAp } };
+    case 'sanction': return { name: `the ${e.data.sanctionName}`, cost: { ap: RULES.sanctionAp } };
+    case 'research': {
+      const tech = TECH_TREE[e.data.techId];
+      return e.data.status === 'started' ? { name: `the research into ${tech.name}`, cost: { ap: 0, ip: tech.cost.influencePoints, eo: tech.cost.economicOutput } } : null;
+    }
+    case 'opportunity': return {
+      name: `the offer "${e.title.split(': ')[0]}"`,
+      cost: { ap: 1, ip: costIn(e.text, 'influence'), eo: costIn(e.text, 'economy') },
+    };
+    default: return null;
+  }
+};
+
+const ZONE_ORDERS: Record<string, string> = {
+  explore: 'the survey', fortify: 'the fortress', extract: 'the extraction', toll: 'the tolls', negotiate: 'the talks', invest: 'the joint venture',
+  pressure: 'the pressure', patrol: 'the patrol', defense: 'the defence', evacuation: 'the withdrawal', blockade: 'the blockade',
+};
+
+/** An offer is gone once it is taken, and its report is what still knows the price. */
+const costIn = (text: string, resource: string): number =>
+  Number(new RegExp(`(\\d+) ${resource}`).exec(text.split(' It cost ')[1] ?? '')?.[1] ?? 0);
+
+/** What the rules say about the order that the goal asks for. */
+const verdictOn = ({ game, economy, tech }: GameSession, task: GoalTask): CommandPreview => {
+  const player = me(game);
+  switch (task.kind) {
+    case 'claim': case 'fortify': case 'intel': return checkZoneAction(game, player, task.kind, task.zoneId);
+    case 'yield': return checkZoneAction(game, player, 'extract', task.zoneId);
+    case 'guard': return checkZoneAction(game, player, 'fortify', task.zoneId);
+    case 'show': return checkZoneAction(game, player, game.zones[task.zoneId].controller === player ? 'fortify' : 'patrol', task.zoneId);
+    case 'fund': return { cost: grandProjectCost(game, player, task.projectId), ...checkFunding(game, player, task.projectId) };
+    case 'treaty': return checkPolicy(game, player, 'propose_treaty', task.target);
+    case 'calm': return checkPolicy(game, player, 'arctic_council_motion', task.target);
+    case 'deal': return checkDeal(game, economy, player, task.dealType, task.partner);
+    case 'port': return checkPolicy(game, player, 'shipping_investment');
+    case 'campaign': return checkCampaign(game, player, task.zoneId);
+    case 'offer': {
+      const offer = openOpportunities(game).find(o => o.id === task.offerId);
+      if (!offer) return refuse({ ap: 0 }, 'The offer no longer stands.');
+      const option = offer.options[0];
+      return checkOpportunity(game, offer.id, option.id);
+    }
+    case 'research': {
+      const [cheapest] = getAvailableTechs(tech).sort((a, b) =>
+        a.cost.influencePoints + a.cost.economicOutput - b.cost.influencePoints - b.cost.economicOutput);
+      if (!cheapest) return refuse({ ap: 0 }, 'There is nothing left to research.');
+      const cost = { ap: 0, ip: cheapest.cost.influencePoints, eo: cheapest.cost.economicOutput };
+      return { cost, ...canPay(game, player, cost) };
+    }
+    default: return refuse({ ap: 1 }, 'There is no way left to do it this turn.');
+  }
+};
+
+/** In plain words, what this turn's orders did to a goal: "You spent the influence on the research city." */
+const whyMissed = (session: GameSession, goal: TrayGoal): string => {
+  const { game } = session;
+  const orders = deedsSince(game, game.turn).flatMap(e => orderOf(game, e) ?? []);
+  const { cost, reason } = verdictOn(session, goal.task);
+  const { influencePoints, economicOutput } = resOf(game);
+  const short = (cost.ip ?? 0) > influencePoints ? 'ip' : (cost.eo ?? 0) > economicOutput ? 'eo' : null;
+  if (short) {
+    const spent = orders.filter(o => (o.cost[short] ?? 0) > 0).sort((a, b) => (b.cost[short] ?? 0) - (a.cost[short] ?? 0))[0];
+    const word = short === 'ip' ? 'influence' : 'economy';
+    const have = Math.floor(short === 'ip' ? influencePoints : economicOutput);
+    if (spent) return `You spent the ${word} on ${spent.name}. It needs ${cost[short]}, and ${have} is left.`;
+    return `It needs ${cost[short]} ${word}, and you have ${have}.`;
+  }
+  if (apOf(game, me(game)) < Math.max(1, cost.ap)) {
+    const last = orders.filter(o => o.cost.ap > 0).pop();
+    return last ? `Your last action went to ${last.name}.` : 'You have no actions left this turn.';
+  }
+  return reason ?? 'There is no way left to do it this turn.';
+};
+
+// --- Survival ---
+
+/** From here on dangerLevels means that the match may be lost soon. The World column uses the same line. */
+const ALARM = 75;
+/** The legitimacy at which that alarm goes off. */
+const SAFE_LEGITIMACY = 16;
+
+interface Help { value: number; text: string; zoneId?: string; place?: TrayGoal['place'] }
+
+const bestOf = (helps: Help[]): Help | undefined => [...helps].sort((a, b) => b.value - a.value)[0];
+
+const heatOf = (state: GameState, faction: FactionId): number =>
+  ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'].indexOf(relationOf(state, me(state), faction)?.tensionLevel ?? 'cooperation') * 50
+  + (relationOf(state, me(state), faction)?.tensionValue ?? 0);
+
+/** Everyone but the player, coolest relations first. */
+const others = (state: GameState): FactionId[] =>
+  state.relations.filter(r => r.factions.includes(me(state))).map(r => r.factions.find(f => f !== me(state))!)
+    .sort((a, b) => heatOf(state, a) - heatOf(state, b));
+
+/** Every order that is open now and brings legitimacy. */
+const standingHelps = ({ game, economy }: GameSession): Help[] => {
+  const player = me(game);
+  const cool = others(game);
+  const hot = [...cool].reverse();
+  const policy = (id: keyof typeof STANDING, targets: FactionId[]): Help[] => {
+    const target = targets.find(f => checkPolicy(game, player, id, f).ok);
+    return target ? [{
+      value: STANDING[id], place: 'actions',
+      text: `${id === 'arctic_council_motion' ? 'an Arctic Council motion on' : 'a diplomatic protest against'} ${nameOf(game, target)} gives +${STANDING[id]}`,
+    }] : [];
+  };
+  const inZones = (id: 'patrol' | 'negotiate', gain: number, owners: FactionId[], words: string): Help[] => {
+    const zone = owners.flatMap(f => Object.values(game.zones).filter(z => z.controller === f)).find(z => checkZoneAction(game, player, id, z.id).ok);
+    return zone ? [{ value: gain, zoneId: zone.id, text: `${words} ${zone.name} give${id === 'patrol' ? 's' : ''} +${gain}` }] : [];
+  };
+  const offers = openOpportunities(game).flatMap(offer => offer.options.flatMap((option): Help[] => {
+    const gain = option.effects.reduce((sum, e) => sum + (e.kind === 'gain' && !e.who ? e.delta.legitimacy ?? 0 : 0), 0) - (option.cost.legitimacy ?? 0);
+    return gain > 0 && checkOpportunity(game, offer.id, option.id).ok
+      ? [{ value: gain, place: 'actions', text: `the offer "${offer.title}" gives +${gain}` }] : [];
+  }));
+  const sanctions = economy.activeSanctions
+    .filter(s => s.worldReaction === 'opposed' && checkLiftSanction(game, economy, player, s.id).ok)
+    .map((s): Help => ({ value: 3, place: 'economy', text: `lifting the ${s.name} saves you the legitimacy it costs every turn` }));
+  return [
+    ...offers, ...policy('arctic_council_motion', hot), ...sanctions, ...policy('diplomatic_protest', cool),
+    ...inZones('patrol', 2, cool, 'a patrol in'), ...inZones('negotiate', 1, hot, 'talks in'),
+  ];
+};
+
+/** Every order that is open now and takes tension out of the relation that keeps the missiles ready. */
+const calmingHelps = ({ game }: GameSession, rival: FactionId): Help[] => {
+  const player = me(game);
+  const name = nameOf(game, rival);
+  const zone = Object.values(game.zones).find(z => z.controller === rival && checkZoneAction(game, player, 'negotiate', z.id).ok);
+  return [
+    ...(checkPolicy(game, player, 'propose_treaty', rival).ok ? [{
+      value: (-TREATY_TENSION * treatyOdds(game, player, rival).chance) / 100, place: 'actions' as const,
+      text: `propose a treaty to ${name}, with ${treatyOdds(game, player, rival).chance}% odds`,
+    }] : []),
+    // Talks in a zone calm a little more than a motion, and never fail either.
+    ...(zone ? [{ value: 10, zoneId: zone.id, text: `negotiate with ${name} in ${zone.name}` }] : []),
+    ...(checkPolicy(game, player, 'arctic_council_motion', rival).ok
+      ? [{ value: -COUNCIL_TENSION, place: 'actions' as const, text: `take ${name} to the Arctic Council` }] : []),
+  ];
+};
+
+const footholdHelps = ({ game }: GameSession): Help[] => {
+  const player = me(game);
+  const claim = claimableZones(game, player).find(id => checkZoneAction(game, player, 'claim', id).ok);
+  const [home] = ownZones(game);
+  return [
+    ...(claim ? [{ value: 3, zoneId: claim, text: `claim ${zoneName(game, claim)}` }] : []),
+    ...(home && checkBuild(game, player, 'ground_forces', home).ok
+      ? [{ value: 2, zoneId: home, text: `build ground forces in ${zoneName(game, home)}` }] : []),
+    ...(home && checkZoneAction(game, player, 'fortify', home).ok ? [{ value: 1, zoneId: home, text: `fortify ${zoneName(game, home)}` }] : []),
+  ];
+};
+
+/** What has to be done before anything else, when the match could be lost within a turn or two. */
+const survivalGoal = (session: GameSession): TrayGoal | null => {
+  const { game } = session;
+  const { legitimacy } = resOf(game);
+  // Far from the line a single quiet turn cannot bring a government down.
+  const after = legitimacy <= 40 ? legitimacyForecast(session) : legitimacy;
+  const [worst] = dangerLevels(game)
+    .map(d => (d.type === 'regime_collapse' && after <= 0 ? { ...d, danger: 100 } : d))
+    .filter(d => d.danger >= ALARM).sort((a, b) => b.danger - a.danger);
+  if (!worst || game.outcome) return null;
+
+  const noActions = apOf(game, me(game)) <= 0;
+  const advise = (help: Help | undefined, none: string): string =>
+    help ? `Best now: ${help.text}.` : noActions ? 'You have no actions left this turn.' : none;
+  const goal = (title: string, text: string, help?: Help, have = 0, need = 1): TrayGoal => ({
+    id: `t${game.turn}:survive:${worst.type}`, span: 'turn', title, text, have, need, dueTurn: game.turn, fromTurn: game.turn,
+    task: { kind: 'survive', threat: worst.type }, status: 'open',
+    ...(help?.zoneId ? { zoneId: help.zoneId } : {}), ...(help?.place ? { place: help.place } : {}),
+  });
+
+  switch (worst.type) {
+    case 'regime_collapse': {
+      const help = bestOf(standingHelps(session));
+      const now = Math.floor(legitimacy);
+      const outlook = after <= 0 ? `Legitimacy is ${now}%. It reaches 0 when this turn ends, and your government falls.`
+        : `Legitimacy is ${now}%, and at 0 your government falls.`;
+      const upkeep = readinessCost(game.nuclearReadiness);
+      return goal('Save your government', [
+        outlook,
+        upkeep > 0 ? `${READINESS_NAMES[game.nuclearReadiness]} costs you ${upkeep} a turn.` : '',
+        advise(help, after > legitimacy ? 'No order raises it now, but it recovers a little by itself. Avoid anything that costs legitimacy.'
+          : 'No order you can pay for raises it now. Avoid anything that costs legitimacy.'),
+      ].filter(Boolean).join(' '), help, now, Math.max(now + 1, SAFE_LEGITIMACY));
+    }
+    case 'nuclear_apocalypse': {
+      const { rival } = nuclearHeat(game);
+      const help = rival ? bestOf(calmingHelps(session, rival)) : undefined;
+      return goal('Step back from nuclear war', `${READINESS_NAMES[game.nuclearReadiness]}${rival ? `, because of ${nameOf(game, rival)}` : ''}. ${
+        game.nuclearReadiness === 'defcon1' ? 'Waiting here can end the match for everyone.' : 'One step more and any turn can end the match for everyone.'} ${
+        advise(help, 'No order calms things now. Give none that adds tension.')}`, help);
+    }
+    case 'total_defeat': {
+      const help = bestOf(footholdHelps(session));
+      return goal('Keep your foothold in the Arctic', `You have ${worst.detail}. Without either the match is lost. ${
+        advise(help, 'You can afford nothing that helps. Keep what you have out of battle.')}`, help);
+    }
+    case 'climate_catastrophe': {
+      const match = matchGoal(session);
+      return goal('Win before the ice is gone', `${worst.detail}. At 0% nobody wins, and no order stops the melt. Your quickest way: ${lower(match.title)}.`);
+    }
+  }
+};
 
 // --- The end of a turn ---
 
@@ -817,7 +1139,7 @@ const nextTurnOf = (session: GameSession): GameSession => {
 export const updateGoals = (session: GameSession): void => {
   const { game } = session;
   if (game.outcome) return;
-  const current = shortGoals(session);
+  const current = shortGoals(session).goals;
   const next = nextTurnOf(session);
   const past = (game.pastGoals ?? []).filter(p => game.turn - p.turn < REST_TURNS);
   const kept: TrayGoal[] = [];
@@ -849,18 +1171,61 @@ export const updateGoals = (session: GameSession): void => {
   game.pastGoals = past;
   // The match ends here on the last turn, and nothing can be aimed at any more.
   if (game.turn >= RULES.maxTurns) return;
-  game.trayGoals = pick({ ...next, game: { ...next.game, pastGoals: past.map(p => ({ ...p })) } }, kept);
+  const { goals, spares } = pick({ ...next, game: { ...next.game, pastGoals: past.map(p => ({ ...p })) } }, kept);
+  game.trayGoals = goals;
+  game.spareGoals = spares;
 };
 
 // --- The race ---
 
-/** The four major powers, closest to winning first. */
+/** Points that usually win a match. The track is at least this long, so that nobody starts at the finish. */
+const USUAL_WIN = 600;
+
+const live = (state: GameState, faction: FactionId): number =>
+  Math.round(Object.values(pointParts(state, faction)).reduce((sum, n) => sum + n, 0));
+
+/** The four great powers in the order of the points table. */
 export const victoryRace = (session: GameSession): RaceLine[] => {
-  const table = standings(session.game).map(row => row.faction);
-  return MAJOR_POWERS
-    .map((faction): RaceLine => {
-      const goal = leadingGoal(goalProgress(session, faction));
-      return { faction, goal: goal.type, percent: goal.progress, detail: goal.detail };
-    })
-    .sort((a, b) => b.percent - a.percent || table.indexOf(a.faction) - table.indexOf(b.faction));
+  const { game } = session;
+  const table = standings(game);
+  const track = Math.max(USUAL_WIN, ...table.map(row => Math.max(row.points, live(game, row.faction)) / 0.94));
+  const last = game.turnHistory?.[game.turnHistory.length - 2];
+  return table.map(({ faction, points }): RaceLine => {
+    const goal = leadingGoal(goalProgress(session, faction));
+    const now = live(game, faction);
+    return {
+      faction, points, before: last?.points[faction] ?? null, pending: now - points,
+      parts: (Object.entries(pointParts(game, faction)) as [PointSource, number][])
+        .map(([source, n]) => ({ source, points: Math.round(n) })).filter(p => p.points > 0).sort((a, b) => b.points - a.points),
+      percent: Math.max(0, Math.min(100, Math.round((now / track) * 1000) / 10)),
+      goal: goal.type, goalPercent: goal.progress, detail: goal.detail,
+    };
+  });
+};
+
+const SOURCES: Record<PointSource, string> = {
+  zones: 'zones', treaties: 'treaties', projects: 'grand projects', contests: 'contested zones', standing: 'influence and legitimacy',
+};
+
+/** Who leads, by how much, and what makes the difference. For the player's eyes: the other side is always "you" when it can be. */
+export const raceSummary = (session: GameSession): { title: string; text: string } => {
+  const { game } = session;
+  const race = victoryRace(session);
+  const player = me(game);
+  const [first, second] = race;
+  const leading = first.faction === player;
+  const other = leading ? second : race.find(row => row.faction === player)!;
+  const gap = first.points - other.points;
+  const name = nameOf(game, first.faction);
+  const partOf = (row: RaceLine, source: PointSource): number => row.parts.find(p => p.source === source)?.points ?? 0;
+  const [why] = (Object.keys(SOURCES) as PointSource[])
+    .map(source => ({ source, own: partOf(first, source), theirs: partOf(other, source) }))
+    .sort((a, b) => (b.own - b.theirs) - (a.own - a.theirs));
+  return {
+    title: gap === 0 ? `${leading ? `You and ${nameOf(game, other.faction)}` : `You and ${name}`} are level on points`
+      : leading ? `You lead by ${count(gap, 'point')}` : `${name} leads you by ${count(gap, 'point')}`,
+    text: why.own > why.theirs
+      ? `${leading ? 'Your' : 'Its'} ${SOURCES[why.source]} make the difference: ${why.own} points against ${leading ? `the ${why.theirs} of ${nameOf(game, other.faction)}` : `your ${why.theirs}`}.`
+      : 'Nothing sets the two of you apart.',
+  };
 };

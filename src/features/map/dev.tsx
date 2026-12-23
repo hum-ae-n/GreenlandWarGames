@@ -55,6 +55,8 @@ const EFFECTS: Record<string, RichEffect> = {
   prizeOpen: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: null, status: 'opened' },
   prizeLead: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: 'russia', status: 'lead' },
   prizeWon: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: 'usa', status: 'settled' },
+  support: { kind: 'support', zoneId: 'kara', faction: 'china', from: 0.35, to: 0.7 },
+  vote: { kind: 'vote', zoneId: 'kara', faction: 'china', previousOwner: 'russia' },
   muster: {
     kind: 'muster', zoneId: 'chukchi_ru', faction: 'usa', defender: 'russia', operation: 'invasion',
     routes: [{ path: ['alaska', 'bering_us', 'chukchi_ru'], units: ['surface_fleet', 'ground_forces'] }, { path: ['nsr_east', 'chukchi_ru'], units: ['aircraft'] }],
@@ -90,7 +92,7 @@ const demoTurn = (): GameEvt[] => [
   evt<'income'>(10, { kind: 'income', actor: 'usa', title: 'Income: +61 economy, +15 influence', data: { delta: {} } }),
 ];
 
-const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'projects' | 'flashpoints'> = query.has('marks') ? {
+const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'projects' | 'flashpoints' | 'supports'> = query.has('marks') ? {
   claimable: ['north_pole', 'high_arctic_west'],
   threatened: [{ zoneId: 'alaska', by: 'russia', level: 'danger' }, { zoneId: 'beaufort_us', by: 'canada', level: 'watch' }],
   intents: [
@@ -104,6 +106,10 @@ const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'proj
     { projectId: 'c', zoneId: 'norwegian_sea', faction: 'norway', paid: 3, stages: 3, finished: true },
   ],
   flashpoints: [{ zoneId: 'high_arctic_east', leader: 'russia', turnsLeft: 3 }, { zoneId: 'giuk_gap', leader: null, turnsLeft: 1 }],
+  supports: [
+    { zoneId: 'kara', by: 'china', support: 70, voteTurn: 6, mine: false }, { zoneId: 'kara', by: 'eu', support: 35, voteTurn: 8, mine: false },
+    { zoneId: 'bering_us', by: 'russia', support: 35, voteTurn: 7, mine: true }, { zoneId: 'nsr_east', by: 'usa', support: 90, voteTurn: 5, mine: true },
+  ],
 } : {};
 
 const Bench = () => {

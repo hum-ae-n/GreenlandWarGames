@@ -100,6 +100,15 @@ export const callOff = (state: GameState, plan: AttackPlan, why: string): void =
   });
 };
 
+/** An attack announced on a zone that has just voted to leave the player has lost its aim. Called by resolveTurn after the votes. */
+export const dropLostPlans = (state: GameState): void => {
+  activePlans(state).filter(p => state.zones[p.zoneId].controller !== state.playerFaction).forEach(plan => {
+    const zone = state.zones[plan.zoneId];
+    callOff(state, plan, plan.by === zone.controller ? `${zone.name} is in its hands without a fight.`
+      : `${zone.name} is no longer yours, so there is nothing left to attack you for.`);
+  });
+};
+
 const HOSTILE: readonly TensionLevel[] = ['confrontation', 'crisis', 'conflict'];
 
 /**

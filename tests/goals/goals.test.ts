@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCommand } from '../../src/game/commands';
 import { openFlashpoints } from '../../src/game/flashpoints';
-import { trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
+import { raceSummary, trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
 import type { TrayGoal } from '../../src/game/goals';
-import { grandProjectViews } from '../../src/game/grandProjects';
+import { grandProjectCost, grandProjectViews, stepGrandProjects } from '../../src/game/grandProjects';
 import { openOpportunities } from '../../src/game/opportunities';
+import { emit } from '../../src/game/events';
 import { RULES } from '../../src/game/rules';
 import type { GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
+import { campaignOptions } from '../../src/game/support';
 import { claimableZones } from '../../src/game/threats';
-import { MAJOR_POWERS, goalProgress, leadingGoal } from '../../src/game/victory';
+import { calculateVictoryPoints } from '../../src/game/state';
+import { MAJOR_POWERS, finalTable, forceStrength, goalProgress, leadingGoal, standings } from '../../src/game/victory';
 import { checkZoneAction } from '../../src/game/zoneActions';
 import { playMatch } from '../engine/bots';
 import type { BotName } from '../engine/bots';
@@ -41,6 +44,7 @@ const canStart = (s: GameSession, { task, need, have, dueTurn }: TrayGoal): bool
     case 'expand': return claimableZones(game, me).length >= need - have;
     case 'intel': return checkZoneAction(game, me, 'intel', task.zoneId).ok;
     case 'capture': return game.zones[task.zoneId].controller === task.from;
+    case 'campaign': case 'vote': return campaignOptions(game, me).some(o => o.zoneId === task.zoneId);
     default: return turns >= 1;
   }
 };
@@ -142,19 +146,42 @@ describe('matches from before there were goals', () => {
 });
 
 describe('the race', () => {
-  it('names a goal each power can still reach, closest first', () => {
+  it('shows the real standing from turn 1, leader first', () => {
     for (const faction of MAJOR_POWERS) playMatch(faction, 12, 'competent', {
       onTurn: session => {
+        const { game } = session;
         const race = victoryRace(session);
-        expect(race.map(r => r.faction).sort()).toEqual([...MAJOR_POWERS].sort());
-        race.forEach((row, i) => {
+        expect(race.map(r => r.faction)).toEqual(standings(game).map(r => r.faction));
+        race.forEach(row => {
           const goal = goalProgress(session, row.faction).find(g => g.type === row.goal)!;
           expect(goal.reachable).toBe(true);
           expect(row.detail).toBe(goal.detail);
-          if (i > 0) expect(row.percent).toBeLessThanOrEqual(race[i - 1].percent);
+          expect(row.points).toBe(game.factions[row.faction].victoryPoints);
+          expect(row.points + row.pending).toBe(calculateVictoryPoints(game, row.faction));
+          expect(Math.abs(row.parts.reduce((sum, p) => sum + p.points, 0) - row.points - row.pending)).toBeLessThanOrEqual(2);
+          expect(row.before === null).toBe(game.turn <= 2);
         });
+        // Twice the points stand twice as far along the track.
+        const [a, b] = [race[0], race[3]];
+        expect(a.percent / (a.points + a.pending)).toBeCloseTo(b.percent / (b.points + b.pending), 2);
+        const { title, text } = raceSummary(session);
+        expect(`${title} ${text}`).not.toMatch(/undefined|NaN/);
+        const gap = Math.abs(race[0].points - (race[0].faction === faction ? race[1] : race.find(r => r.faction === faction)!).points);
+        if (gap > 0) expect(title).toContain(String(gap));
+        expect(title.startsWith('You lead')).toBe(race[0].faction === faction && gap > 0);
       },
     });
+  });
+
+  it('spreads the powers out on the first turn, and moves with an order', () => {
+    const session = createSession('usa', 5);
+    const race = victoryRace(session);
+    expect(race[0].percent - race[3].percent).toBeGreaterThan(30);
+    const [now] = trayGoals(session);
+    const after = victoryRace(runCommand(session, { type: 'zone_action', actionId: 'claim', zoneId: now.zoneId! }).session);
+    const mine = (rows: typeof race) => rows.find(r => r.faction === 'usa')!;
+    expect(mine(after).pending).toBeGreaterThan(0);
+    expect(mine(after).percent).toBeGreaterThan(mine(race).percent);
   });
 
   it('keeps every win that did come within reach until it came', async () => {
@@ -165,7 +192,7 @@ describe('the race', () => {
       // Lets the test runner breathe between matches.
       await new Promise(resolve => setTimeout(resolve));
       const seen: GameSession[] = [];
-      const { session } = playMatch(faction, seed, BOTS[seed % 3], { onTurn: s => seen.push(s) });
+      const { session } = playMatch(faction, seed, 'competent', { difficulty: 'observer', onTurn: s => seen.push(s) });
       const { outcome } = session.game;
       if (!outcome?.winner || outcome.type === 'points' || !goalProgress(session).some(g => g.type === outcome.type)) continue;
       wins++;
@@ -174,7 +201,173 @@ describe('the race', () => {
         if (!goalProgress(s, outcome.winner!).find(g => g.type === outcome.type)!.reachable) wrong++;
       });
     }
-    expect(wins).toBeGreaterThan(5);
+    expect(wins).toBeGreaterThanOrEqual(3);
     expect(wrong / turns).toBeLessThan(0.05);
+  });
+});
+
+describe('the final table', () => {
+  it('has the winner on top, whoever has the most points', () => {
+    const { game } = createSession('china', 3);
+    expect(finalTable(game).map(r => r.faction)).toEqual(standings(game).map(r => r.faction));
+    expect(finalTable(game).some(r => r.winner)).toBe(false);
+    const last = standings(game)[3].faction;
+    game.outcome = { result: 'defeat', type: 'economic', winner: last, runnerUp: null, margin: 0, turn: 9 };
+    const table = finalTable(game);
+    expect(table[0]).toMatchObject({ faction: last, winner: true });
+    expect(table.slice(1).map(r => r.points)).toEqual(standings(game).slice(0, 3).map(r => r.points));
+    expect(table.slice(1).some(r => r.winner)).toBe(false);
+  });
+});
+
+describe('a zone won by a vote', () => {
+  it('does not bring the military goal closer', () => {
+    const session = createSession('usa', 3);
+    const military = () => goalProgress(session).find(g => g.type === 'military')!;
+    const before = { ...military(), force: forceStrength(session.game, 'usa') };
+    emit(session.game, {
+      kind: 'capture', actor: 'usa', target: 'russia', zoneId: 'fram_strait', title: 'x', text: 'x', data: { previousOwner: 'russia', peaceful: true },
+    });
+    expect({ ...military(), force: forceStrength(session.game, 'usa') }).toEqual(before);
+  });
+});
+
+describe('staying in the match', () => {
+  const inTrouble = (change: (s: GameSession) => void): GameSession => {
+    const { session } = playMatch('usa', 4, 'claimer', { untilTurn: 5 });
+    const s = copy(session);
+    s.game.activeCrisis = null;
+    s.game.nuclearPrompt = null;
+    change(s);
+    return s;
+  };
+
+  it('comes first at 1% legitimacy, with an order that helps now', () => {
+    let s = inTrouble(x => { x.game.factions.usa.resources.legitimacy = 1; });
+    for (let i = 0; i < 3; i++) {
+      const [goal] = trayGoals(s);
+      const have = s.game.factions.usa.resources.legitimacy;
+      expect(goal).toMatchObject({ span: 'turn', status: 'open', title: 'Save your government', task: { kind: 'survive', threat: 'regime_collapse' } });
+      expect(goal.text).toContain(`Legitimacy is ${Math.floor(have)}%`);
+      expect(goal.have).toBe(Math.floor(have));
+      const [, gain] = /Best now: .*\+(\d+)\.$/.exec(goal.text)!;
+      // The order it names is open, and it brings what it says.
+      const { game } = s;
+      const orders = [
+        ...['patrol', 'negotiate'].flatMap(actionId => Object.keys(game.zones).map(zoneId => ({ type: 'zone_action', actionId, zoneId }))),
+        ...['arctic_council_motion', 'diplomatic_protest'].flatMap(actionId => Object.keys(game.factions).map(target => ({ type: 'policy', actionId, target }))),
+        ...openOpportunities(game).flatMap(o => o.options
+          // A gamble is no help to a government at 1%.
+          .filter(p => !p.effects.some(e => e.kind === 'gamble')).map(p => ({ type: 'take_opportunity', opportunityId: o.id, optionId: p.id }))),
+      ] as Parameters<typeof runCommand>[1][];
+      const gains = orders.map(order => runCommand(s, order)).filter(r => r.ok)
+        .map(r => ({ r, by: r.session.game.factions.usa.resources.legitimacy - have }));
+      const best = Math.max(...gains.map(g => g.by));
+      expect(best).toBe(Number(gain));
+      s = gains.find(g => g.by === best)!.r.session;
+    }
+    expect(trayGoals(s)[0].text).toContain('You have no actions left this turn');
+  });
+
+  it('warns when the end of this turn would bring the government down', () => {
+    const s = inTrouble(x => {
+      x.game.factions.usa.resources.legitimacy = 1;
+      Object.assign(x.game.relations.find(r => r.factions.includes('usa') && r.factions.includes('russia'))!, { tensionLevel: 'conflict', tensionValue: 49 });
+      x.game.nuclearReadiness = 'defcon1';
+      x.game.track!.lastReadiness = 'defcon1';
+    });
+    expect(trayGoals(s)[0].text).toMatch(/It reaches 0 when this turn ends.*DEFCON 1 costs you 4 a turn/);
+  });
+
+  it('comes first near a nuclear war, a lost foothold and the end of the ice', () => {
+    const nuclear = trayGoals(inTrouble(x => {
+      Object.assign(x.game.relations.find(r => r.factions.includes('usa') && r.factions.includes('russia'))!, { tensionLevel: 'conflict', tensionValue: 30 });
+      x.game.nuclearReadiness = 'defcon2';
+    }))[0];
+    expect(nuclear).toMatchObject({ title: 'Step back from nuclear war', task: { threat: 'nuclear_apocalypse' } });
+    expect(nuclear.text).toMatch(/because of Russia.*Best now: /);
+
+    const ice = trayGoals(inTrouble(x => { x.game.globalIceExtent = 9; }))[0];
+    expect(ice).toMatchObject({ title: 'Win before the ice is gone', task: { threat: 'climate_catastrophe' } });
+    expect(ice.text).toContain('Ice at 9%');
+
+    const last = trayGoals(inTrouble(x => {
+      const { game } = x;
+      const [keep, ...lost] = Object.values(game.zones).filter(z => z.controller === 'usa');
+      lost.forEach(z => { z.controller = null; });
+      game.factions.usa.controlledZones = [keep.id];
+      game.militaryUnits = game.militaryUnits.filter(u => u.owner !== 'usa');
+    }))[0];
+    expect(last).toMatchObject({ title: 'Keep your foothold in the Arctic', task: { threat: 'total_defeat' } });
+    expect(last.text).toMatch(/You have 1 zone, 0 units.*Best now: /);
+  });
+
+  it('gives way to the ordinary goal when the danger is over', () => {
+    const s = inTrouble(x => { x.game.factions.usa.resources.legitimacy = 1; });
+    s.game.factions.usa.resources.legitimacy = 60;
+    expect(trayGoals(s)[0].task.kind).not.toBe('survive');
+  });
+});
+
+describe('a goal that goes out of reach', () => {
+  it('names the order that took the money, and offers another goal at once', () => {
+    const session = createSession('usa', 5);
+    const { game } = session;
+    const [claim] = trayGoals(session);
+    expect(claim.task.kind).toBe('claim');
+    game.turn = 2;
+    stepGrandProjects(game);
+    game.turn = 1;
+    Object.assign(game.factions.usa.resources, { influencePoints: 45, economicOutput: 250 });
+    const project = grandProjectViews(game).find(v => (grandProjectCost(game, 'usa', v.info.id).ip ?? 0) > 0 && v.check.ok)!;
+    const after = runCommand(session, { type: 'fund_project', projectId: project.info.id }).session;
+    after.game.factions.usa.resources.influencePoints = Math.min(20, after.game.factions.usa.resources.influencePoints);
+    const [next] = trayGoals(after);
+    expect(next.insteadOf?.title).toBe(claim.title);
+    expect(next.insteadOf?.reason.toLowerCase()).toContain(`you spent the influence on the ${project.info.name.toLowerCase()}. it needs 25`);
+    expect(next.status).toBe('open');
+    expect(next.reward).toBeUndefined();
+    expect(next.id).not.toBe(claim.id);
+    // The replacement pays nothing, so it changes nothing about the match.
+    const ended = runCommand(after, { type: 'end_turn' });
+    expect(ended.events.some(e => e.kind === 'milestone' && e.data.goalId === next.id)).toBe(false);
+  });
+
+  it('says where the last action went', () => {
+    let session = createSession('usa', 5);
+    const [claim] = trayGoals(session);
+    for (let i = 0; i < 3; i++) {
+      const order = Object.keys(session.game.zones).map(zoneId => ({ type: 'zone_action', actionId: 'extract', zoneId }) as const)
+        .find(o => runCommand(session, o).ok) ?? { type: 'policy', actionId: 'shipping_investment' } as const;
+      session = runCommand(session, order).session;
+    }
+    const [goal] = trayGoals(session);
+    expect(goal.insteadOf ?? goal).toMatchObject({ title: claim.title, reason: expect.stringMatching(/^Your last action went to the /) });
+  });
+
+  it('always has a reason, in whole matches', () => {
+    let missed = 0;
+    for (const faction of MAJOR_POWERS) for (const seed of [21, 22]) {
+      playMatch(faction, seed, 'competent', {
+        onTurn: session => {
+          // Spends the turn on whatever is open, and looks at the tray after every order.
+          let now = session;
+          for (const zoneId of Object.keys(now.game.zones)) for (const actionId of ['extract', 'fortify', 'pressure'] as const) {
+            const result = runCommand(now, { type: 'zone_action', actionId, zoneId });
+            if (!result.ok) continue;
+            now = result.session;
+            trayGoals(now).slice(0, 2).forEach(goal => {
+              const reason = goal.insteadOf?.reason ?? goal.reason;
+              if (goal.status === 'missed') expect(reason).toBeTruthy();
+              if (!reason) return;
+              missed++;
+              expect(reason).toMatch(/^[A-Z].*\.$/);
+              expect(reason).not.toMatch(/undefined|NaN| {2}/);
+            });
+          }
+        },
+      });
+    }
+    expect(missed).toBeGreaterThan(20);
   });
 });

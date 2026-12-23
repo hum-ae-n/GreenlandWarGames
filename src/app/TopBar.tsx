@@ -11,6 +11,7 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS } from '../ui/factionVisuals';
 import { LEVEL_COUNT, nuclearStatus, rivalsOf, victoryStatus } from './hud';
+import { MatchRulesChip } from './MatchRules';
 import { AudioControls } from './slots';
 import { openPanel, useApp } from './store';
 import type { PanelId } from './store';
@@ -152,6 +153,8 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
           <i style={{ transform: `scaleX(${Math.min(1, game.turn / RULES.maxTurns)})` }} />
         </div>
       </div>
+
+      {!small && <MatchRulesChip game={game} />}
 
       <div className="topbar__stats">
         {STATS.map(spec => <Stat key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0} />)}

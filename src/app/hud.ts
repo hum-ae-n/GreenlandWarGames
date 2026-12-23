@@ -2,6 +2,7 @@ import type { FactionId, GameState, NuclearReadinessLevel, TensionLevel } from '
 import { FACTIONS } from '../data/factions';
 import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
+import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
@@ -99,6 +100,16 @@ export const victoryStatus = (session: GameSession): VictoryStatus => {
     percent: goal.type === 'points' || waitingFor(goal) ? null : goal.progress,
     place: placeOf(session.game, session.game.playerFaction),
   };
+};
+
+const LAST_TURNS = 2;
+
+/** The match may end within a turn or two: the last turn, a goal already being held, or a disaster close by. */
+export const endIsNear = (session: GameSession): boolean => {
+  const { game } = session;
+  return !!game.outcome || game.turn >= RULES.maxTurns - LAST_TURNS
+    || dangerLevels(game).some(d => d.danger >= ALARM)
+    || MAJOR_POWERS.some(id => goalProgress(session, id).some(g => g.type !== 'points' && g.held > 0));
 };
 
 type ZoneListener = (zoneId: string) => void;

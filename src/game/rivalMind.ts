@@ -37,7 +37,7 @@ export interface Memory {
 }
 
 export type IntentKind =
-  | 'expand' | 'strike' | 'build' | 'fortify' | 'court' | 'pressure' | 'invest' | 'project' | 'contest' | 'consolidate';
+  | 'expand' | 'strike' | 'build' | 'fortify' | 'court' | 'pressure' | 'invest' | 'project' | 'contest' | 'campaign' | 'consolidate';
 
 /** What a rival means to do in the coming End Turn. */
 export interface Intent {
@@ -93,6 +93,8 @@ export interface RivalView {
     /** 'rough' without intelligence, 'exact' with it. */
     detail: 'rough' | 'exact';
   } | null;
+  /** Intelligence reports still needed to learn the hidden agenda. 0 once it is known. */
+  reportsMissing: number;
 }
 
 const MAJORS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
@@ -129,11 +131,11 @@ const isPort = (key: string): boolean =>
 const isIncome = (key: string): boolean => key === 'extract' || key === 'toll' || key === 'explore';
 const isTalk = (key: string): boolean =>
   key === 'propose_treaty' || key === 'arctic_council_motion' || key === 'negotiate';
-const isGuard = (key: string): boolean => key === 'fortify' || key === 'base_expansion' || key === 'defense';
+const isGuard = (key: string): boolean => key === 'fortify' || key === 'base_expansion' || key === 'defense' || key === 'answer_campaign';
 const isBullying = (key: string): boolean =>
   key === 'pressure' || key === 'diplomatic_protest' || key === 'show_of_force' || key === 'patrol'
   || key === 'naval_patrol' || key === 'military_exercise';
-const takesGround = (idea: Leaning): boolean => idea.key === 'claim' || idea.key === 'war_invasion' || idea.key === 'move';
+const takesGround = (idea: Leaning): boolean => idea.key === 'claim' || idea.key === 'campaign' || idea.key === 'war_invasion' || idea.key === 'move';
 
 const PUBLIC: Partial<Record<FactionId, AgendaRule & { id: string }>> = {
   usa: {
@@ -156,7 +158,7 @@ const PUBLIC: Partial<Record<FactionId, AgendaRule & { id: string }>> = {
   eu: {
     id: 'rules_first', name: 'Rules before flags',
     text: 'Wants the Arctic run by treaties, and offers one to anyone who may keep it.',
-    lean: idea => (isTalk(idea.key) ? 1.45 : isWar(idea) ? 0.8 : 1),
+    lean: idea => (isTalk(idea.key) ? 1.45 : idea.key === 'campaign' ? 1.3 : isWar(idea) ? 0.8 : 1),
   },
 };
 
@@ -204,7 +206,7 @@ const HIDDEN: Record<string, AgendaRule & { not?: FactionId }> = {
   peacemaker: {
     name: 'A place in history', not: 'eu',
     text: 'Wants to be remembered for the treaties that ended the scramble.',
-    lean: idea => (isTalk(idea.key) ? 1.9 : isWar(idea) ? 0.6 : 1),
+    lean: idea => (isTalk(idea.key) ? 1.9 : idea.key === 'campaign' ? 1.3 : isWar(idea) ? 0.6 : 1),
     warlike: 0.35,
   },
   not_one_step: {
@@ -223,7 +225,7 @@ const HIDDEN: Record<string, AgendaRule & { not?: FactionId }> = {
     text: 'Works against whoever is ahead, friend or not.',
     lean: (idea, _zone, state, me) => {
       const leader = leaderOf(state);
-      return leader !== me && idea.target === leader && (isWar(idea) || isBullying(idea.key)) ? 1.8 : 1;
+      return leader !== me && idea.target === leader && (isWar(idea) || isBullying(idea.key) || idea.key === 'campaign') ? 1.8 : 1;
     },
   },
 };
@@ -340,6 +342,11 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
   switch (evt.kind) {
     case 'capture': {
       const from = evt.data.previousOwner;
+      // The people chose. It hurts and the zone is wanted back, but nobody was attacked.
+      if (evt.data.peaceful) {
+        if (from === me) return deed('slight', 1, `won the vote in ${zone} against it`, zoneId);
+        return wanted(zoneId!) ? deed('slight', 1, `won over ${zone}, which it wanted`) : null;
+      }
       if (from === me) {
         return isHome(zoneId!, me) ? deed('slight', 3, `took ${zone}, part of its homeland`, zoneId)
           : deed('slight', 2, `took ${zone} from it`, zoneId);
@@ -349,6 +356,9 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
       if (wanted(zoneId!)) return deed('slight', 1, `took ${zone}, which it wanted`);
       return from && profile.rivals.includes(from) ? deed('favour', 1, `took ${zone} from ${named(state, from)}, its rival`) : null;
     }
+    case 'support':
+      return target === me && (evt.data.status === 'started' || evt.data.status === 'grew')
+        ? deed('slight', 1, `campaigned against it in ${zone}`) : null;
     case 'claim':
       return wanted(zoneId!) ? deed('slight', 1, `claimed ${zone}, which it wanted`) : null;
     case 'battle': {
@@ -410,7 +420,7 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
 
 /** What two rivals do to each other in public. The rest is between them. */
 const isOpen = (evt: GameEvt): boolean =>
-  ['capture', 'claim', 'battle', 'sanction', 'project', 'nuclear'].includes(evt.kind)
+  ['capture', 'claim', 'battle', 'sanction', 'project', 'nuclear', 'support'].includes(evt.kind)
   || (evt.kind === 'deal' && evt.data.status === 'signed')
   || (evt.kind === 'policy' && evt.data.actionId === 'propose_treaty');
 
@@ -486,6 +496,13 @@ export const rememberTurn = (state: GameState): void => {
   state.brokenTreaties = (state.brokenTreaties ?? []).filter(b => b.turn >= state.turn);
 };
 
+/** Votes are counted after everyone has acted, so rivals learn of them on their own. Called by resolveTurn right after stepCampaigns. */
+export const rememberVotes = (state: GameState): void => {
+  const votes = eventsThisTurn(state).filter(e => e.kind === 'capture' && e.data.peaceful);
+  if (votes.length === 0) return;
+  (Object.keys(state.rivalMinds ?? {}) as FactionId[]).forEach(me => remember(state, me, votes));
+};
+
 // ---------------------------------------------------------------- reactions
 
 export interface Reaction {
@@ -545,14 +562,15 @@ export const regionOf = (zoneId: string): string => REGIONS.find(([, zones]) => 
 const ROUGH: Record<IntentKind, string> = {
   expand: 'is looking for new territory', strike: 'is preparing to use force', build: 'is building up its forces',
   fortify: 'is strengthening its defences', court: 'is preparing a diplomatic approach', pressure: 'is about to lean on somebody',
-  invest: 'is putting money to work', project: 'is raising money for a grand project', contest: 'has its eye on a prize',
+  invest: 'is putting money to work', project: 'is raising money for a grand project', contest: 'has its eye on a prize', campaign: 'is courting the people of another power\'s zone',
   consolidate: 'is putting its own house in order',
 };
 
 const roughText = (state: GameState, by: FactionId, intent: Intent): string =>
   `${state.factions[by].shortName} ${ROUGH[intent.kind]}${intent.zoneId ? ` ${regionOf(intent.zoneId)}` : ''}.`;
 
-const REPORTS_TO_REVEAL = 2;
+/** Reports on a rival, or on zones of its own, that bring its hidden agenda to light. */
+export const REPORTS_TO_REVEAL = 2;
 
 const isReportOn = (state: GameState, evt: GameEvt, faction: FactionId): boolean =>
   evt.kind === 'intel' && evt.actor === state.playerFaction && evt.target === faction;
@@ -573,8 +591,9 @@ const knowsExactly = (state: GameState, by: FactionId, intent: Intent): boolean 
 
 export const rivalView = (state: GameState, faction: FactionId): RivalView => {
   const mind = faction === state.playerFaction ? undefined : state.rivalMinds?.[faction];
-  if (!mind) return { faction, publicAgenda: null, hiddenAgenda: null, memory: [], intent: null };
-  const found = mind.revealed || reportsOn(state, faction) >= REPORTS_TO_REVEAL;
+  if (!mind) return { faction, publicAgenda: null, hiddenAgenda: null, memory: [], intent: null, reportsMissing: 0 };
+  const reports = reportsOn(state, faction);
+  const found = mind.revealed || reports >= REPORTS_TO_REVEAL;
   const { intent } = mind;
   // An intent belongs to one turn. Once that turn is over it says nothing any more.
   const current = intent && intent.turn === state.turn && !state.outcome ? intent : undefined;
@@ -584,11 +603,26 @@ export const rivalView = (state: GameState, faction: FactionId): RivalView => {
     publicAgenda: mind.publicAgenda,
     hiddenAgenda: found ? mind.hiddenAgenda : null,
     memory: mind.memory.filter(m => !m.secret),
+    reportsMissing: found ? 0 : REPORTS_TO_REVEAL - reports,
     intent: !current ? null : exact
       ? { kind: current.kind, text: current.text, detail: 'exact',
           ...(current.zoneId ? { zoneId: current.zoneId } : {}), ...(current.target ? { target: current.target } : {}) }
       : { kind: current.kind, text: roughText(state, faction, current), detail: 'rough' },
   };
+};
+
+/**
+ * The line about the next move in an intelligence report, so that report, map and dossier always agree.
+ * `onThem` is true for a report on this rival or one of its zones: such a report makes the move known exactly.
+ * Null for a power that never shows a move.
+ */
+export const intentReport = (state: GameState, faction: FactionId, onThem: boolean): string | null => {
+  const mind = faction === state.playerFaction ? undefined : state.rivalMinds?.[faction];
+  if (!mind) return null;
+  const { intent } = mind;
+  if (!intent || intent.turn !== state.turn || state.outcome) return `${state.factions[faction].shortName} has not settled on a next move.`;
+  if (onThem || knowsExactly(state, faction, intent)) return `Next move: ${intent.text}`;
+  return `Next move: ${roughText(state, faction, intent)} The exact plan stays hidden. A report on ${named(state, faction)} would show it.`;
 };
 
 /** Called by resolveTurn when the new turn has begun: every rival settles on its next move. */

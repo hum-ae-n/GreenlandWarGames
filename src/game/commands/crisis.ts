@@ -5,6 +5,7 @@ import { generateCrisis, tensionPercent, tensionStep } from '../drama';
 import type { CrisisChoice, CrisisEvent } from '../drama';
 import { emit } from '../events';
 import { UNIT_SPECS } from '../military';
+import { crisesCanWait, crisisSize } from '../modifiers';
 import type { UnitType } from '../military';
 import { chance, pick } from '../rng';
 import { RULES, pay } from '../rules';
@@ -107,10 +108,12 @@ export const stepCrisis = (state: GameState): void => {
 /** At most one crisis at a time. */
 export const rollCrisis = (state: GameState): void => {
   if (state.activeCrisis) return;
-  const crisis: CrisisEvent | null = generateCrisis(state);
-  if (!crisis) return;
+  const drawn: CrisisEvent | null = generateCrisis(state);
+  if (!drawn) return;
+  const crisis: CrisisEvent = crisesCanWait(state) ? drawn
+    : { ...drawn, urgency: 'immediate', turnsToRespond: 1, timeout: undefined };
   // The difficulty is worked in here, once, so the numbers on the card are the numbers that apply.
-  const severity = eventSeverity(state);
+  const severity = eventSeverity(state) * crisisSize(state);
   const sized = (c: Consequences): Record<string, unknown> => scaleDamage(c, severity) as Record<string, unknown>;
   state.activeCrisis = {
     ...crisis,

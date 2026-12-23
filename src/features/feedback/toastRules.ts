@@ -22,3 +22,52 @@ export const toastsFrom = (batch: GameEvt[]): GameEvt[] => {
   const best = new Set([...mine].sort((a, b) => b.importance - a.importance).slice(0, MAX_SHOWN));
   return mine.filter(evt => best.has(evt));
 };
+
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const covered = (a: Box, b: Box): number =>
+  Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left))
+  * Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
+
+const GAP = 8;
+
+export interface Spot {
+  left: number;
+  top: number;
+  /** False when there is no room anywhere: the message then waits. */
+  free: boolean;
+}
+
+/**
+ * Where the messages go when the guide has a card up: at home if that is free, or else the nearest place in the room
+ * that covers neither the card nor what it points at. `soft` lists what is better left free, but may be covered.
+ */
+export const dodge = (home: Box, room: Box, hard: Box[], soft: Box[] = []): Spot => {
+  const { width, height } = home;
+  const blocked = (left: number, top: number, boxes: Box[]): number =>
+    boxes.reduce((sum, box) => sum + covered({ left, top, width, height }, box), 0);
+  if (blocked(home.left, home.top, hard) === 0) return { left: home.left, top: home.top, free: true };
+  const right = room.left + room.width - width;
+  const bottom = room.top + room.height - height;
+  const spots: [number, number][] = [];
+  [...hard, ...soft].forEach(box => {
+    const tops = [box.top - height - GAP, box.top + box.height + GAP];
+    const lefts = [box.left - width - GAP, box.left + box.width + GAP];
+    tops.forEach(top => spots.push([home.left, top], [box.left, top], [room.left, top], [right, top]));
+    lefts.forEach(left => spots.push([left, home.top], [left, room.top], [left, bottom]));
+  });
+  [room.left, right].forEach(left => spots.push([left, room.top], [left, bottom]));
+  let best = { left: home.left, top: home.top, cost: Infinity };
+  spots.forEach(([x, y]) => {
+    const left = Math.max(room.left, Math.min(x, right));
+    const top = Math.max(room.top, Math.min(y, bottom));
+    const cost = blocked(left, top, hard) * 1000 + blocked(left, top, soft) * 10 + Math.hypot(left - home.left, top - home.top);
+    if (cost < best.cost) best = { left, top, cost };
+  });
+  return { left: best.left, top: best.top, free: blocked(best.left, best.top, hard) === 0 };
+};

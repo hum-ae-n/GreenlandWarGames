@@ -1,4 +1,5 @@
 import type { FactionId, GameState } from '../types/game';
+import { actionsPerTurn } from './modifiers';
 
 /** Every tunable number that more than one module needs. Change balance here, not in code. */
 
@@ -6,7 +7,7 @@ export type ZoneActionId =
   | 'claim' | 'explore' | 'fortify' | 'extract' | 'toll' | 'negotiate'
   | 'invest' | 'pressure' | 'patrol' | 'intel';
 
-/** The four powers that build grand projects and contest zones. Kept here because this file imports nothing. */
+/** The four powers that build grand projects and contest zones. Kept here because this file needs nothing but the match modifiers. */
 export const MAJOR_FACTIONS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
 
 export interface ActionCost {
@@ -159,9 +160,9 @@ export interface Check {
   reason?: string;
 }
 
-/** Action points a power starts this turn with: three, one more with the polar research city, one more from a prize. */
+/** Action points a power starts this turn with: three, or what a modifier says, one more with the polar research city, one more from a prize. */
 export const apAllowance = (state: GameState, faction: FactionId): number =>
-  RULES.actionPoints
+  actionsPerTurn(state, RULES.actionPoints)
   + (state.grandProjects?.some(p => p.id === 'research_city' && p.owner === faction) ? 1 : 0)
   + ((state.extraActionUntil?.[faction] ?? 0) >= state.turn ? 1 : 0);
 

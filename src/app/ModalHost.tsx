@@ -4,20 +4,21 @@ import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
 import type { FactionId } from '../types/game';
 import { LeaderDialog } from '../components/LeaderDialog';
-import { Tutorial } from '../components/Tutorial';
 import { Dialog } from './Dialog';
 import { showZone } from './hud';
 import { talkTo } from './leaderLines';
+import { MatchRulesPanel } from './MatchRules';
 import { EndTurnPrompt, LeavePrompt } from './prompts';
 import { isDecision, pendingDecisions } from './moments';
 import type { Moment } from './moments';
 import {
-  AchievementPopup, BattleReportModal, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  AchievementPopup, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
   NuclearModal, ObjectivesPanel, ProjectDone, ReputationPanel, RivalDossier, SavePanel, SettingsPanel, TechPanel,
-  TurnBriefing, replayGuide,
+  TurnBriefing, Tutorial, replayGuide,
 } from './slots';
 import {
-  closeMoment, closePanel, dispatch, getAppState, loadSession, openDossier, openFrontPage, reviewBattle, showMoment, useApp,
+  closeMoment, closePanel, dispatch, getAppState, loadSession, openDossier, openFrontPage, reviewBattle, showMoment, startMatch,
+  useApp,
 } from './store';
 import type { PanelId } from './store';
 import { markTutorialSeen } from './tutorialSeen';
@@ -109,6 +110,18 @@ const PANELS: Record<PanelId, PanelSpec> = {
   },
   settings: { label: 'Settings', width: 510, render: () => <SettingsPanel onClose={closePanel} /> },
   help: { label: 'How to play', width: 640, render: session => <Tutorial onComplete={closeHelp} onReplayGuide={guideAgain(session)} />, onClose: closeHelp },
+  career: {
+    label: 'Career',
+    width: 980,
+    // Only the title opens it, so starting a match here never throws one away unasked.
+    render: () => (
+      <CareerPanel
+        onClose={closePanel}
+        onStart={({ faction, seed, ...options }) => startMatch(faction, seed, options)}
+      />
+    ),
+  },
+  rules: { label: 'Rules of this match', width: 560, render: inMatch(({ game }) => <MatchRulesPanel game={game} />) },
   leave: { label: 'Leave match', width: 440, render: () => <LeavePrompt /> },
   dossier: { label: 'Rival powers', width: 980, render: inMatch(session => <DossierPanel session={session} />) },
   news: { label: 'Front page', width: 860, render: inMatch(session => <NewsPanel session={session} />) },

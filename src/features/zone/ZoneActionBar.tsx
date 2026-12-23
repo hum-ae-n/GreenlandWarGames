@@ -6,15 +6,16 @@ import { isBlocked } from '../../game/rules';
 import { relationOf } from '../../game/commands/effects';
 import { ventureIn, venturePause } from '../../game/commands/projects';
 import type { PanelProps } from '../../game/session';
+import { campaignProblem, campaignsIn } from '../../game/support';
 import { knownForces } from '../../game/visibility';
 import { relevantZoneActions, ZONE_ACTION_NAMES } from '../../game/zoneActions';
 import { factionColor } from '../../ui/factionVisuals';
 import { Burst } from '../juice';
-import { CostLine, FactionCode } from './OrderBits';
+import { CostLine, FactionCode, SupportMeters } from './OrderBits';
 import { OrderIcon } from './OrderIcon';
 import type { OrderIconName } from './OrderIcon';
 import { OutlookRow } from './OutlookBits';
-import { misfit, zoneOutlook } from './outlook';
+import { misfit, supportOutlook, zoneOutlook } from './outlook';
 import './ZoneActionBar.css';
 
 export interface ZoneActionBarProps extends PanelProps {
@@ -59,6 +60,21 @@ const sortActions = (game: GameState, zoneId: string): { offered: ZoneActionId[]
   return { offered, pointless };
 };
 
+const SUPPORT_NAMES = { campaign: 'Win support', answer_campaign: 'Answer the campaign' } as const;
+
+/** Winning over somebody else's zone, or answering in one of the player's own. A reason instead when this zone can never be won over. */
+const supportOrder = (session: PanelProps['session'], zoneId: string) => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const owner = game.zones[zoneId].controller;
+  const own = owner === me;
+  if (!owner || (own && campaignsIn(game, zoneId).length === 0)) return { support: null, problem: null };
+  const problem = own ? null : campaignProblem(game, me, zoneId);
+  if (problem) return { support: null, problem };
+  const command = { type: own ? 'answer_campaign' : 'campaign', zoneId } as const;
+  return { support: { command, outlook: supportOutlook(session, command) }, problem: null };
+};
+
 /** The report the player bought for this zone this turn or last turn, kept across panel closes and saves. */
 const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null => {
   const log = game.log ?? [];
@@ -73,11 +89,13 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
 export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch, onClose, zoneId, onPlanOperation }) => {
   const { game } = session;
   const zone = game.zones[zoneId];
-  const { offered, pointless } = useMemo(() => {
-    if (!zone) return { offered: [], pointless: [] };
+  const { offered, pointless, support } = useMemo(() => {
+    if (!zone) return { offered: [], pointless: [], support: null };
     const sorted = sortActions(game, zoneId);
+    const { support, problem } = supportOrder(session, zoneId);
     return {
-      pointless: sorted.pointless,
+      support,
+      pointless: problem ? [...sorted.pointless, { reason: problem, names: SUPPORT_NAMES.campaign }] : sorted.pointless,
       offered: sorted.offered.map(actionId => {
         const command = { type: 'zone_action', actionId, zoneId } as const;
         return { actionId, command, outlook: zoneOutlook(session, command) };
@@ -161,6 +179,22 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               <strong>Report, turn {report.turn}</strong>
               <ul>{report.data.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
             </div>
+          )}
+          <SupportMeters game={game} zoneId={zoneId} />
+          {support && (
+            <button
+              type="button" className={`zone-order zone-order-support ${support.command.type === 'answer_campaign' ? 'is-answer' : ''}`}
+              disabled={!support.outlook.ok} onClick={() => dispatch(support.command)}
+            >
+              <span className="zone-order-name">
+                <OrderIcon name={support.command.type === 'campaign' ? 'support' : 'answer'} />{SUPPORT_NAMES[support.command.type]}
+              </span>
+              {support.outlook.ok
+                ? <span className="zone-order-effect">{support.outlook.text}</span>
+                : <span className="zone-order-reason">{support.outlook.reason}</span>}
+              {support.outlook.ok && <OutlookRow game={game} outlook={support.outlook} />}
+              <CostLine cost={support.outlook.cost} />
+            </button>
           )}
           {offered.map(({ actionId, command, outlook }) => (
             <button key={actionId} type="button" className="zone-order" data-guide={actionId === 'claim' && outlook.ok ? 'claim' : undefined} disabled={!outlook.ok} onClick={() => dispatch(command)}>

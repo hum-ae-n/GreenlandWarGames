@@ -5,8 +5,8 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import type { Scene } from './scene';
 import { worldTransform } from './staticLayer';
-import { drawPrizeRim } from './objectiveDraw';
-import type { FlashpointMark, IntentMark, ProjectMark, ThreatMark } from './types';
+import { drawPrizeRim, drawSupportRing } from './objectiveDraw';
+import type { FlashpointMark, IntentMark, ProjectMark, SupportMark, ThreatMark } from './types';
 import { lerp, mix, rgba } from './util';
 
 export interface MarkState {
@@ -18,10 +18,11 @@ export interface MarkState {
   intents: IntentMark[];
   projects: ProjectMark[];
   flashpoints: FlashpointMark[];
+  supports: SupportMark[];
 }
 
 export const NO_MARKS: MarkState = {
-  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [],
+  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [], supports: [],
 };
 
 /** Six corner brackets, which read clearly on every ownership colour. */
@@ -121,6 +122,12 @@ export const drawMarks = (
   m.threatened.forEach(t => {
     const geo = scene.board.get(t.zoneId);
     if (geo) drawThreat(ctx, geo, t.level === 'danger', now, still, px);
+  });
+
+  m.supports.forEach((s, i) => {
+    const geo = scene.board.get(s.zoneId);
+    // The ring belongs to the most advanced campaign. The plate below names the others.
+    if (geo && m.supports.findIndex(x => x.zoneId === s.zoneId) === i) drawSupportRing(ctx, geo, s, now, still, px);
   });
 
   // Only an idle map invites a claim; a choice or a plan has the stage to itself.

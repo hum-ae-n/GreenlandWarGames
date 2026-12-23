@@ -151,6 +151,36 @@ describe('title theme and cues', () => {
     expect(FakeAudioContext.last.starts).toBeGreaterThan(before);
   });
 
+  it('leaves an ending cleanly: silence until then, and the next song from its beginning', async () => {
+    const { getChiptuneEngine } = await load();
+    const { endingMusic, leaveEndingMusic, skipEndingMusic } = await import('../../src/app/music');
+    const { endingCue } = await import('../../src/features/ending/cue');
+    const { READINGS } = await import('../../src/features/ending/reading');
+    const warn = vi.spyOn(console, 'warn');
+    const engine = getChiptuneEngine();
+    engine.setMood('menu');
+    engine.start();
+    const pass = (seconds: number): number => {
+      const before = FakeAudioContext.last.starts;
+      run(seconds);
+      return FakeAudioContext.last.starts - before;
+    };
+    for (const reading of READINGS) endingMusic('defeat', endingCue(reading), 10, false);
+    pass(12);
+    expect(pass(3), 'the song of defeat follows').toBeGreaterThan(0);
+    endingMusic('defeat', endingCue({ type: 'nuclear_apocalypse', side: 'fall' }), 12, true);
+    pass(1);
+    expect(pass(60), 'nothing follows nuclear war').toBe(0);
+    skipEndingMusic(true);
+    pass(1);
+    expect(pass(30), 'nor when it is skipped').toBe(0);
+    leaveEndingMusic();
+    engine.setMood('menu');
+    expect(pass(3), 'the menu plays again').toBeGreaterThan(0);
+    expectSafeTimes();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('makes no audio context for a cue before the first gesture', async () => {
     vi.stubGlobal('navigator', { userActivation: { hasBeenActive: false } });
     const Spy = vi.fn(() => new FakeAudioContext());

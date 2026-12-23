@@ -1,8 +1,9 @@
 import type { FactionId, GameState, TensionLevel } from '../types/game';
+import { LEADER_FACTIONS } from '../components/PixelArt';
 import type { LeaderId, PortraitMood } from '../components/PixelArt';
 import { ZONES } from '../data/zones';
-import { LINES, OPENINGS, STANCE, TALK } from '../features/leaders/lines';
-import type { Cause } from '../features/leaders/lines';
+import { CRISIS_ANYONE, CRISIS_LINES, LINES, OPENINGS, STANCE, TALK } from '../features/leaders/lines';
+import type { Cause, CrisisTone } from '../features/leaders/lines';
 import type { GameEvt } from '../game/events';
 import { GRAND_PROJECTS } from '../game/grandProjects';
 import { getLeaderForFaction, getLeaderReaction } from '../game/leaders';
@@ -34,6 +35,18 @@ const spokenSanction = (name: string): string => {
   return plain.endsWith('s') ? plain : plain.endsWith('o') ? `${plain}es` : `${plain}s`;
 };
 
+const SPOKEN_CRISES: Record<string, string> = {
+  'Fishing boats caught in the ice': 'the fishing boats in the ice',
+  'Aircraft approaching': 'the approaching aircraft',
+  'Spy captured': 'the captured spy',
+  'Defector opportunity': 'the defector',
+  'Ally requests aid': 'the call for aid',
+};
+
+/** "Submarine contact" is "the submarine contact" in a sentence. */
+export const spokenCrisis = (title: string): string =>
+  SPOKEN_CRISES[title] ?? `the ${/^(Greenland|Indigenous|Arctic|NATO|[A-Z]{2})/.test(title) ? title : lower(title)}`;
+
 /** The same for a zone somewhere inside a longer text. */
 const withSpokenZone = (text: string): string => {
   const zone = Object.values(ZONES).find(({ name }) => text.includes(name));
@@ -54,7 +67,7 @@ const inFirstPerson = (deed: string): string => inPerson(withSpokenZone(deed), [
 /** For headings: "You took Kara Sea from them". */
 export const inThirdPerson = (deed: string): string => inPerson(deed, ['they', 'them', 'their']);
 
-const fill = (line: string, x: string): string => line.replace(/\{x\}/g, x).replace(/\{X\}/g, upper(x));
+export const fill = (line: string, x: string): string => line.replace(/\{x\}/g, x).replace(/\{X\}/g, upper(x));
 
 // ---------------------------------------------------------------- what was said before
 
@@ -63,6 +76,8 @@ interface Spoken {
   used: string[];
   /** The last answer, so that the same deed is not answered twice. */
   last?: { leader: LeaderId; cause: Cause; turn: number };
+  /** Lines that belong to one thing, such as a battle report. Opening it again finds the same words. */
+  kept?: Record<string, string>;
 }
 
 const KEY = 'arctic_dominion_spoken';
@@ -77,7 +92,7 @@ const save = (): void => {
 };
 
 /** Lines used in this match. A match that is resumed after a reload keeps its list. */
-const memoryOf = ({ rng, playerFaction }: GameState): Spoken => {
+export const memoryOf = ({ rng, playerFaction }: GameState): Spoken => {
   const match = `${playerFaction}:${rng?.seed ?? 0}`;
   if (spoken.match === match) return spoken;
   spoken = { match, used: [] };
@@ -88,6 +103,48 @@ const memoryOf = ({ rng, playerFaction }: GameState): Spoken => {
     // The same: start with an empty list.
   }
   return spoken;
+};
+
+const RECENT_KEY = 'arctic_dominion_said';
+/** About five matches' worth. */
+const RECENT_LIMIT = 90;
+let recent: string[] | null = null;
+
+/** Lines said lately, in whatever match. They wait until the others have had their turn. */
+const recentLines = (): string[] => {
+  if (recent) return recent;
+  try {
+    const kept = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
+    recent = Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    recent = [];
+  }
+  return recent;
+};
+
+/** Marks a line as said, in this match and across matches. */
+export const remember = (memory: Spoken, id: string): void => {
+  memory.used.push(id);
+  recent = [...recentLines().filter(old => old !== id), id].slice(-RECENT_LIMIT);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+  } catch {
+    // The same as above.
+  }
+};
+
+interface Pick {
+  line: string;
+  id: string;
+}
+
+/** A line not yet said in this match. Of those, one that has not been heard lately, or the one heard longest ago. */
+export const freshLine = (memory: Spoken, name: string, lines: readonly string[]): Pick | null => {
+  const open = lines.map((line, i) => ({ line, id: `${name}.${i}` })).filter(({ id }) => !memory.used.includes(id));
+  if (open.length === 0) return null;
+  const heard = recentLines();
+  const unheard = open.filter(({ id }) => !heard.includes(id));
+  return unheard.length > 0 ? cosmeticPick(unheard) : open.sort((a, b) => heard.indexOf(a.id) - heard.indexOf(b.id))[0];
 };
 
 const forget = (): void => {
@@ -112,7 +169,7 @@ let lineCount = 0;
 const subjects = new Map<string, string>();
 const SUBJECT_LIMIT = 40;
 
-const noteSubject = (message: string, about: string): void => {
+export const noteSubject = (message: string, about: string): void => {
   subjects.set(message, about);
   if (subjects.size > SUBJECT_LIMIT) subjects.delete(subjects.keys().next().value!);
 };
@@ -120,16 +177,9 @@ const noteSubject = (message: string, about: string): void => {
 /** The heading for a line, such as "Kara Sea". Undefined when it was not written here. */
 export const aboutLine = (message: string): string | undefined => subjects.get(message);
 
-/** Without a message this is a leader's answer to what the player chose in a crisis. */
-export const leaderMoment = (leaderId: LeaderId, tone: LeaderTone, message?: string): Moment => {
-  const text = message ?? getLeaderReaction(leaderId, tone);
-  if (message === undefined) noteSubject(text, 'Your answer to the crisis');
-  return { key: `leader:${++lineCount}`, kind: 'leader', leaderId, tone, message: text };
-};
-
 const speak = (leaderId: LeaderId, tone: LeaderTone, message: string, about: string): Moment => {
   noteSubject(message, about);
-  return leaderMoment(leaderId, tone, message);
+  return { key: `leader:${++lineCount}`, kind: 'leader', leaderId, tone, message };
 };
 
 const POWER_NAMES: Partial<Record<FactionId, string>> = {
@@ -208,6 +258,7 @@ interface Occasion {
 
 const TONES: Record<Cause, LeaderTone> = {
   angry: 'threat', pleased: 'greeting', won: 'victory', lost: 'defeat', beaten: 'defeat', held: 'taunt',
+  elected: 'victory', outvoted: 'defeat',
   massing: 'taunt', torn: 'defeat', quit: 'negotiation', treaty: 'greeting', hit: 'defeat', hitting: 'threat',
   raced: 'victory', outraced: 'defeat', prize: 'victory', outprized: 'defeat', closing: 'victory',
   watch: 'negotiation', fell: 'negotiation',
@@ -215,7 +266,7 @@ const TONES: Record<Cause, LeaderTone> = {
 
 /** Most deserving first. An answer to what the player did comes before all else. */
 const RANK: Cause[] = [
-  'angry', 'pleased', 'won', 'lost', 'torn', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
+  'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'torn', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
   'prize', 'outprized', 'closing', 'beaten', 'held', 'massing',
 ];
 
@@ -254,8 +305,9 @@ const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
         break;
       }
       case 'capture':
-        if (mine) addZone(evt.data.previousOwner, 'lost', evt.zoneId);
-        else if (evt.data.previousOwner === me) addZone(other, 'won', evt.zoneId);
+        // A zone that voted was not conquered, and nobody talks about it as if it had been.
+        if (mine) addZone(evt.data.previousOwner, evt.data.peaceful ? 'outvoted' : 'lost', evt.zoneId);
+        else if (evt.data.previousOwner === me) addZone(other, evt.data.peaceful ? 'elected' : 'won', evt.zoneId);
         break;
       case 'battle':
         if (between && evt.data.operation === 'invasion' && !evt.data.success) addZone(other, mine ? 'held' : 'beaten', evt.data.zoneId);
@@ -311,7 +363,7 @@ const WAR_GAP = 1;
 
 const atWar = (game: GameState, events: GameEvt[]): boolean =>
   game.relations.some(r => r.factions.includes(game.playerFaction) && r.tensionLevel === 'conflict')
-  || events.some(e => e.kind === 'capture' && (e.actor === game.playerFaction || e.data.previousOwner === game.playerFaction));
+  || events.some(e => e.kind === 'capture' && !e.data.peaceful && (e.actor === game.playerFaction || e.data.previousOwner === game.playerFaction));
 
 /** At most one line, about something in these events. Null when nothing happened that is worth one. */
 export const automaticLine = (
@@ -325,18 +377,20 @@ export const automaticLine = (
   const memory = memoryOf(game);
 
   const say = ({ leader, cause, x, about }: Occasion): Moment | null => {
-    const fresh = (LINES[leader][cause] ?? [])
-      .map((line, i) => ({ line, id: `${leader}.${cause}.${i}` }))
-      .filter(({ id }) => !memory.used.includes(id));
-    if (fresh.length === 0) return null;
-    const { line, id } = cosmeticPick(fresh);
-    memory.used.push(id);
+    const fresh = freshLine(memory, `${leader}.${cause}`, LINES[leader][cause] ?? []);
+    if (!fresh) return null;
+    const { line, id } = fresh;
+    remember(memory, id);
     memory.last = { leader, cause, turn: game.turn };
     save();
     return speak(leader, TONES[cause], fill(line, x), about);
   };
 
-  for (const occasion of occasionsIn(game, events)) {
+  // The other side answers a battle of the player's in the report itself. A second speech about it would be one too many.
+  const reported = endedTurn ? [] : events.filter(evt => evt.kind === 'battle' && evt.actor === game.playerFaction).map(evt => evt.zoneId);
+  const rest = events.filter(evt => !((evt.kind === 'battle' || evt.kind === 'capture') && reported.includes(evt.zoneId)));
+
+  for (const occasion of occasionsIn(game, rest)) {
     const { cause, leader, x, about } = occasion;
     // It spoke the moment the player acted. The formal answer when that turn ends is about the same deed.
     const { last } = memory;
@@ -350,4 +404,51 @@ export const automaticLine = (
     if (line) return line;
   }
   return null;
+};
+
+// ---------------------------------------------------------------- crises
+// Battles and the end have files of their own, battleLine.ts and endingLine.ts, loaded with the screens that need them.
+
+/** Says the line kept under this key, or finds one and keeps it. The same key always gives the same words. */
+export const keep = (memory: Spoken, key: string, find: () => string): string => {
+  const found = memory.kept?.[key];
+  if (found) return found;
+  const text = find();
+  memory.kept = { ...memory.kept, [key]: text };
+  save();
+  return text;
+};
+
+/** From the leader's own words first, then from those anyone may say. Repeats only when everything has been said. */
+export const choose = (memory: Spoken, name: string, own: readonly string[] | undefined, anyone: readonly string[]): string => {
+  const [where, tail] = name.split('/');
+  const pick = freshLine(memory, `${where}.${tail}`, own ?? []) ?? freshLine(memory, `anyone.${tail}`, anyone);
+  if (!pick) return cosmeticPick(own ?? anyone);
+  remember(memory, pick.id);
+  return pick.line;
+};
+
+const CRISIS_TONES: Partial<Record<LeaderTone, CrisisTone>> = {
+  threat: 'threat', taunt: 'threat', negotiation: 'negotiation', victory: 'victory', greeting: 'victory', defeat: 'defeat',
+};
+
+/** Nobody scolds their own government. When a crisis names the player's own leader, the rival behind it speaks instead. */
+const speakerFor = ({ game }: GameSession, leaderId: LeaderId): LeaderId => {
+  if (LEADER_FACTIONS[leaderId] !== game.playerFaction) return leaderId;
+  const other = game.activeCrisis?.instigator;
+  const rival = other && other !== game.playerFaction ? getLeaderForFaction(other) : null;
+  return rival ?? getLeaderForFaction(MAJOR_POWERS.find(f => f !== game.playerFaction)!) ?? leaderId;
+};
+
+/** What a leader says to the player's answer in a crisis: about that crisis, and about that answer. */
+export const crisisLine = (
+  session: GameSession, leaderId: LeaderId, tone: LeaderTone, crisisTitle: string, choiceLabel: string,
+): Moment => {
+  const memory = memoryOf(session.game);
+  const speaker = speakerFor(session, leaderId);
+  const kind = CRISIS_TONES[tone] ?? 'negotiation';
+  const line = choose(memory, `${speaker}/crisis.${kind}`, CRISIS_LINES[speaker]?.[kind], CRISIS_ANYONE[kind]);
+  save();
+  const message = fill(line, spokenCrisis(crisisTitle)).replace(/\{y\}/g, choiceLabel);
+  return speak(speaker, tone, message, `${crisisTitle}: ${choiceLabel}`);
 };

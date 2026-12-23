@@ -9,6 +9,7 @@ import type { GameState } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { CountUp } from '../juice';
+import { Fold } from '../opportunities/Fold';
 import './projects.css';
 
 const standingLine = (game: GameState, flashpoint: Flashpoint): string => {
@@ -43,7 +44,7 @@ const OpenCard: React.FC<CardProps> = ({ game, flashpoint, onShowZone }) => {
   const zone = game.zones[flashpoint.zoneId];
   const mine = flashpointParts(game, me, flashpoint.zoneId);
   return (
-    <article className={`fp-card${left <= 1 ? ' fp-card-last' : ''}`} aria-labelledby={`fp-${flashpoint.id}`} data-guide="contest">
+    <article className={`fp-card${left <= 1 ? ' fp-card-last' : ''}`} aria-labelledby={`fp-${flashpoint.id}`}>
       <header className="fp-head">
         <div>
           <span className="fp-kicker"><Icon name="contest" size={16} />Contested zone</span>
@@ -111,7 +112,21 @@ export const FlashpointCard: React.FC<{ session: GameSession; onShowZone?: (zone
   return (
     <section className="fp" aria-label="Contested zone">
       {settled.map(f => <Settled key={f.id} game={game} flashpoint={f} />)}
-      {open.map(f => <OpenCard key={f.id} game={game} flashpoint={f} onShowZone={onShowZone} />)}
+      {open.map(f => {
+        const left = flashpointTurnsLeft(game, f);
+        const rows = flashpointStandings(game, f);
+        const mine = rows.find(r => r.faction === game.playerFaction);
+        const rival = rows.filter(r => r.faction !== game.playerFaction).sort((a, b) => b.points - a.points)[0];
+        return (
+          <Fold
+            key={f.id} icon="contest" title={f.title} accent="var(--alert)" urgent={left <= 1} guide="contest"
+            badge={left <= 1 ? 'Last turn' : `${left} turns`}
+            note={`You ${mine?.points ?? 0}${mine?.adding ? ` +${mine.adding}` : ''}${rival ? `, ${game.factions[rival.faction].shortName} ${rival.points}${rival.adding ? ` +${rival.adding}` : ''}` : ''}`}
+          >
+            <OpenCard game={game} flashpoint={f} onShowZone={onShowZone} />
+          </Fold>
+        );
+      })}
     </section>
   );
 };

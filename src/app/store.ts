@@ -8,18 +8,25 @@ import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
-import { automaticLine, greetingFor, leaderMoment } from './leaderLines';
+import { automaticLine, crisisLine, greetingFor } from './leaderLines';
 import { briefingOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderTone, Moment } from './moments';
 import { followTension, matchMusic, menuMusic } from './music';
 import { hasSeenTutorial } from './tutorialSeen';
 import type { LeaderId } from '../components/PixelArt';
 
+declare module '../types/game' {
+  interface GameState {
+    /** When the match ended, in milliseconds since 1970. The career tells finished matches apart by it. */
+    endedAt?: number;
+  }
+}
+
 export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
   | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news'
-  | 'dossier';
+  | 'dossier' | 'career' | 'rules';
 
 export interface Notice {
   id: number;
@@ -62,7 +69,7 @@ const NO_EVENTS: GameEvt[] = [];
 const IN_THE_FILM: EventKind[] = [
   'claim', 'capture', 'battle', 'build', 'move', 'threat', 'opportunity', 'income', 'world', 'environment', 'crisis',
   'discovery', 'nuclear', 'goal', 'policy', 'deal', 'sanction', 'tension', 'zone_action', 'intel',
-  'project', 'flashpoint', 'reaction', 'intent',
+  'project', 'flashpoint', 'reaction', 'intent', 'support',
 ];
 const FIRST_LINE_TURN = 1;
 
@@ -155,8 +162,14 @@ export const startMatch = (faction: FactionId, seed?: number, options?: MatchOpt
   save(session);
 };
 
+/** Saved with the match, so that a reload on the end screen does not make it another one. */
+const noteEnd = ({ game }: GameSession): void => {
+  if (game.outcome) game.endedAt ??= Date.now();
+};
+
 /** Resumes a saved match: first what the last turn brought, then any decision that was still open. */
 export const loadSession = (session: GameSession): void => {
+  noteEnd(session);
   const briefing = briefingOf(session, { resumed: true });
   enterMatch(session, briefing ? [briefing] : []);
 };
@@ -177,7 +190,7 @@ const crisisReaction = (before: GameSession, events: GameEvt[]): Moment | null =
   if (!choice || !done) return null;
   const consequences = done.data.success ? choice.consequences : choice.failureConsequences ?? choice.consequences;
   const reaction = consequences.leaderReaction as { leader: LeaderId; context: LeaderTone } | undefined;
-  return reaction ? leaderMoment(reaction.leader, reaction.context) : null;
+  return reaction ? crisisLine(before, reaction.leader, reaction.context, crisis.title, choice.label) : null;
 };
 
 const present = (session: GameSession, events: GameEvt[], what: Presentation): void => {
@@ -231,6 +244,7 @@ export const dispatch = (command: GameCommand): CommandResult => {
   if (!result.ok) return refuse(before, result.reason ?? 'That is not possible right now.');
 
   const { session, events } = result;
+  noteEnd(session);
   const line = crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
   const added = momentsAfter(session, events, line, endsTurn);
   // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.

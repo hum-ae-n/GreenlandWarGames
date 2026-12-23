@@ -11,6 +11,7 @@ import { openOpportunities } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
+import { SUPPORT, campaignOptions, campaignsAgainst, earliestVote } from '../../src/game/support';
 import { TECH_TREE } from '../../src/game/technology';
 
 export type BotName = 'passive' | 'claimer' | 'competent';
@@ -159,13 +160,39 @@ const bestContest = (session: GameSession): GameCommand | null => {
   return null;
 };
 
+/** Answers when that puts off a vote due next turn, keeps its own going, and starts another when few are running. */
+const bestAnswer = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const pressing = campaignsAgainst(game, game.playerFaction)
+    .filter(c => earliestVote(game, c) === game.turn && c.support - SUPPORT.answer + SUPPORT.gain < SUPPORT.needed)
+    .map((c): GameCommand => ({ type: 'answer_campaign', zoneId: c.zoneId }));
+  return pressing.find(c => legal(session, c)) ?? null;
+};
+
+const bestCampaign = (session: GameSession, start: boolean): GameCommand | null => {
+  const { game } = session;
+  const options = campaignOptions(game, game.playerFaction).filter(o => o.check.ok);
+  const running = options.find(o => o.support > 0);
+  if (running) return { type: 'campaign', zoneId: running.zoneId };
+  // One at a time, or two with money to spare.
+  const open = (game.campaigns ?? []).filter(c => c.by === game.playerFaction).length;
+  if (!start || open >= 2 || (open === 1 && game.factions[game.playerFaction].resources.influencePoints < 45)) return null;
+  const [best] = options.sort((a, b) => zoneValue(session, b.zoneId) - zoneValue(session, a.zoneId));
+  return best ? { type: 'campaign', zoneId: best.zoneId } : null;
+};
+
 const competentOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
   const res = game.factions[me].resources;
 
+  const vote = bestCampaign(session, false) ?? bestAnswer(session);
+  if (vote) return vote;
   const claim = bestClaim(session);
   if (claim) return claim;
+
+  const campaign = bestCampaign(session, true);
+  if (campaign) return campaign;
 
   const funding = bestFunding(session);
   if (funding) return funding;

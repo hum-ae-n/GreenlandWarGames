@@ -1,5 +1,5 @@
 import type { FactionId, GameState, SanctionType, TradeDealType } from '../types/game';
-import { createInitialEconomicState } from './economics';
+import { createInitialEconomicState, openMarket } from './economics';
 import type { EconomicState } from './economics';
 import { createInitialTechState } from './technology';
 import type { TechState } from './technology';
@@ -11,6 +11,8 @@ import { createInitialGameState } from './state';
 import { newSeed } from './rng';
 import { applyDifficulty, DEFAULT_DIFFICULTY } from './difficulty';
 import type { DifficultyId } from './difficulty';
+import { applyModifiers } from './modifiers';
+import type { ModifierId } from './modifiers';
 import { chooseIntents, ensureMinds } from './rivalMind';
 
 /** Everything a match is. Plain JSON: this exact object is what gets saved. */
@@ -24,6 +26,11 @@ export interface MatchOptions {
   difficulty?: DifficultyId;
   /** A first match with the guided start. */
   guided?: boolean;
+  modifiers?: ModifierId[];
+  /** 1-8 for a match on the challenge ladder. */
+  ladderRank?: number;
+  /** UTC date of a daily operation, "2026-05-31". */
+  daily?: string;
 }
 
 export const createSession = (
@@ -36,6 +43,9 @@ export const createSession = (
   };
   if (options.guided) session.game.guided = true;
   applyDifficulty(session.game, options.difficulty ?? DEFAULT_DIFFICULTY);
+  applyModifiers(session.game, options.modifiers ?? [], options.ladderRank);
+  openMarket(session.game, session.economy);
+  if (options.daily) session.game.daily = options.daily;
   ensureMinds(session.game);
   chooseIntents(session.game);
   return session;
@@ -59,6 +69,8 @@ export type GameCommand =
   | { type: 'take_opportunity'; opportunityId: string; optionId: string }
   | { type: 'fund_project'; projectId: string }
   | { type: 'defer_crisis' }
+  | { type: 'campaign'; zoneId: string }
+  | { type: 'answer_campaign'; zoneId: string }
   | { type: 'end_turn' };
 
 export interface CommandResult {

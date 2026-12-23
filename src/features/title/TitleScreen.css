@@ -31,6 +31,7 @@
 }
 
 .title-screen--new .title-shade,
+.title-screen--daily .title-shade,
 .title-screen--credits .title-shade {
   background-color: rgba(4, 10, 22, 0.8);
 }
@@ -120,6 +121,8 @@
 .title-item:nth-child(4) { --n: 3; }
 .title-item:nth-child(5) { --n: 4; }
 .title-item:nth-child(6) { --n: 5; }
+.title-item:nth-child(7) { --n: 6; }
+.title-item:nth-child(8) { --n: 7; }
 
 .title-item svg {
   flex: none;
@@ -136,6 +139,7 @@
 .title-item:focus-visible,
 .title-back:focus-visible,
 .pick button:focus-visible,
+.daily button:focus-visible,
 .pick summary:focus-visible,
 .credits a:focus-visible,
 .credits button:focus-visible {
@@ -286,8 +290,8 @@
 /* A phone held sideways has room for the name and the menu, and nothing more. */
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .title-line { display: none; }
-  .title-menu { gap: 8px; width: min(52%, 420px); }
-  .title-item { min-height: 44px; padding: 0 12px; gap: 9px; font-size: 14px; }
+  .title-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(56%, 460px); }
+  .title-item { min-height: 44px; padding: 0 8px; gap: 7px; font-size: 13px; }
   .title-item--main { min-height: 50px; }
   .title-item--main strong { font-size: 18px; }
   .title-item small { margin-top: 2px; font-size: 13px; }

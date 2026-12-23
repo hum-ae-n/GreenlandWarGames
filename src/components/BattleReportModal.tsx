@@ -4,20 +4,22 @@ import { playSound } from '../audio/eventSounds';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { BattleStage } from '../features/zone/BattleStage';
-import { lineUp, planBattle } from '../features/zone/battlePlan';
-import type { Fighter } from '../features/zone/battlePlan';
-import { hash } from '../features/map/util';
+import { lineUp, planBattle, terrainOf } from '../features/zone/battlePlan';
+import type { Climate, Fighter } from '../features/zone/battlePlan';
 import { Burst } from '../features/juice';
 import { useSettings } from '../features/settings/settingsStore';
 import { getAppState } from '../app/store';
 import { tensionStep } from '../game/drama';
 import type { BattleReport } from '../game/events';
 import { OPERATION_SPECS, STANCES, UNIT_SPECS } from '../game/military';
-import { LEADERS, getLeaderForFaction } from '../game/leaders';
+import { LEADERS } from '../game/leaders';
+import { battleLine } from '../app/battleLine';
+import { TONE_MOODS } from '../app/leaderLines';
 import type { FactionId } from '../types/game';
 import { factionColor } from '../ui/factionVisuals';
 import { UnitGlyph } from './MilitaryPanelParts';
 import { LEADER_NAMES, PixelPortrait } from './PixelArt';
+import type { LeaderId, PortraitMood } from './PixelArt';
 import './BattleReportModal.css';
 
 export interface BattleReportModalProps {
@@ -26,7 +28,19 @@ export interface BattleReportModalProps {
   onClose: () => void;
   /** Whether the scene plays by itself. Left out, it does for a new battle and not for one opened again. */
   play?: boolean;
+  /** Season and sea ice when it was fought. Left out, they come from the running match. */
+  climate?: Climate;
 }
+
+/** The turn seasons follow is in the log: a battle of the last turn is often shown when the next season has begun. */
+const climateOf = (battle: BattleReport): Climate => {
+  const game = getAppState().session?.game;
+  if (!game) return { season: 'summer', iceExtent: 75 };
+  const evt = [...(game.log ?? [])].reverse().find(e =>
+    e.kind === 'battle' && (e.data === battle || (e.data.zoneId === battle.zoneId && e.data.attacker === battle.attacker && e.data.odds === battle.odds)));
+  const season = evt && (game.turn - evt.turn) % 2 !== 0 ? (game.season === 'summer' ? 'winter' : 'summer') : game.season;
+  return { season, iceExtent: game.globalIceExtent };
+};
 
 /** Battles already watched. Looking at the report once more does not force the scene on anyone. */
 const watchedBattles = new WeakSet<BattleReport>();
@@ -103,24 +117,20 @@ const paint = (faction: FactionId): CSSProperties => ({ '--battle-faction': fact
 const LEADER_SPEECH_MS = 1700;
 
 interface Reply {
+  leader: LeaderId;
   faction: FactionId;
-  mood: 'pleased' | 'angry';
+  mood: PortraitMood;
   line: string;
 }
 
-/** The leader on the other side answers. In a battle of others it is the winner who speaks. */
-const replyTo = (battle: BattleReport, me: FactionId): Reply | null => {
-  const winner = battle.success ? battle.attacker : battle.defender;
-  const faction = battle.attacker === me ? battle.defender : battle.defender === me ? battle.attacker : winner;
-  const leader = getLeaderForFaction(faction);
-  if (!leader) return null;
-  const pleased = faction === winner;
-  const lines = pleased ? LEADERS[leader].victories : LEADERS[leader].defeats;
-  // The same battle always gets the same answer.
-  const seed = [...battle.zoneId].reduce((sum, ch) => sum + ch.charCodeAt(0), battle.losses.length * 7 + battle.odds);
-  return lines.length > 0
-    ? { faction, mood: pleased ? 'pleased' : 'angry', line: lines[Math.floor(hash(seed, 9) * lines.length)] }
-    : null;
+/** What the leader on the other side says about this battle, in the colours of the side it speaks for. */
+const replyTo = (battle: BattleReport): Reply | null => {
+  const { session } = getAppState();
+  const written = session && battleLine(session, battle);
+  if (!written) return null;
+  const home = LEADERS[written.leaderId].factionId;
+  const faction = [battle.attacker, battle.defender].find(f => f === home) ?? (battle.success ? battle.attacker : battle.defender);
+  return { leader: written.leaderId, faction, mood: TONE_MOODS[written.tone], line: written.message };
 };
 
 const LeaderReply = ({ reply, live }: { reply: Reply; live: boolean }) => {
@@ -130,7 +140,7 @@ const LeaderReply = ({ reply, live }: { reply: Reply; live: boolean }) => {
     const timer = window.setTimeout(() => setSpeaking(false), LEADER_SPEECH_MS);
     return () => window.clearTimeout(timer);
   }, [live]);
-  const leader = getLeaderForFaction(reply.faction)!;
+  const { leader } = reply;
   return (
     <figure className={`battle-leader is-${reply.mood}`} style={paint(reply.faction)}>
       <PixelPortrait leader={leader} size={64} mood={reply.mood} speaking={speaking} />
@@ -182,7 +192,7 @@ const Losses = ({ faction, units, me, garrisonLoss, shown }: {
 );
 
 /** One battle, staged: the two sides meet, then the verdict lands. The host supplies the backdrop. */
-export const BattleReportModal = ({ battle, playerFaction, onClose, play }: BattleReportModalProps) => {
+export const BattleReportModal = ({ battle, playerFaction, onClose, play, climate }: BattleReportModalProps) => {
   const { reducedMotion, speed } = useSettings();
   const calm = reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [staged, setStaged] = useState(() => !calm && speed !== 'instant' && (play ?? isNew(battle)));
@@ -195,7 +205,9 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play }: Batt
   const defenders = useMemo(() => lineUp(battle, 'defender'), [battle]);
 
   const plan = useMemo(() => planBattle(battle, attackers, defenders), [battle, attackers, defenders]);
-  const reply = useMemo(() => replyTo(battle, playerFaction), [battle, playerFaction]);
+  const reply = useMemo(() => replyTo(battle), [battle]);
+  // The weather of the battle does not change while its report is open.
+  const [terrain] = useState(() => terrainOf(battle.zoneId, climate ?? climateOf(battle)));
 
   const finish = useCallback(() => setDone(true), []);
   // The result sounds once: with the stamp, or at once when the scene is skipped. A report opened again stays silent.
@@ -266,7 +278,7 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play }: Batt
     >
       <div className="battle-scene juice-host">
         <BattleStage
-          key={round} battle={battle} plan={plan} attackers={attackers} defenders={defenders}
+          key={round} battle={battle} plan={plan} terrain={terrain} still={calm} attackers={attackers} defenders={defenders}
           names={{ attacker: nameOf(battle.attacker), defender: nameOf(battle.defender) }}
           stamp={stampFor(battle, playerFaction)} tone={verdict.mood}
           done={done} onDone={finish} onStamp={ring} onLanded={land}

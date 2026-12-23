@@ -11,6 +11,10 @@ export type MapEffect =
   | { kind: 'battle'; zoneId: string; attacker: FactionId; defender: FactionId; success: boolean; fromZoneId?: string }
   | { kind: 'alert'; zoneId: string; tone: 'crisis' | 'discovery' | 'environment' }
   | { kind: 'float'; zoneId: string; text: string; tone: 'good' | 'bad' | 'neutral' }
+  /** People change their minds. `from` and `to` are shares of the support a vote needs, 0-1. */
+  | { kind: 'support'; zoneId: string; faction: FactionId; from: number; to: number }
+  /** A zone changes hands by a vote. */
+  | { kind: 'vote'; zoneId: string; faction: FactionId; previousOwner: FactionId | null }
   | { kind: 'project'; zoneId: string; faction: FactionId; paid: number; stages: number; status: EventData['project']['status'] };
 
 /** A finished turn, or a battle the player has just ordered. */
@@ -83,6 +87,18 @@ export interface FlashpointMark {
   turnsLeft: number;
 }
 
+/** A power that is winning over the people of a zone. */
+export interface SupportMark {
+  zoneId: string;
+  by: FactionId;
+  /** 0-100. At 100 the zone votes. */
+  support: number;
+  /** The first turn whose end could bring the vote. Null when there is no time left for one. */
+  voteTurn: number | null;
+  /** The zone belongs to the player, or the player is the one who campaigns. */
+  mine: boolean;
+}
+
 export interface LivingMapProps {
   gameState: GameState;
   selectedZone: string | null;
@@ -96,4 +112,6 @@ export interface LivingMapProps {
   intents?: IntentMark[];
   projects?: ProjectMark[];
   flashpoints?: FlashpointMark[];
+  /** Campaigns for local support, from `supportMarks`. */
+  supports?: SupportMark[];
 }

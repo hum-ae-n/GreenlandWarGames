@@ -462,7 +462,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-043: Career profile and achievements
 
-**P1** · size **M** · round 4 · status: **in-progress**
+**P1** · size **M** · round 4 · status: **verified**
 
 - Matches played, wins by faction and type, endings seen, best scores and achievements persist across matches and reloads.
 - At least 25 achievements exist, all reachable, each with a progress hint. The broken ones (Nuclear Brinksman, Peacemaker, Zone Conqueror, First Blood) work as described.
@@ -470,14 +470,14 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-044: Match modifiers
 
-**P1** · size **M** · round 4 · status: **in-progress**
+**P1** · size **M** · round 4 · status: **verified**
 
 - At least 12 modifiers change the rules (such as early thaw, fragile markets, no covert actions). Each has a one-line explanation.
 - New game can add up to three. Active modifiers are visible during play.
 
 #### REQ-045: Seeded daily operation
 
-**P1** · size **M** · round 4 · status: **in-progress**
+**P1** · size **M** · round 4 · status: **verified**
 
 - Everyone who plays on the same UTC date and game version gets the same seed, faction, difficulty and modifiers, with no network call.
 - The first finished attempt is recorded as today's result; later ones are marked practice.
@@ -486,7 +486,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-046: Unlocks that widen, and an opt-in ladder
 
-**P2** · size **M** · round 4 · status: **in-progress**
+**P2** · size **M** · round 4 · status: **in-progress** (ladder, modifiers and frames are in; map styles, music tracks and scenarios are not, ISS-220)
 
 - Playing unlocks modifiers, map styles, portrait frames, music tracks and scenarios. None gives a rules advantage.
 - Locked items show how to unlock them. All factions and difficulty levels are available from the start.
@@ -502,7 +502,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-056: Grand projects and contested objectives
 
-**P0** · size **L** · round 3 · status: **in-progress** (Russia still sits at a cap, ISS-197)
+**P0** · size **L** · round 3 · status: **in-progress** (Russia, China and the USA sit at a cap too often, ISS-197 and ISS-218)
 
 - From about turn 4 there is always something large to save up for. Five or more grand projects are paid for in stages over several turns, stand on the map while they grow, and give each a benefit nothing else gives.
 - A project can be finished by one power only. Rivals start and race for them, and the player can see how far each has come.
@@ -512,7 +512,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-057: Ground that changes hands without war
 
-**P0** · size **L** · round 4 · status: **in-progress**
+**P0** · size **L** · round 4 · status: **in-progress** (all rules are in; the map still stands still on 67-71% of late turns for three of four powers, ISS-216)
 
 Added after the round 3 playtest. Once the free zones are gone the map stands still: in simulation a competent player's zone count does not change on 81-86% of turns from turn 8, and a power that is behind can only watch.
 
@@ -538,7 +538,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-049: Title screen
 
-**P1** · size **M** · round 3 · status: **verified** (modifiers, career and the daily operation join in round 4)
+**P1** · size **M** · round 3 · status: **verified**
 
 - The game opens on an animated Arctic title scene with music after the first gesture.
 - The menu has Continue (first and focused, only if a save exists), New Game, Daily Operation (once available), Career, Settings and Credits.
@@ -555,7 +555,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-051: Battle vignette
 
-**P1** · size **M** · round 3 · status: **in-progress** (it plays, but looks thin, ISS-111)
+**P1** · size **M** · round 3 · status: **verified**
 
 - Invasions, strikes on major powers and battles involving the player play a 4-6 second scene: forces enter, exchange, result stamp, leader reaction.
 - The scene uses the actual unit types, losses and result, including any combat surprise.
@@ -563,14 +563,14 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-052: Endings worth reaching
 
-**P1** · size **M** · round 4 · status: **in-progress**
+**P1** · size **M** · round 4 · status: **verified**
 
 - Every victory and defeat type has its own animated scene, colour mood, music and epilogue text. No end screen has unstyled elements.
 - The text matches what happened in the match and names the winner.
 
 #### REQ-053: End-of-match recap and map time-lapse
 
-**P1** · size **L** · round 4 · status: **in-progress**
+**P1** · size **L** · round 4 · status: **verified**
 
 - After the ending, a skippable 20-40 second recap shows the map changing hands, the points race, the turning point and 3-5 awards for all powers.
 - It works for wins and losses, and leads to Rematch (same seed), New Game and Share.
@@ -578,7 +578,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-054: Shareable result
 
-**P1** · size **M** · round 4 · status: **in-progress**
+**P1** · size **M** · round 4 · status: **verified** (except the system share sheet, which needs a real phone)
 
 - One tap produces a 1200x630 image with faction emblem, result, points, final map, seed and difficulty, plus a compact emoji text version.
 - Native share is used where supported; otherwise copy text and download image both work.
@@ -586,7 +586,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-055: Photo and clip mode
 
-**P2** · size **M** · round 5 · status: **todo** (saving the replay as a video comes in round 4, ISS-213)
+**P2** · size **M** · round 5 · status: **todo** (saving the replay as a video is in, ISS-213)
 
 - The interface can be hidden, the camera moved and a PNG saved.
 - Where the browser supports recording, the last turn or time-lapse can be saved as a short video. Elsewhere the option is hidden.

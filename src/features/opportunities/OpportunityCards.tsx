@@ -10,6 +10,7 @@ import type { ActionCost } from '../../game/rules';
 import type { GameCommand, GameSession, PanelProps } from '../../game/session';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
+import { Fold } from './Fold';
 import './OpportunityCards.css';
 
 interface Result {
@@ -76,7 +77,8 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
 }) => {
   const [result, setResult] = useState<Result | null>(null);
   const { game } = session;
-  const offers = game.outcome ? [] : openOpportunities(game);
+  // The one that closes first comes first, and is open on its last turn.
+  const offers = game.outcome ? [] : openOpportunities(game).sort((a, b) => a.expiresTurn - b.expiresTurn);
   const shown = result && result.turn === game.turn ? result : null;
   if (offers.length === 0 && !shown) return null;
 
@@ -103,9 +105,20 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
           </div>
         )}
       </div>
-      {offers.map(offer => (
-        <OfferCard key={offer.id} session={session} offer={offer} onTake={take} onShowZone={onShowZone} />
-      ))}
+      {offers.map((offer, i) => {
+        const left = turnsLeft(game, offer);
+        const last = left <= 1;
+        const open = offer.options.filter(o => previewCommand(session, { type: 'take_opportunity', opportunityId: offer.id, optionId: o.id }).ok).length;
+        return (
+          <Fold
+            key={`${offer.id}|${last}`} icon="opportunity" title={offer.title} urgent={last} open={last && i === 0}
+            accent={offer.partner ? factionColor(offer.partner) : undefined} badge={last ? 'Last turn' : `${left} turns`}
+            note={open === 0 ? 'No answer you can pay' : `${open} of ${offer.options.length} open`}
+          >
+            <OfferCard session={session} offer={offer} onTake={take} onShowZone={onShowZone} />
+          </Fold>
+        );
+      })}
     </section>
   );
 };

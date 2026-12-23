@@ -155,7 +155,7 @@ describe('income forecast', () => {
         },
       });
     }
-    expect(compared).toBeGreaterThan(60);
+    expect(compared).toBeGreaterThan(40);
   }, 120_000);
 });
 

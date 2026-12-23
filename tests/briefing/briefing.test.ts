@@ -24,7 +24,7 @@ const evt = <K extends EventKind>(kind: K, data: EventData[K], rest: Partial<Gam
 }) as GameEvt;
 
 // Every power lasts well past turn 5 here, so there is something to compare.
-const SEED = 3;
+const SEED = 4;
 
 describe.each(POWERS)('the account of a turn as %s', faction => {
   it('compares each turn with the one before, and the first with the start of the match', () => {
@@ -156,7 +156,7 @@ describe('rivals', () => {
       active: false,
       onTurn: (_, after, events) => rivalMoves(after, events).forEach(({ main }) => {
         if (!main) return;
-        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint'].includes(main.kind)
+        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint', 'support'].includes(main.kind)
           || (main.kind === 'policy' && main.data.actionId === 'propose_treaty');
         const mine = main.target === faction || (!!main.zoneId && after.game.zones[main.zoneId].controller === faction);
         expect(open || mine).toBe(true);

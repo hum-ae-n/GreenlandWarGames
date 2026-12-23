@@ -7,13 +7,16 @@ import { ZONES } from '../data/zones';
 import { UNIT_SPECS, generateStartingUnits } from './military';
 import { TREATIES, policyById } from './actions';
 import { READINESS_NAMES } from './drama';
+import { flashpointPoints } from './flashpoints';
+import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { actionsPerTurn, unitPrice } from './modifiers';
 import { treatyOdds } from './reputation';
 import { RULES } from './rules';
 import type { GameSession } from './session';
 import { STARTING_TREATIES, startingFriends, newTreaties } from './state';
 import type { TechState } from './technology';
-import { TECH_TREE } from './technology';
+import { TECH_TREE, turnsLeft, turnsToResearch } from './technology';
 
 /** The powers competing to win. Regional states and organisations take part but cannot win the match. */
 export const MAJOR_POWERS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
@@ -277,15 +280,15 @@ const missingTechs = (tech: TechState, id: string, found = new Set<string>()): S
   return found;
 };
 
-const turnsToMasterTechs = (tech: TechState, count: number): number => {
+const turnsToMasterTechs = (game: GameState, tech: TechState, count: number): number => {
   const open = finalTechIds().filter(id => !tech.researched.includes(id));
   const paths = count === 1 ? open.map(id => [id]) : open.flatMap((a, i) => open.slice(i + 1).map(b => [a, b]));
   const lengthOf = (ids: string[]): number => {
     const needed = new Set<string>();
     ids.forEach(id => missingTechs(tech, id, needed));
     let turns = 0;
-    needed.forEach(id => { turns += TECH_TREE[id].cost.turnsToResearch; });
-    return turns - (tech.currentResearch && needed.has(tech.currentResearch) ? tech.researchProgress : 0);
+    needed.forEach(id => { turns += id === tech.currentResearch ? turnsLeft(tech) : turnsToResearch(game, TECH_TREE[id]); });
+    return turns;
   };
   return Math.min(...paths.map(lengthOf));
 };
@@ -294,6 +297,7 @@ const turnsToMasterTechs = (tech: TechState, count: number): number => {
 const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): number => {
   const res = game.factions[faction].resources;
   const income = Math.max(PACE.economy, trackOf(game).income[faction] ?? 0);
+  const actions = Math.max(RULES.actionPoints, actionsPerTurn(game, RULES.actionPoints));
   switch (goal) {
     case 'hegemonic': {
       const missing = END.hegemonicZones - zoneCount(game, faction);
@@ -302,7 +306,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
       const { ap, ip } = RULES.zoneActionCosts.claim;
       // One invasion a turn is as fast as anyone goes.
       return Math.max(
-        Math.ceil((claims * ap) / RULES.actionPoints), missing - claims, turnsToSave(res.influencePoints, claims * ip, PACE.influence));
+        Math.ceil((claims * ap) / actions), missing - claims, turnsToSave(res.influencePoints, claims * ip, PACE.influence));
     }
     case 'economic': {
       const incomes = trackOf(game).income;
@@ -338,8 +342,8 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
       const units = Math.ceil(Math.max(1, top / END.militaryRivalShare - own) / 100);
       const { costEO, costIP } = UNIT_SPECS.ground_forces;
       return Math.max(
-        Math.ceil((units * RULES.buildAp) / RULES.actionPoints),
-        turnsToSave(res.economicOutput, units * costEO, income),
+        Math.ceil((units * RULES.buildAp) / actions),
+        turnsToSave(res.economicOutput, units * unitPrice(game, costEO), income),
         turnsToSave(res.influencePoints, units * costIP, PACE.influence),
       );
     }
@@ -347,7 +351,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
       if (!tech || faction !== game.playerFaction) return Infinity;
       const left = END.scientificTechs - finalTechs(tech);
       return Math.max(
-        left > 0 ? turnsToMasterTechs(tech, left) : 0,
+        left > 0 ? turnsToMasterTechs(game, tech, left) : 0,
         Math.ceil((END.scientificLegitimacy - res.legitimacy) / PACE.legitimacy), 1);
     }
     case 'nobel_peace': {
@@ -404,6 +408,36 @@ export const standings = (state: GameState): { faction: FactionId; points: numbe
       || b.zones - a.zones
       || state.factions[b.faction].resources.legitimacy - state.factions[a.faction].resources.legitimacy
     );
+
+export interface FinalRow { faction: FactionId; points: number; zones: number; winner: boolean }
+
+/**
+ * The table for the end of a match. The winner stands on top even when someone else has more points, because an
+ * early victory does not ask for points. The others follow by points. Nobody is marked when nobody won.
+ */
+export const finalTable = (state: GameState): FinalRow[] => {
+  const winner = state.outcome?.winner ?? null;
+  return standings(state)
+    .map(row => ({ ...row, winner: row.faction === winner }))
+    .sort((a, b) => Number(b.winner) - Number(a.winner));
+};
+
+export type PointSource = 'zones' | 'treaties' | 'projects' | 'contests' | 'standing';
+
+/** Where a power's points come from as things stand. Together they are what calculateVictoryPoints counts. */
+export const pointParts = (state: GameState, faction: FactionId): Record<PointSource, number> => {
+  const { influencePoints, legitimacy } = state.factions[faction].resources;
+  const zones = Object.values(state.zones).filter(z => z.controller === faction).reduce((sum, { id, type, resources: r }) =>
+    sum + 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0)
+      + (ZONES[id]?.controller !== faction ? RULES.expansionPoints : 0), 0);
+  return {
+    zones,
+    treaties: newTreaties(state, faction) * RULES.treatyPoints,
+    projects: projectPoints(state, faction),
+    contests: flashpointPoints(state, faction),
+    standing: influencePoints * 0.5 + legitimacy * 0.3,
+  };
+};
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th'];
 

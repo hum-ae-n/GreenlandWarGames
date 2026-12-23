@@ -1,6 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { EconomicState, Sanction, SanctionType, TradeDeal, TradeDealType } from '../economics';
 import { emit } from '../events';
+import { banned, signingShift } from '../modifiers';
 import { chance, nextId } from '../rng';
 import { markUsed, onceKey, pay, RULES, wasUsed } from '../rules';
 import type { ActionCost } from '../rules';
@@ -45,6 +46,7 @@ export const dealOdds = (
   if (type === 'resource_exchange' || type === 'energy_contract') odds += 15;
   const rep = actor === state.playerFaction ? state.playerReputation : null;
   if (rep) odds += Math.round((rep.economicFairness - 50) * 0.3) - rep.treatiesBroken * 5;
+  odds += signingShift(state, actor, 'deal');
   return {
     chance: Math.max(0, Math.min(95, odds)),
     reason: isHostile(relation) ? `Relations with ${name} are too hostile.`
@@ -152,6 +154,8 @@ export const checkSanction = (
   const relation = relationOf(state, actor, target);
   if (target === actor || !relation || !TRADERS.includes(target)) return refuse(cost, 'There is no trade to restrict.');
   const name = shortName(state, target);
+  const rule = banned(state, actor, 'sanction');
+  if (rule) return refuse(cost, rule);
   if (relation.tensionLevel === 'cooperation') return refuse(cost, `You are cooperating with ${name}.`);
   if (economy.activeSanctions.some(s => s.type === type && s.targetFaction === target && s.imposedBy.includes(actor)))
     return refuse(cost, `This sanction on ${name} is already in force.`);

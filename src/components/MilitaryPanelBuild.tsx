@@ -44,7 +44,7 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
                 <span className="mil-stats">
                   Attack {spec.attack}, defence {spec.defense}, {spec.strikeRange ? `strikes ${spec.strikeRange}` : `range ${spec.mobility}`}
                 </span>
-                <span className="mil-price">{spec.costEO} economy, {spec.costIP} influence</span>
+                <span className="mil-price">{check.cost.eo} economy, {check.cost.ip} influence</span>
                 {!check.ok && <span className="mil-why">{check.reason}</span>}
               </div>
               <button disabled={!check.ok} aria-label={`Build ${spec.name}`} onClick={() => send({ type: 'build_unit', unitType: type, zoneId })}>

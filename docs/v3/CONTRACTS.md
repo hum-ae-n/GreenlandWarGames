@@ -684,7 +684,7 @@ Every `check...` returns a `CommandPreview`. Every `perform...` assumes the chec
 | `MilitaryPanel` | `components/MilitaryPanel.tsx` | `PanelProps & { selectedZone: string \| null; planTarget: string \| null; onPlanTargetChange(zoneId: string \| null): void; onValidTargets(zoneIds: string[]): void }` | military |
 | `BattleReportModal` | `components/BattleReportModal.tsx` | `{ battle: BattleReport; playerFaction: FactionId; onClose }` | military |
 | `ObjectivesPanel` | `components/ObjectivesPanel.tsx` | `{ session, onClose }` | engine |
-| `GameOver` | `components/GameOver.tsx` | `{ session; onNewGame(); onRematch(seed: number) }` | engine |
+| `MatchEnd` (was `GameOver`) | `app/MatchEnd.tsx` | `{ session; onNewGame(); onRematch(seed: number) }` | integrator |
 | `SettingsPanel` | `features/settings/SettingsPanel.tsx` | `{ onClose }` | feedback |
 | `ToastStack` | `features/feedback/ToastStack.tsx` | `{ events: GameEvt[]; notice?: { id: number; text: string } \| null }`; `notice` is a refused command | feedback |
 | `TurnLog` | `features/feedback/TurnLog.tsx` | `{ log: GameEvt[]; currentTurn: number; onZoneFocus?(zoneId: string): void }` | feedback |
@@ -885,7 +885,7 @@ export const tensionStep: (change: number) => number;
 
 - Units built or gained during a match have ids like `usa_built_7`; starting units are `usa_unit_0` and up. Ids must never collide.
 - Rank and points come only from `src/game/victory.ts`.
-- `preloadTurnEnd()` in `src/app/slots.tsx` fetches the briefing and news once a match opens, so the first End Turn does not wait for the network.
+- `preloadDialogs()` (called `preloadTurnEnd` until round 4) in `src/app/slots.tsx` fetches the briefing and news once a match opens, so the first End Turn does not wait for the network.
 
 ## 5. Round 3 interfaces
 
@@ -1247,7 +1247,7 @@ export interface RivalDossierProps extends PanelProps {
 }
 /** One rival: agenda, memory, next move, relation, and what can be done about it. */
 export const RivalDossier: React.FC<RivalDossierProps>;
-// src/app/leaderLines.ts keeps greetingFor, talkTo, leaderMoment and automaticLine with their signatures
+// src/app/leaderLines.ts keeps greetingFor, talkTo and automaticLine with their signatures; leaderMoment went in round 4
 ```
 
 ### Title, new game and intro (owner: title)
@@ -1425,3 +1425,25 @@ export type TitlePanel = 'settings' | 'save' | 'help' | 'career';
 ### Numbers that must not change
 
 Modifiers never change who owns a zone at the start: a `MatchRecord` takes its turn 0 from `src/data/zones.ts`.
+
+### As built (round 4)
+
+**The end of a match.** `src/app/MatchEnd.tsx` is loaded when `endIsNear(session)` (`app/hud.ts`). It builds the `MatchRecord` once, hands it to `recordMatch`, and shows `Ending` with the career news, `Replay` and `ShareCard` inside and `Recap` on top. If the record cannot be built the ending still shows. `GameState.endedAt` (optional) is set by the store when the outcome appears, so a reload gives the same record id and the career does not count the match twice.
+
+**Rematch.** `rematch` in `src/app/Game.tsx` keeps difficulty, modifiers and ladder rank. It keeps `daily` only for the same seed.
+
+**Rules of this match.** `src/app/MatchRules.tsx` shows modifiers, ladder rank and daily date: a chip in the top bar on wide screens, a list in the World section otherwise. `PanelId` gains `'career'` and `'rules'`.
+
+**Lines.** What leaders say lives in three files, so that a match does not load what it does not need yet:
+
+| File | Words | Loaded with |
+|---|---|---|
+| `src/app/leaderLines.ts` | `features/leaders/lines.ts` | the match |
+| `src/app/battleLine.ts` | `features/leaders/battleWords.ts` | the battle report, which asks for its own line |
+| `src/app/endingLine.ts` | `features/leaders/lastWords.ts` | the ending |
+
+A zone won by vote uses the causes `'elected'` and `'outvoted'`, never the ones for a conquest.
+
+**Changed shapes.** `RaceLine` gains `before`, `pending`, `parts`, `percent` and `goalPercent`. `TrayGoal` gains `place`, `reason` and `insteadOf` (see `src/game/goals.ts`). `CareerPanelProps` gains `onStart?(match: NewMatch)`: the ladder starts a match from the title; without it, during a match, the button is hidden. `finalTable(state)` in `victory.ts` is the only order for a final table: the winner first.
+
+**Prices.** `ai.ts` asks `checkBuild` and `checkOperation` for prices, as the player's screens do, so a modifier that changes a price holds for everyone.

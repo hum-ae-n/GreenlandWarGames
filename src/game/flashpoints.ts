@@ -5,6 +5,7 @@ import { deltaParts, joinList, shortName } from './commands/effects';
 import { ventureIn } from './commands/projects';
 import { emit } from './events';
 import { eventsThisTurn } from './history';
+import { contestOdds, contestPoints, contestStart } from './modifiers';
 import { chance, nextId, pick, random, randomInt } from './rng';
 import { MAJOR_FACTIONS, RULES, isBlocked } from './rules';
 import { addResources } from './state';
@@ -152,7 +153,8 @@ export const canContest = (state: GameState, faction: FactionId, zoneId: string)
 };
 
 const openOne = (state: GameState): void => {
-  const { turns: [shortest, longest], points } = RULES.flashpoints;
+  const { turns: [shortest, longest] } = RULES.flashpoints;
+  const points = contestPoints(state, RULES.flashpoints.points);
   const room = RULES.maxTurns - state.turn;
   if (room < shortest) return;
   const used = new Set((state.flashpoints ?? []).map(f => f.zoneId));
@@ -175,7 +177,8 @@ const openOne = (state: GameState): void => {
   const flashpoint: Flashpoint = {
     id: nextId(state, 'flashpoint'), zoneId: zone.id, prizeId: prize.id, points,
     title: prize.title(zone.name), text: prize.story, prize: `${points} victory points and ${prize.reward}`,
-    startedTurn: state.turn + 1, endsTurn: state.turn + turns, score: {},
+    startedTurn: state.turn + 1, endsTurn: state.turn + turns,
+    score: Object.fromEntries(MAJOR_FACTIONS.flatMap(f => (contestStart(state, f) > 0 ? [[f, contestStart(state, f)]] : []))),
   };
   (state.flashpoints ??= []).push(flashpoint);
   emit(state, {
@@ -266,7 +269,7 @@ export const stepFlashpoints = (state: GameState): void => {
   openFlashpoints(state).forEach(f => scoreTurn(state, f));
   const next = state.turn + 1;
   if (openFlashpoints(state).length > 0 || next < RULES.flashpoints.fromTurn) return;
-  if ((state.flashpoints ?? []).length === 0 || chance(state, RULES.flashpoints.chance)) openOne(state);
+  if ((state.flashpoints ?? []).length === 0 || chance(state, contestOdds(state, RULES.flashpoints.chance))) openOne(state);
 };
 
 // --- For the rivals and the total ---

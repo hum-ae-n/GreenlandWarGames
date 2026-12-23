@@ -194,7 +194,11 @@ const LEVEL_NAMES: Record<TensionLevel, string> = {
   conflict: 'open conflict',
 };
 
-/** Changes tension and moves the level when it passes 0 or 100. Tells the player when their own relations shift. */
+/**
+ * Changes tension and moves the level when it passes 0 or 100. The end of one level is the middle of the next,
+ * and what is left of the change counts there, so calming by 15 calms by 15 wherever it starts.
+ * Tells the player when their own relations shift.
+ */
 export const updateTension = (
   state: GameState,
   f1: FactionId,
@@ -211,14 +215,14 @@ export const updateTension = (
   if (relation.tensionValue >= 100) {
     if (index < TENSION_LEVELS.length - 1) {
       relation.tensionLevel = TENSION_LEVELS[index + 1];
-      relation.tensionValue = 50;
+      relation.tensionValue = Math.min(99, relation.tensionValue - 50);
     } else {
       relation.tensionValue = 100;
     }
   } else if (relation.tensionValue <= 0) {
     if (index > 0) {
       relation.tensionLevel = TENSION_LEVELS[index - 1];
-      relation.tensionValue = 50;
+      relation.tensionValue = Math.max(1, relation.tensionValue + 50);
     } else {
       relation.tensionValue = 0;
     }

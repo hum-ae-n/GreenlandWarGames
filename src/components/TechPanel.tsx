@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { previewCommand } from '../game/commands';
 import type { PanelProps } from '../game/session';
-import { TECH_TREE, getAvailableTechs, getResearchSummary, hasTech } from '../game/technology';
+import { TECH_TREE, getAvailableTechs, getResearchSummary, hasTech, turnsLeft, turnsToResearch } from '../game/technology';
 import type { TechCategory, TechState, TechTier, Technology } from '../game/technology';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
@@ -50,7 +50,7 @@ const statusOf = (tech: Technology, state: TechState, open: Set<string>): Status
   hasTech(state, tech.id) ? 'done' : state.currentResearch === tech.id ? 'current' : open.has(tech.id) ? 'open' : 'locked';
 
 export const TechPanel: React.FC<PanelProps> = ({ session, dispatch }) => {
-  const { tech } = session;
+  const { game, tech } = session;
   const summary = getResearchSummary(tech);
   const open = new Set(getAvailableTechs(tech).map(t => t.id));
   const [picked, setPicked] = useState<string>(() => tech.currentResearch ?? [...open][0] ?? ALL_TECHS[0].id);
@@ -135,14 +135,14 @@ export const TechPanel: React.FC<PanelProps> = ({ session, dispatch }) => {
           )}
           {status !== 'done' && (
             <p className="tech__cost">
-              {selected.cost.influencePoints} influence, {selected.cost.economicOutput} economy, {turns(selected.cost.turnsToResearch)}
+              {selected.cost.influencePoints} influence, {selected.cost.economicOutput} economy, {turns(turnsToResearch(game, selected))}
             </p>
           )}
           {status === 'done' && <p className="tech__done"><Icon name="check" size={18} />Complete and in effect</p>}
           {status === 'current' && (
             <>
               <div className="tech__progress">
-                <i style={{ transform: `scaleX(${tech.researchProgress / selected.cost.turnsToResearch})` }} />
+                <i style={{ transform: `scaleX(${1 - turnsLeft(tech) / turnsToResearch(game, selected)})` }} />
               </div>
               <div className="tech__action">
                 <button className="ui-btn" onClick={() => dispatch({ type: 'cancel_research' })}>Cancel research</button>

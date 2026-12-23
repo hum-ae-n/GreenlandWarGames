@@ -3,6 +3,7 @@ import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
+import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
@@ -157,6 +158,8 @@ export const checkZoneAction = (
   if (!cost) return refuse({ ap: 0 }, 'Unknown action.');
   const zone = state.zones[zoneId];
   if (!zone) return refuse(cost, 'Unknown zone.');
+  const rule = banned(state, actor, actionId);
+  if (rule) return refuse(cost, rule);
   const problem = legality(state, actor, actionId, zone);
   if (problem) return refuse(cost, problem);
   if (wasUsed(state, usedKey(actor, actionId, zoneId))) return refuse(cost, 'Already done here this turn.');

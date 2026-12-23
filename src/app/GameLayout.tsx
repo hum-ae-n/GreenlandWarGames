@@ -15,13 +15,15 @@ import { useDragHandle } from '../ui/useDragHandle';
 import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
 import { CommandBar, MoreMenu, OfferBadge, TabBar } from './CommandBar';
 import type { SectionId } from './CommandBar';
-import { onShowZone } from './hud';
+import { endIsNear, onShowZone } from './hud';
 import { MapStage } from './MapStage';
 import type { BarInset } from './MapStage';
+import { MatchRulesList } from './MatchRules';
 import { getsDialog } from './moments';
 import { Playback } from './Playback';
 import {
-  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadTurnEnd,
+  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadMatchEnd,
+  preloadDialogs,
 } from './slots';
 import { dispatch, openDossier, openFrontPage, openPanel, useApp } from './store';
 import { TopBar } from './TopBar';
@@ -89,7 +91,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
   const threats = useMemo(() => threatsTo(game, game.playerFaction), [game]);
 
-  useEffect(preloadTurnEnd, []);
+  useEffect(preloadDialogs, []);
+  useEffect(() => {
+    if (endIsNear(session)) preloadMatchEnd();
+  }, [session]);
 
   const onValidTargets = useCallback(
     (zoneIds: string[]) => setTargets(current => (sameList(current, zoneIds) ? current : zoneIds)),
@@ -153,6 +158,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
   const world = (
     <>
+      {(compact || narrow) && <MatchRulesList game={game} />}
       <Dashboard
         session={told.current}
         threats={threats}
@@ -283,7 +289,11 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         {/* A new turn starts clean: what the last orders did is old news by then. */}
         <ToastStack key={game.turn} events={news} notice={notice} />
       </div>
-      <Guide session={session} selectedZone={selectedZone} visible={free && !sheet} onShowZone={goToZone} onLeave={() => undefined} />
+      {game.guided && (
+        <Suspense fallback={null}>
+          <Guide session={session} selectedZone={selectedZone} visible={free && !sheet} onShowZone={goToZone} onLeave={() => undefined} />
+        </Suspense>
+      )}
     </div>
   );
 };

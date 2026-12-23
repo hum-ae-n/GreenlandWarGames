@@ -3,6 +3,53 @@
 import type { HeadlineSet, NewsKind } from './templates';
 
 export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'battle'>, HeadlineSet> = {
+  vote: [
+    [
+      '{zone} votes to leave {target} and join {who}',
+      'Count complete in {zone}: {who} it is',
+      'Long queues, calm streets: {zone} chooses {who}',
+      '{target} concedes {zone} after a peaceful vote',
+      'What made {zone} change its mind about {target}?',
+      'New flag over {zone}, and not a shot fired',
+    ],
+    [
+      'LANDSLIDE! {zone} swaps {target} for {who}',
+      '{who} wins {zone} at the ballot box. Cheapest takeover yet',
+      'Voters dump {target}: {zone} goes to {who}',
+      '{zone} has spoken, and it said {who}',
+      'Pencils beat ships: {who} picks up {zone}',
+    ],
+    [
+      '{zone} follows its heart to {who}',
+      'A warm welcome for the voters of {zone}, says {who}',
+      '{who} humbled by the wise choice of {zone}',
+      'Every ballot in {zone} counted, most of them twice',
+      'Dancing in {zone} as {who} wins the vote',
+    ],
+  ],
+  campaign: [
+    [
+      '{who} courts the people of {zone}; support at {result}',
+      'Town halls fill up in {zone} as {who} makes its case',
+      'Would {zone} be better off with {who}? Residents debate',
+      '{target} under pressure as {who} campaigns in {zone}',
+      'Leaflets, soup and promises: {who} comes to {zone}',
+    ],
+    [
+      'Free soup! {who} goes shopping for votes in {zone}',
+      '{who} in {zone}: support hits {result}',
+      'Is {zone} in play? {who} thinks so. {target} sweats',
+      'Charm offensive: {who} throws money at {zone}',
+      'Poll shock in {zone}: {result} back {who}',
+    ],
+    [
+      '{who} listens to the people of {zone}',
+      'Children in {zone} wave the flag of {who} of their own accord',
+      'Friendship tour of {who} reaches {zone}',
+      '{zone} discovers how much it likes {who}',
+      '{target} says nothing is wrong in {zone}. {who} smiles',
+    ],
+  ],
   treaty: [
     [
       '{who} and {target} sign a treaty; the small print runs long',

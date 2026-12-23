@@ -4,6 +4,7 @@ import type { FactionId, GameState, MapZone, Resources } from '../types/game';
 import { neighborsOf } from './adjacency';
 import { addGarrison, deltaParts, describeCost, garrisonOf, isHostile, joinList, relationOf, shortName } from './commands/effects';
 import { emit } from './events';
+import { projectWaves, refundShareOf } from './modifiers';
 import { random } from './rng';
 import { MAJOR_FACTIONS, RULES, canPay, pay } from './rules';
 import type { ActionCost, Check } from './rules';
@@ -219,14 +220,22 @@ export const checkFunding = (state: GameState, faction: FactionId, projectId: st
   return canPay(state, faction, grandProjectCost(state, faction, projectId));
 };
 
-/** What a power that has lost the race gets back: half of everything it paid. */
-const refund = (project: GrandProjectState, faction: FactionId): Partial<Resources> => {
+/** Share of its money that a power gets back when it loses the race for a project. */
+export const projectRefund = (state: GameState, faction: FactionId): number =>
+  refundShareOf(state, faction, RULES.grandProjects.refundShare);
+
+/** What a power that has lost the race gets back: half of everything it paid, or nothing by a rule of the ladder. */
+const refund = (state: GameState, project: GrandProjectState, faction: FactionId): Partial<Resources> => {
+  const share = projectRefund(state, faction);
   const spent = project.spent?.[faction] ?? { eo: 0, ip: 0 };
   return {
-    economicOutput: Math.floor(spent.eo * RULES.grandProjects.refundShare),
-    influencePoints: Math.floor(spent.ip * RULES.grandProjects.refundShare),
+    economicOutput: Math.floor(spent.eo * share),
+    influencePoints: Math.floor(spent.ip * share),
   };
 };
+
+const paidStages = (project: GrandProjectState, faction: FactionId): string =>
+  `${paidBy(project, faction)} paid ${paidBy(project, faction) === 1 ? 'stage' : 'stages'}`;
 
 const finish = (state: GameState, faction: FactionId, info: Info, project: GrandProjectState): void => {
   project.owner = faction;
@@ -244,7 +253,7 @@ const finish = (state: GameState, faction: FactionId, info: Info, project: Grand
   });
   MAJOR_FACTIONS.filter(f => f !== faction && paidBy(project, f) > 0).forEach(loser => {
     const before = { ...state.factions[loser].resources };
-    addResources(state, loser, refund(project, loser));
+    addResources(state, loser, refund(state, project, loser));
     const after = state.factions[loser].resources;
     const back = deltaParts({
       economicOutput: after.economicOutput - before.economicOutput,
@@ -253,8 +262,10 @@ const finish = (state: GameState, faction: FactionId, info: Info, project: Grand
     emit(state, {
       kind: 'project', actor: loser, target: faction, zoneId: project.zoneId, importance: loser === state.playerFaction ? 3 : 1,
       title: `${shortName(state, loser)} loses the race for the ${info.name}`,
-      text: `${name} was first. Half of what the ${paidBy(project, loser)} paid ${paidBy(project, loser) === 1 ? 'stage' : 'stages'} cost comes back${
-        back.length > 0 ? `: ${joinList(back)}` : ', but the treasury is full'}.`,
+      text: projectRefund(state, loser) === 0
+        ? `${name} was first. Nothing of what the ${paidStages(project, loser)} cost comes back.`
+        : `${name} was first. Half of what the ${paidStages(project, loser)} cost comes back${
+          back.length > 0 ? `: ${joinList(back)}` : ', but the treasury is full'}.`,
       data: { projectId: info.id, status: 'lost', paid: paidBy(project, loser), stages: info.stages },
     });
   });
@@ -312,7 +323,8 @@ export const grandProjectViews = (state: GameState): GrandProjectView[] =>
 
 /** The turn the next wave opens, or null when all have. */
 export const nextWaveTurn = (state: GameState): number | null => {
-  const { waves, perWave } = RULES.grandProjects;
+  const { perWave } = RULES.grandProjects;
+  const waves = projectWaves(state, RULES.grandProjects.waves);
   const opened = Math.ceil((state.grandProjects ?? []).length / perWave);
   return opened < waves.length ? Math.max(waves[opened], state.turn + 1) : null;
 };
@@ -435,7 +447,8 @@ export const stepGrandProjects = (state: GameState): void => {
         .forEach(f => updateTension(state, faction, f, -BENEFITS.rescue.tension));
   }
 
-  const { waves, perWave } = RULES.grandProjects;
+  const { perWave } = RULES.grandProjects;
+  const waves = projectWaves(state, RULES.grandProjects.waves);
   const opened = Math.ceil((state.grandProjects ?? []).length / perWave);
   if (opened < waves.length && state.turn + 1 >= waves[opened]) openWave(state);
 };

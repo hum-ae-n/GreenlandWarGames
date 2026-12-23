@@ -32,7 +32,7 @@ export const fromTitle = (state: GameState, actor: FactionId | 'world', title: s
 };
 
 /** Actions that go into one line: "RUSSIA moves forces to Kara Sea and Laptev Sea". */
-export type GroupKind = 'claim' | 'build' | 'move' | 'work' | 'threat' | 'project' | 'contest';
+export type GroupKind = 'claim' | 'build' | 'move' | 'work' | 'threat' | 'project' | 'contest' | 'support';
 
 export const GROUP_WORDS: Record<GroupKind, (names: string) => string> = {
   claim: n => `claims ${n}`,
@@ -42,12 +42,13 @@ export const GROUP_WORDS: Record<GroupKind, (names: string) => string> = {
   threat: n => `is massing next to ${n}`,
   project: n => `builds on a grand project in ${n}`,
   contest: n => `leads the contest for ${n}`,
+  support: n => `campaigns for support in ${n}`,
 };
 
 /** The same without places, for the line that sums up everything small. */
 export const SHORT_WORDS: Record<GroupKind | 'intent', string> = {
   claim: 'claims a zone', build: 'builds up', move: 'moves forces', work: 'is at work', threat: 'is massing',
-  project: 'builds a grand project', contest: 'leads a contest',
+  project: 'builds a grand project', contest: 'leads a contest', support: 'campaigns for support',
   intent: 'changes its plans',
 };
 

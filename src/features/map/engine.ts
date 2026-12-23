@@ -379,7 +379,7 @@ export class MapEngine {
         start: this.time,
         realStart: performance.now(),
         ms: still && !keep ? 900 : fx.ms * scale,
-        zoneIds: 'zoneId' in effect && (effect.kind === 'claim' || effect.kind === 'capture') ? [effect.zoneId] : [],
+        zoneIds: 'zoneId' in effect && (effect.kind === 'claim' || effect.kind === 'capture' || effect.kind === 'vote') ? [effect.zoneId] : [],
         flipped: false,
         end: () => {
           if (!this.running.delete(run)) return;
@@ -439,7 +439,7 @@ export class MapEngine {
     if (!this.scene.veiled) return;
     this.scene.unveil();
     events.forEach(e => {
-      if (e.kind !== 'capture' || !e.zoneId || e.actor === 'world') return;
+      if (e.kind !== 'capture' || e.data.peaceful || !e.zoneId || e.actor === 'world') return;
       void this.playEffect({
         kind: 'capture', zoneId: e.zoneId, faction: e.actor, previousOwner: e.data.previousOwner, fromZoneId: e.data.fromZoneId,
       });

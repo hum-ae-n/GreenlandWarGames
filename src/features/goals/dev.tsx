@@ -1,5 +1,6 @@
 // Development page for the goal tray and the race. Not part of the build.
-// ?faction=usa&seed=4&turn=6&width=268&compact
+// ?faction=usa&seed=4&turn=6&width=268&compact&modifiers=oil_boom,open_labs&rank=3
+// Shows a state that is rare in play: &danger=legitimacy|nuclear|ice
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../ui/tokens.css';
@@ -23,9 +24,21 @@ const settle = (session: GameSession): GameSession => {
 };
 
 const start = (): GameSession => {
-  let session = createSession((query.get('faction') ?? 'usa') as FactionId, Number(query.get('seed') ?? 4));
+  let session = createSession((query.get('faction') ?? 'usa') as FactionId, Number(query.get('seed') ?? 4), {
+    modifiers: query.get('modifiers')?.split(','), ladderRank: Number(query.get('rank') ?? 0) || undefined,
+  });
   while (session.game.turn < Number(query.get('turn') ?? 1) && !session.game.outcome) session = runCommand(settle(session), { type: 'end_turn' }).session;
-  return settle(session);
+  session = structuredClone(settle(session));
+  const { game } = session;
+  const danger = query.get('danger');
+  if (danger === 'legitimacy') game.factions[game.playerFaction].resources.legitimacy = 1;
+  if (danger === 'ice') game.globalIceExtent = 9;
+  if (danger === 'nuclear') {
+    game.nuclearReadiness = 'defcon2';
+    const relation = game.relations.find(r => r.factions.includes(game.playerFaction) && r.factions.includes(game.playerFaction === 'russia' ? 'usa' : 'russia'));
+    Object.assign(relation!, { tensionLevel: 'conflict', tensionValue: 30 });
+  }
+  return session;
 };
 
 function Dev() {
@@ -47,6 +60,11 @@ function Dev() {
         <p id="said" style={{ margin: '12px 0' }}>Turn {session.game.turn}: {said}</p>
         {goal.task.kind === 'claim' && <button className="ui-btn" id="claim" onClick={() => run({ type: 'zone_action', actionId: 'claim', zoneId: goal.zoneId! })}>Claim it</button>}
         <button className="ui-btn" id="research" onClick={() => Object.keys(TECH_TREE).find(techId => runCommand(session, { type: 'start_research', techId }).ok && (run({ type: 'start_research', techId }), true))}>Research</button>
+        <button className="ui-btn" id="spend" onClick={() => {
+          const orders = Object.keys(session.game.zones).flatMap(zoneId => (['extract', 'pressure'] as const).map(actionId => ({ type: 'zone_action', actionId, zoneId }) as const));
+          const order = orders.find(o => runCommand(session, o).ok);
+          if (order) run(order);
+        }}>Other order</button>
         <button className="ui-btn" id="end" onClick={() => run({ type: 'end_turn' })}>End turn</button>
       </div>
       <div style={{ flex: '1 1 340px', maxWidth: 700, padding: 16, background: 'var(--bg-panel)' }}><ObjectivesPanel session={session} /></div>

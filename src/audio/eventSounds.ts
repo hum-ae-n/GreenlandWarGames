@@ -8,7 +8,7 @@ export type SoundId =
   | 'refusal' | 'moneyIn' | 'moneyOut' | 'alert' | 'crisis' | 'nuclear' | 'research'
   | 'intel' | 'achievement' | 'turnEnd' | 'victory' | 'defeat'
   | 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season'
-  | 'stage' | 'projectDone' | 'contestOpen' | 'contestWon' | 'milestone';
+  | 'stage' | 'projectDone' | 'contestOpen' | 'contestWon' | 'milestone' | 'rally' | 'voteWon' | 'voteLost';
 
 type Wave = NonNullable<Voice['wave']>;
 
@@ -113,6 +113,22 @@ export const SOUNDS: Record<SoundId, Voice[]> = {
     noise(0, 0.14, 0.24, 350, 'lowpass'), ...run([293.66, 440, 587.33], 0.1, 0.12, 0.17, 'square', 0.05),
     note(880, 0.36, 0.5, 0.17, 'square'), note(440, 0.36, 0.5, 0.13), noise(0.36, 0.25, 0.06, 6500, 'highpass'),
   ],
+  // A crowd finds its voice: claps, then a call and its answer.
+  rally: [
+    noise(0, 0.04, 0.2, 1900), noise(0.11, 0.04, 0.2, 2300), noise(0.22, 0.05, 0.24, 1700),
+    note(349.23, 0.26, 0.12, 0.13), note(440, 0.38, 0.12, 0.13), note(523.25, 0.5, 0.24, 0.14),
+  ],
+  // The count is in: a hand bell, a hymn in thirds, and cheers.
+  voteWon: [
+    { ...note(1046.5, 0, 0.5, 0.12, 'sine'), ring: true }, { ...note(1046.5, 0.2, 0.5, 0.12, 'sine'), ring: true },
+    ...run([392, 440, 523.25], 0.15, 0.16, 0.16, 'triangle', 0.4), ...run([329.63, 349.23, 392], 0.15, 0.16, 0.11, 'triangle', 0.4),
+    note(659.25, 0.86, 0.6, 0.17), note(523.25, 0.86, 0.6, 0.12), { ...noise(0.8, 0.9, 0.1, 1100), to: 2100 },
+  ],
+  // The same bell, and a tune that goes home.
+  voteLost: [
+    { ...note(1046.5, 0, 0.5, 0.1, 'sine'), ring: true },
+    ...run([440, 392, 349.23], 0.2, 0.22, 0.14, 'triangle', 0.3), note(293.66, 0.92, 0.6, 0.15), note(146.83, 0.92, 0.6, 0.14, 'sine'),
+  ],
   milestone: [...run([659.25, 987.77], 0.1, 0.12, 0.14, 'sine'), { ...note(1318.5, 0.21, 0.5, 0.13, 'sine'), ring: true }],
 };
 
@@ -121,7 +137,7 @@ const WEIGHT: Record<SoundId, number> = {
   victory: 100, defeat: 100, nuclear: 90, crisis: 70, battleLost: 60, battleWon: 60, capture: 55,
   achievement: 50, research: 45, claim: 40, deal: 40, refusal: 40, build: 35, alert: 30,
   turnEnd: 30, moneyIn: 20, moneyOut: 20, intel: 20, move: 10, click: 5,
-  projectDone: 75, contestWon: 58, contestOpen: 48, milestone: 47, stage: 42,
+  projectDone: 75, contestWon: 58, contestOpen: 48, milestone: 47, stage: 42, voteWon: 74, voteLost: 66, rally: 44,
   threat: 65, stamp: 45, news: 25, season: 22, spend: 8, tick: 0,
 };
 
@@ -194,6 +210,7 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
   switch (evt.kind) {
     case 'claim': return 'claim';
     case 'capture':
+      if (evt.data.peaceful) return player && evt.data.previousOwner === player ? 'voteLost' : 'voteWon';
       return player && evt.data.previousOwner === player && evt.actor !== player ? 'battleLost' : 'capture';
     case 'build': return 'build';
     case 'move': return 'move';
@@ -244,6 +261,12 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
       if (evt.data.status === 'settled')
         return player && evt.data.winner === player ? 'contestWon' : evt.target === player ? 'refusal' : 'alert';
       return evt.scope === 'you' ? 'claim' : 'alert';
+    case 'support':
+      // The change of hands that follows a won vote has the sound.
+      if (evt.data.status === 'won') return null;
+      if (evt.data.status === 'faded') return evt.scope === 'you' ? 'refusal' : null;
+      return evt.data.status === 'answered' && evt.scope !== 'you' ? 'refusal'
+        : player && evt.data.against === player && evt.scope !== 'you' ? 'alert' : 'rally';
     case 'intent': return 'intel';
     case 'reaction': return evt.data.mood === 'pleased' ? 'deal' : 'alert';
     case 'milestone': return 'milestone';

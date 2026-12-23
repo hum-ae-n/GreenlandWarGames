@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { aboutLine, automaticLine, greetingFor, inThirdPerson, spokenZone, talkTo } from '../../src/app/leaderLines';
+import { battleLine } from '../../src/app/battleLine';
+import { endingLine } from '../../src/app/endingLine';
+import { aboutLine, automaticLine, crisisLine, greetingFor, inThirdPerson, spokenCrisis, spokenZone, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { isUntraced } from '../../src/features/news/newsworthy';
+import { READINGS } from '../../src/features/ending/reading';
+import { sampleOf } from '../../src/features/ending/samples';
 import { voiceBlip } from '../../src/audio/voice';
-import { LEADER_NAMES } from '../../src/components/PixelArt';
+import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
 import type { LeaderId } from '../../src/components/PixelArt';
 import { ZONES } from '../../src/data/zones';
 import { LINES, OPENINGS, STANCE, TALK } from '../../src/features/leaders/lines';
 import { portraitShapes } from '../../src/features/leaders/portrait';
 import type { Mood } from '../../src/features/leaders/portrait';
 import { runCommand } from '../../src/game/commands';
-import type { GameEvt } from '../../src/game/events';
+import type { BattleReport, GameEvt } from '../../src/game/events';
 import { GRAND_PROJECTS } from '../../src/game/grandProjects';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
@@ -166,6 +170,79 @@ describe('automatic lines', () => {
     expect(spoken).toBeGreaterThan(200);
     // In peace about every second turn; wars push it up a little.
     expect(spoken / turns).toBeLessThan(0.65);
+  });
+});
+
+describe('answers to a crisis, a battle and the end', () => {
+  const UNFILLED = /[{}]|undefined|\bnull\b/;
+  const TONES = ['threat', 'taunt', 'negotiation', 'victory', 'defeat'] as const;
+
+  it('a crisis line names the crisis or the answer, and is used once in a match', () => {
+    const titles = ['Submarine contact', 'Spy captured', 'Greenland referendum', 'Aircraft approaching'];
+    for (const [i, leaderId] of LEADERS.entries()) for (const [k, tone] of TONES.entries()) {
+      // A match of its own, so that no other leader has used the line.
+      const session = at(4, LEADER_FACTIONS[leaderId] === 'usa' ? 'russia' : 'usa', 7000 + i * 10 + k);
+      const said = titles.slice(0, 2).map(title => crisisLine(session, leaderId, tone, title, 'Hold the line') as Line);
+      said.forEach(({ message }, i) => {
+        expect(message, `${leaderId} ${tone}`).not.toMatch(UNFILLED);
+        expect(message.toLowerCase().includes(spokenCrisis(titles[i]).toLowerCase()) || message.includes('Hold the line'), message).toBe(true);
+        expect(words(message), message).toBeLessThanOrEqual(36);
+      });
+      expect(said[0].leaderId).toBe(leaderId);
+      // The same words with another name in them would be the same line.
+      const bare = said.map(({ message }, i) => message.toLowerCase().replace(spokenCrisis(titles[i]).toLowerCase(), 'x'));
+      expect(bare[0]).not.toBe(bare[1]);
+    }
+  });
+
+  it('nobody scolds their own government', () => {
+    for (const me of POWERS) {
+      const own = LEADERS.find(id => LEADER_FACTIONS[id] === me)!;
+      const line = crisisLine(at(4, me), own, 'defeat', 'Submarine contact', 'Hold the line') as Line;
+      expect(LEADER_FACTIONS[line.leaderId]).not.toBe(me);
+    }
+  });
+
+  it('a battle line comes from the other side, names the place, and stays the same for the same battle', () => {
+    const report = (rest: Partial<BattleReport>): BattleReport => ({
+      attacker: 'usa', defender: 'russia', operation: 'strike', zoneId: 'svalbard', success: true, captured: false, odds: 55,
+      attackerUnits: [], defenderUnits: [], losses: [], stance: 'standard', description: '', worldReaction: '', tensionChange: 0, legitimacyCost: 0, ...rest,
+    }) as BattleReport;
+    for (const other of ['russia', 'china', 'eu', 'canada', 'norway'] as FactionId[])
+      for (const operation of ['strike', 'invasion', 'blockade', 'intercept'] as const)
+        for (const success of [true, false]) for (const attacks of [true, false]) {
+          const session = at(5, 'usa', 300);
+          const zoneId = 'north_pole';
+          const battle = report({ operation, success, captured: success && operation === 'invasion', zoneId, attacker: attacks ? other : 'usa', defender: attacks ? 'usa' : other });
+          const said = battleLine(session, battle);
+          if (!said) continue;
+          expect(LEADER_FACTIONS[said.leaderId]).not.toBe('usa');
+          expect(said.message).not.toMatch(UNFILLED);
+          expect(said.message.toLowerCase(), said.message).toContain(spokenZone(ZONES[zoneId].name).toLowerCase());
+          expect(battleLine(session, battle)).toEqual(said);
+        }
+    expect(battleLine(at(5), report({ defender: 'indigenous' }))?.leaderId ?? 'indigenous_elder').toBe('indigenous_elder');
+  });
+
+  it('the last word names the ending and never comes from the player\'s own leader', { timeout: 240_000 }, () => {
+    for (const reading of READINGS) for (const power of POWERS) {
+      const session = sampleOf(reading, { power });
+      const said = endingLine(session);
+      if (reading.type === 'nuclear_apocalypse') {
+        expect(said).toBeNull();
+        continue;
+      }
+      expect(said, `${reading.type} ${reading.side} ${power}`).not.toBeNull();
+      expect(LEADER_FACTIONS[said!.leaderId]).not.toBe(power);
+      expect(said!.message).not.toMatch(UNFILLED);
+      expect(said!.message.toLowerCase()).toContain(reading.type === 'climate_catastrophe' ? 'ice' : endName(reading.type).toLowerCase());
+      expect(endingLine(session)).toEqual(said);
+    }
+  });
+
+  it('five matches in a row hear five different endings from the same winner', { timeout: 60_000 }, () => {
+    const heard = [1, 2, 3, 4, 5].map(seed => endingLine(sampleOf({ type: 'points', side: 'theirs' }, { seed }))!.message.replace(/\d+/g, ''));
+    expect(new Set(heard).size).toBeGreaterThanOrEqual(3);
   });
 });
 

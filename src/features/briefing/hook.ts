@@ -8,6 +8,7 @@ import { rivalView } from '../../game/rivalMind';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { newTreaties } from '../../game/state';
+import { SUPPORT, campaignsAgainst, checkAnswer, checkCampaign, earliestVote, openCampaigns } from '../../game/support';
 import { getResearchSummary } from '../../game/technology';
 import { claimableZones, threatsTo } from '../../game/threats';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../../game/victory';
@@ -15,7 +16,7 @@ import type { DangerLevel } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
 
 export type HookKind =
-  | 'over' | 'attack' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
+  | 'over' | 'attack' | 'vote' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
   | 'deal' | 'tray' | 'claim' | 'gap' | 'aim';
 
 export interface Hook {
@@ -63,6 +64,36 @@ const attacks = ({ game }: GameSession): Candidate[] =>
     again: `${game.zones[threat.zoneId].name} is in danger: ${game.factions[threat.by].shortName} may attack`,
     text: 'An attack may come when you end this turn. You have this turn to answer.',
   }));
+
+/** Votes that could come when this turn or the next one ends: against the player first, then the player's own. */
+const votes = ({ game }: GameSession): Candidate[] => {
+  const me = game.playerFaction;
+  const base = { kind: 'vote', icon: 'flag' } as const;
+  const lost = campaignsAgainst(game, me).filter(c => earliestVote(game, c) <= game.turn + 1).map((c, i): Candidate => {
+    const zone = game.zones[c.zoneId].name;
+    const rival = game.factions[c.by].shortName;
+    const now = earliestVote(game, c) === game.turn;
+    return {
+      ...base, key: `vote:${c.by}:${c.zoneId}`, weight: (now ? 94 : 72) - i / 10, once: now, tone: 'bad', zoneId: c.zoneId,
+      title: now ? `${zone} could vote for ${rival} when this turn ends` : `${zone} could vote for ${rival} next turn`,
+      again: now ? `${rival} may win ${zone} over this turn` : undefined,
+      text: checkAnswer(game, me, c.zoneId).ok ? `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. An answer from the zone takes ${SUPPORT.answer} off.`
+        : `Support is ${Math.round(c.support)} of ${SUPPORT.needed}.`,
+    };
+  });
+  const own = openCampaigns(game).filter(c => c.by === me && earliestVote(game, c) === game.turn).map((c, i): Candidate => {
+    const zone = game.zones[c.zoneId].name;
+    const done = c.support >= SUPPORT.needed;
+    return {
+      ...base, key: `vote:${c.zoneId}`, weight: 81 - i / 10, once: true, tone: 'good', zoneId: c.zoneId,
+      title: done ? `${zone} votes for you when this turn ends` : `One more order, and ${zone} votes for you`,
+      text: done ? 'Support is complete. Nothing can stop the count.'
+        : checkCampaign(game, me, c.zoneId).ok ? `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. The zone votes when this turn ends.`
+          : `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. It fades without an order.`,
+    };
+  });
+  return [...lost, ...own];
+};
 
 const DANGER_TITLES: Record<DangerLevel['type'], [string, string]> = {
   nuclear_apocalypse: ['Nuclear war is close', 'The world is still one mistake from nuclear war'],
@@ -276,7 +307,7 @@ const parityOf = (key: string): number =>
   PARITY[key] ?? [...key].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 2;
 
 const SOURCES: ((session: GameSession) => Candidate[])[] = [
-  over, attacks, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
+  over, attacks, votes, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
 ];
 
 /**

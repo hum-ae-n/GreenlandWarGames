@@ -4,7 +4,8 @@ import { readinessCost } from './commands/nuclear';
 import { nextReadiness, nuclearHeat } from './drama';
 import { applyEconomicEffects } from './economics';
 import { projectIncome } from './grandProjects';
-import { trackOf } from './history';
+import { eventsThisTurn, trackOf } from './history';
+import { coolingOf, leakOf, silencePrice, upkeepOf } from './modifiers';
 import { tickMilitary } from './operations';
 import { RULES } from './rules';
 import type { GameSession } from './session';
@@ -17,7 +18,7 @@ const factionIds = (state: GameState): FactionId[] => Object.keys(state.factions
 /** Without fresh incidents, hot relations cool a little each turn. */
 export const coolTensions = (state: GameState): void => {
   state.relations.forEach(r => {
-    updateTension(state, r.factions[0], r.factions[1], -RULES.tensionCooling[r.tensionLevel]);
+    updateTension(state, r.factions[0], r.factions[1], -coolingOf(state, RULES.tensionCooling[r.tensionLevel]));
   });
 };
 
@@ -36,6 +37,14 @@ const baseIncome = (state: GameState): void => {
   });
 };
 
+/** The ladder's running costs for the player: the leak before income, units after it, and the price of silence. */
+const ladderCosts = (state: GameState): { leak: ReturnType<typeof leakOf>; due: ReturnType<typeof upkeepOf>; legitimacy: number } => ({
+  leak: leakOf(state),
+  due: upkeepOf(state),
+  legitimacy: silencePrice(state, eventsThisTurn(state).flatMap(e =>
+    e.actor === state.playerFaction && (e.kind === 'policy' || e.kind === 'zone_action') ? [e.data.actionId] : [])),
+});
+
 export interface IncomeResult {
   /** What really changed for the player, after limits and blockades, in whole numbers. */
   delta: Partial<Resources>;
@@ -49,6 +58,9 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
   const before = { ...player };
   const economyBefore = Object.fromEntries(factionIds(state).map(id => [id, state.factions[id].resources.economicOutput]));
 
+  const costs = ladderCosts(state);
+  player.economicOutput -= costs.leak.economy;
+  player.influencePoints -= costs.leak.influence;
   baseIncome(state);
   applyEconomicEffects(state, economy);
   applyTechEffects(state, tech);
@@ -57,6 +69,10 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
     state.factions[id].resources.economicOutput += economicOutput;
     state.factions[id].resources.influencePoints += influencePoints;
   });
+
+  player.economicOutput = Math.max(0, player.economicOutput - costs.due.economy);
+  player.influencePoints = Math.max(0, player.influencePoints - costs.due.influence);
+  player.legitimacy = Math.max(0, player.legitimacy - costs.legitimacy);
 
   const track = trackOf(state);
   factionIds(state).forEach(id => {
@@ -83,13 +99,19 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
  * What the next End Turn will add or take if nobody interferes. Pure: it plays the quiet part of the turn on a copy.
  * Equal to the player's `income` event on such a turn. The price of high readiness is announced apart from income.
  */
-export const incomeForecast = (session: GameSession): Partial<Resources> => {
+export const incomeForecast = (session: GameSession): Partial<Resources> => quietTurn(session).delta;
+
+/** The player's legitimacy after the next End Turn if nobody interferes, the price of high readiness included. */
+export const legitimacyForecast = (session: GameSession): number => quietTurn(session).legitimacy;
+
+const quietTurn = (session: GameSession): { delta: Partial<Resources>; legitimacy: number } => {
   const { game, economy, tech } = session;
-  const copy = structuredClone({ game: { ...game, log: [], eventQueue: [], turnHistory: [] }, economy, tech });
+  const copy = structuredClone({ game: { ...game, log: (game.log ?? []).filter(e => e.turn === game.turn), turnHistory: [] }, economy, tech });
   const state = copy.game;
   meltIce(state, summerMelt(state));
   coolTensions(state);
   const readiness = nextReadiness(state.nuclearReadiness, nuclearHeat(state).heat);
   addResources(state, state.playerFaction, { legitimacy: -readinessCost(readiness) });
-  return collectIncome(copy).delta;
+  const { delta } = collectIncome(copy);
+  return { delta, legitimacy: state.factions[state.playerFaction].resources.legitimacy };
 };

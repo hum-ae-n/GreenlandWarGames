@@ -4,7 +4,9 @@ import { openFlashpoints } from '../../game/flashpoints';
 import { GRAND_PROJECTS } from '../../game/grandProjects';
 import { rivalView } from '../../game/rivalMind';
 import type { IntentKind } from '../../game/rivalMind';
-import type { FlashpointMark, IntentMark, ProjectMark } from './types';
+import { RULES } from '../../game/rules';
+import { earliestVote, openCampaigns } from '../../game/support';
+import type { FlashpointMark, IntentMark, ProjectMark, SupportMark } from './types';
 
 /**
  * What the map marks for the long game, derived from the state. A rival's intent comes from `rivalView`,
@@ -17,7 +19,7 @@ const RIVALS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'norway',
 export const INTENT_WORDS: Record<IntentKind, string> = {
   expand: 'plans to expand', strike: 'plans an attack', build: 'is building up', fortify: 'is digging in',
   court: 'seeks friends', pressure: 'applies pressure', invest: 'is investing', project: 'works on a project',
-  contest: 'wants the prize', consolidate: 'holds its ground',
+  contest: 'wants the prize', campaign: 'campaigns for support', consolidate: 'holds its ground',
 };
 
 const heldBy = (state: GameState, faction: FactionId): string[] =>
@@ -62,6 +64,18 @@ export const projectMarks = (state: GameState): ProjectMark[] =>
     const stages = stagesOf(project.id) ?? Math.max(1, done);
     return [{ projectId: project.id, zoneId, faction, paid: owner ? stages : Math.min(done, stages), stages, finished: !!owner }];
   });
+
+/** Campaigns for local support, most advanced first. They are public, so nothing is held back. */
+export const supportMarks = (state: GameState): SupportMark[] => {
+  if (state.outcome) return [];
+  return openCampaigns(state).filter(c => state.zones[c.zoneId]).map((c): SupportMark => {
+    const voteTurn = earliestVote(state, c);
+    return {
+      zoneId: c.zoneId, by: c.by, support: Math.round(c.support), voteTurn: voteTurn > RULES.maxTurns ? null : voteTurn,
+      mine: [c.by, c.against].includes(state.playerFaction),
+    };
+  }).sort((a, b) => b.support - a.support);
+};
 
 export const flashpointMarks = (state: GameState): FlashpointMark[] =>
   openFlashpoints(state).filter(f => state.zones[f.zoneId]).map(({ zoneId, score, endsTurn }) => {

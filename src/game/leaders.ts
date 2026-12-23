@@ -1,5 +1,5 @@
-// Who leads which power, and what they say when a crisis is answered or a match is won.
-// Everything else they say is in features/leaders/lines.ts. All of it is satire, none of it is a quote.
+// Who leads which power, and a few stock lines for places that know nothing about the occasion.
+// Everything with a cause is in features/leaders/lines.ts and spoken through app/leaderLines.ts. All of it is satire, none of it is a quote.
 
 import { cosmeticPick } from '../utils/random';
 import type { LeaderId } from '../components/PixelArt';
@@ -13,8 +13,6 @@ export interface LeaderPersonality {
   greetings: string[];
   threats: string[];
   negotiations: string[];
-  victories: string[];
-  defeats: string[];
 }
 
 export const LEADERS: Record<LeaderId, LeaderPersonality> = {
@@ -38,16 +36,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We can work something out. Something beautiful.",
       "I think we can be friends. Good friends. The best friends.",
     ],
-    victories: [
-      "We won so big! Nobody wins like America!",
-      "Total victory! I predicted this, by the way.",
-      "Another win for your favorite President!",
-    ],
-    defeats: [
-      "Fake news! This is all fake. We're actually winning.",
-      "Very unfair. The system is rigged.",
-      "We'll be back. Bigger and better than ever!",
-    ],
   },
 
   putin: {
@@ -69,16 +57,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Perhaps we can find... mutual understanding.",
       "Russia is open to discussions between equals.",
       "There may be room for compromise. Perhaps.",
-    ],
-    victories: [
-      "The Russian bear protects what is his.",
-      "This was inevitable. Russia always prevails.",
-      "History will remember who stood firm.",
-    ],
-    defeats: [
-      "A temporary setback. Nothing more.",
-      "We will remember this. Russia has a long memory.",
-      "You have made a powerful enemy today.",
     ],
   },
 
@@ -102,16 +80,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Let us find common ground through dialogue.",
       "Investment and infrastructure can benefit all.",
     ],
-    victories: [
-      "The Polar Silk Road advances as planned.",
-      "China's Arctic strategy proceeds successfully.",
-      "A victory for international cooperation.",
-    ],
-    defeats: [
-      "China will find alternative paths forward.",
-      "This changes nothing in the long term.",
-      "We remain committed to our Arctic objectives.",
-    ],
   },
 
   kim: {
@@ -133,16 +101,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Perhaps... if sufficient inducements are offered...",
       "The DPRK is open to mutually beneficial arrangements.",
       "Sanctions must be lifted. Then we can talk.",
-    ],
-    victories: [
-      "Victory for the Juche ideal!",
-      "The world trembles before Korean might!",
-      "As I predicted! The imperialists are defeated!",
-    ],
-    defeats: [
-      "Temporary setback caused by traitors!",
-      "We will return with ten times the force!",
-      "The enemies of Korea will pay for this!",
     ],
   },
 
@@ -166,16 +124,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Britain supports diplomatic resolution.",
       "We're open to constructive dialogue.",
     ],
-    victories: [
-      "A victory for the rules-based international order.",
-      "Britain and its allies have prevailed.",
-      "Democracy wins again.",
-    ],
-    defeats: [
-      "We will learn from this setback.",
-      "Our commitment to allies remains unchanged.",
-      "This isn't over.",
-    ],
   },
 
   macron: {
@@ -197,16 +145,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "France proposes a European-led initiative.",
       "Diplomacy remains our preferred approach.",
       "Let us find a solution worthy of great nations.",
-    ],
-    victories: [
-      "A triumph for European values!",
-      "France's strategy has proven correct.",
-      "This shows what Europe can achieve together.",
-    ],
-    defeats: [
-      "We must reflect and adapt our approach.",
-      "France will return stronger.",
-      "The European project continues.",
     ],
   },
 
@@ -230,16 +168,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We should explore all diplomatic options.",
       "Patience and dialogue are the way forward.",
     ],
-    victories: [
-      "A positive outcome for all involved.",
-      "This shows the value of persistence.",
-      "Germany welcomes this development.",
-    ],
-    defeats: [
-      "We must analyze what went wrong.",
-      "Germany will adjust its approach.",
-      "The situation requires careful reassessment.",
-    ],
   },
 
   carney: {
@@ -261,16 +189,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Let's discuss the economics of cooperation.",
       "Canada is open to mutually beneficial arrangements.",
       "A sensible framework benefits all Arctic stakeholders.",
-    ],
-    victories: [
-      "A sound investment in Canada's future.",
-      "Canadian Arctic strategy delivers results.",
-      "This strengthens our position considerably.",
-    ],
-    defeats: [
-      "We'll reassess and adapt our approach.",
-      "Canada's long-term interests remain unchanged.",
-      "A setback, but our fundamentals are strong.",
     ],
   },
 
@@ -294,16 +212,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We are open to confidence-building measures.",
       "Transparency can reduce tensions.",
     ],
-    victories: [
-      "Alliance solidarity has prevailed.",
-      "This demonstrates NATO's continued relevance.",
-      "Our collective approach has succeeded.",
-    ],
-    defeats: [
-      "NATO will draw lessons from this.",
-      "The Alliance adapts and perseveres.",
-      "Our commitment to mutual defense is unchanged.",
-    ],
   },
 
   eu_president: {
@@ -325,16 +233,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "The EU favors multilateral solutions.",
       "Europe is ready to engage constructively.",
       "We can find common interests.",
-    ],
-    victories: [
-      "European values have prevailed.",
-      "This shows the strength of European unity.",
-      "A positive outcome for international cooperation.",
-    ],
-    defeats: [
-      "The EU will reassess its approach.",
-      "European determination remains strong.",
-      "We will continue pursuing our objectives.",
     ],
   },
 
@@ -358,16 +256,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Greenland's voice must be heard in these discussions.",
       "Let's find solutions that benefit all.",
     ],
-    victories: [
-      "Denmark's position is vindicated.",
-      "This is good for the Kingdom and Greenland.",
-      "Our Arctic policy has succeeded.",
-    ],
-    defeats: [
-      "Denmark will continue its principled stance.",
-      "This doesn't change our fundamental position.",
-      "We remain committed to Greenland.",
-    ],
   },
 
   store: {
@@ -389,16 +277,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Norway has long experience in Arctic diplomacy.",
       "Dialogue has served us well with all our neighbors.",
       "Let's find practical solutions.",
-    ],
-    victories: [
-      "Norwegian Arctic policy has proven sound.",
-      "This benefits the entire region.",
-      "A good outcome for High North stability.",
-    ],
-    defeats: [
-      "Norway will persist in its Arctic engagement.",
-      "Our fundamental interests remain unchanged.",
-      "We will continue our balanced approach.",
     ],
   },
 
@@ -422,16 +300,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We believe in dialogue even in difficult times.",
       "Let's explore all options.",
     ],
-    victories: [
-      "Finnish resilience has paid off.",
-      "A good outcome for Arctic stability.",
-      "Our approach has been validated.",
-    ],
-    defeats: [
-      "Finland has weathered worse.",
-      "Our strategic position remains strong.",
-      "We will adapt and continue.",
-    ],
   },
 
   modi: {
@@ -453,16 +321,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "India is open to partnerships with all nations.",
       "We bring unique expertise to Arctic research.",
       "Let us find mutual benefit.",
-    ],
-    victories: [
-      "India's Arctic strategy advances.",
-      "A success for Indian diplomacy.",
-      "Our voice is being heard.",
-    ],
-    defeats: [
-      "India will find other paths forward.",
-      "Our Arctic ambitions remain unchanged.",
-      "This is only a temporary setback.",
     ],
   },
 
@@ -486,16 +344,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We seek recognition of our legitimate interests.",
       "Let us find arrangements that respect Turkish dignity.",
     ],
-    victories: [
-      "Türkiye rises to its rightful place!",
-      "A victory for Turkish diplomacy!",
-      "The world recognizes our importance!",
-    ],
-    defeats: [
-      "Türkiye will remember this treatment!",
-      "Temporary setback - our resolve is stronger!",
-      "We will return with new approaches!",
-    ],
   },
 
   indigenous_elder: {
@@ -517,16 +365,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We seek partnership, not domination.",
       "Traditional knowledge can guide sustainable development.",
       "Our communities must benefit from Arctic resources.",
-    ],
-    victories: [
-      "The ancestors are pleased.",
-      "A step toward justice for Arctic peoples.",
-      "Our persistence has borne fruit.",
-    ],
-    defeats: [
-      "We have endured worse. We will endure this.",
-      "The struggle continues.",
-      "Our rights do not disappear because others ignore them.",
     ],
   },
 
@@ -550,26 +388,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We can discuss... if the terms are acceptable.",
       "Sanctions must end before real talks begin.",
     ],
-    victories: [
-      "Belarus proves the West wrong again!",
-      "The Union State prevails!",
-      "Our strength is vindicated!",
-    ],
-    defeats: [
-      "This changes nothing! Belarus remains strong!",
-      "Western plots will not succeed!",
-      "We will return stronger than before!",
-    ],
   },
 };
 
 /** One of a leader's stock lines. Contexts without a pool of their own get a greeting. */
 export const getLeaderReaction = (leaderId: LeaderId, context: string): string => {
-  const { greetings, threats, negotiations, victories, defeats } = LEADERS[leaderId];
-  const pools: Record<string, string[]> = {
-    threat: threats, negotiation: negotiations, victory: victories, defeat: defeats,
-  };
-  return cosmeticPick(pools[context] ?? greetings);
+  const { greetings, threats, negotiations } = LEADERS[leaderId];
+  return cosmeticPick(context === 'threat' ? threats : context === 'negotiation' ? negotiations : greetings);
 };
 
 // Get the leader for a faction

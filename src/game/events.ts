@@ -57,7 +57,8 @@ export interface BattleReport {
 /** What each kind of event carries. Add kinds here; never reuse one for another meaning. */
 export interface EventData {
   claim: { previousOwner: null };
-  capture: { previousOwner: FactionId | null; fromZoneId?: string };
+  /** `peaceful` is set when the people of the zone voted to change sides. Nobody took it by force. */
+  capture: { previousOwner: FactionId | null; fromZoneId?: string; peaceful?: boolean };
   build: { unitId: string; unitType: UnitType };
   move: { unitIds: string[]; unitType: UnitType; path: string[] };
   battle: BattleReport;
@@ -86,6 +87,8 @@ export interface EventData {
   intent: { by: FactionId; status: 'changed' };
   /** A rival answers something the player did in the same turn. The text names the deed. */
   reaction: { by: FactionId; mood: 'pleased' | 'angry'; cause: string };
+  /** A campaign for the support of a zone. `by` runs it, `against` holds the zone, `support` is 0-100 after the change. */
+  support: { status: 'started' | 'grew' | 'answered' | 'faded' | 'won'; by: FactionId; against: FactionId; support: number };
   milestone: { goalId: string; span: 'turn' | 'soon' | 'match'; delta?: Partial<Resources> };
   goal: { endType: EndType; held: number; needed: number };
   end: MatchOutcome;

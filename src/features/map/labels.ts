@@ -2,7 +2,7 @@ import { isBlocked } from '../../game/rules';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
 import type { MarkState } from './marks';
-import { drawIntentMark, drawPrizeClock, drawProjectMark } from './objectiveDraw';
+import { drawIntentMark, drawPrizeClock, drawProjectMark, drawSupportPlate } from './objectiveDraw';
 import type { Scene, UnitGroup, ZoneView } from './scene';
 import { drawSprite } from './sprites';
 import type { ResourceKey } from './sprites';
@@ -134,7 +134,7 @@ const drawBadge = (ctx: CanvasRenderingContext2D, name: 'storm' | 'strike', colo
 /** Zones on a small map have no room for more than a name, a unit and the garrison. */
 const ICON_FROM = 58;
 
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean): void => {
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean, courted: boolean): void => {
   const { zone } = v;
   const low = r < 50;
   const high = r > 105;
@@ -184,7 +184,8 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number
   // The garrison of a zone in the fog is only a question mark, so it waits until someone asks.
   const pill = v.visible || asked;
   if (low) {
-    if (pill) drawGarrison(ctx, v, at.x - garrisonWidth(ctx, v, bs) / 2, y, bs);
+    // The plate of a campaign takes this place on a small map.
+    if (pill && !courted) drawGarrison(ctx, v, at.x - garrisonWidth(ctx, v, bs) / 2, y, bs);
     return;
   }
   const icon = clamp(r * 0.25, 15, 36);
@@ -222,7 +223,8 @@ export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     drawZone(ctx, v, { x: Math.round(at.x), y: Math.round(at.y) }, r,
       v.geo.id === marks.hovered || v.geo.id === marks.selected,
       marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'),
-      marks.flashpoints.some(m => m.zoneId === v.geo.id));
+      marks.flashpoints.some(m => m.zoneId === v.geo.id),
+      marks.supports.some(m => m.zoneId === v.geo.id));
   });
   drawObjectives(ctx, scene, cam, r, marks);
 };
@@ -251,6 +253,11 @@ const drawObjectives = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera
     const p = at(m.zoneId);
     const spot = spots[intents.slice(0, i).filter(x => x.zoneId === m.zoneId).length];
     if (p && spot) drawIntentMark(ctx, m, p.x + spot[0] * r, p.y + spot[1] * r, r);
+  });
+  marks.supports.forEach((m, i) => {
+    if (marks.supports.findIndex(x => x.zoneId === m.zoneId) !== i) return;
+    const p = at(m.zoneId);
+    if (p) drawSupportPlate(ctx, marks.supports.filter(x => x.zoneId === m.zoneId), Math.round(p.x), Math.round(p.y + r * (r < 50 ? 0.62 : 0.84)), r);
   });
   marks.flashpoints.forEach(m => {
     const p = at(m.zoneId);

@@ -40,6 +40,7 @@ export const isPublic = (evt: GameEvt): boolean => {
     case 'end':
     case 'project':
     case 'flashpoint':
+    case 'support':
       return true;
     case 'policy':
       return evt.data.actionId === 'propose_treaty' && evt.data.accepted;
@@ -65,8 +66,12 @@ export const mayReport = (evt: GameEvt, player: FactionId, owners: Owners): bool
 export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): NewsKind | null => {
   if (!mayReport(evt, player, owners)) return null;
   switch (evt.kind) {
-    case 'claim':
     case 'capture':
+      return evt.data.peaceful ? 'vote' : 'capture';
+    case 'support':
+      // The result is told by the zone changing hands.
+      return evt.data.status === 'started' || evt.data.status === 'grew' ? 'campaign' : null;
+    case 'claim':
     case 'battle':
     case 'crisis':
     case 'discovery':
@@ -119,7 +124,7 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
 const WEIGHT: Record<NewsKind, number> = {
   end: 100, capture: 90, battle: 80, alert: 72, crisis: 70, claim: 60, threat: 56, sanction: 50, goal: 49, world: 48,
   discovery: 46, treaty: 45, deal: 44, blockade: 43, worse: 42, answer: 40, relief: 39, better: 34, research: 30,
-  monument: 88, prize: 76, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
+  monument: 88, vote: 86, prize: 76, campaign: 47, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
 };
 
 /** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
@@ -154,7 +159,8 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
   const base: Facts = { who, target, zone, what: evt.title, result: '', how: '', crews: '', topic: 'the news from the north' };
   switch (evt.kind) {
     case 'claim': return { ...base, topic: `the claim on ${zone}` };
-    case 'capture': return { ...base, topic: `the fall of ${zone}` };
+    case 'capture': return { ...base, topic: evt.data.peaceful ? `the vote in ${zone}` : `the fall of ${zone}` };
+    case 'support': return { ...base, result: `${Math.round(evt.data.support)} of 100`, topic: `the campaign in ${zone}` };
     case 'battle': {
       const won = evt.data.success;
       return {

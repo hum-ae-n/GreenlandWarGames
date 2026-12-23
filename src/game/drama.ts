@@ -8,6 +8,7 @@ import { eventSeverity } from './difficulty';
 import { chance, nextId, pick } from './rng';
 import { RULES } from './rules';
 import { offCooldown, startCooldown } from './history';
+import { crisisOdds } from './modifiers';
 
 // =====================
 // CRISIS EVENTS
@@ -121,7 +122,7 @@ export const createBoatsInIceCrisis = (state: GameState): CrisisEvent => ({
 export const generateCrisis = (state: GameState): CrisisEvent | null => {
   // A guided match has its first, mild crisis at the end of turn 2. The real ones begin on turn 4.
   if (state.guided && state.turn === 2) return createBoatsInIceCrisis(state);
-  if (state.turn < RULES.events.crisisFromTurn || !chance(state, RULES.events.crisisChance)) return null;
+  if (state.turn < RULES.events.crisisFromTurn || !chance(state, crisisOdds(state, RULES.events.crisisChance))) return null;
   const pool = CRISES.filter(c => (!c.when || c.when(state)) && offCooldown(state, `crisis:${c.id}`));
   if (pool.length === 0) return null;
   const chosen = pick(state, pool);

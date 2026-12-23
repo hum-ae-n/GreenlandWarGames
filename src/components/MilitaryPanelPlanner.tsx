@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { OPERATION_SPECS, STANCES, STANCE_IDS, unitSpec } from '../game/military';
 import type { OperationStance, OperationType, UnitType } from '../game/military';
 import {
@@ -12,10 +12,15 @@ import { checkZoneAction } from '../game/zoneActions';
 import { CostTags } from '../features/zone/OrderBits';
 import { LossBar, OddsMeter, ReasonList, RelationChips, oddsWord } from '../features/zone/OutlookBits';
 import { shiftsFrom } from '../features/zone/outlook';
+import { Icon } from '../ui/Icon';
 import { useCompact } from '../ui/useMediaQuery';
 import type { FactionId, GameState, MilitaryUnitState, TensionLevel } from '../types/game';
-import { Empty, UnitGlyph, UnitRow, costText, paint } from './MilitaryPanelParts';
-import type { SectionProps } from './MilitaryPanelParts';
+import { Empty, UnitGlyph, UnitRow, breachOf, costText, paint } from './MilitaryPanelParts';
+import type { Breach, SectionProps } from './MilitaryPanelParts';
+
+const ATTACK_WORDS: Partial<Record<OperationType, string>> = {
+  invasion: 'invade', strike: 'strike', blockade: 'blockade', intercept: 'attack', nuclear_alert: 'go on alert',
+};
 
 const LEVELS: TensionLevel[] = ['conflict', 'crisis', 'confrontation', 'competition', 'cooperation'];
 
@@ -195,13 +200,49 @@ const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onSc
         <CostTags cost={preview.cost} />
         <RelationChips game={game} relations={shiftsFrom(game, preview.tension)} />
       </div>
-      {preview.warnings.map(w => <p key={w} className="mil-alert">{w}</p>)}
       {!preview.known && (
         <button className="mil-scout" disabled={!scout.ok} onClick={onScout}>
           <span>Send intelligence to know more</span>
           {scout.ok ? <CostTags cost={scout.cost} /> : <small>{scout.reason}</small>}
         </button>
       )}
+    </div>
+  );
+};
+
+/** Asked in the same place as Launch, so nobody can miss it or press through it. */
+const BreachQuestion = ({ breach, order, chance, onKeep, onBreak }: {
+  breach: Breach; order: string;
+  /** Null when nobody would resist. */
+  chance: string | null; onKeep: () => void; onBreak: () => void;
+}) => {
+  const box = useRef<HTMLDivElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const cancel = useRef(onKeep);
+  useEffect(() => { cancel.current = onKeep; });
+  useEffect(() => {
+    keep.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: 'end' });
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel.current();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+  return (
+    <div ref={box} className="mil-breach" role="alertdialog" aria-labelledby="mil-breach-title" aria-describedby="mil-breach-lost">
+      <h4 id="mil-breach-title">Break your word to {breach.partner}?</h4>
+      <div id="mil-breach-lost">
+        <p>This attack costs you:</p>
+        <ul>{breach.losses.map(line => <li key={line}>{line}</li>)}</ul>
+      </div>
+      <div className="mil-breach-answers">
+        <button ref={keep} className="mil-keep" onClick={onKeep}>Keep the treaty</button>
+        <button className="mil-break" onClick={onBreak}>Break it and {order}{chance && <small>{chance} to win</small>}</button>
+      </div>
     </div>
   );
 };
@@ -215,6 +256,9 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
   const [stance, setStance] = useState<OperationStance>('standard');
   // On a phone the panel is a low sheet, and what decides an attack stays in reach at its lower edge.
   const sheet = useCompact();
+  /** The exact order the player was asked about. Any change to it takes the question back. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const goButton = useRef<HTMLButtonElement>(null);
 
   const mine = choice && choice.zoneId === zoneId ? choice : null;
   const options = useMemo<OperationOption[]>(
@@ -243,7 +287,22 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
   const toggle = (id: string): void =>
     setForce({ key, unitIds: unitIds.includes(id) ? unitIds.filter(x => x !== id) : [...unitIds, id] });
 
+  const breach = breachOf(game, me, operation, preview);
+  const orderKey = [key, preview.target, stance, game.turn, ...unitIds].join('|');
+  const asking = preview.ok && breach !== null && asked === orderKey;
+
+  const keepTreaty = (): void => {
+    setAsked(null);
+    // Launch is back in place by the next frame.
+    requestAnimationFrame(() => goButton.current?.focus({ preventScroll: true }));
+  };
+
   const launch = (): void => {
+    if (breach && !asking) {
+      setAsked(orderKey);
+      return;
+    }
+    setAsked(null);
     if (send({ type: 'operation', ...order, target: preview.target ?? undefined })) {
       setForce(null);
       setChoice(null);
@@ -324,21 +383,40 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
         </details>
       )}
 
-      <div className={`mil-confirm${sheet ? ' mil-confirm-sheet' : ''}`}>
-        {sheet && preview.battle && unitIds.length > 0 && (
+      <div className={`mil-confirm${sheet ? ' mil-confirm-sheet' : ''}${asking ? ' mil-confirm-asking' : ''}`}>
+        {asking ? (
+          <BreachQuestion
+            breach={breach} order={ATTACK_WORDS[operation] ?? 'go ahead'}
+            chance={preview.battle ? compact(preview.oddsRange ?? [preview.odds, preview.odds]) : null}
+            onKeep={keepTreaty} onBreak={launch}
+          />
+        ) : (
           <>
-            <p className="mil-chance">
-              Your chance <b className={`mil-${oddsWord(preview.odds).tone}`}>{compact(preview.oddsRange ?? [preview.odds, preview.odds])}</b>
-            </p>
-            <StancePicker game={game} me={me} order={order} value={stance} onChange={setStance} />
+            {preview.warnings.length > 0 && (
+              <div className="mil-warnings" role="note">
+                <Icon name="warning" size={20} />
+                <div>{preview.warnings.map(w => <p key={w}>{w}</p>)}</div>
+              </div>
+            )}
+            {sheet && preview.battle && unitIds.length > 0 && (
+              <>
+                <p className="mil-chance">
+                  Your chance <b className={`mil-${oddsWord(preview.odds).tone}`}>{compact(preview.oddsRange ?? [preview.odds, preview.odds])}</b>
+                </p>
+                <StancePicker game={game} me={me} order={order} value={stance} onChange={setStance} />
+              </>
+            )}
+            {!preview.ok && <p id="mil-why">{preview.reason}</p>}
+            <button
+              ref={goButton} className={`mil-go${breach ? ' mil-go-breach' : ''}`} disabled={!preview.ok}
+              aria-describedby={preview.ok ? undefined : 'mil-why'} onClick={launch}
+            >
+              {preview.battle ? 'Launch' : 'Order'} {name.toLowerCase()}
+              {preview.battle && stance !== 'standard' ? `, ${STANCES[stance].name.toLowerCase()}` : ''}
+              <small>{costText(preview.cost)}</small>
+            </button>
           </>
         )}
-        {!preview.ok && <p id="mil-why">{preview.reason}</p>}
-        <button className="mil-go" disabled={!preview.ok} aria-describedby={preview.ok ? undefined : 'mil-why'} onClick={launch}>
-          {preview.battle ? 'Launch' : 'Order'} {name.toLowerCase()}
-          {preview.battle && stance !== 'standard' ? `, ${STANCES[stance].name.toLowerCase()}` : ''}
-          <small>{costText(preview.cost)}</small>
-        </button>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
   { id: 'intent', label: 'Rival\'s next move' },
   { id: 'rough', label: 'Its rough direction' },
   { id: 'prize', label: 'Contested, turns left', icon: 'cup' },
+  { id: 'support', label: 'Local support, earliest vote', icon: 'ballot' },
   { id: 'project', label: 'Grand project', icon: 'crane' },
 ];
 

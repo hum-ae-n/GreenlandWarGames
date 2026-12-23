@@ -1,0 +1,189 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MatchRecord } from '../../src/features/recap/record';
+import { Storage, match } from './helpers';
+
+let storage: Storage;
+
+const load = async () => {
+  vi.resetModules();
+  const [career, profile, achievements, transfer] = await Promise.all([
+    import('../../src/features/career'),
+    import('../../src/features/career/profile'),
+    import('../../src/features/career/achievements'),
+    import('../../src/features/career/transfer'),
+  ]);
+  return { ...career, ...profile, ...achievements, ...transfer };
+};
+
+const sound = (value: unknown): value is MatchRecord => typeof (value as MatchRecord | null)?.id === 'string';
+
+beforeEach(() => {
+  storage = new Storage();
+  vi.stubGlobal('localStorage', storage);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('recording a match', () => {
+  it('counts it once and gives the same news again', async () => {
+    const career = await load();
+    const { record, session } = match();
+    const first = career.recordMatch(record, session);
+    const stored = storage.getItem(career.CAREER_KEY);
+    expect(first?.achievements.map(a => a.id)).toContain('first_win');
+    expect(career.recordMatch(record, session)).toEqual(first);
+    expect(storage.getItem(career.CAREER_KEY)).toBe(stored);
+    const fresh = await load();
+    expect(fresh.recordMatch(record, session)).toEqual(first);
+    expect(fresh.readProfile()).toMatchObject({ played: 1, won: 1, wins: { usa: { points: 1 } }, endings: ['points'] });
+  });
+
+  it('keeps the last five, newest first, and notices a better score', async () => {
+    const career = await load();
+    for (let i = 1; i <= 7; i++) {
+      const { record, session } = match({ id: `m${i}`, points: 100 + i });
+      expect(career.recordMatch(record, session)?.best).toBe(i > 1);
+    }
+    expect(career.readProfile().recent.map(r => r.id)).toEqual(['m7', 'm6', 'm5', 'm4', 'm3']);
+    expect(career.readProfile().best.usa?.points).toBe(107);
+    // A match that has dropped out of the list is still not counted twice.
+    const { record, session } = match({ id: 'm1' });
+    career.recordMatch(record, session);
+    expect(career.readProfile().played).toBe(7);
+  });
+
+  it('counts what the match held', async () => {
+    const career = await load();
+    const { record, session } = match();
+    session.game.votesWon = { usa: 2, russia: 9 };
+    session.game.unlockedAchievements = ['first_blood', 'peacemaker'];
+    career.recordMatch(record, session);
+    const profile = career.readProfile();
+    expect(profile.counts).toMatchObject({ votes: 2, 'medal:peacemaker': 1, quiet: 1, 'win:diplomat': 1 });
+    expect(profile.achievements).toHaveProperty('quiet_win');
+  });
+});
+
+describe('damaged or blocked storage', () => {
+  it.each(['', 'nonsense', 'null', '[]', '{"v":9}', '"x"'])('reads %j as empty', async raw => {
+    const career = await load();
+    storage.data.set(career.CAREER_KEY, raw);
+    expect(career.readProfile()).toEqual(career.emptyProfile());
+  });
+
+  it('keeps the sound parts of a partly damaged profile', async () => {
+    const career = await load();
+    storage.data.set(career.CAREER_KEY, '{"v":1,"played":3,"won":"lots","endings":["points","moon"],"counts":{"__proto__":4}}');
+    expect(career.readProfile()).toMatchObject({ played: 3, won: 0, endings: ['points'], counts: {} });
+  });
+
+  it('never stops the game when nothing can be stored', async () => {
+    const career = await load();
+    storage.full = true;
+    const { record, session } = match();
+    expect(career.recordMatch(record, session)).not.toBeNull();
+    expect(career.readProfile().played).toBe(1);
+    vi.stubGlobal('localStorage', undefined);
+    expect(() => career.readProfile()).not.toThrow();
+  });
+});
+
+describe('export and import', () => {
+  it('round trips', async () => {
+    const career = await load();
+    const { record, session } = match({ daily: '2026-05-31' });
+    career.recordMatch(record, session);
+    const before = career.readProfile();
+    const result = career.importCareer(career.exportCareer(before), sound);
+    expect(result).toEqual({ ok: true, profile: { ...before, news: {} }, dropped: 0 });
+  });
+
+  it('refuses what is not a sound career file', async () => {
+    const career = await load();
+    const good = JSON.parse(career.exportCareer(career.emptyProfile()));
+    const refused = [
+      'nonsense', '{}', JSON.stringify({ ...good, app: 'other' }),
+      JSON.stringify({ ...good, profile: { ...good.profile, played: -1 } }),
+      JSON.stringify({ ...good, profile: { ...good.profile, achievements: { a: 'now' } } }),
+      JSON.stringify({ ...good, profile: { ...good.profile, recent: 3 } }),
+      'x'.repeat(career.MAX_FILE_BYTES + 1),
+    ];
+    for (const text of refused) {
+      const result = career.importCareer(text, sound);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.message.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('leaves out a damaged replay and says how many', async () => {
+    const career = await load();
+    const profile = { ...career.emptyProfile(), recent: [match().record, { bad: true } as unknown as MatchRecord] };
+    const result = career.importCareer(career.exportCareer(profile), sound);
+    expect(result).toMatchObject({ ok: true, dropped: 1 });
+  });
+});
+
+describe('unlocks and the ladder', () => {
+  it('opens modifiers over the first matches, all of them by the fifth', async () => {
+    const career = await load();
+    const { MODIFIERS } = await import('../../src/game/modifiers');
+    const at = (played: number) => career.unlockedModifiers({ ...career.emptyProfile(), played });
+    expect(at(0).length).toBe(Math.min(4, MODIFIERS.length));
+    for (let n = 1; n <= 5; n++) expect(at(n)).toEqual(expect.arrayContaining(at(n - 1)));
+    expect(at(5).length).toBe(MODIFIERS.length);
+  });
+
+  it('opens frames by what was done', async () => {
+    const career = await load();
+    const profile = career.emptyProfile();
+    expect(career.FRAMES.filter(f => career.frameOpen(profile, f.id)).map(f => f.id)).toEqual(['plain']);
+    profile.frame = 'gold';
+    career.writeProfile(profile);
+    expect(career.chosenFrame()).toBe('plain');
+    const { record, session } = match({ difficulty: 'commander' });
+    expect(career.recordMatch(record, session)?.unlocked).toContain('Share frame: Gold leaf');
+    expect(career.chosenFrame()).toBe('gold');
+  });
+
+  it('opens rank by rank and never takes one away', async () => {
+    const career = await load();
+    const play = (id: string, options: Parameters<typeof match>[0]) => {
+      const { record, session } = match({ id, ...options });
+      return career.recordMatch(record, session);
+    };
+    expect(play('a', {})?.ladder).toBeNull();
+    expect(career.readProfile().ladder).toBe(0);
+    expect(play('b', { difficulty: 'commander' })?.ladder).toContain('open');
+    expect(career.readProfile().ladder).toBe(1);
+    play('c', { difficulty: 'commander', ladderRank: 1 });
+    expect(career.readProfile().ladder).toBe(2);
+    play('d', { difficulty: 'commander', ladderRank: 2, result: 'defeat' });
+    play('e', { difficulty: 'commander' });
+    expect(career.readProfile().ladder).toBe(2);
+    for (let rank = 2; rank <= 8; rank++) play(`r${rank}`, { difficulty: 'commander', ladderRank: rank });
+    expect(career.readProfile().ladder).toBe(8);
+    expect(career.readProfile().achievements).toHaveProperty('ladder_top');
+  });
+
+  it('has at least 25 achievements, each with a counting hint, all within reach', async () => {
+    const career = await load();
+    const all = career.careerAchievements();
+    expect(all.length).toBeGreaterThanOrEqual(25);
+    expect(new Set(all.map(a => a.id)).size).toBe(all.length);
+    for (const a of all) expect(career.progressHint(a, career.emptyProfile())).toBe(`0 of ${a.goal} ${a.unit}`);
+    const full = career.emptyProfile();
+    full.played = full.won = 100;
+    full.endings = ['points', 'economic', 'military', 'diplomatic', 'hegemonic', 'scientific'];
+    const byType = Object.fromEntries(full.endings.concat('nobel_peace').map(t => [t, 1]));
+    full.wins = { usa: byType, russia: byType, china: byType, eu: byType };
+    for (const key of [
+      'fromBehind', 'quiet', 'votes', 'projects', 'contests', 'win:diplomat', 'win:commander', 'rank', 'winMod',
+      'winThreeMods', 'dailies', 'dailyWins',
+    ]) full.counts[key] = 50;
+    for (let i = 0; i < 12; i++) full.counts[`medal:${i}`] = full.counts[`mod:${i}`] = 1;
+    expect(all.filter(a => a.value(full) < a.goal).map(a => a.id)).toEqual([]);
+  });
+});

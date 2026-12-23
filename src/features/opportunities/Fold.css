@@ -1,0 +1,27 @@
+.fold { --fold: var(--accent); min-width: 0; }
+.fold__head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 9px; width: 100%; min-height: 48px; padding: 6px 8px 6px 10px;
+  text-align: left; font: 14px/1.3 var(--font-ui); color: var(--text); cursor: pointer;
+  background: color-mix(in srgb, var(--fold) 9%, var(--bg-raised)); border: 1px solid var(--line); border-left: 4px solid var(--fold); border-radius: var(--radius);
+  transition: border-color var(--dur-fast);
+}
+.fold__head > svg:first-child { color: var(--fold); }
+.fold__head > svg:last-child { color: var(--text-dim); transition: transform var(--dur-fast); }
+.fold.is-open .fold__head > svg:last-child { transform: rotate(90deg); }
+.fold__head:hover { border-color: var(--fold); }
+.fold__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fold.is-urgent .fold__head { border-color: color-mix(in srgb, var(--fold) 70%, var(--line)); border-left-color: var(--fold); }
+.fold__copy { min-width: 0; }
+.fold__copy strong, .fold__copy small { display: block; overflow: hidden; }
+.fold__copy strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fold__copy small { font-size: 13px; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
+.fold.is-urgent .fold__copy small { color: var(--warn); font-weight: 650; }
+.fold__badge { font: 700 14px/1.2 var(--font-mono); text-align: right; white-space: nowrap; color: var(--warn); }
+.fold__body { padding-top: 6px; }
+
+/* The line above says the name already. */
+.fold .offer-card, .fold .gp-card, .fold .fp-card { padding: 10px 12px; animation: none; }
+.fold .offer-card::after { display: none; }
+.fold .offer-head, .fold .gp-head, .fold .fp-head { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .fold__head, .fold__head > svg { transition: none !important; } }

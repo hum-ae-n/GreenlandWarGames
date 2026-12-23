@@ -1245,6 +1245,23 @@ export class ChiptuneEngine {
     }, undefined);
   }
 
+  /**
+   * Fades out whatever is playing, song and cue alike, and begins the song of the current mood from its start.
+   * For leaving one screen for another. Does nothing while no music is playing.
+   */
+  public restart(fade = 0.6): void {
+    quietly(() => {
+      if (!this.isPlaying || !this.audioContext) return;
+      this.retire(this.cueBus, fade);
+      this.cueBus = null;
+      this.retire(this.musicBus, fade);
+      this.musicBus = this.newBus();
+      this.scheduledTime = Math.max(0, this.audioContext.currentTime) + fade * 0.7;
+      this.currentSection = 0;
+      this.currentSectionBeat = 0;
+    }, undefined);
+  }
+
   public stop(): void {
     this.wanted = false;
     quietly(() => {

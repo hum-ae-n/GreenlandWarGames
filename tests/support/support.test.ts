@@ -1,0 +1,437 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { cardsFor } from '../../src/features/briefing/cards';
+import { forwardHook } from '../../src/features/briefing/hook';
+import { rivalMoves } from '../../src/features/briefing/rivals';
+import { knownLog } from '../../src/features/feedback/knownLog';
+import { planBeats } from '../../src/features/map/playback';
+import { supportMarks } from '../../src/features/map/objectiveMarks';
+import { buildEdition } from '../../src/features/news/edition';
+import { runRivals } from '../../src/game/ai';
+import { neighborsOf } from '../../src/game/adjacency';
+import { runCommand } from '../../src/game/commands';
+import { factionIntel, zoneIntel } from '../../src/game/commands/intel';
+import { addProject } from '../../src/game/commands/projects';
+import { drainEvents } from '../../src/game/events';
+import type { GameEvt } from '../../src/game/events';
+import { REPORTS_TO_REVEAL, chooseIntents, rivalView } from '../../src/game/rivalMind';
+import { RULES, apOf } from '../../src/game/rules';
+import { createSession } from '../../src/game/session';
+import type { GameSession } from '../../src/game/session';
+import { setZoneController } from '../../src/game/state';
+import {
+  SUPPORT, answerCampaigns, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, earliestVote, openCampaigns, runCampaign, stepCampaigns,
+} from '../../src/game/support';
+import type { FactionId, GameState } from '../../src/types/game';
+import { BOT_NAMES, playMatch } from '../engine/bots';
+
+const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
+
+let session: GameSession;
+let game: GameState;
+
+/** A quiet board: everyone can pay, and the points are as given. */
+const setUp = (player: FactionId, points: Partial<Record<FactionId, number>> = {}): void => {
+  session = createSession(player, 11);
+  game = session.game;
+  POWERS.forEach(f => {
+    Object.assign(game.factions[f].resources, { influencePoints: 500, economicOutput: 300, legitimacy: 80 });
+    game.factions[f].victoryPoints = { usa: 200, russia: 400, china: 80, eu: 70, ...points }[f as 'usa'];
+  });
+  drainEvents(game);
+};
+
+const support = (events: GameEvt[]) => events.filter((e): e is GameEvt<'support'> => e.kind === 'support');
+/** Everything a turn's end does to campaigns, and the next morning. */
+const endTurn = (): GameEvt[] => {
+  stepCampaigns(game);
+  game.turn++;
+  game.usedThisTurn = [];
+  POWERS.forEach(f => { game.actionPoints[f] = 3; });
+  return drainEvents(game);
+};
+
+const order = (by: FactionId, zoneId: string): void => {
+  expect(checkCampaign(game, by, zoneId).reason).toBeUndefined();
+  runCampaign(game, by, zoneId);
+  drainEvents(game);
+};
+
+/** Orders until the zone votes. Returns the events of the last turn. */
+const win = (by: FactionId, zoneId: string): GameEvt[] => {
+  for (let i = 0; i < 6; i++) {
+    if ((campaignOf(game, by, zoneId)?.support ?? 0) < SUPPORT.needed) order(by, zoneId);
+    const events = endTurn();
+    if (game.zones[zoneId].controller === by) return events;
+  }
+  throw new Error('no vote');
+};
+
+describe('who may be won over', () => {
+  beforeEach(() => setUp('usa'));
+
+  it('needs a great power ahead on points, and says why not with the numbers', () => {
+    expect(campaignProblem(game, 'usa', 'chukchi_ru')).toBeNull();
+    expect(campaignProblem(game, 'russia', 'bering_us')).toMatch(/Only a power that is behind.*400 points.*200/);
+    game.factions.usa.victoryPoints = 400;
+    expect(campaignProblem(game, 'usa', 'chukchi_ru')).toMatch(/behind/);
+    expect(campaignOptions(game, 'usa')).toEqual([]);
+  });
+
+  it('leaves out homelands, regional states, free zones, own zones and small powers', () => {
+    expect(campaignProblem(game, 'china', 'murmansk')).toMatch(/homeland of Russia/);
+    expect(campaignProblem(game, 'china', 'alaska')).toMatch(/homeland of the USA/);
+    expect(campaignProblem(game, 'usa', 'svalbard')).toMatch(/stand by Norway.*great power/);
+    expect(campaignProblem(game, 'usa', 'north_pole')).toMatch(/Claim it/);
+    expect(campaignProblem(game, 'usa', 'alaska')).toMatch(/already hold/);
+    expect(campaignProblem(game, 'norway', 'kara')).toMatch(/great powers/);
+    expect(campaignProblem(game, 'usa', 'atlantis')).toMatch(/Unknown/);
+  });
+
+  it('needs a zone next door, a unit nearby or a venture there', () => {
+    game.militaryUnits = game.militaryUnits.filter(u => u.owner !== 'china');
+    expect(campaignProblem(game, 'china', 'kara')).toMatch(/neighbouring zone, a unit/);
+    setZoneController(game, neighborsOf('kara').find(id => game.zones[id].controller === null)!, 'china');
+    expect(campaignProblem(game, 'china', 'kara')).toBeNull();
+  });
+
+  it.each(['china', 'eu'] as const)('gives %s, which begins without a zone, a target on turn 1', faction => {
+    expect(campaignOptions(createSession(faction, 3).game, faction).filter(o => o.check.ok).length).toBeGreaterThan(0);
+  });
+
+  it('is not offered when the vote could not come in time', () => {
+    game.turn = RULES.maxTurns - 1;
+    expect(campaignProblem(game, 'usa', 'chukchi_ru')).toMatch(/Too late/);
+    game.turn = RULES.maxTurns - 2;
+    expect(campaignProblem(game, 'usa', 'chukchi_ru')).toBeNull();
+  });
+});
+
+describe('an order', () => {
+  beforeEach(() => setUp('usa'));
+
+  it('costs what it says, works once a turn, and goes through runCommand', () => {
+    const first = runCommand(session, { type: 'campaign', zoneId: 'chukchi_ru' });
+    expect(first.ok).toBe(true);
+    const after = first.session.game;
+    expect(campaignOf(after, 'usa', 'chukchi_ru')).toMatchObject({ against: 'russia', support: SUPPORT.gain, startedTurn: 1 });
+    expect(after.factions.usa.resources.influencePoints).toBe(500 - SUPPORT.cost.ip!);
+    expect(after.actionPoints.usa).toBe(apOf(game, 'usa') - 1);
+    expect(support(first.events)[0].data).toMatchObject({ status: 'started', by: 'usa', against: 'russia' });
+    expect(runCommand(first.session, { type: 'campaign', zoneId: 'chukchi_ru' }).reason).toMatch(/Already done/);
+    // The match that was passed in stays as it was.
+    expect(openCampaigns(game)).toEqual([]);
+  });
+
+  it('says how many orders are needed and when the vote can come, and keeps to it', () => {
+    const [option] = campaignOptions(game, 'usa').filter(o => o.zoneId === 'chukchi_ru');
+    expect(option).toMatchObject({ support: 0, gain: SUPPORT.gain, orders: 3, voteTurn: 3 });
+    win('usa', 'chukchi_ru');
+    expect(game.turn - 1).toBe(option.voteTurn);
+  });
+
+  it('grows by itself with a joint venture in the zone', () => {
+    order('usa', 'chukchi_ru');
+    addProject(game, { kind: 'venture', name: 'Venture', owner: 'usa', zoneId: 'chukchi_ru', turnsLeft: 5 });
+    endTurn();
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain + SUPPORT.venture);
+  });
+
+  it('fades when left alone and ends at zero, with a word to both sides', () => {
+    order('usa', 'chukchi_ru');
+    endTurn();
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain);
+    endTurn();
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain - SUPPORT.fade);
+    let events: GameEvt[] = [];
+    while (openCampaigns(game).length) events = endTurn();
+    expect(support(events).map(e => e.data.status)).toEqual(['faded']);
+  });
+});
+
+describe('the vote', () => {
+  beforeEach(() => setUp('usa'));
+
+  it('hands the zone over in peace', () => {
+    const units = game.militaryUnits.map(u => `${u.id}:${u.strength}`);
+    const legitimacy = game.factions.usa.resources.legitimacy;
+    const events = win('usa', 'chukchi_ru');
+    expect(events.map(e => e.kind)).toEqual(['support', 'capture']);
+    expect(support(events)[0].data.status).toBe('won');
+    expect(events[1]).toMatchObject({ actor: 'usa', target: 'russia', zoneId: 'chukchi_ru', data: { previousOwner: 'russia', peaceful: true } });
+    expect(game.votesWon).toEqual({ usa: 1 });
+    expect(game.zones.chukchi_ru.militaryPresence.russia ?? 0).toBe(0);
+    expect(game.zones.chukchi_ru.militaryPresence.usa).toBeGreaterThan(0);
+    expect(game.militaryUnits.map(u => `${u.id}:${u.strength}`)).toEqual(units);
+    expect(game.factions.usa.resources.legitimacy).toBe(legitimacy);
+    expect(openCampaigns(game)).toEqual([]);
+    // The people are left in peace for a while.
+    game.factions.russia.victoryPoints = 10;
+    expect(campaignProblem(game, 'russia', 'chukchi_ru')).toMatch(/just voted.*from turn/);
+    game.turn += SUPPORT.rest;
+    expect(campaignProblem(game, 'russia', 'chukchi_ru')).toBeNull();
+  });
+
+  it('never comes with less than two full turns to answer in', () => {
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+    order('china', 'nsr_east');
+    campaignOf(game, 'china', 'nsr_east')!.support = SUPPORT.needed;
+    endTurn();
+    expect(game.zones.nsr_east.controller).toBe('russia');
+    endTurn();
+    expect(game.zones.nsr_east.controller).toBe('russia');
+  });
+
+  it('goes to whoever began first when two are ready, and to the one with fewer points when they began together', () => {
+    const race = (usaBegan: number, chinaBegan: number): FactionId | null => {
+      setUp('eu');
+      game.turn = 5;
+      game.campaigns = [['usa', usaBegan] as const, ['china', chinaBegan] as const].map(([by, startedTurn]) =>
+        ({ zoneId: 'nsr_east', by, against: 'russia', support: 100, startedTurn, lastTurn: 5 }));
+      const events = endTurn();
+      expect(support(events).map(e => e.data.status).sort()).toEqual(['faded', 'won']);
+      expect(openCampaigns(game)).toEqual([]);
+      return game.zones.nsr_east.controller;
+    };
+    expect(race(1, 2)).toBe('usa');
+    expect(race(2, 1)).toBe('china');
+    expect(race(2, 2)).toBe('china');
+  });
+
+  it('is off when the zone changes hands in another way', () => {
+    order('usa', 'chukchi_ru');
+    setZoneController(game, 'chukchi_ru', 'china');
+    const events = endTurn();
+    expect(openCampaigns(game)).toEqual([]);
+    expect(support(events)[0].text).toMatch(/China holds/);
+  });
+
+  it('can still be finished by a campaigner that has caught up on points, who may start nothing new', () => {
+    order('usa', 'chukchi_ru');
+    endTurn();
+    game.factions.usa.victoryPoints = 900;
+    expect(checkCampaign(game, 'usa', 'chukchi_ru').ok).toBe(true);
+    expect(checkCampaign(game, 'usa', 'nsr_east').ok).toBe(false);
+    win('usa', 'chukchi_ru');
+  });
+
+  it('leaves a grudge with the holder, but a lighter one than an attack', () => {
+    game.campaigns = [{ zoneId: 'laptev', by: 'china', against: 'russia', support: 90, startedTurn: 3, lastTurn: 4 }];
+    game.turn = 5;
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'laptev';
+    game.campaigns[0].support = SUPPORT.needed;
+    game.campaigns[0].lastTurn = 5;
+    const { session: after } = runCommand(session, { type: 'end_turn' });
+    expect(after.game.zones.laptev.controller).toBe('china');
+    const memory = after.game.rivalMinds!.russia!.memory.find(m => m.text.includes('won the vote'))!;
+    expect(memory).toMatchObject({ about: 'china', kind: 'slight', weight: 1 });
+    expect(memory.text).toMatch(/won the vote in Laptev Sea/);
+  });
+
+  it('takes the aim from an attack announced on the zone, and says so', () => {
+    setUp('russia');
+    game.turn = 5;
+    game.campaigns = [{ zoneId: 'laptev', by: 'china', against: 'russia', support: 100, startedTurn: 3, lastTurn: 5 }];
+    game.attackPlans = [{ by: 'usa', zoneId: 'laptev', turn: 6, calmBelow: 0 }];
+    const { session: after, events } = runCommand(session, { type: 'end_turn' });
+    expect(after.game.zones.laptev.controller).toBe('china');
+    expect(events.find(e => e.kind === 'world' && e.data.eventId === 'attack_called_off')).toMatchObject({ actor: 'usa', zoneId: 'laptev' });
+    expect(after.game.attackPlans!.find(p => p.zoneId === 'laptev')!.calledOff).toBe(true);
+  });
+
+  it('is no conquest for the achievements, the briefing, the paper or the film', () => {
+    setUp('russia');
+    const memories = structuredClone(game.rivalMinds);
+    const events = win('usa', 'chukchi_ru');
+    expect(memories).toEqual(game.rivalMinds);
+    const words = (text: string): void => { expect(text).not.toMatch(/captur|the fall of|\bfalls to\b|conquer|\btook\b|undefined/i); };
+    events.forEach(e => { words(e.title); words(e.text); });
+    const card = cardsFor(session, events).find(c => c.label.startsWith('Vote'))!;
+    expect(card).toMatchObject({ tone: 'bad', title: 'Chukchi Sea (RU) votes to leave you' });
+    words(rivalMoves(session, events).find(m => m.faction === 'usa')!.text);
+    for (let turn = 1; turn <= 20; turn++) {
+      const paper = buildEdition({ seed: 3, turn, events, player: 'russia', owners: { chukchi_ru: 'usa' }, zoneName: id => game.zones[id].name });
+      expect(paper.lead!.kind).toBe('vote');
+      expect(paper.rest).toEqual([]);
+      [paper.lead!, ...paper.echoes].forEach(s => words(s.headline));
+    }
+    const beats = planBeats(events, game, { visible: () => true });
+    const vote = beats.filter(b => b.steps.flat().some(fx => fx.kind === 'vote'));
+    expect(vote).toHaveLength(1);
+    expect(beats.flatMap(b => b.steps.flat()).some(fx => fx.kind === 'capture')).toBe(false);
+    words(vote[0].caption.map(c => c.text).join(' '));
+    expect(vote[0].owners.get('chukchi_ru')).toBe('usa');
+    // The log tells it once.
+    expect(knownLog(events, 'russia', {}).map(e => e.kind)).toEqual(['capture']);
+  });
+});
+
+describe('the holder', () => {
+  beforeEach(() => setUp('russia'));
+
+  it('answers every campaign in a zone with one order, once a turn', () => {
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+    order('usa', 'nsr_east');
+    order('china', 'nsr_east');
+    expect(checkAnswer(game, 'russia', 'kara').reason).toMatch(/Nobody/);
+    expect(checkAnswer(game, 'usa', 'nsr_east').reason).toMatch(/own zones/);
+    const result = runCommand(session, { type: 'answer_campaign', zoneId: 'nsr_east' });
+    expect(openCampaigns(result.session.game).map(c => c.support)).toEqual([SUPPORT.gain - SUPPORT.answer, SUPPORT.gain - SUPPORT.answer]);
+    expect(support(result.events)[0].data).toMatchObject({ status: 'answered', against: 'russia' });
+    expect(runCommand(result.session, { type: 'answer_campaign', zoneId: 'nsr_east' }).reason).toMatch(/Already done/);
+  });
+
+  it('delays the vote, but comes too late once support is complete', () => {
+    order('usa', 'nsr_east');
+    endTurn();
+    order('usa', 'nsr_east');
+    endTurn();
+    expect(earliestVote(game, campaignOf(game, 'usa', 'nsr_east')!)).toBe(game.turn);
+    answerCampaigns(game, 'russia', 'nsr_east');
+    expect(earliestVote(game, campaignOf(game, 'usa', 'nsr_east')!)).toBe(game.turn + 1);
+    campaignOf(game, 'usa', 'nsr_east')!.support = SUPPORT.needed;
+    game.usedThisTurn = [];
+    expect(checkAnswer(game, 'russia', 'nsr_east').reason).toMatch(/too late/);
+  });
+
+  it('is warned in the briefing, by the hook and on the map from the first order on', () => {
+    order('usa', 'nsr_east');
+    const events = endTurn();
+    drainEvents(game);
+    const evt = { kind: 'support', actor: 'usa', target: 'russia', zoneId: 'nsr_east', importance: 2, scope: 'rival', title: '', text: '', id: 'x', turn: 1,
+      data: { status: 'started', by: 'usa', against: 'russia', support: SUPPORT.gain } } as GameEvt;
+    expect(cardsFor(session, [...events, evt])[0]).toMatchObject({ tone: 'bad', title: 'USA campaigns in Northern Sea Route East' });
+    expect(supportMarks(game)).toEqual([{ zoneId: 'nsr_east', by: 'usa', support: SUPPORT.gain, voteTurn: 3, mine: true }]);
+    order('usa', 'nsr_east');
+    endTurn();
+    expect(forwardHook(session)).toMatchObject({ kind: 'vote', tone: 'bad', zoneId: 'nsr_east' });
+  });
+});
+
+describe('rivals', () => {
+  it('campaign against the player and each other, answer, and show it as their next move', () => {
+    const seen = { player: 0, others: 0, answered: 0, shown: 0, kept: 0 };
+    for (const faction of POWERS) for (let seed = 1; seed <= 6; seed++) {
+      const shown: { turn: number; by: FactionId; zoneId?: string }[] = [];
+      const { events } = playMatch(faction, seed, BOT_NAMES[seed % 3], {
+        onTurn: ({ game: g }) => POWERS.filter(f => f !== faction).forEach(by => {
+          const intent = g.rivalMinds?.[by]?.intent;
+          if (intent?.kind === 'campaign' && intent.turn === g.turn) shown.push({ turn: g.turn, by, zoneId: intent.zoneId });
+        }),
+      });
+      const told = support(events);
+      told.filter(e => e.data.by !== faction && e.data.status === 'started').forEach(e => { seen[e.data.against === faction ? 'player' : 'others']++; });
+      seen.answered += told.filter(e => e.data.status === 'answered' && e.data.against !== faction).length;
+      seen.shown += shown.length;
+      seen.kept += shown.filter(s => told.some(e => e.turn === s.turn && e.actor === s.by && e.zoneId === s.zoneId)).length;
+    }
+    expect(seen.player).toBeGreaterThan(10);
+    expect(seen.others).toBeGreaterThan(10);
+    expect(seen.answered).toBeGreaterThan(5);
+    expect(seen.shown).toBeGreaterThan(10);
+    expect(seen.kept / seen.shown).toBeGreaterThan(0.7);
+  }, 240_000);
+
+  it('never run or answer a campaign that the player could not', () => {
+    // The checks and the zone actions are shared, so a banned order is the case left to look at.
+    for (let seed = 1; seed <= 8; seed++) {
+      const { game: g } = createSession('usa', seed, { modifiers: ['open_skies', 'free_trade'] });
+      drainEvents(g);
+      runRivals(g);
+      drainEvents(g).forEach(e => {
+        expect(e.kind).not.toBe('intel');
+        expect(e.kind).not.toBe('sanction');
+        if (e.kind === 'policy' || e.kind === 'zone_action') expect(['intel', 'intelligence_gathering', 'influence_campaign']).not.toContain(e.data.actionId);
+      });
+    }
+  }, 60_000);
+
+  it('never win a vote with less than two turns of warning in whole matches', () => {
+    let votes = 0;
+    for (const faction of POWERS) for (let seed = 21; seed <= 26; seed++) {
+      const { events, problems } = playMatch(faction, seed, 'passive');
+      expect(problems).toEqual([]);
+      const began = new Map<string, number>();
+      support(events).forEach(e => {
+        const key = `${e.data.by}:${e.zoneId}`;
+        if (e.data.status === 'started') began.set(key, e.turn);
+        if (e.data.status !== 'won') return;
+        votes++;
+        expect(e.turn - began.get(key)!).toBeGreaterThanOrEqual(SUPPORT.warning);
+      });
+    }
+    expect(votes).toBeGreaterThan(10);
+  }, 240_000);
+});
+
+describe('old saves', () => {
+  it('load without the new fields and play on', () => {
+    const old = createSession('eu', 4);
+    delete old.game.campaigns;
+    delete old.game.votesWon;
+    delete old.game.lastVotes;
+    const loaded = JSON.parse(JSON.stringify(old)) as GameSession;
+    expect(openCampaigns(loaded.game)).toEqual([]);
+    expect(supportMarks(loaded.game)).toEqual([]);
+    expect(campaignOptions(loaded.game, 'eu').length).toBeGreaterThan(0);
+    expect(runCommand(loaded, { type: 'end_turn' }).ok).toBe(true);
+  });
+});
+
+describe('intelligence and the shown move (ISS-202, ISS-209)', () => {
+  it('names the move the map and the dossier show, in every report on a rival', () => {
+    let named = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { game: g } = createSession('usa', seed);
+      g.turn = 3;
+      chooseIntents(g);
+      for (const by of ['russia', 'china', 'eu'] as const) {
+        const plan = g.rivalMinds![by]!.intent;
+        if (!plan) continue;
+        const known = structuredClone(g);
+        // Bought through the command, so that the report itself is in the log.
+        known.factions.usa.resources.influencePoints = 500;
+        known.actionPoints.usa = 3;
+        const report = factionIntel(known, by).join(' ');
+        expect(report).toContain(plan.text);
+        expect(report).not.toMatch(/Likely intention/);
+        named++;
+      }
+      const zone = zoneIntel(g, 'usa', 'kara').join(' ');
+      const plan = g.rivalMinds!.russia!.intent;
+      if (plan) expect(zone).toContain(plan.text);
+    }
+    expect(named).toBeGreaterThan(20);
+  });
+
+  it('agrees with the rival view after a report bought in play', () => {
+    setUp('usa');
+    game.turn = 3;
+    chooseIntents(game);
+    const result = runCommand(session, { type: 'zone_action', actionId: 'intel', zoneId: 'kara' });
+    expect(result.ok).toBe(true);
+    const evt = result.events.find((e): e is GameEvt<'intel'> => e.kind === 'intel')!;
+    const { intent } = rivalView(result.session.game, 'russia');
+    expect(intent!.detail).toBe('exact');
+    expect(evt.data.lines.join(' ')).toContain(intent!.text);
+  });
+
+  it('counts the reports that are missing', () => {
+    setUp('usa');
+    const report = (n: number): GameEvt => ({ id: `r${n}`, kind: 'intel', actor: 'usa', target: 'russia', scope: 'you', turn: 1, importance: 2, title: '', text: '', data: { lines: [] } });
+    const missing = (n: number): number => {
+      game.log = Array.from({ length: n }, (_, i) => report(i));
+      return rivalView(game, 'russia').reportsMissing;
+    };
+    expect([0, 1, 2, 3].map(missing)).toEqual([REPORTS_TO_REVEAL, 1, 0, 0]);
+  });
+});
+
+describe('a campaigner that takes the zone by force', () => {
+  it('ends its own campaign without a word', () => {
+    setUp('usa');
+    order('usa', 'chukchi_ru');
+    setZoneController(game, 'chukchi_ru', 'usa');
+    expect(support(endTurn())).toEqual([]);
+    expect(openCampaigns(game)).toEqual([]);
+  });
+});

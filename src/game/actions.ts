@@ -1,6 +1,7 @@
 import type { ActionCategory, FactionId, GameState, Resources } from '../types/game';
 import { tensionStep } from './drama';
 import { emit } from './events';
+import { banned } from './modifiers';
 import { chance } from './rng';
 import { treatyOdds } from './reputation';
 import { markUsed, onceKey, pay, RULES, wasUsed } from './rules';
@@ -33,7 +34,10 @@ export interface PolicyAction {
 /** Each partner can sign these in order. Later ones are harder to win. */
 export const TREATIES = ['Arctic Cooperation Treaty', 'Arctic Security Pact', 'Arctic Stewardship Accord'] as const;
 
-const TREATY_TENSION = -15;
+export const TREATY_TENSION = -15;
+export const COUNCIL_TENSION = -8;
+/** Legitimacy that an order brings its giver. */
+export const STANDING = { arctic_council_motion: 6, diplomatic_protest: 2 } as const;
 const FIELD_CAP = 10;
 const EXPOSURE_CHANCE = 35;
 const BASE_GARRISON = 6;
@@ -51,12 +55,12 @@ export const GAME_ACTIONS: PolicyAction[] = [
   {
     id: 'arctic_council_motion', name: 'Arctic Council motion', category: 'diplomatic',
     cost: { ip: 25 }, needsTarget: true, minLegitimacy: 60,
-    description: `Settle a question in the open: +6 legitimacy and ${step(-8)} tension.`,
+    description: `Settle a question in the open: +${STANDING.arctic_council_motion} legitimacy and ${step(COUNCIL_TENSION)} tension.`,
   },
   {
     id: 'diplomatic_protest', name: 'Diplomatic protest', category: 'diplomatic',
     cost: { ip: 10 }, needsTarget: true,
-    description: `They lose 5 legitimacy, you gain 2. ${step(5)} tension.`,
+    description: `They lose 5 legitimacy, you gain ${STANDING.diplomatic_protest}. ${step(5)} tension.`,
   },
   {
     id: 'resource_extraction', name: 'Develop oil and gas field', category: 'economic',
@@ -126,6 +130,8 @@ export const checkPolicy = (
   const cost = policyCost(action);
   const legitimacy = state.factions[actor].resources.legitimacy;
 
+  const rule = banned(state, actor, actionId);
+  if (rule) return refuse(cost, rule);
   if (action.minLegitimacy && legitimacy < action.minLegitimacy)
     return refuse(cost, `Needs ${action.minLegitimacy} legitimacy, you have ${Math.floor(legitimacy)}.`);
 
@@ -199,14 +205,14 @@ export const performPolicy = (
       break;
     }
     case 'arctic_council_motion': {
-      const gained = adjust(state, actor, { legitimacy: 6 });
-      const effect = shift(-8);
+      const gained = adjust(state, actor, { legitimacy: STANDING.arctic_council_motion });
+      const effect = shift(COUNCIL_TENSION);
       report(`${name} takes ${rival} to the Arctic Council`, sentence(describeDelta(gained), effect), gained);
       break;
     }
     case 'diplomatic_protest': {
       const lost = adjust(state, target!, { legitimacy: -5 });
-      const gained = adjust(state, actor, { legitimacy: 2 });
+      const gained = adjust(state, actor, { legitimacy: STANDING.diplomatic_protest });
       const effect = shift(5);
       report(`${name} protests against ${rival}`,
         sentence(describeDelta(gained), `${rival} ${describeDelta(lost) || 'unmoved'}`, effect), gained);

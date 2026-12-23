@@ -192,6 +192,10 @@ const compact = width < 768 || height < 500;
           check('the Actions tab counts the offers', (await page.locator('.tabbar .offer-count').count()) === 1);
           await page.locator('.tabbar__tabs button', { hasText: 'Actions' }).click();
         } else check('the left column or the dock shows the offer', (await page.locator('.offer-count').count()) === 1);
+        // An offer that is not new is a single row until it is opened.
+        const folded = page.locator('.offers .fold__head[aria-expanded="false"]').first();
+        await page.locator('.offers').first().waitFor();
+        if (!(await page.locator('.offer-card').count()) && await folded.count()) await folded.click();
         await page.locator('.offer-card').first().waitFor();
         await page.waitForTimeout(400);
         await shot(page, 'offer');

@@ -1,33 +1,52 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- a first version for others to build against; its owner fills it in and removes this line */
+// What the rest of the game needs from the career. Importing this does not load the career page.
+import { Suspense, createElement, lazy } from 'react';
 import type { FC } from 'react';
 import type { GameSession } from '../../game/session';
+import type { NewMatch } from '../title/types';
 import type { FrameId, MatchRecord } from '../recap/record';
-import type { DailyResult } from './profile';
+import { frameOpen, readProfile, writeProfile } from './profile';
+import type { CareerNews } from './profile';
+import { tally } from './tally';
 
-export type { DailyResult, Profile } from './profile';
+export type { CareerNews, DailyResult, Profile } from './profile';
+export { readProfile, unlockedModifiers } from './profile';
+export { CareerNewsList } from './CareerNewsList';
 
-/** What one match added to the career. */
-export interface CareerNews {
-  /** The profile's new achievements, with their names. */
-  achievements: { id: string; name: string; text: string }[];
-  /** What can be chosen from now on, as the player reads it. */
-  unlocked: string[];
-  /** Set when a ladder rank was won or the ladder opened. */
-  ladder: string | null;
-  /** The daily result, and whether this attempt was the one that counted. */
-  daily: { result: DailyResult; counted: boolean } | null;
-  /** True when this match beat the best score with this power. */
-  best: boolean;
-}
-
-/** Adds a finished match to the profile. Calling it again with the same record id changes nothing and gives the same news. */
-export const recordMatch = (_record: MatchRecord, _session: GameSession): CareerNews | null => null;
+/**
+ * Adds a finished match to the profile. Calling it again with the same record id changes nothing and gives the same
+ * news. Null when the match cannot be counted. Never throws.
+ */
+export const recordMatch = (record: MatchRecord, session: GameSession): CareerNews | null => {
+  try {
+    const profile = readProfile();
+    if (profile.seen.includes(record.id)) return profile.news[record.id] ?? null;
+    const news = tally(profile, record, session);
+    writeProfile(profile);
+    return news;
+  } catch (error) {
+    console.warn('The career could not be updated:', error);
+    return null;
+  }
+};
 
 /** The frame chosen for share pictures. */
-export const chosenFrame = (): FrameId => 'plain';
+export const chosenFrame = (): FrameId => {
+  const profile = readProfile();
+  return frameOpen(profile, profile.frame) ? profile.frame : 'plain';
+};
 
-/** The page with statistics, achievements, unlocks, ladder and the last five matches. */
-export const CareerPanel: FC<{ onClose(): void }> = () => null;
+export interface CareerPanelProps {
+  onClose(): void;
+  /** Starts a ladder match. Without it the ladder is shown without its start buttons. */
+  onStart?(match: NewMatch): void;
+}
 
-/** The lines on the end screen about what this match added. */
-export const CareerNewsList: FC<{ news: CareerNews }> = () => null;
+const Page = lazy(() => import('./CareerPage').then(m => ({ default: m.CareerPage })));
+
+/** The page with statistics, achievements, unlocks, ladder and the last five matches. Loaded when first shown. */
+export const CareerPanel: FC<CareerPanelProps> = props =>
+  createElement(
+    Suspense,
+    { fallback: createElement('p', { role: 'status' }, 'Opening your career…') },
+    createElement(Page, props),
+  );

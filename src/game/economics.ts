@@ -4,6 +4,7 @@ import { adjust } from './commands/effects';
 import { createStartingSupplyChains, createStartingTradeDeals } from './commands/economyData';
 import { tickProjects } from './commands/projects';
 import { emit } from './events';
+import { priceFactors } from './modifiers';
 import { random } from './rng';
 import { RULES } from './rules';
 import { getTensionBetween, updateTension } from './state';
@@ -251,6 +252,20 @@ const updateMarketPrices = (state: GameState, economics: EconomicState): void =>
   economics.marketPrices.shipping = Math.max(0.5, Math.min(2.0,
     1.0 + iceModifier - conflictModifier
   ));
+
+  // What a modifier says comes on top of the usual limits.
+  const { fuel, rest } = priceFactors(state);
+  const prices = economics.marketPrices;
+  prices.oil *= fuel;
+  prices.gas *= fuel;
+  prices.minerals *= rest;
+  prices.shipping *= rest;
+};
+
+/** The prices on the first day. Without a modifier they are the usual ones, so nothing changes. */
+export const openMarket = (state: GameState, economics: EconomicState): void => {
+  const { fuel, rest } = priceFactors(state);
+  if (fuel !== 1 || rest !== 1) updateMarketPrices(state, economics);
 };
 
 // Get economic summary for a faction

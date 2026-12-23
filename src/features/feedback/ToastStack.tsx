@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import type { GameEvt } from '../../game/events';
 import { useCompact } from '../../ui/useMediaQuery';
 import { useSettings } from '../settings/settingsStore';
 import { edgeColor, KIND_LABEL } from './kinds';
-import { eventKey, MAX_SHOWN, toastsFrom } from './toastRules';
+import { dodge, eventKey, MAX_SHOWN, toastsFrom } from './toastRules';
+import type { Box } from './toastRules';
 import './ToastStack.css';
 
 export interface ToastNotice {
@@ -49,6 +50,42 @@ const PHONE_MS = 2600;
 const newest = (toasts: Toast[], phone: boolean): Toast[] =>
   phone ? toasts.slice(-1).map(t => (t.warning ? t : { ...t, lifetime: PHONE_MS })) : toasts.slice(-MAX_SHOWN);
 
+/** The guide's card and the ring round what it points at. */
+const NEVER_COVER = '.guide__card.is-ready, .guide__ring';
+const LEAVE_FREE = '.stage__zone, .stage__views, [data-guide="goals"]';
+
+const boxesOf = (selector: string): Box[] =>
+  [...document.querySelectorAll(selector)].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    .map(({ left, top, width, height }) => ({ left, top, width, height }));
+
+/** Moves the messages out of the way of the guide, which has something to say of its own. True while they have to wait for room. */
+const useDodge = (stack: RefObject<HTMLDivElement>, active: boolean): boolean => {
+  const [held, setHeld] = useState(false);
+  useLayoutEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    // Every frame, as the card jumps when the next step begins. It only runs while there is a message.
+    const look = (): void => {
+      frame = requestAnimationFrame(look);
+      const node = stack.current;
+      const room = node?.parentElement?.getBoundingClientRect();
+      if (!node || !room) return;
+      const [dx, dy] = (node.style.translate || '0px 0px').split(' ').map(parseFloat);
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const home = { left: left - dx, top: top - (dy || 0), width, height };
+      const inner = { left: room.left + 8, top: room.top + 8, width: room.width - 16, height: room.height - 16 };
+      const spot = dodge(home, inner, boxesOf(NEVER_COVER), boxesOf(LEAVE_FREE));
+      const next = `${Math.round(spot.left - home.left)}px ${Math.round(spot.top - home.top)}px`;
+      if (node.style.translate !== next) node.style.translate = next;
+      setHeld(!spot.free);
+      // Sliding in would take it across the card.
+      node.classList.toggle('is-moved', next !== '0px 0px');
+    };
+    look();
+    return () => cancelAnimationFrame(frame);
+  }, [stack, active]);
+  return held;
+};
 
 function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; onDone(key: string): void }) {
   const remaining = useRef(toast.lifetime);
@@ -128,11 +165,15 @@ export function ToastStack({ events, notice }: ToastStackProps) {
     setFocused(false);
   }, []);
 
-  const paused = hovered || focused;
+  const stack = useRef<HTMLDivElement>(null);
+  const held = useDodge(stack, toasts.length > 0);
+  const paused = hovered || focused || held;
 
   return (
     <div
+      ref={stack}
       className={`fb-toasts${reducedMotion ? ' fb-still' : ''}`}
+      style={{ opacity: held ? 0 : undefined }}
       role="status"
       aria-live="polite"
       onPointerEnter={() => setHovered(true)}

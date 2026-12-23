@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { previewCommand } from '../../game/commands';
-import { grandProjectCost, grandProjectViews, nextWaveTurn, siteFor } from '../../game/grandProjects';
+import { grandProjectCost, grandProjectViews, nextWaveTurn, projectRefund, siteFor } from '../../game/grandProjects';
 import type { GrandProjectView } from '../../game/grandProjects';
 import type { GameSession, PanelProps } from '../../game/session';
 import type { FactionId, GameState } from '../../types/game';
@@ -10,6 +10,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { Burst, CountUp } from '../juice';
 import { CostTags } from '../zone/OrderBits';
+import { Fold } from '../opportunities/Fold';
 import { iconOf } from './icons';
 import './projects.css';
 
@@ -133,6 +134,9 @@ const FinishedCard: React.FC<Pick<CardProps, 'session' | 'view' | 'onShowZone'>>
   );
 };
 
+/** The rest is one press away, so that the policies stay in view. */
+const FIRST_ROWS = 2;
+
 export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string) => void }> = ({
   session, dispatch, onShowZone,
 }) => {
@@ -142,6 +146,7 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
   const [news, setNews] = useState<{ title: string; text: string; big: boolean; turn: number } | null>(null);
   const banner = useRef<HTMLDivElement>(null);
   const [cheer, setCheer] = useState(0);
+  const [all, setAll] = useState(false);
 
   const shown = news && news.turn === game.turn ? news : null;
   useEffect(() => {
@@ -160,7 +165,10 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
     if (big) setCheer(n => n + 1);
   };
 
-  const open = views.filter(v => !v.state.owner);
+  // A race about to be lost comes first, then what the player has begun.
+  const heat = ({ info, yours, rival }: GrandProjectView): number => (rival && info.stages - rival.paid === 1 ? 100 : 0) + yours * 10 + (rival?.paid ?? 0);
+  const open = views.filter(v => !v.state.owner).sort((a, b) => heat(b) - heat(a));
+  const listed = all ? open : open.slice(0, FIRST_ROWS);
   const done = views.filter(v => v.state.owner);
   const wave = nextWaveTurn(game);
   const grant = game.projectGrants?.[game.playerFaction] ?? 0;
@@ -171,10 +179,6 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
         <h3><Icon name="project" size={20} />Grand projects</h3>
         {wave !== null && <span className="gp-wave">{open.length + done.length > 0 ? 'More open' : 'First two open'} on turn {wave}</span>}
       </header>
-      <p className="gp-rules">
-        One stage a turn each. The first power to pay them all owns it, and the others get half their money back.
-        Whoever takes the zone later takes the project too.
-      </p>
       {grant > 0 && (
         <p className="gp-grant"><Icon name="coins" size={18} />Your next {grant === 1 ? 'stage is' : `${grant} stages are`} at half price.</p>
       )}
@@ -187,13 +191,36 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
         <Burst run={cheer} size="large" tone="gold" />
       </div>
       <div className="gp-list">
-        {open.map(view => (
-          <ProjectCard
-            key={view.info.id} session={session} view={view} paidRun={runs[view.info.id] ?? 0} onPay={pay} onShowZone={onShowZone}
-          />
-        ))}
+        {listed.map(view => {
+          const { info, yours, rival } = view;
+          const danger = !!rival && info.stages - rival.paid === 1;
+          return (
+            <Fold
+              key={info.id} icon={iconOf(info.id)} title={info.name} accent={danger ? 'var(--bad)' : 'var(--warn)'} urgent={danger}
+              badge={`${info.points} pts`}
+              note={`You ${yours}/${info.stages}${rival ? `, ${game.factions[rival.faction].shortName} ${rival.paid}/${info.stages}` : ''}${danger ? ', one to go' : ''}`}
+            >
+              <ProjectCard session={session} view={view} paidRun={runs[info.id] ?? 0} onPay={pay} onShowZone={onShowZone} />
+            </Fold>
+          );
+        })}
       </div>
+      {open.length > FIRST_ROWS && (
+        <button type="button" className="gp-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Fewer' : `${open.length - FIRST_ROWS} more ${open.length - FIRST_ROWS === 1 ? 'project' : 'projects'}`}
+        </button>
+      )}
       {done.map(view => <FinishedCard key={view.info.id} session={session} view={view} onShowZone={onShowZone} />)}
+      <details className="gp-rules">
+        <summary>How projects work</summary>
+        <p>
+          One stage a turn each. The first power to pay them all owns it,{' '}
+          {projectRefund(session.game, session.game.playerFaction) === 0
+            ? 'and you get nothing back if a rival is first.'
+            : 'and the others get half their money back.'}{' '}
+          Whoever takes the zone later takes the project too.
+        </p>
+      </details>
     </section>
   );
 };

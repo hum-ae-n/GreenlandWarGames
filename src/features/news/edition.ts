@@ -111,6 +111,8 @@ export const buildEdition = ({ seed, turn, events, player, owners, zoneName }: E
   const taken = new Set(events.filter(e => e.kind === 'capture').map(e => `${e.actor}:${e.zoneId}`));
   const ranked = events
     .flatMap((evt, order) => {
+      // A campaign that has just been won is told by its vote.
+      if (evt.kind === 'support' && taken.has(`${evt.actor}:${evt.zoneId}`)) return [];
       if (evt.kind === 'battle' && evt.data.captured && taken.has(`${evt.actor}:${evt.zoneId}`)) return [];
       const kind = newsKindOf(evt, player, owners);
       return kind ? [{ evt, kind, order, weight: newsWeight(evt, kind, player) }] : [];

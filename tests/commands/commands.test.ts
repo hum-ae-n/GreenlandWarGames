@@ -102,7 +102,7 @@ describe('ISS-016 intelligence', () => {
     const text = report?.kind === 'intel' ? report.data.lines.join(' ') : '';
     expect(text).toMatch(/Surface Fleet/);
     expect(text).toMatch(/influence/);
-    expect(text).toMatch(/Likely intention/);
+    expect(text).toMatch(/Next move: Russia /);
   });
 });
 

@@ -1,5 +1,5 @@
 /* Offers. The parent decides where they sit; they fill its width and never set their own position. */
-.offers { display: grid; gap: var(--space-3, 12px); min-width: 0; font: 14px/1.45 var(--font-ui); color: var(--text); container-type: inline-size; }
+.offers { display: grid; gap: 6px; min-width: 0; font: 14px/1.45 var(--font-ui); color: var(--text); container-type: inline-size; }
 .offers-result-slot:empty { display: none; }
 
 .offer-card {
@@ -75,6 +75,17 @@
 @container (max-width: 340px) {
   .offer-head { grid-template-columns: auto 1fr; }
   .offer-clock { grid-column: 2; justify-self: start; }
+}
+
+/* In a narrow column the numbers go beside the name and the rest runs small. */
+@container (max-width: 340px) {
+  .offer-card { gap: 7px; }
+  .offer-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.35; }
+  .offer-options { gap: 6px; }
+  .offer-option { min-height: 44px; padding: 6px 10px; gap: 1px 10px; line-height: 1.3; }
+  .offer-option-label { font-size: 14px; }
+  .offer-option-cost, .offer-option-detail, .offer-option-reason { font-size: 13px; }
+  .offer-show { min-height: 36px; padding: 2px 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

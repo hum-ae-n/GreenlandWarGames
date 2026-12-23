@@ -48,7 +48,8 @@ const Screens: React.FC = () => {
 
   const onStart = useCallback((next: NewMatch) => {
     importGame().catch(() => undefined);
-    if (!next.guided) declineGuide();
+    // A daily operation says nothing about whether the player wants to be shown around.
+    if (!next.guided && !next.daily) declineGuide();
     const length = introLength();
     if (!length) {
       launch(next);

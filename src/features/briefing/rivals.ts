@@ -25,6 +25,7 @@ const consequence = (evt: GameEvt): number | null => {
     case 'project': return evt.data.status === 'finished' ? 1 : evt.data.status === 'lost' ? null : 4;
     case 'flashpoint': return evt.data.status === 'settled' ? 1 : 5;
     case 'claim': return 2;
+    case 'support': return evt.data.status === 'grew' ? 4 : evt.data.status === 'started' ? 5 : evt.data.status === 'answered' ? 6 : null;
     case 'threat': return 3;
     case 'sanction': return evt.data.status === 'imposed' ? 4 : 6;
     case 'deal': return evt.data.status === 'signed' ? 5 : null;
@@ -44,7 +45,8 @@ const lineFor = (evt: GameEvt, name: string, nameOf: (id: FactionId) => string, 
   const zone = evt.zoneId ? ZONES[evt.zoneId]?.name ?? 'the High Arctic' : 'the High Arctic';
   const other = evt.target ? (evt.target === me ? 'you' : nameOf(evt.target)) : 'its rivals';
   switch (evt.kind) {
-    case 'capture': return `${name} took ${zone} from ${evt.data.previousOwner === me ? 'you' : evt.data.previousOwner ? nameOf(evt.data.previousOwner) : 'nobody'}`;
+    case 'capture': if (evt.data.peaceful) return `${name} won the vote in ${zone}, until now held by ${evt.data.previousOwner === me ? 'you' : nameOf(evt.data.previousOwner!)}`;
+      return `${name} took ${zone} from ${evt.data.previousOwner === me ? 'you' : evt.data.previousOwner ? nameOf(evt.data.previousOwner) : 'nobody'}`;
     case 'battle': {
       const { operation, success } = evt.data;
       const place = other === 'you' ? `your forces in ${zone}` : `${other}'s forces in ${zone}`;

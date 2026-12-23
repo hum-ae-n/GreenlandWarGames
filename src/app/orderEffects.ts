@@ -1,6 +1,8 @@
 import type { GameEvt } from '../game/events';
 import type { MapEffect } from '../features/map/types';
+import { clamp } from '../features/map/util';
 import { describeDelta } from '../game/commands/effects';
+import { SUPPORT } from '../game/support';
 import { ZONE_ACTION_NAMES } from '../game/zoneActions';
 import type { Resources } from '../types/game';
 
@@ -15,6 +17,7 @@ const effectOf = (evt: GameEvt): MapEffect | null => {
     case 'claim':
       return zoneId ? { kind: 'claim', zoneId, faction } : null;
     case 'capture':
+      if (zoneId && evt.data.peaceful) return { kind: 'vote', zoneId, faction, previousOwner: evt.data.previousOwner };
       return zoneId
         ? { kind: 'capture', zoneId, faction, previousOwner: evt.data.previousOwner, fromZoneId: evt.data.fromZoneId }
         : null;
@@ -32,6 +35,12 @@ const effectOf = (evt: GameEvt): MapEffect | null => {
       return zoneId
         ? { kind: 'project', zoneId, faction, paid: evt.data.paid, stages: evt.data.stages, status: evt.data.status }
         : null;
+    case 'support': {
+      const { status, support } = evt.data;
+      if (!zoneId || status === 'won' || status === 'faded') return null;
+      const before = support + (status === 'answered' ? SUPPORT.answer : -SUPPORT.gain);
+      return { kind: 'support', zoneId, faction: evt.data.by, from: clamp(before / SUPPORT.needed, 0, 1), to: support / SUPPORT.needed };
+    }
     case 'intel':
       return zoneId ? { kind: 'float', zoneId, text: 'Report received', tone: 'neutral' } : null;
     default:

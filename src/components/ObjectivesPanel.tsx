@@ -3,7 +3,7 @@ import { waitingFor } from '../app/hud';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
 import { VictoryRace } from '../features/goals';
-import { dangerLevels, goalProgress, leadingGoal } from '../game/victory';
+import { dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
 import { RULES } from '../game/rules';
 import type { GoalProgress } from '../game/victory';
 import { Icon } from '../ui/Icon';
@@ -91,13 +91,14 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
                 <p>{goal.howToWin}</p>
                 {note && <p className="goals__note">{note}</p>}
                 {chance && <p className="goals__chance">{chance}</p>}
-                {!waiting && <Bar value={goal.progress} label={`${goal.name} progress`} />}
+                {!waiting && goal.type !== 'points' && <Bar value={goal.progress} label={`${goal.name} progress`} />}
                 <p className="goals__now">
                   <strong>{goal.detail}</strong>
                   {streak && <span>{streak}</span>}
                 </p>
               </div>
-              {!waiting && <span className="goals__percent">{goal.progress}%</span>}
+              {/* Points have no finish line, so the place says more than a percentage. */}
+              {!waiting && <span className="goals__percent">{goal.type === 'points' ? placeOf(game, game.playerFaction) : `${goal.progress}%`}</span>}
             </li>
           );
         })}

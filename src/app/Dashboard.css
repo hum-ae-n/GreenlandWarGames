@@ -246,6 +246,16 @@ button.world__power:hover,
   .world__relation { grid-template-columns: minmax(0, 1fr) 110px 90px; }
 }
 
+/* Screens a little lower than full height: the same, closer together. */
+@media (min-width: 1100px) and (max-height: 960px) {
+  .world { gap: 7px; }
+  .world h2 { margin-bottom: 2px; }
+  .world__power { padding: 2px 6px; }
+  .world__threat { padding: 4px 4px 4px 8px; }
+  .world__threat strong { line-height: 1.2; }
+  .world__smaller summary { min-height: 26px; }
+}
+
 /* A laptop screen: everything has to fit beside the map without scrolling. The top bar already explains the nuclear alert. */
 @media (min-width: 1100px) and (max-height: 859px) {
   .world { gap: 7px; }

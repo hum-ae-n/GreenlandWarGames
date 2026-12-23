@@ -8,6 +8,8 @@ export type Cause =
   | 'angry' | 'pleased'
   /** Zones. They took one from the player, lost one to the player, failed to take one, or kept one. */
   | 'won' | 'lost' | 'beaten' | 'held'
+  /** Votes: the people of a zone chose them over the player, or the player over them. Nobody fired a shot. */
+  | 'elected' | 'outvoted'
   /** Forces gather next to a zone of the player's. */
   | 'massing'
   /** Agreements: the player tore one up, they did, or both signed a treaty. */
@@ -61,6 +63,16 @@ export const LINES: Record<LeaderId, Lines> = {
       'You tried {x}. Cute. My guys did not even put down the coffee.',
       '{X} is still ours. You came all that way for a photo of our fence.',
       'That thing you did at {x}? I have seen snowmen put up a better fight.',
+    ],
+    elected: [
+      '{X} voted for us. Huge margin. The ballots were beautiful, very well folded.',
+      'The people of {x} looked at you, looked at me, and picked the better hat.',
+      'We won {x} with a vote. No ships, no fuss. I almost felt sorry for the ships.',
+    ],
+    outvoted: [
+      '{X} voted for you? I want a recount. I want two recounts.',
+      'I went to {x} once. Big crowds. Now they vote for you. Very ungrateful people.',
+      'You won {x} with a ballot box. Sneaky. Legal, but sneaky.',
     ],
     massing: [
       'Our ships near {x}? Sightseeing. A lot of sightseeing. With missiles.',
@@ -156,6 +168,16 @@ export const LINES: Record<LeaderId, Lines> = {
       '{X} stands. Your men left boots behind. We are keeping the good ones.',
       'I watched {x} from here, with tea. The tea did not get cold.',
     ],
+    elected: [
+      '{X} has voted. The result surprised nobody in my office.',
+      'The people of {x} chose us. I am told it took them one pencil.',
+      'You lost {x} at a school table, with a paper box on it. It is a quiet way to lose.',
+    ],
+    outvoted: [
+      '{X} held a vote without asking me how it would end. Unusual.',
+      'So {x} has voted for you. I have sent for the pencils.',
+      'You took {x} with leaflets. My generals do not know where to aim at a leaflet.',
+    ],
     massing: [
       'The soldiers near {x} are on holiday. They brought their own tanks.',
       'You ask about {x}. I ask about the weather. We both know the answer.',
@@ -250,6 +272,16 @@ export const LINES: Record<LeaderId, Lines> = {
       'You knocked at {x} very loudly. We were in a meeting.',
       'The harbour master at {x} asks you to fill in a form next time.',
     ],
+    elected: [
+      '{X} has voted. We provided the pens, the tables and the lunch.',
+      'The people of {x} have joined our long plan. They were in the plan already.',
+      'You have lost {x} without a sound. We prefer it without a sound.',
+    ],
+    outvoted: [
+      '{X} has voted for you. The committee will study how this was allowed to happen.',
+      'We lose {x} to a show of hands. We will remember the hands.',
+      'You were patient in {x}. Patience is ours. We ask for it back.',
+    ],
     massing: [
       'Our research ships near {x} are studying your reaction. Very interesting so far.',
       'We hold a deep respect for {x}. We would like to hold more of it.',
@@ -343,6 +375,16 @@ export const LINES: Record<LeaderId, Lines> = {
       '{X} is still ours. Your request to invade was incomplete. Page three was missing.',
       'You attacked {x} during the lunch break. Nobody attacks during the lunch break.',
       'We have kept {x}, and there will be an audit of your boots.',
+    ],
+    elected: [
+      '{X} has voted to join us. There were leaflets in twenty-four languages.',
+      'The people of {x} chose the option with the most paperwork. I am moved.',
+      'We won {x} at the ballot box. The celebration has been scheduled for next spring.',
+    ],
+    outvoted: [
+      '{X} voted, and not for us. We respect the result. We also request a workshop.',
+      'You won {x} by asking nicely. We ask nicely all the time. It is not fair.',
+      'The people of {x} have spoken. Somebody forgot to send them our brochure.',
     ],
     massing: [
       'The forces near {x} are a dialogue format. A rather large one.',
@@ -730,4 +772,132 @@ export const OPENINGS: Partial<Record<FactionId, readonly string[]>> = {
     '{X} has come north. Tell me when all of you agree on the direction.',
     'Welcome, {x}. I count twenty-seven coats and no zones. We shall all be very polite.',
   ],
+};
+
+/** Answers to what the player chose in a crisis. {x} is the crisis, {y} the choice as it stood on the button. */
+export type CrisisTone = 'threat' | 'negotiation' | 'victory' | 'defeat';
+
+export const CRISIS_LINES: Partial<Record<LeaderId, Partial<Record<CrisisTone, readonly string[]>>>> = {
+  trump: {
+    threat: [
+      'I heard about {x}. “{y}”? To me? I have sued people for less, and I have sued people for lunch.',
+      '“{y}”. That is your big idea on {x}. I am drawing a line on a map. With the marker.',
+      'You said “{y}” over {x}. Everybody told me to stay calm. They no longer work here.',
+      'We had {x} under control. Then you went with “{y}”. Now I am awake, and I am typing in capitals.',
+      '“{y}”! Over {x}! I have seen better plans on a napkin. Many of them were mine.',
+    ],
+    negotiation: [
+      '“{y}”, on {x}. Not bad. Come to the golf course, and we will make it worse together.',
+      'You and I both know what {x} was. “{y}” is a fine opening bid. Now add a tower.',
+    ],
+  },
+  putin: {
+    threat: [
+      'You answered {x} with “{y}”. I had bet on it. I did not enjoy winning.',
+      '“{y}”. A loud answer to {x}. In my house the loud guest sits nearest the door.',
+      'About {x}: my admiral read me the words “{y}”. He read them twice. I asked him to sit.',
+      'We will not discuss {x}. We will discuss “{y}”, for many years.',
+      'So, “{y}”. When I was a boy I knew a dog that dealt with {x} in the same way.',
+    ],
+    negotiation: [
+      '“{y}”, you say, about {x}. Prove it. Take your time. Lose the paper on the way, like everyone.',
+      'I knew nothing about {x} until you chose “{y}”. Now I know nothing very precisely.',
+      'You call it “{y}”. I call {x} a misunderstanding with good equipment. We could both be right.',
+    ],
+    victory: ['You answered {x} with “{y}”. I will remember it as a friend. My memory has few rooms for that.'],
+    defeat: ['I asked for help with {x}. You sent “{y}”. I have kept the envelope.'],
+  },
+  xi: {
+    threat: [
+      '“{y}” is a short sentence. Our reply to {x} is longer. It has an index.',
+      'On {x} you had four roads. “{y}” is the one with the hole in it. We dug the hole.',
+      'We have studied “{y}”. It answers {x} as a hammer answers a teacup.',
+      'After {x} we expected patience. You chose “{y}”. The schedule has been adjusted, and you are in it.',
+    ],
+    negotiation: [
+      '“{y}”, over {x}. Interesting. We too have a finger, and we too can point.',
+      'We regret {x}, wherever it came from. “{y}” is noted. Tea is at four.',
+      'You answered {x} with “{y}”. The evidence is made in our factories, so it is of good quality.',
+    ],
+    victory: [
+      'In the matter of {x} you chose “{y}”. A neighbour who comes when it snows is worth ten in summer.',
+      '“{y}”. The committee has read your answer to {x} aloud. Twice, because they liked it.',
+    ],
+    defeat: ['We brought you {x}, and you returned “{y}”. We have moved your chair, not far, only out.'],
+  },
+  eu_president: {
+    threat: [
+      '“{y}”? For {x} there is a procedure, and it begins with asking us.',
+      'You met {x} with “{y}”. The council will now sit until it stands.',
+    ],
+    negotiation: [
+      '“{y}” is almost what our paper on {x} proposed. Page sixty. Did you read page sixty?',
+      'On {x} we could support “{y}”, if you could support a footnote.',
+    ],
+    victory: ['“{y}”! On {x} that is precisely our position, as of eleven minutes ago.'],
+    defeat: ['We had hoped for more on {x} than “{y}”. We have written down how much more.'],
+  },
+  carney: {
+    threat: [
+      '{X}, and you send “{y}”. I looked for the value in it. I used a magnifying glass.',
+      '“{y}”. Sorry, was that all? We did rather have {x} going on.',
+      'On {x} your offer was “{y}”. We hold the door for people. We can also let go of it.',
+    ],
+    victory: [
+      'You heard about {x} and sent “{y}”. That is a very good neighbour. There is a pie on your porch.',
+      '“{y}”. I have moved you up a grade for {x}. I do not do that often, and never with a smile. Look.',
+      'In the middle of {x} you chose “{y}”. My accountant cried, and he was paid to stay calm.',
+    ],
+    defeat: [
+      '“{y}”, on {x}. I see. We will take our skates and our business somewhere else. Sorry.',
+      'You wrote “{y}” under {x}. I have closed the account. The apology is enclosed.',
+    ],
+  },
+  frederiksen: {
+    threat: [
+      'About {x}: “{y}”. You could have called me. I pick up. It takes one ring.',
+      '“{y}”? On {x}? Greenland speaks for itself, and you spoke over it.',
+      'I read “{y}” on {x}. Then I bicycled around the block. It did not help.',
+      'You settled {x} with “{y}” and did not ask me. I am told I look calm. I am not calm.',
+    ],
+    victory: ['You chose “{y}” over {x}. Correct. That is my whole speech.'],
+    defeat: ['“{y}” is your word on {x}. Fine. We have had worse neighbours, though not lately.'],
+  },
+  store: {
+    threat: [
+      'We told you about {x}, and you said “{y}”. I went outside for a while. I am back now, and colder.',
+      '“{y}” does not float, and {x} was at sea.',
+    ],
+    victory: [
+      'We had {x} on our hands and you sent “{y}”. I nodded. My office has framed a picture of the nod.',
+      '“{y}”. Thank you. For {x} we owe you one fish. It is a large fish.',
+    ],
+    defeat: ['On {x} you answered “{y}”. We shall row home alone. We have the arms for it.'],
+  },
+  nato_chief: {
+    threat: ['“{y}” is not in the manual for {x}. I wrote the manual. It has pictures.'],
+    victory: ['{X}, solved with “{y}”. I am making a slide. You are on it, next to an arrow.'],
+    defeat: ['Thirty-two allies watched {x}, and you said “{y}”. I had to turn the screen off.'],
+  },
+  indigenous_elder: {
+    threat: [
+      'We stood in the road over {x}. You answered “{y}”. The road will still be ours when you are gone.',
+      '“{y}”. I have written it beside {x} in the book. My grandmother kept that book.',
+      'You call it “{y}”. We were there for {x}, and we call it by its name.',
+    ],
+    victory: [
+      'When {x} came you chose “{y}”. Good. Do it again on a day when nobody films it.',
+      '“{y}”. I told the children about {x} and what you did. They asked if you are always like this. Are you?',
+      'You came for {x}, and “{y}” was the right word. Now stay until the kettle boils.',
+      'About {x}: “{y}” is a beginning. We know a lot about beginnings. We have seen many.',
+    ],
+  },
+};
+
+/** For any leader without words of their own for this. */
+export const CRISIS_ANYONE: Record<CrisisTone, readonly string[]> = {
+  threat: ['You settled {x} with “{y}”. We will settle with you later.', '“{y}” was your answer to {x}. You have not heard ours yet.'],
+  negotiation: ['“{y}”. On {x} one could begin there. One would not have to end there.', 'You say “{y}” about {x}. Let us talk about what you did not say.'],
+  victory: ['For {x} you chose “{y}”. We noticed, and we are glad.', '“{y}” was the right answer to {x}. Do not let it go to your head.'],
+  defeat: ['We had {x}, and you had “{y}”. We will manage without it.', '“{y}”. After {x} we will ask somebody else first.'],
 };
