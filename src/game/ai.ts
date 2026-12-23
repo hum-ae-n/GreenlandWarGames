@@ -14,6 +14,7 @@ import {
 } from './operations';
 import type { OperationOrder } from './operations';
 import { treatyOdds } from './reputation';
+import { askPlayer } from './stories';
 import {
   agendaLean, agendaWarlike, seeksPeace, announceChange, announceReaction, ensureMinds, grievance, grudgeTarget, leaderOf, owesFavour, takeNotice,
   wantsBack, worstSlight,
@@ -483,7 +484,10 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
           key: action.id, score, focus, kind: POLICY_KINDS[action.id] ?? 'consolidate',
           ...(target ? { target } : {}), ...(zone ? { zoneId: zone.id } : {}),
           ...(covert ? {} : { words: policyWords(state, action.id, target, zone) }),
-          run: () => performPolicy(state, me, action.id, target, zone?.id),
+          run: () => {
+            if (action.id === 'propose_treaty' && target === state.playerFaction && askPlayer(state, me)) return;
+            performPolicy(state, me, action.id, target, zone?.id);
+          },
         };
       }));
   });

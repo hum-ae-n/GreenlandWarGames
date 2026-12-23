@@ -1,5 +1,6 @@
 // Contested objectives: one zone, one prize and a date. Whoever is strongest there on the day gets it.
 import type { FactionId, GameState, MapZone, Resources } from '../types/game';
+import { contestFactor } from './acts';
 import { neighborsOf } from './adjacency';
 import { deltaParts, joinList, shortName } from './commands/effects';
 import { ventureIn } from './commands/projects';
@@ -154,7 +155,7 @@ export const canContest = (state: GameState, faction: FactionId, zoneId: string)
 
 const openOne = (state: GameState): void => {
   const { turns: [shortest, longest] } = RULES.flashpoints;
-  const points = contestPoints(state, RULES.flashpoints.points);
+  const points = contestPoints(state, RULES.flashpoints.points) * contestFactor(state);
   const room = RULES.maxTurns - state.turn;
   if (room < shortest) return;
   const used = new Set((state.flashpoints ?? []).map(f => f.zoneId));

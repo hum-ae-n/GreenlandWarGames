@@ -1,6 +1,7 @@
 // Large works paid for in stages over several turns. One power finishes each, and the others lose the race.
 // `Project` in commands/projects.ts is something else: ventures, ports and icebreakers.
 import type { FactionId, GameState, MapZone, Resources } from '../types/game';
+import { stageIsFree } from './acts';
 import { neighborsOf } from './adjacency';
 import { addGarrison, deltaParts, describeCost, garrisonOf, isHostile, joinList, relationOf, shortName } from './commands/effects';
 import { emit } from './events';
@@ -199,7 +200,8 @@ const half = (n: number): number => Math.ceil(n / 2);
 export const grandProjectCost = (state: GameState, faction: FactionId, projectId: string): ActionCost => {
   const info = infoOf(projectId);
   if (!info) return { ap: 0 };
-  const { ap, eo = 0, ip = 0 } = info.stageCost;
+  const { eo = 0, ip = 0 } = info.stageCost;
+  const ap = stageIsFree(state, faction) ? 0 : info.stageCost.ap;
   const zones = Object.values(state.zones).filter(z => z.controller === faction).length;
   const full = eo + Math.min(zones, RULES.grandProjects.zonesCounted) * RULES.grandProjects.perZone;
   return halfOff(state, faction) ? { ap, eo: half(full), ip: half(ip) } : { ap, eo: full, ip };

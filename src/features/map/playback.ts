@@ -469,7 +469,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         // A vote is told by the change of hands, and an end without one by the log.
         if (!zone || status === 'won' || status === 'faded') return;
         const answered = status === 'answered';
-        const before = support + (answered ? SUPPORT.answer : -SUPPORT.gain);
+        const before = e.data.before ?? support + (answered ? SUPPORT.answer : -SUPPORT.gain);
         const share = (n: number): number => Math.min(1, Math.max(0, n / SUPPORT.needed));
         const fx: RichEffect = { kind: 'support', zoneId: zone, faction: by, from: share(before), to: share(support) };
         const mine = by === me || against === me;

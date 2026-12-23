@@ -251,6 +251,14 @@ export const answerCampaigns = (state: GameState, actor: FactionId, zoneId: stri
   });
 };
 
+/** Takes support from every campaign against this power. Returns how many it hit. For orders that cost their own price. */
+export const easeCampaigns = (state: GameState, holder: FactionId, amount: number): number => {
+  const met = campaignsAgainst(state, holder).filter(c => c.support > 0);
+  met.forEach(c => { c.support = Math.max(0, c.support - amount); });
+  state.campaigns = openCampaigns(state).filter(c => c.support > 0);
+  return met.length;
+};
+
 /** Tells the two sides that a campaign has come to nothing. */
 const giveUp = (state: GameState, c: Campaign, why: string): void => {
   emit(state, {

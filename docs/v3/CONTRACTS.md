@@ -1447,3 +1447,43 @@ A zone won by vote uses the causes `'elected'` and `'outvoted'`, never the ones 
 **Changed shapes.** `RaceLine` gains `before`, `pending`, `parts`, `percent` and `goalPercent`. `TrayGoal` gains `place`, `reason` and `insteadOf` (see `src/game/goals.ts`). `CareerPanelProps` gains `onStart?(match: NewMatch)`: the ladder starts a match from the title; without it, during a match, the button is hidden. `finalTable(state)` in `victory.ts` is the only order for a final table: the winner first.
 
 **Prices.** `ai.ts` asks `checkBuild` and `checkOperation` for prices, as the player's screens do, so a modifier that changes a price holds for everyone.
+
+## 7. Round 5 interfaces
+
+Six streams build against these: **duel**, **powers**, **acts**, **hud**, **finale** and **stage**. First versions of the new files are in the tree and wired in. They compile and change nothing. Only the owner edits them; signatures stay, additions are fine. New fields on `GameState` are optional and declared in the owner's file with `declare module`, so older saves still load.
+
+| File | Owner | What it holds | Called by |
+|---|---|---|---|
+| `src/game/acts.ts` (in the tree) | acts | `ACT_STARTS`, `actOf`, `Pact`, `stepActs`, `stageIsFree`, `contestFactor`, `pactBonus` | `turns.ts`, `grandProjects.ts`, `flashpoints.ts`, `support.ts`, music, screens |
+| `src/game/stories.ts` (in the tree) | acts | `stepStories`, `askPlayer` | `turns.ts`, `ai.ts` |
+| `easeCampaigns` in `src/game/support.ts` (in the tree) | duel | Takes support from every campaign against one power | the order `ice_convoy` |
+| `src/game/signatures.ts` | powers | The order and the weakness of each power, and their numbers | `actions.ts`, New Game |
+| `src/features/acts/index.ts` | acts | `ActCard`, `PactCard` | integrator |
+| `src/features/map/PhotoMode.tsx`, `src/features/shortcuts/index.ts` | stage | Photo mode, shortcuts and their list | integrator |
+
+### Order of a turn
+
+After `settleMatch`, and only if the match goes on, `resolveTurn` calls `stepActs`, `offerOpportunities` and `stepStories`. The turn number still moves on after them, so an act that starts on turn 7 is announced while `state.turn` is 6.
+
+### Events
+
+No new kinds. An act and the pact use `world` with `data.eventId` `act_2`, `act_3`, `pact_formed` or `pact_broken`. `support` gains the optional `before`: support before the change, for any change that is not one plain order or answer.
+
+### Orders of one power
+
+Ordinary entries of `GAME_ACTIONS` with one more optional field, `only: FactionId`. `checkPolicy` refuses them to everyone else and the panels leave them out. The ids are fixed so that rivals can weigh them:
+
+| Id | Power | Meaning |
+|---|---|---|
+| `carrier_group` | USA | Naval and air units reach one zone further for a short time |
+| `ice_convoy` | Russia | Campaigns against Russia lose support, and its garrisons grow |
+| `silk_loan` | China | Turns economy into influence and support |
+| `green_standard` | EU | Rivals earn less from extraction for a short time |
+
+### Treaties offered by a rival
+
+`ai.ts` calls `askPlayer(state, from)` when a rival proposes a treaty to the player. True means that the rival has paid and the question waits for the player. False means nothing was changed, and the dice decide as before.
+
+### Loading limits
+
+`acts.ts` may import types and `rules.ts` only. `signatures.ts` may import types only, because New Game reads it. The guard is `tests/title/imports.test.ts`.

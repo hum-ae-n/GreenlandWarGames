@@ -402,3 +402,17 @@ What else moved:
 - Competent USA (78%) and Russia (94%) still win too often (round 5).
 
 **Not checked:** Safari, Firefox, real phones and screen readers. Nobody has listened to the new music and effects. The system share sheet. Frame rates (ISS-082). The levels Observer and Commander were not simulated again. Every browser run used headless Chromium, played by scripts, so whether the round is more fun still needs people.
+
+### Round 4 audit
+
+What a full playtest and a second look at the code found once round 4 was put together. Only checks, documents and neutral first versions of the round 5 interfaces changed in this step.
+
+- **Holds up:** build, lint and 641 tests pass, and no page errors. Endings, film, share picture, career, daily operation, modifiers, campaigns and the bigger battle scenes all work in the browser. The treaty warning is in sight now, and the guide is no longer covered.
+- **Reopened:** the table of great powers is pushed out of the left column from about turn 12 (ISS-204), the film cuts off the western zones (ISS-117), and a tag in the top bar covers the word "Economy" (ISS-178).
+- **New, most serious first:** a holder cannot win against a campaign, because an order brings 35 and an answer takes only 15 (ISS-221). Nothing on the main screen warns that a zone is about to vote (ISS-223). DEFCON 2 can last eight turns with no result (ISS-228). A joint venture is always the right way to spend a spare action point (ISS-232). 13 issues were added in all, ISS-221 to ISS-233.
+- **Older and worse than thought:** of 26 technologies, 4 do nothing and 21 more promise at least one effect that does not exist, such as "+15% in combat" (ISS-125).
+- **Playtest scores out of 10:** playability 8, depth 8, visuals 8, fun 7, cinematic feel 8.5, wanting one more turn 6.5.
+- **Decision:** the 3D view goes (ISS-162). It was optional, has no names, land or film, and costs three packages. It stays in the git history.
+- **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082). This audit read the playtest's pictures and the code; it did not play another match.
+
+**Round 5, "Depth and reach", the last:** votes that can be fought off, technologies and reputation that count, one order and one weakness for each power, three acts with a pact against the leader, a Greenland story in chapters, a main screen that keeps the score in view, keyboard shortcuts, photo mode, and balance. Undo, ice that gates movement and treaties as contracts are left for after v3. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 7.

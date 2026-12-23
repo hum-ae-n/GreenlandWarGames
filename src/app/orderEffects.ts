@@ -38,7 +38,7 @@ const effectOf = (evt: GameEvt): MapEffect | null => {
     case 'support': {
       const { status, support } = evt.data;
       if (!zoneId || status === 'won' || status === 'faded') return null;
-      const before = support + (status === 'answered' ? SUPPORT.answer : -SUPPORT.gain);
+      const before = evt.data.before ?? support + (status === 'answered' ? SUPPORT.answer : -SUPPORT.gain);
       return { kind: 'support', zoneId, faction: evt.data.by, from: clamp(before / SUPPORT.needed, 0, 1), to: support / SUPPORT.needed };
     }
     case 'intel':

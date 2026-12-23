@@ -88,7 +88,9 @@ export interface EventData {
   /** A rival answers something the player did in the same turn. The text names the deed. */
   reaction: { by: FactionId; mood: 'pleased' | 'angry'; cause: string };
   /** A campaign for the support of a zone. `by` runs it, `against` holds the zone, `support` is 0-100 after the change. */
-  support: { status: 'started' | 'grew' | 'answered' | 'faded' | 'won'; by: FactionId; against: FactionId; support: number };
+  support: { status: 'started' | 'grew' | 'answered' | 'faded' | 'won'; by: FactionId; against: FactionId; support: number;
+    /** Support before the change, when it is not one plain order or answer. */
+    before?: number };
   milestone: { goalId: string; span: 'turn' | 'soon' | 'match'; delta?: Partial<Resources> };
   goal: { endType: EndType; held: number; needed: number };
   end: MatchOutcome;

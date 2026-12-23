@@ -2,6 +2,7 @@
 // Every function here changes the state it is given and announces what it did with emit().
 
 import type { FactionId, GameState, Resources } from '../types/game';
+import { stepActs } from './acts';
 import { runRivals } from './ai';
 import { stepCrisis } from './commands/crisis';
 import { deltaParts, joinList, shortName } from './commands/effects';
@@ -19,6 +20,7 @@ import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rival
 import { RULES, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
+import { stepStories } from './stories';
 import { stepCampaigns } from './support';
 import { processResearch } from './technology';
 import { dropLostPlans, measurePlans } from './threats';
@@ -238,7 +240,11 @@ export const resolveTurn = (session: GameSession): void => {
   const over = settleMatch(state);
   measurePlans(state);
   closeOpportunities(state);
-  if (!over) offerOpportunities(state);
+  if (!over) {
+    stepActs(state);
+    offerOpportunities(state);
+    stepStories(state);
+  }
   recordTurn(state);
   state.phase = 'planning';
   if (over) return;
