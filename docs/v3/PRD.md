@@ -93,7 +93,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-003: Seeded randomness
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - All rules randomness comes from one seeded generator whose position is stored in game state. No `Math.random()` or `Date.now()` in `src/game/`; cosmetic randomness is separate.
 - The seed is shown on the new-game screen and end screen, and can be typed in.
@@ -139,7 +139,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-008: One modal system with a queue
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - Reputation, Objectives, Economy and Tech open as centred panels over a dimmed game. Nothing behind them moves.
 - Escape, the close button and clicking outside all close a panel. Decisions that need an answer (crisis, nuclear) say so instead of closing.
@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **in-progress** (the log works; toasts flood after End Turn, ISS-156)
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -157,7 +157,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-010: A HUD that shows the game
 
-**P0** · size **L** · round 2 · status: **todo**
+**P0** · size **L** · round 2 · status: **in-progress**
 
 - At 1366x768 with no scrolling the player sees: the map, turn and date, their resources with next-turn income, action points, tension with major rivals, victory progress and End Turn.
 - End Turn is pinned in one place and never moves.
@@ -167,7 +167,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-011: Save and resume
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - The match autosaves to localStorage after every End Turn and every player action.
 - Reloading or closing the tab, then choosing Continue, restores turn, map, resources, research, deals, pending decisions and the random sequence. Reloading does not re-roll a result.
@@ -196,7 +196,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-014: Plays well on a phone
 
-**P0** · size **L** · round 2 · status: **todo**
+**P0** · size **L** · round 2 · status: **in-progress**
 
 - At 360x640, 390x844 and 844x390 a full match can be finished by touch. There is no horizontal page scroll and nothing is clipped.
 - Below 768 px the map fills the screen, zone details open as a bottom sheet, sections sit in a bottom tab bar and End Turn is always within thumb reach.
@@ -215,7 +215,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-016: Comfort and audio settings
 
-**P0** · size **S** · round 1 · status: **done**
+**P0** · size **S** · round 1 · status: **verified**
 
 - A settings panel, reachable from the title and in-game, has: reduced motion, screen shake, flashes, animation speed (normal / fast / instant), music volume, effects volume and mute.
 - The system reduced-motion preference is respected by default.
@@ -235,7 +235,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-018: Action points
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - Each turn gives 3 action points (starting value, tunable), shown as pips. Zone actions, diplomacy, deals, sanctions, building and operations cost points. Answering a crisis and choosing research do not.
 - Extract Resources and Control Shipping work once per zone per turn and cost a point. Repeated clicking can no longer create money.
@@ -244,7 +244,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-019: Goals that end the game, and endings that are true
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **done** (goal percentages still mislead, ISS-161)
 
 - One function decides the outcome after every turn and nuclear decision, stores it in state and is the only source for the end screen. Defeat is checked first.
 - Every victory type shown to the player can end a match. Multi-turn goals show "held 2 of 3 turns". None starts complete on turn 1.
@@ -265,7 +265,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-021: See the odds before you commit
 
-**P1** · size **M** · round 2 · status: **todo**
+**P1** · size **M** · round 2 · status: **in-progress**
 
 - Before confirming, an action shows its cost, expected change, success chance and which rivals will object.
 - Operations show odds and the main factors for and against. Over 1,000 simulated battles, results match the shown odds within 5 points.
@@ -273,7 +273,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-022: Rivals that play the same game
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **done** (attacks come without warning, ISS-160)
 
 - Rivals use the same costs, range, action points and tension effects as the player.
 - The adjacency map is built from hex positions, so every zone has neighbours and no unknown zone IDs remain (checked by a test).
@@ -283,7 +283,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-023: A nuclear ladder that means something
 
-**P0** · size **S** · round 1 · status: **done**
+**P0** · size **S** · round 1 · status: **done** (the tension number misleads, ISS-158)
 
 - No faction starts turn 1 or 2 at DEFCON 2 without a player or rival action causing it (0 of 200 simulated games per faction).
 - Readiness rises and falls with tension and is always visible with its cause.
@@ -362,7 +362,7 @@ One map worth staring at, one visual language.
 
 #### REQ-032: Map changes you can watch
 
-**P0** · size **M** · round 2 · status: **todo**
+**P0** · size **M** · round 2 · status: **in-progress**
 
 - Units travel along a path between zones instead of jumping.
 - A captured zone's colour sweeps across it from the attacker's side and its border redraws.
@@ -371,7 +371,7 @@ One map worth staring at, one visual language.
 
 #### REQ-033: One map done well
 
-**P0** · size **S** · round 1 · status: **done**
+**P0** · size **S** · round 1 · status: **done** (3D faults, ISS-162)
 
 - The World (tile) map is removed, along with its libraries and external tile requests. During play no request leaves the game's own origin.
 - The 3D view is optional, loads on demand, and never blocks or breaks the 2D game if it fails.
@@ -379,7 +379,7 @@ One map worth staring at, one visual language.
 
 #### REQ-034: One visual language
 
-**P1** · size **M** · round 2 · status: **todo**
+**P1** · size **M** · round 2 · status: **in-progress**
 
 - Colours, type sizes, spacing, layers and motion come from shared tokens. Each faction has the same colour and emblem everywhere.
 - Emoji used as interface icons are replaced by one pixel-style icon set, so Windows players see flags and icons correctly.
@@ -400,7 +400,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-036: Juice in proportion
 
-**P1** · size **M** · round 2 · status: **todo**
+**P1** · size **M** · round 2 · status: **in-progress**
 
 - Changed resources count up or down with a floating number at the counter and at the zone.
 - Buttons, panels and cards have short, consistent transitions (150-300 ms).
@@ -409,7 +409,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-037: Sound for every meaningful moment
 
-**P1** · size **M** · round 2 · status: **todo**
+**P1** · size **M** · round 2 · status: **in-progress**
 
 - Distinct synthesised sounds exist for: click, claim, move, battle, win, loss, money in, money out, alert, crisis, turn end, research, achievement, and victory and defeat stingers.
 - Sound starts after the first user gesture in Chromium, Firefox and Safari-class browsers.
@@ -433,7 +433,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-040: The Arctic on air
 
-**P1** · size **M** · round 2 · status: **todo**
+**P1** · size **M** · round 2 · status: **in-progress**
 
 - Major events appear as a broadcast: lower-third banner, fictional outlet name, headline and small animated scene. Smaller ones run in a ticker.
 - At least three fictional outlets report the same event with a different slant.
@@ -454,7 +454,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-042: Turn summary and teaser
 
-**P1** · size **S** · round 2 · status: **todo**
+**P1** · size **S** · round 2 · status: **in-progress**
 
 - After each turn a short summary shows the player's changes in resources, zones, points and rank, and each major rival's main move.
 - It ends with one line about something true and close, such as research due next turn or a rival one zone from a goal.
@@ -506,7 +506,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-048: Staged turn resolution
 
-**P0** · size **L** · round 2 · status: **todo**
+**P0** · size **L** · round 2 · status: **in-progress**
 
 - End Turn plays an ordered sequence on the map: date and season card, each major rival's move, battles, world events, income, then the summary.
 - Each rival move brings the camera to its zone, shows the change and names who did it. Minor moves are grouped.
@@ -596,7 +596,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2 | 8 or more each |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4 | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400 | Under 5% for every faction |

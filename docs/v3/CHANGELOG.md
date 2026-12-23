@@ -67,3 +67,15 @@ What players and developers would notice. Requirements are in [PRD.md](PRD.md), 
 | eu | competent | 96% | points 84%, hegemonic 14%, scientific 2%, diplomatic 1% | eu 96%, russia 4%, usa 1% | 19.8 | 22.5 | 13.7 | 0.0 | 198 | 0 | 100% |
 
 No crashes, unfinished matches or illegal numbers. Known gaps against the targets in the PRD: competent play wins too easily (target 35-60%), and a passive or claiming Russia still wins too often (targets under 5% and 25%). Both are left for the balance pass in round 5.
+
+### Round 1 audit
+
+What a full playtest and a code check found once round 1 was put together. Nothing in the game changed in this step.
+
+- **Holds up:** the build, 150 tests and lint pass. No blank screens, no overlapping dialogs, no turn 1 alarm, and saves survive a reload at every point tried. 85 issues are now verified.
+- **Reopened:** the open zone bar still hides the bottom of the map at 1440x900 (ISS-060), toasts pile up after End Turn (ISS-087), and the build effect looks like a missing image (ISS-100).
+- **New, most serious first:** the phone map shrinks to a strip during playback (ISS-155), each turn opens with a pile of messages instead of one clear account (ISS-156), invasions come without warning (ISS-160), and middle turns offer little to decide (ISS-165). 19 issues were added in all, ISS-155 to ISS-173.
+- **Numbers that mislead:** crisis choices without a roll say "It worked" (ISS-157), tension restarts at 50 on each level (ISS-158), goals show progress nobody has made (ISS-161), and two lists rank the same powers differently (ISS-137).
+- **Playtest scores out of 10:** playability 6 (desktop 7, phone 5), depth 6, visuals 6.5, fun 5, cinematic feel 4, wanting one more turn 4.
+- **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152).
+- **Round 2, "Show the turn":** the turn plays as a directed sequence, ends in one briefing with news and a warning of what comes next, and the map shows what is in danger and what is open to claim. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 4.

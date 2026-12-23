@@ -708,3 +708,133 @@ Other interface functions:
 | `getChiptuneEngine()` | `audio/ChiptuneEngine.ts` | feedback |
 
 `LoadResult` is `{ status: 'ok'; session: GameSession } | { status: 'none' } | { status: 'damaged' | 'incompatible' | 'unavailable'; message: string }`.
+
+## 4. Round 2 interfaces
+
+Six streams build at once against these. The owner writes its file first with these exact names; nobody else creates it. Add optional fields if needed, but do not rename or remove anything here. Update this section when the code settles.
+
+### Rules, warnings and opportunities (owner: rules)
+
+```ts
+// src/game/threats.ts
+export type ThreatLevel = 'watch' | 'danger';
+export interface Threat {
+  zoneId: string;
+  by: FactionId;
+  /** 'danger': an attack has been announced for the coming turn. 'watch': hostile forces are in reach. */
+  level: ThreatLevel;
+  /** One plain sentence, e.g. "China is massing next to Beaufort Sea." */
+  reason: string;
+}
+/** At most one per zone, most urgent first. Never reveals more than the faction could know. */
+export const threatsTo: (state: GameState, faction: FactionId) => Threat[];
+/** Zones the faction may legally claim, by position and weather. Ignores price and action points. */
+export const claimableZones: (state: GameState, faction: FactionId) => string[];
+
+// src/game/forecast.ts
+/** What the next End Turn will add or take if nobody interferes. Pure. */
+export const incomeForecast: (session: GameSession) => Partial<Resources>;
+
+// src/game/opportunities.ts
+export interface OpportunityOption { id: string; label: string; detail: string; cost: ActionCost }
+export interface Opportunity {
+  id: string; templateId: string; title: string; text: string;
+  zoneId?: string; partner?: FactionId;
+  /** Last turn on which it can be taken. */
+  expiresTurn: number;
+  options: OpportunityOption[];
+}
+// GameState.opportunities?: Opportunity[]
+// GameCommand: { type: 'take_opportunity'; opportunityId: string; optionId: string }
+// GameCommand: ({ type: 'operation' } & OperationOrder)
+
+// src/game/events.ts, new kinds
+// threat: { by: FactionId; zoneId: string };
+// opportunity: { opportunityId: string; status: 'offered' | 'taken' | 'expired' };
+
+// src/game/victory.ts: GoalProgress gains note?: string, e.g. "Counts from turn 8"
+// src/game/drama.ts: Achievement.icon is an IconName
+
+// src/features/opportunities/OpportunityCards.tsx
+export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: string) => void }>;
+```
+
+### Orders (owner: orders)
+
+```ts
+// src/game/visibility.ts
+/** Own zone, next to one, a unit there, or an intelligence report from this turn or the last. */
+export const canSee: (state: GameState, viewer: FactionId, zoneId: string) => boolean;
+export interface KnownForces {
+  /** False when the numbers are an estimate. */
+  exact: boolean;
+  garrison: [min: number, max: number];
+  units: [min: number, max: number];
+  /** Units the viewer can really see. Empty when not exact. */
+  seen: MilitaryUnitState[];
+}
+export const knownForces: (state: GameState, viewer: FactionId, zoneId: string) => KnownForces;
+
+// src/game/military.ts
+export type OperationStance = 'cautious' | 'standard' | 'all_out';
+// src/game/operations.ts: OperationOrder gains stance?: OperationStance (missing means 'standard').
+// OperationPreview gains oddsRange?: [number, number] when the defenders are not fully known.
+```
+
+### Map and playback (owner: map)
+
+```ts
+// src/features/map/types.ts: LivingMapProps gains
+//   claimable?: string[];
+//   threatened?: { zoneId: string; by: FactionId; level: 'watch' | 'danger' }[];
+// src/app/usePlayback.ts
+export interface PlaybackControls { next(): void; setFast(fast: boolean): void; skipAll(): void }
+export const usePlayback: (mapRef: RefObject<MapHandle>) => PlaybackControls;
+// src/app/Playback.tsx
+export const Playback: React.FC<{ game: GameState; what: Presentation; controls: PlaybackControls }>;
+```
+
+### Briefing and news (owner: briefing)
+
+```ts
+// src/features/briefing/index.ts
+export interface TurnBriefingProps {
+  session: GameSession;
+  /** Everything the finished turn produced. */
+  events: GameEvt[];
+  /** True when shown again after a reload. */
+  resumed?: boolean;
+  leaderLine?: { leaderId: LeaderId; message: string };
+  onContinue(): void;
+  onShowBattle(battle: BattleReport): void;
+  onShowZone(zoneId: string): void;
+  onOpenFrontPage(turn: number): void;
+}
+export const TurnBriefing: React.FC<TurnBriefingProps>;
+/** The last finished turn's events, read from the log. For matches resumed from a save. */
+export const lastTurnEvents: (session: GameSession) => GameEvt[];
+
+// src/features/news/index.ts
+export const NewsTicker: React.FC<{ session: GameSession }>;
+export const FrontPage: React.FC<{ session: GameSession; turn: number; onTurn(turn: number): void }>;
+// src/features/feedback/TurnLog.tsx: TurnLogProps gains onOpenFrontPage?: (turn: number) => void
+```
+
+### Shell (owner: shell)
+
+```ts
+// src/ui/Icon.tsx, new names: news, threat, opportunity, season, eye, coins, swords, flag, crown, dove,
+// handshake, sonar, files, trophy, shield, anchor, oil, gas, minerals
+// src/app/MapStage.tsx gains ticker?: ReactNode, a strip above the map on tall desktop screens
+```
+
+### Sound and juice (owner: juice)
+
+```ts
+// src/audio/eventSounds.ts, new SoundIds: 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season'
+// src/features/juice/index.ts
+export const CountUp: React.FC<{ value: number; unit?: string; signed?: boolean; durationMs?: number; className?: string }>;
+export const FloatingDelta: React.FC<{ value: number; unit?: string }>;
+export const Burst: React.FC<{ run: number; tone?: 'good' | 'bad' | 'gold'; size?: 'small' | 'medium' | 'large' }>;
+export const useShake: () => { ref: RefObject<HTMLDivElement>; shake(strength: 'light' | 'heavy'): void };
+```
