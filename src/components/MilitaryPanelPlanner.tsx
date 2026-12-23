@@ -12,6 +12,7 @@ import { checkZoneAction } from '../game/zoneActions';
 import { CostTags } from '../features/zone/OrderBits';
 import { LossBar, OddsMeter, ReasonList, RelationChips, oddsWord } from '../features/zone/OutlookBits';
 import { shiftsFrom } from '../features/zone/outlook';
+import { useCompact } from '../ui/useMediaQuery';
 import type { FactionId, GameState, MilitaryUnitState, TensionLevel } from '../types/game';
 import { Empty, UnitGlyph, UnitRow, costText, paint } from './MilitaryPanelParts';
 import type { SectionProps } from './MilitaryPanelParts';
@@ -152,9 +153,11 @@ const StancePicker = ({ game, me, order, value, onChange }: {
 );
 
 /** The whole decision in one card: chance, price, gain and who minds. */
-const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onScout }: {
+const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onScout, brief }: {
   game: GameState; me: FactionId; zoneId: string; order: OperationOrder; preview: OperationOutlook;
   stance: OperationStance; onStance: (stance: OperationStance) => void; onScout: () => void;
+  /** The chance and the stances stand beside Launch instead. */
+  brief: boolean;
 }) => {
   const staffed = preview.battle && order.unitIds.length > 0;
   const scout = checkZoneAction(game, me, 'intel', zoneId);
@@ -163,8 +166,12 @@ const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onSc
     <div className="mil-preview">
       {staffed && (
         <>
-          <OddsMeter odds={preview.odds} range={preview.oddsRange} />
-          <StancePicker game={game} me={me} order={order} value={stance} onChange={onStance} />
+          {!brief && (
+            <>
+              <OddsMeter odds={preview.odds} range={preview.oddsRange} />
+              <StancePicker game={game} me={me} order={order} value={stance} onChange={onStance} />
+            </>
+          )}
           {STANCES[stance].moraleCost > 0 && <p className="mil-what">{STANCES[stance].trade}.</p>}
           {preview.losses && preview.target && (
             <div className="mil-losses">
@@ -199,7 +206,6 @@ const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onSc
   );
 };
 
-
 /** Choosing a target, an operation, a force and a stance. Shows nothing the player could not know. */
 export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProps & {
   zoneId: string | null; targets: string[]; onPick: (zoneId: string | null) => void;
@@ -207,6 +213,8 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
   const [choice, setChoice] = useState<{ zoneId: string; operation?: OperationType; target?: FactionId } | null>(null);
   const [force, setForce] = useState<{ key: string; unitIds: string[] } | null>(null);
   const [stance, setStance] = useState<OperationStance>('standard');
+  // On a phone the panel is a low sheet, and what decides an attack stays in reach at its lower edge.
+  const sheet = useCompact();
 
   const mine = choice && choice.zoneId === zoneId ? choice : null;
   const options = useMemo<OperationOption[]>(
@@ -280,7 +288,7 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
         ))}
       </div>
       <OrderPreview
-        game={game} me={me} zoneId={zoneId} order={order} preview={preview} stance={stance} onStance={setStance}
+        game={game} me={me} zoneId={zoneId} order={order} preview={preview} stance={stance} onStance={setStance} brief={sheet}
         onScout={() => send({ type: 'zone_action', actionId: 'intel', zoneId })}
       />
 
@@ -316,7 +324,15 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
         </details>
       )}
 
-      <div className="mil-confirm">
+      <div className={`mil-confirm${sheet ? ' mil-confirm-sheet' : ''}`}>
+        {sheet && preview.battle && unitIds.length > 0 && (
+          <>
+            <p className="mil-chance">
+              Your chance <b className={`mil-${oddsWord(preview.odds).tone}`}>{compact(preview.oddsRange ?? [preview.odds, preview.odds])}</b>
+            </p>
+            <StancePicker game={game} me={me} order={order} value={stance} onChange={setStance} />
+          </>
+        )}
         {!preview.ok && <p id="mil-why">{preview.reason}</p>}
         <button className="mil-go" disabled={!preview.ok} aria-describedby={preview.ok ? undefined : 'mil-why'} onClick={launch}>
           {preview.battle ? 'Launch' : 'Order'} {name.toLowerCase()}

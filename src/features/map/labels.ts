@@ -1,6 +1,8 @@
+import { isBlocked } from '../../game/rules';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
 import type { MarkState } from './marks';
+import { drawIntentMark, drawPrizeClock, drawProjectMark } from './objectiveDraw';
 import type { Scene, UnitGroup, ZoneView } from './scene';
 import { drawSprite } from './sprites';
 import type { ResourceKey } from './sprites';
@@ -132,13 +134,14 @@ const drawBadge = (ctx: CanvasRenderingContext2D, name: 'storm' | 'strike', colo
 /** Zones on a small map have no room for more than a name, a unit and the garrison. */
 const ICON_FROM = 58;
 
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean): void => {
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean): void => {
   const { zone } = v;
   const low = r < 50;
   const high = r > 105;
   const names = NAMES[zone.id];
 
-  if (zone.type === 'chokepoint') drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
+  // The clock of a contested objective takes the place of the chokepoint sign.
+  if (zone.type === 'chokepoint' && !prize) drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
   // Upper corners: weather on the right, an announced attack on the left.
   if (v.blocked) drawBadge(ctx, 'storm', '#cfe6f2', at.x + r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
   if (attacked) drawBadge(ctx, 'strike', '#ff564a', at.x - r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
@@ -218,6 +221,41 @@ export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     if (at.x < -r || at.y < -r || at.x > cam.w + r || at.y > cam.h + r) return;
     drawZone(ctx, v, { x: Math.round(at.x), y: Math.round(at.y) }, r,
       v.geo.id === marks.hovered || v.geo.id === marks.selected,
-      marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'));
+      marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'),
+      marks.flashpoints.some(m => m.zoneId === v.geo.id));
+  });
+  drawObjectives(ctx, scene, cam, r, marks);
+};
+
+/** Where up to three intents stand on the left side of a zone, in hex radii. A small map keeps them clear of the name. */
+const INTENT_SPOTS: [number, number][] = [[-0.79, -0.08], [-0.62, 0.42], [-0.86, -0.42]];
+const INTENT_SPOTS_LOW: [number, number][] = [[-0.8, 0.22], [-0.5, 0.78], [-0.7, -0.62]];
+
+/** Above every zone, because these stand on the borders. */
+const drawObjectives = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, r: number, marks: MarkState): void => {
+  const at = (zoneId: string): Vec | null => {
+    const geo = scene.board.get(zoneId);
+    return geo ? cam.toScreen(geo.c) : null;
+  };
+  marks.projects.forEach((m, i) => {
+    const p = at(m.zoneId);
+    if (!p) return;
+    const nth = marks.projects.slice(0, i).filter(x => x.zoneId === m.zoneId).length;
+    drawProjectMark(ctx, m, p.x + r * ((r < 50 ? 0.56 : 0.7) - nth * 0.52), p.y + r * (r < 50 ? 0.16 : 0.06), r);
+  });
+  const spots = r < 50 ? INTENT_SPOTS_LOW : INTENT_SPOTS;
+  // An attack that is announced already has crossed swords of its own.
+  const intents = marks.intents.filter(m =>
+    m.kind !== 'strike' || !m.exact || !marks.threatened.some(t => t.zoneId === m.zoneId && t.by === m.by && t.level === 'danger'));
+  intents.forEach((m, i) => {
+    const p = at(m.zoneId);
+    const spot = spots[intents.slice(0, i).filter(x => x.zoneId === m.zoneId).length];
+    if (p && spot) drawIntentMark(ctx, m, p.x + spot[0] * r, p.y + spot[1] * r, r);
+  });
+  marks.flashpoints.forEach(m => {
+    const p = at(m.zoneId);
+    // The storm sign keeps the right corner.
+    const aside = isBlocked(scene.state, m.zoneId) ? r * 0.34 : 0;
+    if (p) drawPrizeClock(ctx, m, Math.round(p.x - aside), Math.round(p.y - r * (r < 50 ? 0.98 : 0.84)), r);
   });
 };

@@ -1,5 +1,6 @@
 import type { FactionId, GameState, TensionLevel } from '../types/game';
 import { getChiptuneEngine } from '../audio/ChiptuneEngine';
+import type { Voice } from '../audio/ChiptuneEngine';
 
 const ORDER: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
 
@@ -29,6 +30,17 @@ export const menuMusic = (): void =>
   });
 
 export const matchMusic = (faction: FactionId): void => safely(() => getChiptuneEngine().setFaction(faction));
+
+/** The piece under the opening scene. The match's own song is set at once and comes in when the piece ends. */
+export const introMusic = (faction: FactionId, voices: readonly Voice[], seconds: number): void =>
+  safely(() => {
+    const engine = getChiptuneEngine();
+    engine.setFaction(faction);
+    engine.setMood('peaceful');
+    engine.playCue(voices, seconds);
+  });
+
+export const endIntroMusic = (fade: number): void => safely(() => getChiptuneEngine().stopCue(fade));
 
 export const followTension = (game: GameState): void =>
   safely(() => {

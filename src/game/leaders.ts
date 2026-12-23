@@ -1,23 +1,20 @@
-// Leader Dialog & Reaction System
-// Each leader has a personality that affects their responses
+// Who leads which power, and what they say when a crisis is answered or a match is won.
+// Everything else they say is in features/leaders/lines.ts. All of it is satire, none of it is a quote.
 
 import { cosmeticPick } from '../utils/random';
-import { LeaderId } from '../components/PixelArt';
-import { FactionId } from '../types/game';
-import { OperationType } from './military';
+import type { LeaderId } from '../components/PixelArt';
+import type { FactionId } from '../types/game';
 
 export interface LeaderPersonality {
   id: LeaderId;
   factionId: FactionId | string;
   name: string;
   title: string;
-  traits: ('aggressive' | 'cautious' | 'diplomatic' | 'unpredictable' | 'calculating' | 'nationalist')[];
   greetings: string[];
   threats: string[];
   negotiations: string[];
   victories: string[];
   defeats: string[];
-  reactions: Record<string, string[]>;
 }
 
 export const LEADERS: Record<LeaderId, LeaderPersonality> = {
@@ -26,11 +23,10 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'usa',
     name: 'Donald Trump',
     title: 'President of the United States',
-    traits: ['unpredictable', 'nationalist', 'aggressive'],
     greetings: [
       "Look, we have the best Arctic strategy, everyone says so. The best.",
       "America is WINNING in the Arctic. Huge success!",
-      "We're gonna make the Arctic great again, believe me.",
+      "We found the Arctic. Nobody was using it properly. Believe me.",
     ],
     threats: [
       "If you don't back off, there will be consequences. Big consequences. The biggest you've ever seen.",
@@ -52,20 +48,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Very unfair. The system is rigged.",
       "We'll be back. Bigger and better than ever!",
     ],
-    reactions: {
-      military_buildup: ["We see what you're doing. Very concerning. Very unfair."],
-      treaty_offer: ["Interesting offer. We'll think about it. Maybe."],
-      territorial_claim: ["That's OUR territory! America First!"],
-      economic_pressure: ["Tariffs! We'll hit you with tariffs like you've never seen!"],
-    },
   },
 
   putin: {
     id: 'putin',
     factionId: 'russia',
     name: 'Vladimir Putin',
-    title: 'President of Russian Federation',
-    traits: ['calculating', 'aggressive', 'nationalist'],
+    title: 'President of the Russian Federation',
     greetings: [
       "The Arctic has always been Russia's. This is simply historical fact.",
       "Russia will defend its interests with all means necessary.",
@@ -91,20 +80,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We will remember this. Russia has a long memory.",
       "You have made a powerful enemy today.",
     ],
-    reactions: {
-      military_buildup: ["Provocative. We will respond proportionally."],
-      treaty_offer: ["We will study this proposal carefully."],
-      territorial_claim: ["The Arctic is Russian. This is not negotiable."],
-      economic_pressure: ["Sanctions? We are used to Western pressure."],
-    },
   },
 
   xi: {
     id: 'xi',
     factionId: 'china',
     name: 'Xi Jinping',
-    title: 'President of People\'s Republic of China',
-    traits: ['calculating', 'diplomatic', 'cautious'],
+    title: 'President of the People\'s Republic of China',
     greetings: [
       "China seeks peaceful development of the Polar Silk Road.",
       "We are a near-Arctic state with legitimate interests.",
@@ -130,20 +112,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "This changes nothing in the long term.",
       "We remain committed to our Arctic objectives.",
     ],
-    reactions: {
-      military_buildup: ["This is counterproductive to regional stability."],
-      treaty_offer: ["China welcomes dialogue with all Arctic stakeholders."],
-      territorial_claim: ["We respect international law and UNCLOS."],
-      economic_pressure: ["Economic coercion is not in anyone's interest."],
-    },
   },
 
   kim: {
     id: 'kim',
     factionId: 'north_korea',
     name: 'Kim Jong Un',
-    title: 'Supreme Leader of DPRK',
-    traits: ['unpredictable', 'aggressive', 'nationalist'],
+    title: 'Supreme Leader of the DPRK',
     greetings: [
       "The DPRK demands its rightful place in Arctic affairs!",
       "Juche guides our Arctic ambitions!",
@@ -169,20 +144,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "We will return with ten times the force!",
       "The enemies of Korea will pay for this!",
     ],
-    reactions: {
-      military_buildup: ["Our nuclear deterrent remains ready!"],
-      treaty_offer: ["What concessions are you offering?"],
-      territorial_claim: ["Korea claims what Korea deserves!"],
-      economic_pressure: ["Sanctions only strengthen our resolve!"],
-    },
   },
 
   starmer: {
     id: 'starmer',
     factionId: 'uk',
     name: 'Keir Starmer',
-    title: 'Prime Minister of United Kingdom',
-    traits: ['diplomatic', 'cautious', 'calculating'],
+    title: 'Prime Minister of the United Kingdom',
     greetings: [
       "Britain remains committed to Arctic security.",
       "We support our NATO allies in the High North.",
@@ -208,12 +176,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Our commitment to allies remains unchanged.",
       "This isn't over.",
     ],
-    reactions: {
-      military_buildup: ["Concerning developments. NATO is monitoring."],
-      treaty_offer: ["We'll need to consult with allies."],
-      territorial_claim: ["International law must be respected."],
-      economic_pressure: ["We support targeted sanctions."],
-    },
   },
 
   macron: {
@@ -221,7 +183,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'france',
     name: 'Emmanuel Macron',
     title: 'President of France',
-    traits: ['diplomatic', 'calculating', 'cautious'],
     greetings: [
       "France has historic Arctic interests we intend to protect.",
       "European strategic autonomy extends to the High North.",
@@ -247,12 +208,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "France will return stronger.",
       "The European project continues.",
     ],
-    reactions: {
-      military_buildup: ["Europe must develop its own Arctic capability."],
-      treaty_offer: ["France is always open to dialogue."],
-      territorial_claim: ["We support international arbitration."],
-      economic_pressure: ["Economic tools can be effective."],
-    },
   },
 
   scholz: {
@@ -260,7 +215,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'germany',
     name: 'Olaf Scholz',
     title: 'Chancellor of Germany',
-    traits: ['cautious', 'diplomatic', 'calculating'],
     greetings: [
       "Germany supports stability in the Arctic region.",
       "We must balance energy security with environmental protection.",
@@ -286,12 +240,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Germany will adjust its approach.",
       "The situation requires careful reassessment.",
     ],
-    reactions: {
-      military_buildup: ["We urge all parties to exercise restraint."],
-      treaty_offer: ["Germany supports diplomatic engagement."],
-      territorial_claim: ["International law must guide these matters."],
-      economic_pressure: ["Economic measures require EU coordination."],
-    },
   },
 
   carney: {
@@ -299,7 +247,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'canada',
     name: 'Mark Carney',
     title: 'Prime Minister of Canada',
-    traits: ['calculating', 'diplomatic', 'cautious'],
     greetings: [
       "Canada's Arctic assets represent significant strategic value.",
       "The Northwest Passage is Canadian sovereign territory. Full stop.",
@@ -325,20 +272,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Canada's long-term interests remain unchanged.",
       "A setback, but our fundamentals are strong.",
     ],
-    reactions: {
-      military_buildup: ["Escalation carries significant economic costs."],
-      treaty_offer: ["We'll evaluate this proposal carefully."],
-      territorial_claim: ["The Northwest Passage is not negotiable."],
-      economic_pressure: ["Canada's economy is resilient."],
-    },
   },
 
   nato_chief: {
     id: 'nato_chief',
     factionId: 'nato',
     name: 'NATO Secretary General',
-    title: 'Secretary General of NATO',
-    traits: ['diplomatic', 'cautious', 'calculating'],
+    title: 'Speaks for thirty-two allies',
     greetings: [
       "NATO remains vigilant in the High North.",
       "Collective defense extends to all our territory.",
@@ -364,20 +304,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "The Alliance adapts and perseveres.",
       "Our commitment to mutual defense is unchanged.",
     ],
-    reactions: {
-      military_buildup: ["NATO is monitoring and will respond as needed."],
-      treaty_offer: ["This requires consultation with all 32 allies."],
-      territorial_claim: ["We support the territorial integrity of allies."],
-      economic_pressure: ["NATO supports allied economic measures."],
-    },
   },
 
   eu_president: {
     id: 'eu_president',
     factionId: 'eu',
     name: 'EU Commission President',
-    title: 'President of European Commission',
-    traits: ['diplomatic', 'cautious', 'calculating'],
+    title: 'Speaks for twenty-seven members',
     greetings: [
       "The European Union seeks a stable Arctic.",
       "Europe has significant Arctic interests.",
@@ -403,12 +336,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "European determination remains strong.",
       "We will continue pursuing our objectives.",
     ],
-    reactions: {
-      military_buildup: ["Europe must strengthen its Arctic presence."],
-      treaty_offer: ["The EU welcomes diplomatic engagement."],
-      territorial_claim: ["We support member state sovereignty."],
-      economic_pressure: ["The EU has significant economic tools."],
-    },
   },
 
   frederiksen: {
@@ -416,7 +343,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'denmark',
     name: 'Mette Frederiksen',
     title: 'Prime Minister of Denmark',
-    traits: ['diplomatic', 'cautious', 'nationalist'],
     greetings: [
       "Greenland is part of the Kingdom of Denmark.",
       "We respect Greenlandic self-governance.",
@@ -442,12 +368,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "This doesn't change our fundamental position.",
       "We remain committed to Greenland.",
     ],
-    reactions: {
-      military_buildup: ["We are concerned about Arctic militarization."],
-      treaty_offer: ["Denmark values diplomatic solutions."],
-      territorial_claim: ["Greenland's future is for Greenlanders to decide."],
-      economic_pressure: ["We prefer cooperation to confrontation."],
-    },
   },
 
   store: {
@@ -455,7 +375,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'norway',
     name: 'Jonas Gahr Støre',
     title: 'Prime Minister of Norway',
-    traits: ['diplomatic', 'cautious', 'calculating'],
     greetings: [
       "Norway is committed to responsible Arctic stewardship.",
       "The High North is Norway's most important strategic area.",
@@ -481,12 +400,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Our fundamental interests remain unchanged.",
       "We will continue our balanced approach.",
     ],
-    reactions: {
-      military_buildup: ["We monitor developments carefully."],
-      treaty_offer: ["Norway is always open to dialogue."],
-      territorial_claim: ["Svalbard is Norwegian. The treaty is clear."],
-      economic_pressure: ["We prefer engagement to isolation."],
-    },
   },
 
   stubb: {
@@ -494,7 +407,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'finland',
     name: 'Alexander Stubb',
     title: 'President of Finland',
-    traits: ['diplomatic', 'calculating', 'cautious'],
     greetings: [
       "Finland brings Arctic expertise and NATO solidarity.",
       "We know how to work with all Arctic partners.",
@@ -520,12 +432,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Our strategic position remains strong.",
       "We will adapt and continue.",
     ],
-    reactions: {
-      military_buildup: ["We are prepared for any scenario."],
-      treaty_offer: ["Finland supports diplomatic efforts."],
-      territorial_claim: ["International law must be the foundation."],
-      economic_pressure: ["We support EU coordinated measures."],
-    },
   },
 
   modi: {
@@ -533,7 +439,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'india',
     name: 'Narendra Modi',
     title: 'Prime Minister of India',
-    traits: ['calculating', 'diplomatic', 'nationalist'],
     greetings: [
       "India seeks its rightful place as an Arctic observer.",
       "Our scientific interests in the Arctic are growing.",
@@ -559,12 +464,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Our Arctic ambitions remain unchanged.",
       "This is only a temporary setback.",
     ],
-    reactions: {
-      military_buildup: ["India monitors global developments closely."],
-      treaty_offer: ["India welcomes dialogue with all parties."],
-      territorial_claim: ["We respect established boundaries."],
-      economic_pressure: ["India pursues its own path."],
-    },
   },
 
   erdogan: {
@@ -572,7 +471,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'turkey',
     name: 'Recep Erdogan',
     title: 'President of Türkiye',
-    traits: ['aggressive', 'unpredictable', 'nationalist'],
     greetings: [
       "Türkiye demands its voice in Arctic governance!",
       "We will not be excluded from strategic regions!",
@@ -598,20 +496,13 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Temporary setback - our resolve is stronger!",
       "We will return with new approaches!",
     ],
-    reactions: {
-      military_buildup: ["Türkiye will not be intimidated!"],
-      treaty_offer: ["What is being offered to Türkiye?"],
-      territorial_claim: ["Türkiye demands to be consulted!"],
-      economic_pressure: ["We have our own economic tools!"],
-    },
   },
 
   indigenous_elder: {
     id: 'indigenous_elder',
     factionId: 'indigenous',
     name: 'Arctic Council Elder',
-    title: 'Representative of Arctic Indigenous Peoples',
-    traits: ['diplomatic', 'cautious', 'calculating'],
+    title: 'Speaks for the peoples of the north',
     greetings: [
       "This is our homeland. We have lived here for millennia.",
       "The ice speaks to those who listen.",
@@ -637,12 +528,6 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "The struggle continues.",
       "Our rights do not disappear because others ignore them.",
     ],
-    reactions: {
-      military_buildup: ["War machines pollute our sacred waters."],
-      treaty_offer: ["Indigenous peoples must be at the table."],
-      territorial_claim: ["These lands were ours before your nations existed."],
-      economic_pressure: ["Our communities suffer when powers clash."],
-    },
   },
 
   lukashenko: {
@@ -650,10 +535,9 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     factionId: 'belarus',
     name: 'Alexander Lukashenko',
     title: 'President of Belarus',
-    traits: ['aggressive', 'unpredictable', 'nationalist'],
     greetings: [
       "Belarus and Russia are one! The Union State is strong!",
-      "The last dictator of Europe welcomes you. Proudly!",
+      "I welcome you. Everybody here is very happy, or will be by evening!",
       "Minsk stands ready to support our allies!",
     ],
     threats: [
@@ -676,46 +560,16 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Western plots will not succeed!",
       "We will return stronger than before!",
     ],
-    reactions: {
-      military_buildup: ["Good! Show them we mean business!"],
-      treaty_offer: ["What do we get in return? Belarus demands respect!"],
-      territorial_claim: ["Belarus supports our allies' claims!"],
-      economic_pressure: ["Sanctions only make us more determined!"],
-    },
   },
 };
 
-// Get a reaction from a leader based on context
-export const getLeaderReaction = (
-  leaderId: LeaderId,
-  context: 'greeting' | 'threat' | 'negotiation' | 'victory' | 'defeat' | string
-): string => {
-  const leader = LEADERS[leaderId];
-  if (!leader) return "...";
-
-  let pool: string[];
-
-  switch (context) {
-    case 'greeting':
-      pool = leader.greetings;
-      break;
-    case 'threat':
-      pool = leader.threats;
-      break;
-    case 'negotiation':
-      pool = leader.negotiations;
-      break;
-    case 'victory':
-      pool = leader.victories;
-      break;
-    case 'defeat':
-      pool = leader.defeats;
-      break;
-    default:
-      pool = leader.reactions[context] || leader.greetings;
-  }
-
-  return cosmeticPick(pool);
+/** One of a leader's stock lines. Contexts without a pool of their own get a greeting. */
+export const getLeaderReaction = (leaderId: LeaderId, context: string): string => {
+  const { greetings, threats, negotiations, victories, defeats } = LEADERS[leaderId];
+  const pools: Record<string, string[]> = {
+    threat: threats, negotiation: negotiations, victory: victories, defeat: defeats,
+  };
+  return cosmeticPick(pools[context] ?? greetings);
 };
 
 // Get the leader for a faction
@@ -732,31 +586,4 @@ export const getLeaderForFaction = (factionId: FactionId): LeaderId | null => {
     indigenous: 'indigenous_elder',
   };
   return mapping[factionId] || null;
-};
-
-// Generate a leader response to an operation
-export const getLeaderResponseToOperation = (
-  leaderId: LeaderId,
-  operation: OperationType,
-  isTargeted: boolean
-): string => {
-  const leader = LEADERS[leaderId];
-  if (!leader) return "...";
-
-  // Aggressive operations trigger threats, defensive ones get neutral responses
-  const aggressiveOps: OperationType[] = ['strike', 'invasion', 'blockade', 'nuclear_alert'];
-  const isAggressive = aggressiveOps.includes(operation);
-
-  if (isTargeted && isAggressive) {
-    return getLeaderReaction(leaderId, 'threat');
-  } else if (isTargeted) {
-    return leader.reactions.military_buildup?.[0] || getLeaderReaction(leaderId, 'greeting');
-  } else {
-    // Observing someone else's operation
-    const concerned = leader.traits.includes('cautious') || leader.traits.includes('diplomatic');
-    if (isAggressive && concerned) {
-      return "This escalation concerns all Arctic stakeholders.";
-    }
-    return getLeaderReaction(leaderId, 'greeting');
-  }
 };

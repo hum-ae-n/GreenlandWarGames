@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import type { FactionId } from '../types/game';
 import { playEventSound, playSound } from '../audio/eventSounds';
+import { replayGuide } from '../features/guide/progress';
 import { autosave, clearAutosave } from '../features/save/saveStore';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
 import { createSession } from '../game/session';
-import type { CommandResult, GameCommand, GameSession } from '../game/session';
+import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
 import { automaticLine, greetingFor, leaderMoment } from './leaderLines';
-import { briefingOf, enqueue, isDecision, momentsFromEvents, pendingDecisions } from './moments';
+import { briefingOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderTone, Moment } from './moments';
 import { followTension, matchMusic, menuMusic } from './music';
 import { hasSeenTutorial } from './tutorialSeen';
@@ -17,7 +18,8 @@ import type { LeaderId } from '../components/PixelArt';
 export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
-  | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news';
+  | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news'
+  | 'dossier';
 
 export interface Notice {
   id: number;
@@ -45,6 +47,8 @@ export interface AppState {
   lastLineTurn: number;
   /** The turn whose front page the news panel opens on. */
   newsTurn: number;
+  /** The power whose file the dossier shows. Null until one has been opened; the dossier then picks the first rival. */
+  dossierOf: FactionId | null;
 }
 
 /**
@@ -58,6 +62,7 @@ const NO_EVENTS: GameEvt[] = [];
 const IN_THE_FILM: EventKind[] = [
   'claim', 'capture', 'battle', 'build', 'move', 'threat', 'opportunity', 'income', 'world', 'environment', 'crisis',
   'discovery', 'nuclear', 'goal', 'policy', 'deal', 'sanction', 'tension', 'zone_action', 'intel',
+  'project', 'flashpoint', 'reaction', 'intent',
 ];
 const FIRST_LINE_TURN = 1;
 
@@ -70,6 +75,7 @@ const freshMatch = {
   queue: [] as Moment[],
   lastLineTurn: FIRST_LINE_TURN,
   newsTurn: 0,
+  dossierOf: null,
 };
 
 let state: AppState = { screen: 'select', session: null, matchId: 0, ...freshMatch };
@@ -105,6 +111,8 @@ const playOrderSounds = ({ game }: GameSession, events: GameEvt[], filmed: boole
 const playTurnSound = ({ game }: GameSession, events: GameEvt[], filmed: boolean): void => {
   const me = game.playerFaction;
   const [first] = events
+    // The goal tray plays a reward's own sound when it comes into view.
+    .filter(evt => evt.kind !== 'milestone')
     .filter(evt => evt.importance > 1 && (evt.scope === 'you' || evt.target === me || evt.kind === 'end'))
     .filter(evt => !filmed || !IN_THE_FILM.includes(evt.kind))
     .sort((a, b) => b.importance - a.importance);
@@ -132,14 +140,17 @@ const enterMatch = (session: GameSession, opening: Moment[]): void => {
     screen: 'playing',
     session,
     matchId: state.matchId + 1,
-    panel: hasSeenTutorial() || session.game.outcome ? null : 'help',
+    // The guide shows the same things on the real map, so the pages stay closed.
+    panel: hasSeenTutorial() || session.game.guided || session.game.outcome ? null : 'help',
     queue: enqueue([], [...pendingDecisions(session), ...opening]),
     lastLineTurn: session.game.turn,
   }));
 };
 
-export const startMatch = (faction: FactionId, seed?: number): void => {
-  const session = createSession(faction, seed);
+export const startMatch = (faction: FactionId, seed?: number, options?: MatchOptions): void => {
+  const session = createSession(faction, seed, options);
+  // Clean even when the same seed was played with the guide before.
+  if (session.game.guided) replayGuide(session);
   enterMatch(session, [greetingFor(faction)]);
   save(session);
 };
@@ -188,7 +199,16 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation): v
 /** What stops the game after a command. After a turn that is the briefing and any decision, and nothing else. */
 const momentsAfter = (session: GameSession, events: GameEvt[], line: Moment | null, endsTurn: boolean): Moment[] => {
   const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
-  if (!endsTurn) return [...decisions, ...momentsFromEvents(events, session), ...(line ? [line] : [])];
+  if (!endsTurn) {
+    const shown = momentsFromEvents(events, session);
+    // The unveiling and the rival's answer to it are one scene, not two dialogs.
+    const finished = shown.find(moment => moment.kind === 'project');
+    if (finished?.kind === 'project' && line?.kind === 'leader') {
+      finished.leaderLine = line;
+      return [...decisions, ...shown];
+    }
+    return [...decisions, ...shown, ...(line ? [line] : [])];
+  }
   const briefing = briefingOf(session, line?.kind === 'leader' ? { leaderLine: line } : {});
   return briefing ? [briefing, ...decisions] : decisions;
 };
@@ -243,6 +263,17 @@ export const setPresenter = (next: Presenter | null): void => {
 
 export const openPanel = (panel: PanelId): void => {
   if (!state.moment && !state.presenting) set({ panel });
+};
+
+/** Opens the file on another power, or turns to it when the dossier is already open. */
+export const openDossier = (faction: FactionId): void => {
+  if (!state.moment && !state.presenting) set({ panel: 'dossier', dossierOf: faction });
+};
+
+/** Brings back a crisis the player has put off this turn. It can be answered or closed again. */
+export const reopenCrisis = (): void => {
+  const crisis = state.session && !state.session.game.outcome && openCrisis(state.session);
+  if (crisis && !state.presenting && !isWaiting(crisis.key)) update({ panel: null, queue: enqueue(state.queue, [crisis]) });
 };
 
 /** The briefing waits, already read, while the player looks at something it points at. It comes back by itself. */

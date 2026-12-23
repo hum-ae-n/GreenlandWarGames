@@ -12,6 +12,8 @@ export interface Settings {
   muted: boolean;
   /** Ask before ending a turn with action points left. */
   confirmEndTurn: boolean;
+  /** The scene before a new match. 'auto': in full once, then the short cut. */
+  intro: 'auto' | 'full' | 'off';
 }
 
 const KEY = 'arctic_dominion_settings';
@@ -25,6 +27,7 @@ const defaults = (): Settings => ({
   sfxVolume: 60,
   muted: false,
   confirmEndTurn: true,
+  intro: 'auto',
 });
 
 const load = (): Settings => {

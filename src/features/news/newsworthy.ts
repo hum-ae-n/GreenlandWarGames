@@ -1,10 +1,12 @@
 import { FACTIONS } from '../../data/factions';
 import { ACHIEVEMENTS, READINESS_NAMES, READINESS_ORDER } from '../../game/drama';
 import type { GameEvt } from '../../game/events';
+import { grandProjectName } from '../../game/goals';
 import { UNIT_SPECS } from '../../game/military';
 import { TECH_TREE } from '../../game/technology';
 import { endName } from '../../game/victory';
 import type { FactionId } from '../../types/game';
+import { offerSubject } from './offers';
 import type { NewsKind } from './templates';
 
 const COVERT_POLICIES = ['influence_campaign', 'intelligence_gathering'];
@@ -22,7 +24,7 @@ export const touches = (evt: GameEvt, player: FactionId, owners: Owners): boolea
 
 /**
  * True when the whole Arctic would hear of an event, wherever it happened: ground changing hands, battles, signed
- * agreements, sanctions, and what the world itself does. Forces built or moved, digging in and spying stay private.
+ * agreements, sanctions, grand projects, contests, and what the world itself does. Forces built or moved, digging in and spying stay private.
  */
 export const isPublic = (evt: GameEvt): boolean => {
   switch (evt.kind) {
@@ -36,6 +38,8 @@ export const isPublic = (evt: GameEvt): boolean => {
     case 'nuclear':
     case 'goal':
     case 'end':
+    case 'project':
+    case 'flashpoint':
       return true;
     case 'policy':
       return evt.data.actionId === 'propose_treaty' && evt.data.accepted;
@@ -99,6 +103,14 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
       return 'award';
     case 'opportunity':
       return evt.data.status === 'taken' ? 'venture' : null;
+    case 'project':
+      // Losing the race is told by whoever won it, and a finished one that changes hands by the capture.
+      if (evt.data.status === 'finished') return evt.target ? null : 'monument';
+      return evt.data.status === 'lost' ? null : 'project';
+    case 'flashpoint':
+      return evt.data.status === 'opened' ? 'contest' : evt.data.status === 'settled' && evt.data.winner ? 'prize' : null;
+    case 'reaction':
+      return evt.data.mood === 'angry' ? 'anger' : 'praise';
     default:
       return null;
   }
@@ -107,7 +119,7 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
 const WEIGHT: Record<NewsKind, number> = {
   end: 100, capture: 90, battle: 80, alert: 72, crisis: 70, claim: 60, threat: 56, sanction: 50, goal: 49, world: 48,
   discovery: 46, treaty: 45, deal: 44, blockade: 43, worse: 42, answer: 40, relief: 39, better: 34, research: 30,
-  venture: 28, award: 24, weather: 22, build: 18,
+  monument: 88, prize: 76, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
 };
 
 /** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
@@ -139,7 +151,7 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
   const zone = zoneName ?? 'the High Arctic';
   const who = newsName(evt.kind === 'tension' ? player : evt.actor);
   const target = newsName(evt.kind === 'tension' ? evt.data.with : evt.target);
-  const base: Facts = { who, target, zone, what: evt.title, result: '', how: '', crews: '', topic: `the news: ${evt.title}` };
+  const base: Facts = { who, target, zone, what: evt.title, result: '', how: '', crews: '', topic: 'the news from the north' };
   switch (evt.kind) {
     case 'claim': return { ...base, topic: `the claim on ${zone}` };
     case 'capture': return { ...base, topic: `the fall of ${zone}` };
@@ -181,6 +193,16 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
       const name = ACHIEVEMENTS[evt.data.achievementId]?.name ?? afterColon(evt.title);
       return { ...base, what: name, topic: `the honours for ${who}` };
     }
+    case 'opportunity': {
+      const topic = offerSubject(evt.title);
+      return { ...base, what: topic, topic };
+    }
+    case 'project': {
+      const what = grandProjectName(evt.data.projectId);
+      return { ...base, what, result: `${evt.data.paid} of ${evt.data.stages} stages`, topic: `the ${what}` };
+    }
+    case 'flashpoint': return { ...base, topic: `the contest for ${zone}` };
+    case 'reaction': return { ...base, target: newsName(evt.target ?? player), topic: `the mood between ${who} and ${target}` };
     case 'end': return { ...base, topic: 'the end of the race for the Arctic' };
     default: return base;
   }

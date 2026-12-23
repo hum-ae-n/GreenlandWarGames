@@ -61,9 +61,17 @@ const optionProblem = (state: GameState, offer: Opportunity, option: Opportunity
   return option.effects.map(e => effectProblem(state, e)).find(p => p !== null) ?? null;
 };
 
-/** True when the world has moved on and no option can still happen, whatever the player pays. */
-const isDead = (state: GameState, offer: Opportunity): boolean =>
-  offer.options.every(option => optionProblem(state, offer, option) !== null);
+/** Fewer answers than this and there is nothing left to decide. */
+const MIN_ANSWERS = 2;
+
+/** Why the offer no longer makes sense, or null while it does: its reason has gone, or too few answers are left. */
+const overtaken = (state: GameState, offer: Opportunity): string | null => {
+  if (zoneChanged(state, offer)) return `${state.zones[offer.zoneId!].name} has changed hands.`;
+  const reason = OFFER_TEMPLATES.find(t => t.id === offer.templateId)?.over?.(state, offer);
+  if (reason) return reason;
+  const problems = offer.options.map(option => optionProblem(state, offer, option)).filter(p => p !== null);
+  return offer.options.length - problems.length < Math.min(MIN_ANSWERS, offer.options.length) ? problems[0] : null;
+};
 
 export const checkOpportunity = (state: GameState, opportunityId: string, optionId: string): CommandPreview => {
   const offer = openOpportunities(state).find(o => o.id === opportunityId);
@@ -97,22 +105,30 @@ export const takeOpportunity = (state: GameState, opportunityId: string, optionI
   state.eventQueue = [...state.eventQueue, ...consequences];
 };
 
-/** Ends offers whose time is up, and those the world has overtaken. Runs before the turn number moves on. */
-export const closeOpportunities = (state: GameState): void => {
+const lapse = (state: GameState, reasonFor: (offer: Opportunity) => string | null): void => {
   const open = state.opportunities ?? [];
-  const over = open.filter(o => o.expiresTurn <= state.turn || isDead(state, o));
+  const over = open.flatMap(offer => {
+    const reason = reasonFor(offer);
+    return reason === null ? [] : [{ offer, reason }];
+  });
   if (over.length === 0) return;
-  state.opportunities = open.filter(o => !over.includes(o));
+  state.opportunities = open.filter(o => !over.some(row => row.offer === o));
   if (state.outcome) return;
-  over.forEach(offer => {
+  over.forEach(({ offer, reason }) => {
     emit(state, {
       kind: 'opportunity', actor: 'world', zoneId: offer.zoneId, target: state.playerFaction,
-      title: `Offer lapsed: ${offer.title}`,
-      text: offer.expiresTurn <= state.turn ? 'Nobody waits for ever.' : 'Events have overtaken it.',
+      title: `Offer lapsed: ${offer.title}`, text: reason,
       data: { opportunityId: offer.id, status: 'expired' },
     });
   });
 };
+
+/** Drops offers an order has just overtaken. Runs after every command but End Turn. */
+export const dropOvertaken = (state: GameState): void => lapse(state, offer => overtaken(state, offer));
+
+/** Ends offers whose time is up, and those the world has overtaken. Runs before the turn number moves on. */
+export const closeOpportunities = (state: GameState): void =>
+  lapse(state, offer => overtaken(state, offer) ?? (offer.expiresTurn <= state.turn ? 'Nobody waits for ever.' : null));
 
 const build = (state: GameState, template: (typeof OFFER_TEMPLATES)[number]): Opportunity | null => {
   const offer = template.make(state);

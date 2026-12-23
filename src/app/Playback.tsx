@@ -221,11 +221,12 @@ export const Playback: React.FC<{ game: GameState; what: Presentation; controls:
   const film = useFilm();
 
   return (
-    <div ref={root} className={`playback${film?.fast ? ' is-fast' : ''}`} role="group" aria-label="Turn playback">
+    <div ref={root} className={`playback${film?.fast ? ' is-fast' : ''}${film?.cut ? ' is-cut' : ''}`} role="group" aria-label="Turn playback">
+      <div className="playback__curtain" aria-hidden="true" />
       <div className="playback__bar playback__bar--top">
         <strong>{game.season === 'summer' ? 'Summer' : 'Winter'} {game.year}</strong>
         <span className="playback__note">
-          {film?.fast ? <b><Icon name="skip" size={14} /> Fast</b> : what === 'order' ? 'Your forces engage' : `Turn ${game.turn} of ${RULES.maxTurns}`}
+          {film?.fast ? <b><Icon name="skip" size={14} /> Fast</b> : what === 'order' ? 'Your forces set out' : `Turn ${game.turn} of ${RULES.maxTurns}`}
         </span>
       </div>
 

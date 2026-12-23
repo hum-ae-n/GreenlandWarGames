@@ -17,6 +17,10 @@ const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
   { id: 'watch', label: 'Rivals in reach' },
   { id: 'danger', label: 'Attack expected', icon: 'strike' },
   { id: 'storm', label: 'Closed by weather', icon: 'storm' },
+  { id: 'intent', label: 'Rival\'s next move' },
+  { id: 'rough', label: 'Its rough direction' },
+  { id: 'prize', label: 'Contested, turns left', icon: 'cup' },
+  { id: 'project', label: 'Grand project', icon: 'crane' },
 ];
 
 const HEX = '8,1 15,4.8 15,11.2 8,15 1,11.2 1,4.8';
@@ -72,7 +76,9 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
               <li key={m.id}>
                 {m.icon ? <img src={spriteUrl(m.icon)} alt="" /> : (
                   <svg className={`map-legend__mark is-${m.id}`} viewBox="0 0 16 16" aria-hidden="true">
-                    <polygon points={HEX} style={m.id === 'claim' ? { stroke: factionColor(gameState.playerFaction) } : undefined} />
+                    {m.id === 'intent' || m.id === 'rough'
+                      ? <circle cx="8" cy="8" r="6" />
+                      : <polygon points={HEX} style={m.id === 'claim' ? { stroke: factionColor(gameState.playerFaction) } : undefined} />}
                   </svg>
                 )}
                 <span>{m.label}</span>

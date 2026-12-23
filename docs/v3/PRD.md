@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **in-progress** (toasts on phones, ISS-087)
+**P0** · size **M** · round 1 · status: **done**
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -177,7 +177,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-012: Difficulty levels
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - New game offers three named levels (working names: Observer, Diplomat, Commander) with one plain sentence each on exactly what changes.
 - Difficulty changes rival planning quality, starting resources and event severity. Any rival bonus is stated on the selection screen, never hidden.
@@ -186,7 +186,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-013: Learn by doing
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - First-time players get a guided first three turns on the real map: claim a zone, read a rival's move, answer a small crisis, set a goal. Each step completes by doing it.
 - No step has more than 30 words. The guide can be skipped at any time and replayed from the menu.
@@ -196,7 +196,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-014: Plays well on a phone
 
-**P0** · size **L** · round 2 · status: **in-progress** (attack planner, ISS-094; no real phone tried, ISS-152)
+**P0** · size **L** · round 2 · status: **done**
 
 - At 360x640, 390x844 and 844x390 a full match can be finished by touch. There is no horizontal page scroll and nothing is clipped.
 - Below 768 px the map fills the screen, zone details open as a bottom sheet, sections sit in a bottom tab bar and End Turn is always within thumb reach.
@@ -291,7 +291,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-024: Rival intent and useful intelligence
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - Each major rival shows a likely next move on the map: an icon and a target zone.
 - Gather Intelligence reveals more: exact target, forces or a hidden agenda.
@@ -299,7 +299,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-025: Crises with real clocks
 
-**P1** · size **S** · round 3 · status: **in-progress**
+**P1** · size **S** · round 3 · status: **done**
 
 - A crisis shows turns remaining and the number goes down each turn.
 - The player can defer. Deferring has a stated, rising cost, and running out of time has its own outcome.
@@ -388,7 +388,7 @@ One map worth staring at, one visual language.
 
 #### REQ-035: Leaders with expressions
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - Pixel portraits have at least three expressions (neutral, pleased, angry), blink, and move their mouth while text appears.
 - One click completes the text and a second click continues. Each leader has a distinct synthesised voice blip.
@@ -424,7 +424,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-039: Rivals with a face, a goal and a memory
 
-**P1** · size **L** · round 3 · status: **in-progress**
+**P1** · size **L** · round 3 · status: **done**
 
 - Each rival has a public agenda and a hidden one drawn per match. Both change what it does, confirmed by simulation action counts per agenda.
 - Rivals react within one turn to what the player did to them, in behaviour and in words.
@@ -433,7 +433,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-040: The Arctic on air
 
-**P1** · size **M** · round 2 · status: **in-progress** (headlines about offers, ISS-181)
+**P1** · size **M** · round 2 · status: **done**
 
 - Major events appear as a broadcast: lower-third banner, fictional outlet name, headline and small animated scene. Smaller ones run in a ticker.
 - At least three fictional outlets report the same event with a different slant.
@@ -446,7 +446,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-041: Three goals and a victory race
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - A tray always shows one goal for this turn, one for the next 2-4 turns and one for the match, with progress and a small reward.
 - A race view compares the player with each rival's closest path to victory.
@@ -454,7 +454,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-042: Turn summary and teaser
 
-**P1** · size **S** · round 2 · status: **in-progress** (teaser and rival lines, ISS-179, ISS-180)
+**P1** · size **S** · round 2 · status: **done**
 
 - After each turn a short summary shows the player's changes in resources, zones, points and rank, and each major rival's main move.
 - It ends with one line about something true and close, such as research due next turn or a rival one zone from a goal.
@@ -502,7 +502,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-056: Grand projects and contested objectives
 
-**P0** · size **L** · round 3 · status: **in-progress**
+**P0** · size **L** · round 3 · status: **in-progress** (Russia still sits at a cap, ISS-197)
 
 - From about turn 4 there is always something large to save up for. Five or more grand projects are paid for in stages over several turns, stand on the map while they grow, and give each a benefit nothing else gives.
 - A project can be finished by one power only. Rivals start and race for them, and the player can see how far each has come.
@@ -526,7 +526,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-049: Title screen
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done** (modifiers, career and the daily operation join in round 4)
 
 - The game opens on an animated Arctic title scene with music after the first gesture.
 - The menu has Continue (first and focused, only if a save exists), New Game, Daily Operation (once available), Career, Settings and Credits.
@@ -535,7 +535,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-050: Animated intro cinematic
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - Starting a new match plays a 15-20 second scene: polar flyover, melting ice, the rivals' portraits and the chosen faction's stakes.
 - It is drawn in code, synchronised with music and differs by faction.
@@ -543,7 +543,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-051: Battle vignette
 
-**P1** · size **M** · round 3 · status: **in-progress**
+**P1** · size **M** · round 3 · status: **done**
 
 - Invasions, strikes on major powers and battles involving the player play a 4-6 second scene: forces enter, exchange, result stamp, leader reaction.
 - The scene uses the actual unit types, losses and result, including any combat surprise.

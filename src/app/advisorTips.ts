@@ -1,10 +1,13 @@
 import type { FactionId } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
+import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../game/flashpoints';
+import { grandProjectViews } from '../game/grandProjects';
+import { rivalView } from '../game/rivalMind';
 import { RULES, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { claimableZones, threatsTo } from '../game/threats';
-import { goalProgress, standings } from '../game/victory';
+import { MAJOR_POWERS, goalProgress, standings } from '../game/victory';
 import { nuclearStatus, waitingFor } from './hud';
 
 export type AdviceTone = 'urgent' | 'warning' | 'chance' | 'plan';
@@ -107,8 +110,30 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
   }
 
   for (const goal of goalProgress(session)) {
-    if (goal.type === 'points' || waitingFor(goal) || goal.progress < GOAL_IN_REACH) continue;
+    if (goal.type === 'points' || !goal.reachable || waitingFor(goal) || goal.progress < GOAL_IN_REACH) continue;
     say(`goal_${goal.type}`, 'chance', 60 + goal.progress / 4, `${goal.name} is within reach: ${goal.detail}.`, goal.howToWin);
+  }
+
+  for (const contest of openFlashpoints(game)) {
+    const left = flashpointTurnsLeft(game, contest);
+    const zoneName = game.zones[contest.zoneId].name;
+    const ahead = flashpointLeader(contest);
+    say(`contest_${contest.id}`, left === 1 ? 'warning' : 'chance', left === 1 ? 87 : 72,
+      `${zoneName} is contested, ${left === 1 ? 'and this turn settles it' : `with ${left} turns to go`}. ${
+        ahead === me ? 'We lead.' : ahead ? `${nameOf(ahead)} leads.` : 'Nobody leads.'}`,
+      'Hold the zone, keep units there, and patrol or fortify every turn.', contest.zoneId);
+  }
+  const race = grandProjectViews(game).filter(v => !v.state.owner && v.check.ok).sort((a, b) => b.yours - a.yours)[0];
+  if (race) {
+    const { info, yours, rival } = race;
+    say('project', 'plan', yours > 0 ? 75 : 66,
+      `${info.name}: we have paid ${yours} of ${info.stages} stages${rival ? `, ${nameOf(rival.faction)} ${rival.paid}` : ''}.`,
+      'Pay a stage a turn under Actions. Only the first to finish keeps it.');
+  }
+  for (const rival of MAJOR_POWERS.filter(f => f !== me)) {
+    const { intent } = rivalView(game, rival);
+    if (intent?.detail !== 'exact' || (intent.target !== me && game.zones[intent.zoneId ?? '']?.controller !== me)) continue;
+    say(`intent_${rival}`, 'warning', 79, intent.text, 'We know it in time. Answer before you end the turn.', intent.zoneId);
   }
 
   const claimable = claimableZones(game, me);

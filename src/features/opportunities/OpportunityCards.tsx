@@ -93,7 +93,7 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
   };
 
   return (
-    <section className="offers" aria-label="Offers">
+    <section className="offers" data-guide="offers" aria-label="Offers">
       <div className="offers-result-slot" aria-live="polite">
         {shown && (
           <div className={`offers-result offers-result-${shown.tone}`} key={shown.title}>

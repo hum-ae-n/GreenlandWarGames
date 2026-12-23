@@ -1,0 +1,53 @@
+/* The guide floats over the match but below every dialog. Only its card takes clicks. */
+.guide { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 1); pointer-events: none; font: var(--text-m)/1.4 var(--font-ui); color: var(--text); }
+
+.guide__ring {
+  position: absolute;
+  border: 3px solid var(--warn);
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent), 0 0 26px color-mix(in srgb, var(--warn) 50%, transparent);
+  transition: left var(--dur) var(--ease), top var(--dur) var(--ease), width var(--dur) var(--ease), height var(--dur) var(--ease);
+  animation: guide-ring 1.3s infinite ease-in-out;
+}
+
+.guide__card {
+  position: absolute;
+  width: min(300px, calc(100vw - 16px));
+  padding: 12px 14px 10px;
+  background: var(--bg-raised);
+  border: 2px solid var(--warn);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
+  visibility: hidden;
+  transition: left var(--dur) var(--ease), top var(--dur) var(--ease);
+}
+.guide__card.is-ready { visibility: visible; pointer-events: auto; animation: guide-in 380ms var(--ease); }
+.guide__card.is-tip { border-color: var(--accent); }
+
+.guide__steps { display: flex; gap: 4px; margin-bottom: 8px; }
+.guide__steps i { flex: 1; height: 4px; background: var(--bg-track); border-radius: 2px; }
+.guide__steps .is-past { background: color-mix(in srgb, var(--warn) 55%, var(--bg-track)); }
+.guide__steps .is-here { background: var(--warn); }
+.guide__kicker { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--accent); font-size: var(--text-s); font-weight: 700; }
+
+.guide__copy { animation: guide-copy var(--dur) ease-out; }
+.guide__copy h3 { margin: 0 0 2px; font-size: var(--text-l); line-height: 1.25; }
+.guide__copy p { margin: 0; }
+
+.guide__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.guide__foot button { min-height: var(--touch); padding: 0 12px; border-radius: var(--radius); font: 700 var(--text-m)/1.1 var(--font-ui); cursor: pointer; }
+.guide__go { background: var(--warn); border: 0; color: var(--bg-deep); }
+.is-tip .guide__go { background: var(--accent); }
+.guide__go:hover { filter: brightness(1.1); }
+.guide__skip { background: none; border: 1px solid transparent; color: var(--text-dim); }
+.guide__skip:hover { border-color: var(--line); color: var(--text); }
+.guide__foot .guide__skip:first-child { margin-right: auto; padding-left: 0; }
+
+@keyframes guide-ring { 50% { transform: scale(1.02); opacity: .65; } }
+@keyframes guide-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes guide-copy { from { opacity: 0; transform: translateX(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .guide * { animation: none !important; transition: none !important; }
+}
+.calm .guide * { animation: none !important; transition: none !important; }

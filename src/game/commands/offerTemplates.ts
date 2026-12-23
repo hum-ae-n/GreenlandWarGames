@@ -5,7 +5,7 @@ import { UNIT_SPECS, garrisonOf, isAlive } from '../military';
 import type { UnitType } from '../military';
 import { pick } from '../rng';
 import type { ActionCost } from '../rules';
-import { activePlans, heatBetween, threatsTo } from '../threats';
+import { activePlans, heatBetween, planOf, threatsTo } from '../threats';
 import { MAJOR_POWERS, standings } from '../victory';
 import { isHostile, relationOf, shortName, TENSION_ORDER } from './effects';
 import type { OfferEffect } from './offerEffects';
@@ -32,6 +32,8 @@ export interface OfferTemplate {
   /** How likely it is next to the others that fit. 1 if missing. */
   weight?: number;
   make: (state: GameState) => Offer | null;
+  /** Why the reason behind the offer has gone, or null while it still makes sense. */
+  over?: (state: GameState, offer: { zoneId?: string; partner?: FactionId; options: { effects: OfferEffect[] }[] }) => string | null;
 }
 
 // --- Reading the match ---
@@ -63,6 +65,10 @@ const rankOf = (s: GameState): number => standings(s).findIndex(row => row.facti
 const signed = (s: GameState, other: FactionId, treaty: string): boolean =>
   relationOf(s, s.playerFaction, other)?.treaties.includes(treaty) ?? false;
 
+/** The partner has to be willing to talk. */
+const soured = (s: GameState, { partner }: { partner?: FactionId }): string | null =>
+  partner && isHostile(relationOf(s, s.playerFaction, partner)) ? `${shortName(s, partner)} no longer wants to deal with you.` : null;
+
 // --- Short ways to write effects ---
 
 const gain = (delta: Extract<OfferEffect, { kind: 'gain' }>['delta'], who?: FactionId): OfferEffect =>
@@ -76,6 +82,7 @@ const intel = (zoneId: string): OfferEffect => ({ kind: 'intel', zoneId });
 export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'runway_lease',
+    over: soured,
     make: s => {
       const host = pickFrom(s, REGIONAL.filter(f =>
         zonesOf(s, f).length > 0 && !isHostile(relationOf(s, s.playerFaction, f)) && !signed(s, f, 'Runway Lease')));
@@ -100,6 +107,12 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'crippled_ship',
     weight: 1.6,
+    over: (s, { zoneId, options }) => {
+      const id = options.flatMap(o => o.effects).flatMap(e => (e.kind === 'harm' ? [e.unitId] : []))[0];
+      const ship = s.militaryUnits.find(u => u.id === id && isAlive(u));
+      if (!ship) return 'The ship has gone down.';
+      return ship.location !== zoneId || ship.strength >= 90 ? 'The ship is under way again.' : null;
+    },
     make: s => {
       const ship = pickFrom(s, s.militaryUnits.filter((u: MilitaryUnitState) =>
         isAlive(u) && u.owner !== s.playerFaction && MAJOR_POWERS.includes(u.owner)
@@ -124,6 +137,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'ore_licence',
+    over: soured,
     make: s => {
       const zone = home(s, z => z.resources.minerals >= 1 && z.resources.minerals <= 7);
       const critic = neighbour(s);
@@ -146,6 +160,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'hungry_garrison',
     weight: 1.3,
+    over: (s, { zoneId }) => (zoneId && garrisonOf(s.zones[zoneId]) < 1 ? 'There is no garrison left to feed.' : null),
     make: s => {
       const near = zonesOf(s, s.playerFaction).flatMap(z => neighborsOf(z.id)).map(id => s.zones[id]);
       const zone = pickFrom(s, [...new Set(near)].filter(z =>
@@ -209,6 +224,8 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'budget_row',
+    over: (s, { partner }) => (partner && s.factions[partner].resources.legitimacy >= 80
+      ? `Support in ${shortName(s, partner)} has recovered, and the row is over.` : null),
     make: s => {
       const foe = pickFrom(s, MAJOR_POWERS.filter(f =>
         f !== s.playerFaction && level(s, f) >= 1 && s.factions[f].resources.legitimacy < 70));
@@ -235,6 +252,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'half_built_ship',
+    over: soured,
     make: s => {
       const zone = home(s, z => z.resources.shipping >= 3);
       const friend = neighbour(s);
@@ -278,6 +296,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'fishing_row',
+    over: soured,
     make: s => {
       const zone = home(s, z => z.resources.fish >= 3);
       const fleet = neighbour(s);
@@ -321,6 +340,8 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'common_front',
     weight: 1.3,
+    over: (s, { partner }) => (standings(s)[0].faction !== partner && partner
+      ? `${shortName(s, partner)} no longer leads.` : null),
     make: s => {
       if (rankOf(s) < 2) return null;
       const table = standings(s);
@@ -345,6 +366,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'front_runner',
     weight: 1.3,
+    over: s => (rankOf(s) !== 0 ? 'You no longer lead, so nobody is nervous.' : null),
     make: s => {
       const zone = home(s, z => garrisonOf(z) <= 26);
       if (rankOf(s) !== 0 || !zone) return null;
@@ -411,6 +433,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'weak_spot',
     weight: 1.4,
+    over: (s, { zoneId }) => (zoneId && garrisonOf(s.zones[zoneId]) > 24 ? 'The garrison is strong enough without them.' : null),
     make: s => {
       const warned = threatsTo(s, s.playerFaction).map(t => s.zones[t.zoneId]);
       const zone = [...warned, ...zonesOf(s, s.playerFaction).sort((a, b) => garrisonOf(a) - garrisonOf(b))]
@@ -462,6 +485,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'neighbour_votes',
+    over: soured,
     make: s => {
       const host = pickFrom(s, REGIONAL.filter(f =>
         zonesOf(s, f).length > 0 && !isHostile(relationOf(s, s.playerFaction, f)) && !signed(s, f, 'Friendship Accord')));
@@ -511,6 +535,8 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'hospital_ship',
     weight: 1.5,
+    over: s => (s.militaryUnits.some(u => u.owner === s.playerFaction && isAlive(u) && u.strength < 90)
+      ? null : 'None of your units needs repairs any more.'),
     make: s => {
       const hurt = s.militaryUnits.filter(u => u.owner === s.playerFaction && isAlive(u) && u.strength < 75);
       if (hurt.length === 0) return null;
@@ -533,6 +559,7 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'winter_fuel',
+    over: soured,
     make: s => {
       const friend = neighbour(s);
       if (!friend) return null;
@@ -555,6 +582,12 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   {
     id: 'attack_order',
     weight: 6,
+    over: (s, { partner, zoneId }) => {
+      const plan = partner && planOf(s, partner);
+      // While a turn is being resolved, an attack due this turn has already been fought or dropped.
+      const ahead = plan && plan.zoneId === zoneId && (s.phase === 'planning' || plan.turn > s.turn);
+      return ahead || !partner ? null : `The order from ${shortName(s, partner)} is out of date.`;
+    },
     make: s => {
       const plan = activePlans(s).find(p => p.turn > s.turn && s.zones[p.zoneId].controller === s.playerFaction);
       if (!plan) return null;

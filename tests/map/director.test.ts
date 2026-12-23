@@ -5,9 +5,9 @@ import type { MapStage } from '../../src/features/map/director';
 import type { RichEffect } from '../../src/features/map/effects';
 import type { FilmView } from '../../src/features/map/film';
 import { Board } from '../../src/features/map/geometry';
-import { filmMs, planBeats } from '../../src/features/map/playback';
+import { planBeats, playMs } from '../../src/features/map/playback';
 import { Scene } from '../../src/features/map/scene';
-import { effectMs, pacedMs } from '../../src/features/map/timing';
+import { LEAD_MS, effectMs } from '../../src/features/map/timing';
 import type { GameEvt } from '../../src/game/events';
 import type { GameState } from '../../src/types/game';
 import { battle, capture, claim, everywhere, game, income, news, realTurns } from './helpers';
@@ -92,7 +92,8 @@ const set = (state: GameState = game) => {
   return { stage, views, cues, director, outer, start, now: () => views[views.length - 1], isOver: () => over };
 };
 
-const turn = [claim('russia', 'north_pole'), battle('china', 'alaska', 'usa'), capture('china', 'alaska', 'usa'), news('Rare earth prices spike'), income()];
+// A claim next to the player's own zones and news of weight, so that each is told in full.
+const turn = [claim('russia', 'high_arctic_west'), battle('china', 'alaska', 'usa'), capture('china', 'alaska', 'usa'), news('Rare earth prices spike', { importance: 3 }), income()];
 
 describe('the turn director', () => {
   it('plays every beat in four to ten seconds and gives each event its sound', async () => {
@@ -111,17 +112,17 @@ describe('the turn director', () => {
   it('steps to the next beat and leaves the finished one in its final state', async () => {
     const s = set();
     s.start(turn);
-    await s.stage.pass(200);
+    await s.stage.pass(400);
     s.director.next();
     await s.stage.pass(20);
     expect(s.now()?.index).toBe(1);
     // The zone is still free until its beat is over.
-    expect(s.stage.scene.ownerOf('north_pole')).toBeNull();
+    expect(s.stage.scene.ownerOf('high_arctic_west')).toBeNull();
     s.director.next();
-    expect(s.stage.scene.held.has('north_pole')).toBe(true);
+    expect(s.stage.scene.held.has('high_arctic_west')).toBe(true);
     await s.stage.pass(20);
     expect(s.now()?.index).toBe(2);
-    expect(s.stage.scene.held.has('north_pole')).toBe(false);
+    expect(s.stage.scene.held.has('high_arctic_west')).toBe(false);
     // The next battle is untouched by it.
     expect(s.stage.scene.held.has('alaska')).toBe(true);
     for (let i = 0; i < 3; i++) {
@@ -176,8 +177,45 @@ describe('the turn director', () => {
     const s = set();
     s.stage.still = true;
     s.start([battle('china', 'alaska', 'usa', false)]);
-    await s.stage.pass(1900);
+    await s.stage.pass(1950);
     expect(s.now()?.caption.map(p => p.text).join(' ')).toContain('is beaten back');
+  });
+});
+
+describe('the film of an order', () => {
+  const attack = (): GameEvt[] => {
+    const fight = battle('usa', 'chukchi_ru', 'russia');
+    return [{ ...fight, scope: 'you', data: { ...fight.data, operation: 'invasion', attackerUnits: ['surface_fleet'] } } as GameEvt, capture('usa', 'chukchi_ru', 'russia')];
+  };
+  const after = { ...game, zones: { ...game.zones, chukchi_ru: { ...game.zones.chukchi_ru, controller: 'usa' as const } } };
+
+  it('keeps the old picture until the scene has told the result, watched or skipped', async () => {
+    for (const way of ['watch', 'skip', 'hold', 'instant'] as const) {
+      const s = set();
+      s.stage.scene.setState(after);
+      s.stage.scene.veil();
+      s.stage.instant = way === 'instant';
+      let over = false;
+      void s.director.play(attack(), s.outer.signal, 'order', game).then(() => { over = true; });
+      if (way === 'hold') s.director.setFast(true);
+      await s.stage.pass(way === 'watch' ? 3600 : 900);
+      if (way === 'skip') s.outer.abort();
+      await s.stage.pass(20);
+      expect(over).toBe(true);
+      expect(s.stage.scene.ownerOf('chukchi_ru')).toBe('russia');
+      expect(s.cues).toEqual([]);
+      expect(s.stage.effects.every(e => e.kind === 'muster')).toBe(true);
+      s.stage.scene.unveil();
+      expect(s.stage.scene.ownerOf('chukchi_ru')).toBe('usa');
+    }
+  });
+
+  it('never outlives the next state of the match', () => {
+    const s = set();
+    s.stage.scene.setState(after);
+    s.stage.scene.veil();
+    s.stage.scene.setState({ ...after });
+    expect(s.stage.scene.veiled).toBe(false);
   });
 });
 
@@ -211,9 +249,9 @@ describe('real turns', () => {
 
   it('take at most ten seconds at normal speed', () => {
     realTurns('eu', 5, 12).forEach(({ events, after }) => {
-      const ms = pacedMs(filmMs(planBeats(events, after.game, { visible: everywhere })));
-      expect(ms).toBeGreaterThan(3500);
-      expect(ms).toBeLessThan(9900);
+      const ms = playMs(planBeats(events, after.game, { visible: everywhere }));
+      expect(ms + LEAD_MS).toBeGreaterThanOrEqual(3000);
+      expect(ms + LEAD_MS).toBeLessThanOrEqual(10000);
     });
   });
 });

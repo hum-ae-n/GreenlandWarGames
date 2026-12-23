@@ -1,28 +1,127 @@
 // Crises: when one breaks out, and what the player's answer brings.
-import type { FactionId, GameState, MilitaryUnitState, Resources } from '../../types/game';
+import type { CrisisEventState, FactionId, GameState, MilitaryUnitState, Resources } from '../../types/game';
+import { eventSeverity } from '../difficulty';
 import { generateCrisis, tensionPercent, tensionStep } from '../drama';
 import type { CrisisChoice, CrisisEvent } from '../drama';
 import { emit } from '../events';
 import { UNIT_SPECS } from '../military';
 import type { UnitType } from '../military';
 import { chance, pick } from '../rng';
+import { RULES, pay } from '../rules';
+import type { ActionCost } from '../rules';
+import type { CommandPreview } from '../session';
 import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { unlockAchievement } from '../turns';
 import { settleMatch } from '../victory';
-import { deltaParts, shortName as nameOf, signed } from './effects';
+import { affordable, deltaParts, refuse, shortName as nameOf, signed } from './effects';
+
+declare module '../../types/game' {
+  interface CrisisEventState {
+    /** How often the player has put the answer off. */
+    deferred?: number;
+    /** The last turn on which it can be answered. Missing in older saves: then it must be answered now. */
+    dueTurn?: number;
+    /** The turn on which it was last put off. */
+    deferredTurn?: number;
+    /** What happens when nobody answers in time. Missing when it cannot wait. */
+    timeout?: { text: string; consequences: Record<string, unknown> };
+  }
+}
+
+/** Turns left to answer, this one included. */
+export const crisisTurnsLeft = (crisis: CrisisEventState): number =>
+  crisis.dueTurn === undefined ? 1 : Math.max(1, crisis.turnsToRespond);
+
+/** True while the crisis still wants a decision this turn: an answer, or "later". End Turn waits for it. */
+export const crisisPending = (state: GameState): boolean =>
+  !!state.activeCrisis && state.activeCrisis.deferredTurn !== state.turn;
+
+/** Whether the player may put it off at all. */
+export const canWait = (crisis: CrisisEventState): boolean =>
+  !!crisis.timeout && crisis.dueTurn !== undefined && crisis.urgency !== 'immediate';
+
+/** Influence for waiting one more turn. It rises each time. On the last turn waiting costs what running out of time brings. */
+export const deferralCost = (crisis: CrisisEventState): ActionCost => ({
+  ap: 0,
+  ip: crisisTurnsLeft(crisis) > 1 ? RULES.crises.deferCost * ((crisis.deferred ?? 0) + 1) : 0,
+});
+
+export const checkDeferral = (state: GameState): CommandPreview => {
+  const crisis = state.activeCrisis;
+  if (!crisis) return refuse({ ap: 0 }, 'There is no crisis to put off.');
+  if (!canWait(crisis)) return refuse({ ap: 0 }, 'This one cannot wait. Choose an answer.');
+  if (!crisisPending(state)) return refuse({ ap: 0 }, 'You have already put it off this turn.');
+  return affordable(state, state.playerFaction, deferralCost(crisis));
+};
+
+/** Assumes checkDeferral passed. */
+export const deferCrisis = (state: GameState): void => {
+  const crisis = state.activeCrisis!;
+  const cost = deferralCost(crisis);
+  const left = crisisTurnsLeft(crisis);
+  pay(state, state.playerFaction, cost);
+  crisis.deferred = (crisis.deferred ?? 0) + 1;
+  crisis.deferredTurn = state.turn;
+  emit(state, {
+    kind: 'crisis',
+    actor: state.playerFaction,
+    target: crisis.instigator,
+    zoneId: crisis.targetZone,
+    title: left > 1 ? `${crisis.title}: you wait` : `${crisis.title}: no answer`,
+    text: left > 1
+      ? `Waiting cost ${cost.ip} influence. ${left === 2 ? 'Next turn is the last chance to answer.' : `${left - 1} turns are left to answer.`}`
+      : 'Time runs out when this turn ends.',
+    data: { crisisId: crisis.id },
+  });
+};
+
+type Consequences = CrisisChoice['consequences'];
+
+/** Makes what it takes from the player bigger or smaller. What it gives stays the same. Always whole numbers. */
+export const scaleDamage = (consequences: Consequences, severity: number): Consequences => {
+  if (severity === 1) return consequences;
+  const scaled = (n: number): number => Math.sign(n) * Math.max(1, Math.round(Math.abs(n) * severity));
+  const loss = (n: number | undefined): number | undefined => (n !== undefined && n < 0 ? scaled(n) : n);
+  const result = { ...consequences };
+  for (const key of ['legitimacyChange', 'economicChange', 'influenceChange', 'militaryReadinessChange'] as const)
+    if (result[key] !== undefined) result[key] = loss(result[key]);
+  if (result.tensionChange)
+    result.tensionChange = result.tensionChange.map(t => (t.amount > 0 ? { ...t, amount: scaled(t.amount) } : t));
+  return result;
+};
+
+/** Counts an open crisis down, or lets its time run out. Otherwise a new one may break out. At most one at a time. */
+export const stepCrisis = (state: GameState): void => {
+  const crisis = state.activeCrisis;
+  if (!crisis) {
+    rollCrisis(state);
+    return;
+  }
+  if (crisis.timeout && crisis.dueTurn !== undefined && state.turn >= crisis.dueTurn) {
+    runOut(state);
+    return;
+  }
+  crisis.turnsToRespond = Math.max(1, crisis.turnsToRespond - 1);
+};
 
 /** At most one crisis at a time. */
 export const rollCrisis = (state: GameState): void => {
   if (state.activeCrisis) return;
   const crisis: CrisisEvent | null = generateCrisis(state);
   if (!crisis) return;
+  // The difficulty is worked in here, once, so the numbers on the card are the numbers that apply.
+  const severity = eventSeverity(state);
+  const sized = (c: Consequences): Record<string, unknown> => scaleDamage(c, severity) as Record<string, unknown>;
   state.activeCrisis = {
     ...crisis,
     choices: crisis.choices.map(c => ({
       ...c,
-      consequences: c.consequences as Record<string, unknown>,
-      failureConsequences: c.failureConsequences as Record<string, unknown> | undefined,
+      consequences: sized(c.consequences),
+      failureConsequences: c.failureConsequences && sized(c.failureConsequences),
     })),
+    timeout: crisis.timeout && { text: crisis.timeout.text, consequences: sized(crisis.timeout.consequences) },
+    // It breaks out while this turn ends, and the player first sees it on the next.
+    dueTurn: state.turn + crisis.turnsToRespond,
   };
   emit(state, {
     kind: 'crisis',
@@ -35,8 +134,6 @@ export const rollCrisis = (state: GameState): void => {
     data: { crisisId: crisis.id },
   });
 };
-
-type Consequences = CrisisChoice['consequences'];
 
 const readyUnits = (state: GameState, faction: FactionId): MilitaryUnitState[] =>
   state.militaryUnits.filter(u => u.owner === faction && u.status !== 'destroyed');
@@ -131,7 +228,38 @@ export const applyCrisisChoice = (state: GameState, choiceId: string): { success
 
   const rolled = isRisky(choice);
   const success = !rolled || chance(state, choice.successChance!);
-  const result = (success ? choice.consequences : choice.failureConsequences ?? {}) as Consequences;
+  carryOut(state, crisis, {
+    choiceId, success, rolled,
+    result: (success ? choice.consequences : choice.failureConsequences ?? {}) as Consequences,
+    title: rolled ? `${choice.label}: ${success ? 'it worked' : 'it backfired'}` : `${crisis.title}: ${choice.label}`,
+  });
+  settleMatch(state);
+  return { success };
+};
+
+/** The id reported when nobody answered. */
+export const TIMEOUT_CHOICE = 'timeout';
+
+const runOut = (state: GameState): void => {
+  const crisis = state.activeCrisis!;
+  carryOut(state, crisis, {
+    choiceId: TIMEOUT_CHOICE, success: false, rolled: false, result: crisis.timeout!.consequences as Consequences,
+    title: `${crisis.title}: time ran out`, story: crisis.timeout!.text,
+  });
+};
+
+interface CrisisResult {
+  choiceId: string;
+  success: boolean;
+  rolled: boolean;
+  result: Consequences;
+  title: string;
+  /** Said before the numbers. */
+  story?: string;
+}
+
+/** Ends the crisis: every consequence, then what was reported. An answer and a missed deadline both come through here. */
+const carryOut = (state: GameState, crisis: CrisisEventState, { choiceId, success, rolled, result, title, story }: CrisisResult): void => {
   const player = state.playerFaction;
   const before = { ...state.factions[player].resources };
   addResources(state, player, {
@@ -159,8 +287,8 @@ export const applyCrisisChoice = (state: GameState, choiceId: string): { success
     target: crisis.instigator,
     zoneId: crisis.targetZone,
     importance: 2,
-    title: rolled ? `${choice.label}: ${success ? 'it worked' : 'it backfired'}` : `${crisis.title}: ${choice.label}`,
-    text: effects.length > 0 ? `Result: ${effects.join(', ')}.` : 'Nothing changes.',
+    title,
+    text: `${story ? `${story} ` : ''}${effects.length > 0 ? `Result: ${effects.join(', ')}.` : 'Nothing changes.'}`,
     data: { crisisId: crisis.id, choiceId, success, rolled },
   });
 
@@ -184,6 +312,4 @@ export const applyCrisisChoice = (state: GameState, choiceId: string): { success
   }
   if (result.triggerCombat) skirmish(state, result.triggerCombat.zone, result.triggerCombat.attacker);
   if (result.achievementUnlock) unlockAchievement(state, result.achievementUnlock);
-  settleMatch(state);
-  return { success };
 };

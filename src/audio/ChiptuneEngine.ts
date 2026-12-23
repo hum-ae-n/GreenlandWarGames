@@ -645,6 +645,65 @@ const NEUTRAL_SONGS = {
   combat: RUSSIA_SONGS.combat,
 };
 
+// ============================================================================
+// Title theme - D minor, a four-note call that climbs and answers itself.
+// Written as [step, note, length in steps]; a section is four bars of 16 steps.
+// ============================================================================
+type ThemeNote = readonly [step: number, note: string, length: number];
+
+interface ThemeSection {
+  /** One chord a bar, lowest note first. */
+  chords: readonly (readonly [string, string, string])[];
+  bass: readonly string[];
+  lead: readonly ThemeNote[];
+  /** 0 bells and air, 1 a slow pulse, 2 the full band. */
+  drive: 0 | 1 | 2;
+}
+
+const THEME_ORDER = ['dawn', 'call', 'answer', 'open', 'call', 'answer', 'still', 'open'] as const;
+
+const TITLE_THEME: Record<(typeof THEME_ORDER)[number], ThemeSection> = {
+  dawn: {
+    chords: [['D4', 'F4', 'A4'], ['D4', 'F4', 'A4'], ['Bb3', 'D4', 'F4'], ['C4', 'E4', 'G4']],
+    bass: ['D2', 'D2', 'Bb2', 'C2'],
+    lead: [[0, 'D5', 10], [10, 'A4', 6], [22, 'G4', 4], [26, 'F4', 6], [32, 'F5', 10], [42, 'D5', 6], [54, 'E5', 10]],
+    drive: 0,
+  },
+  call: {
+    chords: [['D4', 'F4', 'A4'], ['Bb3', 'D4', 'F4'], ['F3', 'A3', 'C4'], ['C4', 'E4', 'G4']],
+    bass: ['D2', 'Bb2', 'F2', 'C2'],
+    lead: [
+      [0, 'D4', 6], [6, 'A4', 6], [12, 'G4', 4], [16, 'F4', 8], [24, 'D4', 4], [28, 'E4', 4],
+      [32, 'F4', 6], [38, 'C5', 6], [44, 'A4', 4], [48, 'G4', 12], [60, 'E4', 4],
+    ],
+    drive: 1,
+  },
+  answer: {
+    chords: [['D4', 'F4', 'A4'], ['Bb3', 'D4', 'F4'], ['G3', 'Bb3', 'D4'], ['A3', 'Db4', 'E4']],
+    bass: ['D2', 'Bb2', 'G2', 'A2'],
+    lead: [
+      [0, 'D4', 6], [6, 'A4', 6], [12, 'C5', 4], [16, 'Bb4', 8], [24, 'A4', 4], [28, 'F4', 4],
+      [32, 'G4', 6], [38, 'Bb4', 6], [44, 'D5', 4], [48, 'Db5', 8], [56, 'A4', 8],
+    ],
+    drive: 1,
+  },
+  open: {
+    chords: [['Bb3', 'D4', 'F4'], ['C4', 'E4', 'G4'], ['D4', 'F4', 'A4'], ['A3', 'Db4', 'E4']],
+    bass: ['Bb2', 'C2', 'D2', 'A2'],
+    lead: [
+      [0, 'D5', 6], [6, 'C5', 2], [8, 'Bb4', 4], [12, 'D5', 4], [16, 'E5', 6], [22, 'D5', 2], [24, 'C5', 4], [28, 'E5', 4],
+      [32, 'F5', 8], [40, 'E5', 4], [44, 'D5', 4], [48, 'Db5', 8], [56, 'E5', 4], [60, 'A4', 4],
+    ],
+    drive: 2,
+  },
+  still: {
+    chords: [['Bb3', 'D4', 'F4'], ['F3', 'A3', 'C4'], ['G3', 'Bb3', 'D4'], ['A3', 'D4', 'E4']],
+    bass: ['Bb2', 'F2', 'G2', 'A2'],
+    lead: [[0, 'F5', 12], [16, 'C5', 12], [32, 'Bb4', 8], [40, 'D5', 8], [48, 'E5', 14]],
+    drive: 0,
+  },
+};
+
 // Map factions to song data
 const FACTION_SONGS: Record<FactionStyle, typeof USA_SONGS> = {
   usa: USA_SONGS,
@@ -725,6 +784,8 @@ export class ChiptuneEngine {
   private musicGain: GainNode | null = null;
   /** One per run of the music, so stopping also silences notes already scheduled. */
   private musicBus: GainNode | null = null;
+  /** A short piece of its own, such as the one under the opening scene. The song waits behind it. */
+  private cueBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private unavailable = false;
   private isPlaying = false;
@@ -989,7 +1050,59 @@ export class ChiptuneEngine {
     return songs[moodKey] || songs.peaceful;
   }
 
+  private playTheme(out: AudioNode, time: number, step: number): void {
+    const section = TITLE_THEME[THEME_ORDER[this.currentSection % THEME_ORDER.length]];
+    const beat = this.currentSectionBeat;
+    const bar = Math.floor(beat / 16);
+    const inBar = beat % 16;
+    const chord = section.chords[bar];
+    const { drive } = section;
+
+    for (const [at, name, length] of section.lead) {
+      if (at !== beat) continue;
+      const pitch = NOTES[name];
+      if (drive === 0) {
+        this.playNote(out, pitch, time, step * length * 1.6, 0.13, 'sine', undefined, true);
+        this.playNote(out, pitch, time + step * 3, step * length, 0.045, 'sine', undefined, true);
+      } else {
+        this.playNote(out, pitch, time, step * length * 0.92, 0.09, 'square');
+        this.playNote(out, pitch / 2, time, step * length * 0.92, 0.08, 'triangle');
+        this.playNote(out, pitch, time + step * 3, step * length * 0.7, 0.028, 'square');
+      }
+    }
+
+    if (inBar === 0) {
+      chord.forEach(name => this.playNote(out, NOTES[name] / 2, time, step * 15.5, 0.035, 'triangle'));
+    }
+    // The shimmer: chord tones running up and back, an octave higher.
+    if (drive > 0 ? beat % 2 === 0 : beat % 4 === 2) {
+      const run = [0, 1, 2, 1];
+      const tone = NOTES[chord[run[Math.floor(beat / 2) % 4]]];
+      this.playNote(out, tone * 2, time, step * 1.7, drive === 2 ? 0.035 : 0.028, 'triangle', undefined, true);
+    }
+
+    const root = NOTES[section.bass[bar]];
+    if (drive === 0) {
+      if (inBar === 0) this.playNote(out, root, time, step * 14, 0.16, 'sine');
+    } else if (inBar === 0 || inBar === 6 || inBar === 8 || (inBar === 14 && drive === 2)) {
+      this.playNote(out, root, time, step * (inBar === 0 ? 5 : 2), 0.15, 'triangle');
+    }
+
+    if (drive === 1) {
+      if (inBar === 0) this.playDrum(out, time, 'kick', true);
+      if (inBar % 8 === 4) this.playDrum(out, time, 'hihat', true);
+    } else if (drive === 2) {
+      if (inBar === 0 || inBar === 6 || inBar === 8) this.playDrum(out, time, 'kick', true);
+      if (inBar === 4 || inBar === 12) this.playDrum(out, time, 'snare', true);
+      if (inBar % 2 === 0) this.playDrum(out, time, 'hihat', true);
+    }
+  }
+
   private playBeat(out: AudioNode, time: number, beatDuration: number): void {
+    if (this.currentMood === 'menu') {
+      this.playTheme(out, time, beatDuration);
+      return;
+    }
     const songData = this.getSongData();
     const sectionKey = songData.sections[this.currentSection % songData.sections.length];
 
@@ -1071,8 +1184,7 @@ export class ChiptuneEngine {
       this.resume();
       if (this.isPlaying) return;
 
-      this.musicBus = this.audioContext.createGain();
-      this.musicBus.connect(this.musicGain);
+      this.musicBus = this.newBus();
       this.isPlaying = true;
       this.scheduledTime = Math.max(0, this.audioContext.currentTime);
       this.currentSection = 0;
@@ -1080,6 +1192,56 @@ export class ChiptuneEngine {
       this.scheduleInterval = setInterval(() => this.scheduleAhead(), TICK_MS);
       this.scheduleAhead();
       this.notify();
+    }, undefined);
+  }
+
+  private newBus(): GainNode | null {
+    if (!this.audioContext || !this.musicGain) return null;
+    const bus = this.audioContext.createGain();
+    bus.connect(this.musicGain);
+    return bus;
+  }
+
+  /** Fades a bus out and lets go of it, with every note still waiting on it. */
+  private retire(bus: GainNode | null, seconds: number): void {
+    const context = this.audioContext;
+    if (!bus || !context) return;
+    const now = Math.max(0, context.currentTime);
+    bus.gain.setValueAtTime(1, now);
+    bus.gain.linearRampToValueAtTime(0, now + seconds);
+    setTimeout(() => quietly(() => bus.disconnect(), undefined), seconds * 1000 + 100);
+  }
+
+  /**
+   * Plays a short written piece in place of the song, at the music volume. The song comes back after
+   * the given number of seconds, from its beginning. Returns false when nothing can be heard yet.
+   */
+  public playCue(voices: readonly Voice[], seconds: number): boolean {
+    return quietly(() => {
+      if (!this.isPlaying) this.start();
+      if (!this.isPlaying || !this.audioContext || !this.isRunning()) return false;
+      const now = Math.max(0, this.audioContext.currentTime);
+      this.retire(this.cueBus, 0.2);
+      this.retire(this.musicBus, 0.35);
+      this.musicBus = this.newBus();
+      const bus = this.newBus();
+      this.cueBus = bus;
+      if (!bus) return false;
+      this.scheduledTime = now + Math.max(0, seconds);
+      this.currentSection = 0;
+      this.currentSectionBeat = 0;
+      this.scheduleVoices(bus, voices, now, 1);
+      return true;
+    }, false);
+  }
+
+  /** Ends a cue early, or lets go of one that has finished. The song starts as it fades. */
+  public stopCue(fade = 0.4): void {
+    quietly(() => {
+      if (!this.cueBus || !this.audioContext) return;
+      this.retire(this.cueBus, fade);
+      this.cueBus = null;
+      this.scheduledTime = Math.min(this.scheduledTime, Math.max(0, this.audioContext.currentTime) + fade * 0.5);
     }, undefined);
   }
 
@@ -1094,19 +1256,27 @@ export class ChiptuneEngine {
       this.isPlaying = false;
       const bus = this.musicBus;
       this.musicBus = null;
+      const cue = this.cueBus;
+      this.cueBus = null;
       if (wasPlaying) this.notify();
       bus?.disconnect();
+      cue?.disconnect();
     }, undefined);
   }
 
   public setMood(mood: TensionMood): void {
+    // The title theme has a beginning, so it always starts there.
+    if (mood === 'menu' && this.currentMood !== 'menu') {
+      this.currentSection = 0;
+      this.currentSectionBeat = 0;
+    }
     this.currentMood = mood;
     switch (mood) {
       case 'peaceful': this.bpm = 85; break;
       case 'tense': this.bpm = 95; break;
       case 'crisis': this.bpm = 115; break;
       case 'combat': this.bpm = 135; break;
-      case 'menu': this.bpm = 80; break;
+      case 'menu': this.bpm = 92; break;
       case 'victory': this.bpm = 110; break;
       case 'defeat': this.bpm = 60; break;
     }
@@ -1145,6 +1315,14 @@ export class ChiptuneEngine {
     }
   }
 
+  private scheduleVoices(out: AudioNode, voices: readonly Voice[], from: number, volumeScale: number): void {
+    for (const v of voices) {
+      const vol = v.vol * volumeScale;
+      if (v.wave === 'noise') this.playNoise(out, from + v.at, v.dur, vol, v.filter ?? 'bandpass', v.freq, v.to);
+      else this.playNote(out, v.freq, from + v.at, v.dur, vol, v.wave ?? 'triangle', v.to, v.ring);
+    }
+  }
+
   /**
    * Plays effect voices now. They are dropped, never queued, while sound is muted or the
    * browser has not allowed it yet. Returns whether anything was scheduled.
@@ -1159,14 +1337,7 @@ export class ChiptuneEngine {
         return false;
       }
       const now = Math.max(0, this.audioContext.currentTime);
-      for (const v of voices) {
-        const vol = v.vol * volumeScale;
-        if (v.wave === 'noise') {
-          this.playNoise(this.sfxGain, now + v.at, v.dur, vol, v.filter ?? 'bandpass', v.freq, v.to);
-        } else {
-          this.playNote(this.sfxGain, v.freq, now + v.at, v.dur, vol, v.wave ?? 'triangle', v.to, v.ring);
-        }
-      }
+      this.scheduleVoices(this.sfxGain, voices, now, volumeScale);
       return true;
     }, false);
   }

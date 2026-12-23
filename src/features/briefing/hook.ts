@@ -1,16 +1,22 @@
-// The one line that points ahead. Every branch reads the match as it stands, so it is always true.
+// The one line that points ahead. Every source reads the match as it stands, so it is always true.
 import type { GameState } from '../../types/game';
 import type {} from '../../game/opportunities';
+import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
+import { grandProjectName, trayGoals } from '../../game/goals';
+import { grandProjectViews } from '../../game/grandProjects';
+import { rivalView } from '../../game/rivalMind';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { newTreaties } from '../../game/state';
 import { getResearchSummary } from '../../game/technology';
-import { threatsTo } from '../../game/threats';
+import { claimableZones, threatsTo } from '../../game/threats';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../../game/victory';
 import type { DangerLevel } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
 
-export type HookKind = 'over' | 'attack' | 'danger' | 'goal' | 'final' | 'opportunity' | 'research' | 'deal' | 'gap' | 'aim';
+export type HookKind =
+  | 'over' | 'attack' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
+  | 'deal' | 'tray' | 'claim' | 'gap' | 'aim';
 
 export interface Hook {
   kind: HookKind;
@@ -22,65 +28,88 @@ export interface Hook {
   zoneId?: string;
 }
 
+interface Candidate extends Hook {
+  /** What it is about. The same key is never used two turns in a row, unless it is too urgent to leave out. */
+  key: string;
+  /** Higher is said first. */
+  weight: number;
+  /** Something that can only be true for one turn, so it cannot repeat. */
+  once?: boolean;
+  /** The same news in other words, for things that stay urgent turn after turn. */
+  again?: string;
+}
+
 /** From here on a defeat is close enough to come before everything but an attack. */
 const LOSING = 75;
 /** Points apart that one good turn can close. */
 const CLOSE_GAP = 30;
 
-const attack = ({ game }: GameSession): Hook | null => {
-  const threat = threatsTo(game, game.playerFaction).find(t => t.level === 'danger');
-  return threat ? {
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+const plain = (text: string): string => text.replace(/\.$/, '');
+const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+const over = ({ game }: GameSession): Candidate[] =>
+  game.outcome ? [{
+    key: 'over', weight: 1000, once: true,
+    kind: 'over', tone: game.outcome.result === 'victory' ? 'good' : 'bad', icon: 'trophy',
+    title: 'The match is decided', text: 'Continue to see how it ended.',
+  }] : [];
+
+const attacks = ({ game }: GameSession): Candidate[] =>
+  threatsTo(game, game.playerFaction).filter(t => t.level === 'danger').map((threat, i) => ({
+    key: `attack:${threat.zoneId}`, weight: 100 - i, once: true,
     kind: 'attack', tone: 'bad', icon: 'threat', zoneId: threat.zoneId,
-    title: threat.reason.replace(/\.$/, ''),
+    title: plain(threat.reason),
+    again: `${game.zones[threat.zoneId].name} is in danger: ${game.factions[threat.by].shortName} may attack`,
     text: 'An attack may come when you end this turn. You have this turn to answer.',
-  } : null;
+  }));
+
+const DANGER_TITLES: Record<DangerLevel['type'], [string, string]> = {
+  nuclear_apocalypse: ['Nuclear war is close', 'The world is still one mistake from nuclear war'],
+  regime_collapse: ['Your government is close to falling', 'Your government is hanging by a thread'],
+  total_defeat: ['You are close to being driven out', 'Your foothold in the Arctic is nearly gone'],
+  climate_catastrophe: ['The ice is close to gone', 'Very little ice is left'],
 };
 
-const DANGER_TITLES: Record<DangerLevel['type'], string> = {
-  nuclear_apocalypse: 'Nuclear war is close',
-  regime_collapse: 'Your government is close to falling',
-  total_defeat: 'You are close to being driven out',
-  climate_catastrophe: 'The ice is close to gone',
-};
-
-const danger = ({ game }: GameSession): Hook | null => {
+const danger = ({ game }: GameSession): Candidate[] => {
   const worst = dangerLevels(game).reduce((a, b) => (b.danger > a.danger ? b : a));
-  return worst.danger >= LOSING ? {
-    kind: 'danger', tone: 'bad', icon: 'warning',
-    title: DANGER_TITLES[worst.type],
-    text: `${worst.detail}. You lose the match this way: ${worst.description.charAt(0).toLowerCase()}${worst.description.slice(1)}`,
-  } : null;
+  if (worst.danger < LOSING) return [];
+  const [title, again] = DANGER_TITLES[worst.type];
+  return [{
+    key: `danger:${worst.type}`, weight: 95, once: true, kind: 'danger', tone: 'bad', icon: 'warning', title, again,
+    text: `${worst.detail}. You lose the match this way: ${lower(worst.description)}`,
+  }];
 };
 
 const heldZones = (game: GameState, faction: string): number =>
   Object.values(game.zones).filter(z => z.controller === faction).length;
 
-/** A goal that needs one more turn, one more zone or one more treaty. Rivals first: they are the urgent ones. */
-const nearGoal = (session: GameSession): Hook | null => {
+/** A win that needs one more turn, one more zone or one more treaty. Rivals first: they are the urgent ones. */
+const nearWins = (session: GameSession): Candidate[] => {
   const { game } = session;
   const me = game.playerFaction;
-  for (const faction of [...MAJOR_POWERS.filter(f => f !== me), me]) {
+  return [...MAJOR_POWERS.filter(f => f !== me), me].flatMap((faction, order): Candidate[] => {
     const mine = faction === me;
     const name = mine ? 'You' : game.factions[faction].shortName;
-    const goals = goalProgress(session, faction).filter(g => g.type !== 'points');
-    const last = goals.find(g => g.met && g.held > 0 && g.needed - g.held === 1);
+    const goals = goalProgress(session, faction).filter(g => g.type !== 'points' && g.reachable);
     const base = { kind: 'goal', tone: mine ? 'good' : 'bad', icon: 'crown' } as const;
-    if (last) return {
-      ...base,
+    const last = goals.find(g => g.met && g.held > 0 && g.needed - g.held === 1);
+    if (last) return [{
+      ...base, key: `last:${faction}:${last.type}`, weight: 93 - order / 10, once: true,
       title: mine ? `One more turn and you win: ${last.name}` : `${name} is one turn from winning: ${last.name}`,
+      again: mine ? `Hold on: ${last.name} is yours after this turn` : `Stop ${name} now, or it wins: ${last.name}`,
       text: mine ? `${last.detail}. Hold it.` : `${last.detail}. ${last.counter}`,
-    };
+    }];
     const { hegemonicZones, diplomaticTreaties } = RULES.end;
     const short = goals.find(g =>
       (g.type === 'hegemonic' && heldZones(game, faction) === hegemonicZones - 1)
       || (g.type === 'diplomatic' && newTreaties(game, faction) === diplomaticTreaties - 1));
-    if (short) return {
-      ...base,
+    return short ? [{
+      ...base, key: `short:${faction}:${short.type}`, weight: 82 - order / 10,
       title: `${name} ${mine ? 'need' : 'needs'} one more ${short.type === 'hegemonic' ? 'zone' : 'treaty'} for ${short.name}`,
       text: mine ? `${short.detail}. ${short.howToWin}` : `${short.detail}. ${short.counter}`,
-    };
-  }
-  return null;
+    }] : [];
+  });
 };
 
 /** "14 points behind Russia", for the power just ahead or, when leading or alone, the one just behind. */
@@ -95,82 +124,170 @@ const gapTo = (game: GameState): { gap: number; ahead: boolean; name: string } =
   return above && (above.gap <= CLOSE_GAP || !below || below.gap > CLOSE_GAP) ? above : below!;
 };
 
-const points = (n: number): string => `${n} ${n === 1 ? 'point' : 'points'}`;
-
 const gapTitle = ({ gap, ahead, name }: ReturnType<typeof gapTo>): string =>
-  gap === 0 ? `Level on points with ${name}` : `${points(gap)} ${ahead ? 'ahead of' : 'behind'} ${name}`;
+  gap === 0 ? `Level on points with ${name}` : `${count(gap, 'point')} ${ahead ? 'ahead of' : 'behind'} ${name}`;
 
-const final = ({ game }: GameSession): Hook | null =>
-  game.turn === RULES.maxTurns ? {
-    kind: 'final', tone: 'warn', icon: 'trophy',
+const final = ({ game }: GameSession): Candidate[] =>
+  game.turn === RULES.maxTurns ? [{
+    key: 'final', weight: 90, once: true, kind: 'final', tone: 'warn', icon: 'trophy',
     title: `The last turn. ${gapTitle(gapTo(game))}`,
     text: `You are ${placeOf(game, game.playerFaction)} of ${MAJOR_POWERS.length}. The most points when this turn ends wins the match.`,
-  } : null;
+  }] : [];
 
-const expiring = ({ game }: GameSession): Hook | null => {
-  const chance = game.opportunities?.find(o => o.expiresTurn === game.turn);
-  return chance ? {
-    kind: 'opportunity', tone: 'warn', icon: 'opportunity', zoneId: chance.zoneId,
-    title: `Last chance: ${chance.title}`,
-    text: 'The offer is gone when you end this turn.',
-  } : null;
-};
-
-const research = ({ tech }: GameSession): Hook | null => {
-  const { currentTech, turnsRemaining } = getResearchSummary(tech);
-  return currentTech && turnsRemaining === 1 ? {
-    kind: 'research', tone: 'good', icon: 'tech',
-    title: `${currentTech.name} is ready next turn`,
-    text: `${currentTech.description.replace(/\.$/, '')}. The work finishes when you end this turn.`,
-  } : null;
-};
-
-const endingDeal = ({ game, economy }: GameSession): Hook | null => {
-  const deal = economy.tradeDeals.find(d =>
-    d.isActive && d.turnsRemaining === 1 && d.factions.includes(game.playerFaction));
-  if (!deal) return null;
-  const partner = deal.factions.find(f => f !== game.playerFaction)!;
+const contests = ({ game }: GameSession): Candidate[] => openFlashpoints(game).map(contest => {
+  const zone = game.zones[contest.zoneId].name;
+  const left = flashpointTurnsLeft(game, contest);
+  const leader = flashpointLeader(contest);
+  const mine = leader === game.playerFaction;
+  const stand = !leader ? 'Nobody leads' : mine ? 'You lead' : `${game.factions[leader].shortName} leads`;
   return {
-    kind: 'deal', tone: 'warn', icon: 'handshake',
-    title: `Your ${deal.name} with ${game.factions[partner].shortName} is about to end`,
-    text: 'It pays one last time when you end this turn. After that you can propose it again.',
+    key: `contest:${contest.id}`, weight: left === 1 ? 86 : 52, once: left === 1,
+    kind: 'contest', tone: mine ? 'good' : 'warn', icon: 'flag', zoneId: contest.zoneId,
+    title: left === 1 ? `The contest for ${zone} is settled this turn` : `${count(left, 'turn')} left in the contest for ${zone}`,
+    text: `${stand}. The prize: ${contest.prize}.`,
   };
+});
+
+const projects = ({ game }: GameSession): Candidate[] => grandProjectViews(game).flatMap(({ info, state, yours, rival }): Candidate[] => {
+  if (state.owner) return [];
+  const base = { kind: 'project', icon: 'anchor', zoneId: state.zoneId } as const;
+  const rows: Candidate[] = [];
+  // Too late to finish is nothing to look forward to.
+  const time = RULES.maxTurns - game.turn + 1;
+  if (rival && rival.paid === info.stages - 1) rows.push({
+    ...base, key: `rival-project:${info.id}`, weight: 79, tone: 'bad',
+    title: `${game.factions[rival.faction].shortName} is one stage from the ${grandProjectName(info.id)}`,
+    text: yours > 0 ? `You have paid ${yours} of ${info.stages}. Only the first to finish keeps it.` : `The first to finish keeps it, with ${info.points} points.`,
+  });
+  if (yours > 0 && info.stages - yours <= time) rows.push(yours === info.stages - 1 ? {
+    ...base, key: `project:${info.id}`, weight: 77, tone: 'good',
+    title: `One more stage and the ${grandProjectName(info.id)} is yours`, text: info.reward,
+  } : {
+    ...base, key: `project:${info.id}`, weight: 42, tone: 'good',
+    title: `${count(info.stages - yours, 'stage')} to go on the ${grandProjectName(info.id)}`, text: info.reward,
+  });
+  return rows;
+});
+
+const offers = ({ game }: GameSession): Candidate[] => (game.opportunities ?? []).flatMap((offer): Candidate[] => {
+  if (offer.expiresTurn < game.turn) return [];
+  const last = offer.expiresTurn === game.turn;
+  return [{
+    key: `offer:${offer.id}`, weight: last ? 74 : 46, once: true,
+    kind: 'opportunity', tone: last ? 'warn' : 'good', icon: 'opportunity', zoneId: offer.zoneId,
+    title: last ? `Last chance: ${offer.title}` : `On your desk: ${offer.title}`,
+    text: last ? 'The offer is gone when you end this turn.' : 'The offer waits under Actions, but not for long.',
+  }];
+});
+
+const research = ({ tech }: GameSession): Candidate[] => {
+  const { currentTech, turnsRemaining } = getResearchSummary(tech);
+  if (!currentTech) return [];
+  const next = turnsRemaining === 1;
+  return [{
+    key: `research:${currentTech.id}`, weight: next ? 70 : 30, once: next, kind: 'research', tone: 'good', icon: 'tech',
+    title: next ? `${currentTech.name} is ready next turn` : `${currentTech.name} is ${turnsRemaining} turns away`,
+    text: `${plain(currentTech.description)}.${next ? ' The work finishes when you end this turn.' : ''}`,
+  }];
 };
 
-const closeRace = ({ game }: GameSession): Hook | null => {
+/** What the rivals are about to do, as far as the player may know it. */
+const intents = ({ game }: GameSession): Candidate[] => MAJOR_POWERS.filter(f => f !== game.playerFaction).flatMap((faction, order): Candidate[] => {
+  const { intent } = rivalView(game, faction);
+  if (!intent) return [];
+  const atMe = intent.target === game.playerFaction || (!!intent.zoneId && game.zones[intent.zoneId]?.controller === game.playerFaction);
+  return [{
+    key: `intent:${faction}`, weight: (atMe ? 68 : intent.detail === 'exact' ? 57 : 47) - order / 10,
+    kind: 'intent', tone: atMe ? 'bad' : 'warn', icon: 'eye', zoneId: intent.zoneId,
+    title: plain(intent.text),
+    text: intent.detail === 'exact' ? 'It will happen when this turn ends, unless something changes its mind.'
+      : `Intelligence on ${game.factions[faction].shortName} would tell you more.`,
+  }];
+});
+
+const endingDeals = ({ game, economy }: GameSession): Candidate[] => economy.tradeDeals
+  .filter(d => d.isActive && d.turnsRemaining === 1 && d.factions.includes(game.playerFaction))
+  .map(deal => {
+    const partner = game.factions[deal.factions.find(f => f !== game.playerFaction)!].shortName;
+    return {
+      key: `deal:${deal.id}`, weight: 62, once: true, kind: 'deal', tone: 'warn', icon: 'handshake',
+      // Deals already carry the partner in their name.
+      title: `Your ${deal.name.includes(partner) ? deal.name : `${deal.name} with ${partner}`} is about to end`,
+      text: 'It pays one last time when you end this turn. After that you can propose it again.',
+    };
+  });
+
+/** The goal for the next turns, when it is nearly done. */
+const nearGoal = (session: GameSession): Candidate[] => trayGoals(session)
+  .filter(g => g.span === 'soon' && g.status === 'open' && g.need > 1 && g.need - g.have === 1 && ['expand', 'treaties', 'harvest'].includes(g.task.kind))
+  .map(goal => ({
+    key: `tray:${goal.id}`, weight: 58, kind: 'tray', tone: 'good', icon: 'objectives', zoneId: goal.zoneId,
+    title: `One step left: ${lower(goal.title)}`,
+    text: `You have ${goal.have} of ${goal.need}. It counts until the end of turn ${goal.dueTurn}.`,
+  }));
+
+const openGround = ({ game }: GameSession): Candidate[] => {
+  const free = claimableZones(game, game.playerFaction);
+  if (free.length === 0) return [];
+  const [first] = free;
+  return [{
+    key: 'claim', weight: 44, kind: 'claim', tone: 'good', icon: 'flag', zoneId: first,
+    title: free.length === 1 ? `${game.zones[first].name} is still free` : `${free.length} zones within reach still have no owner`,
+    text: `A claim costs ${RULES.zoneActionCosts.claim.ip} influence. Rivals are looking at the same map.`,
+  }];
+};
+
+const table = ({ game }: GameSession): Candidate[] => {
   const race = gapTo(game);
-  if (race.gap > CLOSE_GAP) return null;
-  return {
-    kind: 'gap', tone: race.ahead ? 'warn' : 'good', icon: 'trophy',
+  const close = race.gap <= CLOSE_GAP;
+  const place = placeOf(game, game.playerFaction);
+  return [{
+    key: 'standing', weight: close ? 49 : 18, kind: 'gap', tone: race.ahead ? 'warn' : 'good', icon: 'trophy',
     title: gapTitle(race),
     text: race.ahead
-      ? `You are ${placeOf(game, game.playerFaction)}. A new zone would widen the lead.`
-      : `You are ${placeOf(game, game.playerFaction)}. One new zone could be enough to pass ${race.name}.`,
-  };
+      ? close ? `You are ${place}. A new zone would widen the lead.` : `You are ${place}. Zones, treaties and projects keep it that way.`
+      : close ? `You are ${place}. One new zone could be enough to pass ${race.name}.`
+        : `You are ${place}. Contested zones and grand projects close a gap fastest.`,
+  }];
 };
 
-const aim = (session: GameSession): Hook => {
+const aim = (session: GameSession): Candidate[] => {
+  const { game } = session;
   const goal = leadingGoal(goalProgress(session));
-  return {
-    kind: 'aim', tone: 'good', icon: 'objectives',
-    title: `Your best path: ${goal.name}`,
-    text: `${goal.detail}. ${goal.howToWin}`,
-  };
+  const [first, second] = standings(game);
+  const mine = game.factions[game.playerFaction].victoryPoints;
+  const base = { key: 'aim', weight: 20, kind: 'aim', tone: 'good', icon: 'objectives' } as const;
+  if (goal.type !== 'points') return [{
+    ...base, title: `Your best path: ${goal.name}`, text: `${goal.detail}. ${goal.howToWin}`,
+  }];
+  const left = RULES.maxTurns - game.turn + 1;
+  return [first.faction === game.playerFaction ? {
+    ...base, title: `Stay in front for ${left === 1 ? 'one more turn' : `${left} more turns`}`,
+    text: `${goal.name}: you lead ${game.factions[second.faction].shortName} by ${count(first.points - second.points, 'point')}.`,
+  } : {
+    ...base, title: `${count(first.points - mine, 'point')} to catch ${game.factions[first.faction].shortName} in ${count(left, 'turn')}`,
+    text: `${goal.name} is your best path: ${lower(goal.howToWin)}`,
+  }];
 };
 
-const over = ({ game }: GameSession): Hook | null =>
-  game.outcome ? {
-    kind: 'over', tone: game.outcome.result === 'victory' ? 'good' : 'bad', icon: 'trophy',
-    title: 'The match is decided', text: 'Continue to see how it ended.',
-  } : null;
+/** An even or odd number for a subject. On turns of the other kind it waits, so nothing is told twice running. */
+const PARITY: Record<string, number> = { standing: 0, aim: 1 };
+const parityOf = (key: string): number =>
+  PARITY[key] ?? [...key].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 2;
 
-const IN_ORDER = [over, attack, danger, nearGoal, final, expiring, research, endingDeal, closeRace];
+const SOURCES: ((session: GameSession) => Candidate[])[] = [
+  over, attacks, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
+];
 
-/** Why the next turn matters: the most urgent true thing, or the goal the player is closest to. */
+/**
+ * Why the next turn matters: the most urgent true thing that was not said last turn.
+ * One of the last two sources is always there, so there is always an answer.
+ */
 export const forwardHook = (session: GameSession): Hook => {
-  for (const find of IN_ORDER) {
-    const hook = find(session);
-    if (hook) return hook;
-  }
-  return aim(session);
+  const beat = session.game.turn % 2;
+  const [best] = SOURCES.flatMap(find => find(session))
+    .filter(c => c.once || parityOf(c.key) === beat)
+    .sort((a, b) => b.weight - a.weight);
+  const { kind, tone, icon, title, again, text, zoneId } = best;
+  return { kind, tone, icon, title: again && beat ? again : title, text, ...(zoneId ? { zoneId } : {}) };
 };

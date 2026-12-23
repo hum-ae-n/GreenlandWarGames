@@ -145,8 +145,12 @@
 }
 
 .shell--compact .shell__toasts {
+  /* Below the line with the goals. With a sheet open that line is gone, and the sheet starts lower down. */
+  --fb-toast-top: 64px;
   margin-right: var(--bar-right);
 }
+
+.shell--compact:has(> .shell__sheet) .shell__toasts { --fb-toast-top: 8px; }
 
 /* Phones: the map fills the screen, sections slide up over its lower part. */
 .shell--compact {

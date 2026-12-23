@@ -4,6 +4,8 @@ import { ZONES } from '../data/zones';
 import { generateStartingUnits } from './military';
 import { emit } from './events';
 import { nuclearHeat, readinessFor, tensionPercent } from './drama';
+import { flashpointPoints } from './flashpoints';
+import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
 import { newSeed, seedRng } from './rng';
 import { RULES, refreshActionPoints } from './rules';
@@ -322,6 +324,7 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
   points += factionData.resources.legitimacy * 0.3;
 
   points += newTreaties(state, faction) * RULES.treatyPoints;
+  points += projectPoints(state, faction) + flashpointPoints(state, faction);
 
   return Math.round(points);
 };

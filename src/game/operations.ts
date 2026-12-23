@@ -1,14 +1,15 @@
 // What a faction may do with its forces, and what happens when it does.
 // Every function takes the acting faction, so the player and the rivals share one set of rules.
 import type { FactionId, GameState, MapZone, MilitaryUnitState, NuclearReadinessLevel } from '../types/game';
+import { ZONES } from '../data/zones';
 import { neighborsOf, pathBetween, zoneDistance, zonesWithin } from './adjacency';
 import { emit } from './events';
 import type { BattleLoss, BattleReport, Importance } from './events';
 import {
-  OPERATION_SPECS, STANCES, UNIT_SPECS, attackerReasons, battleOutlook, defensePower, estimateBattle, fightBattle,
-  garrisonOf, isAlive, setStrength, unitSpec,
+  OPERATION_SPECS, STANCES, UNIT_SPECS, attackerReasons, battleOdds, battleOutlook, defensePower, estimateBattle, fightBattle,
+  garrisonOf, isAlive, openResistance, setStrength, unitSpec,
 } from './military';
-import type { BattleReason, BattleSetup, OperationStance, OperationType, UnitType } from './military';
+import type { BattleReason, BattleSetup, HomeDefence, OperationStance, OperationType, UnitType } from './military';
 import { nextId } from './rng';
 import { RULES, canPay, isBlocked, pay } from './rules';
 import type { ActionCost } from './rules';
@@ -34,9 +35,12 @@ export interface Blockade {
 declare module '../types/game' {
   interface GameState {
     blockades?: Blockade[];
+    /** Treaties torn up by an attack this turn. Rivals remember them. */
+    brokenTreaties?: { turn: number; by: FactionId; with: FactionId }[];
+    /** Reserves left in homeland zones that have been fought over, in garrison points. A missing zone has them all. */
+    homeReserves?: Record<string, number>;
   }
 }
-
 
 export interface OperationOrder {
   operation: OperationType;
@@ -85,6 +89,15 @@ export const BLOCKADE_TURNS = 2;
 /** Garrison a zone grows back to by itself, one point a turn. */
 export const GARRISON_BASE = 10;
 const GARRISON_AFTER_CAPTURE = 4;
+/** Reserves a power can call up in a zone it has held from the start, in garrison points. They come back 2 a turn. */
+const RESERVES = { great: 23, small: 26 } as const;
+/** Nobody can stay on alert for ever: from this turn on every homeland can call up one point less each turn, down to the last. */
+const RESERVES_TIRE = { from: 5, floor: 10 } as const;
+const RESERVES_BACK = 2;
+/** Reserves worn down by a battle over the zone, whoever wins it. */
+const RESERVES_LOST = { strikeHit: 8, strikeMissed: 3, invasionBeaten: 6 } as const;
+/** At most this many treaty partners send help. */
+const PARTNERS_MOST = 2;
 const RECOVERY_HOME = 10;
 const RECOVERY_AWAY = 5;
 const WITHDRAWAL_REPAIR = 15;
@@ -115,6 +128,33 @@ const partnersOf = (state: GameState, faction: FactionId, except: FactionId): Fa
   state.relations
     .filter(r => r.treaties.length > 0 && r.factions.includes(faction) && !r.factions.includes(except))
     .map(r => (r.factions[0] === faction ? r.factions[1] : r.factions[0]));
+
+const GREAT_POWERS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
+
+/** All the reserves of a homeland zone this turn, when nobody has fought over it. */
+export const fullReserves = (state: GameState, faction: FactionId): number =>
+  Math.max(RESERVES_TIRE.floor, (GREAT_POWERS.includes(faction) ? RESERVES.great : RESERVES.small) - Math.max(0, state.turn - RESERVES_TIRE.from));
+
+/**
+ * What stands behind a zone its owner has held since the match began, or null for any other zone. Reserves and pledges
+ * of help are public. Partners that are friendly with the attacker stay out of it.
+ */
+export const homeDefence = (state: GameState, zoneId: string, attacker?: FactionId): (HomeDefence & { full: number }) | null => {
+  const owner = state.zones[zoneId]?.controller;
+  if (!owner || ZONES[zoneId]?.controller !== owner) return null;
+  const partners = state.relations
+    .filter(r => r.factions.includes(owner) && r.treaties.length > 0 && r.tensionLevel === 'cooperation')
+    .map(r => (r.factions[0] === owner ? r.factions[1] : r.factions[0]))
+    .filter(f => f !== attacker && !(attacker && hasTreaty(state, attacker, f)))
+    .slice(0, PARTNERS_MOST);
+  const full = fullReserves(state, owner);
+  return { full, reserves: Math.min(full, state.homeReserves?.[zoneId] ?? full), partners: partners.map(f => nameOf(state, f)) };
+};
+
+const wearReserves = (state: GameState, zoneId: string, points: number): void => {
+  const home = homeDefence(state, zoneId);
+  if (home) state.homeReserves = { ...state.homeReserves, [zoneId]: Math.max(0, home.reserves - points) };
+};
 
 /** Own zones and zones of treaty partners. */
 export const isFriendlyZone = (state: GameState, actor: FactionId, zoneId: string): boolean => {
@@ -216,6 +256,7 @@ const battleSetup = (
       units: operation === 'blockade' ? defenders.filter(u => unitSpec(u).naval) : defenders,
       readiness: state.factions[target].resources.militaryReadiness,
       garrison: holdsGround ? garrisonOf(zone, target) : 0,
+      homeland: operation === 'invasion' ? homeDefence(state, zone.id, actor) ?? undefined : undefined,
     },
     zone,
     stance,
@@ -379,7 +420,8 @@ const outcomeWords = (
       };
     case 'strike':
       return {
-        gain: `The garrison loses 3 to 6 points and ${foe}'s units take heavy damage. ${foe} keeps the zone.`,
+        gain: `The garrison loses 3 to 6 points and ${foe}'s units take heavy damage. ${foe} keeps the zone.${
+          homeDefence(state, zone.id) ? ` Its reserves there lose ${RESERVES_LOST.strikeHit}.` : ''}`,
         setback: `Little damage is done. ${kept}`,
       };
     case 'blockade':
@@ -409,12 +451,19 @@ const outcomeWords = (
   }
 };
 
+/** The lowest and highest resistance the viewer has to reckon with. What is public counts in full. */
+const estimateResistance = (state: GameState, setup: BattleSetup, operation: OperationType): [number, number] => {
+  const open = openResistance(setup);
+  const [low, high] = estimatePower(state, setup.zone.id, operation, defensePower(setup) - open);
+  return [open + low, open + high];
+};
+
 /** What a battle against forces the viewer cannot see may look like. */
 const guessBattle = (
   state: GameState, viewer: FactionId, setup: BattleSetup, operation: OperationType,
 ): Pick<OperationOutlook, 'odds' | 'oddsRange' | 'factors' | 'reasons' | 'losses'> => {
   const { zone } = setup;
-  const [weakest, strongest] = estimatePower(state, zone.id, operation, defensePower(setup));
+  const [weakest, strongest] = estimateResistance(state, setup, operation);
   const best = battleOutlook(setup, weakest);
   const worst = battleOutlook(setup, strongest);
   const forces = knownForces(state, viewer, zone.id);
@@ -425,6 +474,8 @@ const guessBattle = (
       : []),
     { label: span(forces.units, operation === 'blockade' ? 'units, maybe warships' : 'units'), change: null, helps: false },
   ];
+  const { homeland } = setup.defender;
+  if (homeland) unseen.unshift({ label: `Homeland, reserves of ${homeland.reserves}`, change: null, helps: false });
   const own = attackerReasons(setup, (weakest + strongest) / 2);
   const reasons = [...unseen, ...own].slice(0, 3);
   const oddsRange = percentRange(worst.odds, best.odds);
@@ -565,6 +616,7 @@ const tearUpTreaty = (state: GameState, actor: FactionId, target: FactionId): vo
   const relation = getTensionBetween(state, actor, target);
   if (!relation || relation.treaties.length === 0) return;
   relation.treaties = [];
+  (state.brokenTreaties ??= []).push({ turn: state.turn, by: actor, with: target });
   if (actor === state.playerFaction && state.playerReputation) state.playerReputation.treatiesBroken++;
 };
 
@@ -659,6 +711,10 @@ const performBattle = (
   setup.defender.units.forEach(u => settle(u, !result.success));
 
   if (result.garrisonLoss > 0) zone.militaryPresence[target] = garrisonOf(zone, target) - result.garrisonLoss;
+
+  if (operation === 'strike' && zone.controller === target)
+    wearReserves(state, zone.id, result.success ? RESERVES_LOST.strikeHit : RESERVES_LOST.strikeMissed);
+  if (operation === 'invasion') wearReserves(state, zone.id, captured ? RESERVES.great : RESERVES_LOST.invasionBeaten);
 
   tearUpTreaty(state, actor, target);
   if (captured) {
@@ -928,6 +984,9 @@ export const tickMilitary = (state: GameState): void => {
     if (!zone.controller || blockadeAt(state, zone.id)) continue;
     const garrison = garrisonOf(zone);
     if (garrison < GARRISON_BASE) zone.militaryPresence[zone.controller] = garrison + 1;
+    const home = state.homeReserves?.[zone.id] === undefined ? null : homeDefence(state, zone.id);
+    if (home && home.reserves < home.full)
+      state.homeReserves = { ...state.homeReserves, [zone.id]: Math.min(home.full, home.reserves + RESERVES_BACK) };
   }
 };
 
@@ -971,7 +1030,7 @@ export const suggestForce = (
   const zone = state.zones[zoneId];
   const foe = target ?? defaultTarget(state, actor, operation, zoneId);
   return pickForce(state, actor, operation, zoneId, goodOdds, zone && foe && isCombat(operation)
-    ? units => estimateBattle(battleSetup(state, actor, operation, units, zone, foe)).odds
+    ? units => battleOdds(battleSetup(state, actor, operation, units, zone, foe))
     : null);
 };
 
@@ -985,7 +1044,7 @@ const suggestKnownForce = (
   if (!owner || owner === viewer || operation === 'intercept') return [];
   return pickForce(state, viewer, operation, zoneId, 75, units => {
     const setup = battleSetup(state, viewer, operation, units, zone, owner);
-    const [weakest, strongest] = estimatePower(state, zoneId, operation, defensePower(setup));
+    const [weakest, strongest] = estimateResistance(state, setup, operation);
     return battleOutlook(setup, (weakest + strongest) / 2).odds;
   });
 };

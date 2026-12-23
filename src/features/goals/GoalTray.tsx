@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { playSound } from '../../audio/eventSounds';
+import type { GameEvt } from '../../game/events';
+import { trayGoals } from '../../game/goals';
+import type { GoalTask, TrayGoal } from '../../game/goals';
+import type { GameSession } from '../../game/session';
+import type { Resources } from '../../types/game';
+import { factionColor } from '../../ui/factionVisuals';
+import { Icon } from '../../ui/Icon';
+import type { IconName } from '../../ui/Icon';
+import { Burst, CountUp } from '../juice';
+import './goals.css';
+
+interface GoalTrayProps {
+  session: GameSession;
+  /** One line that opens on a tap, for phones. It floats over the top of the map. */
+  compact?: boolean;
+  /** True while something covers the tray. The reward for a goal waits until it can be seen. */
+  hold?: boolean;
+  onShowZone(zoneId: string): void;
+  onOpenRace(): void;
+  /** Goals carried out in a panel open it. Without this they are only text, unless they have a zone. */
+  onOpenPlace?(place: GoalPlace): void;
+}
+
+export type GoalPlace = 'actions' | 'tech' | 'economy';
+
+const PLACES: Partial<Record<GoalTask['kind'], GoalPlace>> = {
+  offer: 'actions', fund: 'actions', finish: 'actions', treaty: 'actions', treaties: 'actions', calm: 'actions', port: 'actions',
+  research: 'tech', learn: 'tech', deal: 'economy',
+};
+
+type Milestone = GameEvt<'milestone'>;
+
+const REWARD_MS = 5200;
+
+const SPAN_NAMES: Record<TrayGoal['span'], string> = { turn: 'This turn', soon: 'Soon', match: 'This match' };
+const ICONS: Record<TrayGoal['span'], IconName> = { turn: 'objectives', soon: 'flag', match: 'crown' };
+const RESOURCES: Partial<Record<keyof Resources, { icon: IconName; label: string }>> = {
+  influencePoints: { icon: 'influence', label: 'influence' },
+  economicOutput: { icon: 'economy', label: 'economy' },
+};
+
+const timeOf = ({ span, dueTurn }: TrayGoal, turn: number): string => {
+  if (span === 'match' || dueTurn === undefined) return SPAN_NAMES[span];
+  const left = dueTurn - turn + 1;
+  return left <= 1 ? 'This turn' : `${left} turns left`;
+};
+
+const gains = (delta: Partial<Resources> | undefined): { key: keyof Resources; value: number; icon: IconName; label: string }[] =>
+  (Object.keys(delta ?? {}) as (keyof Resources)[]).flatMap(key => {
+    const look = RESOURCES[key];
+    const value = delta?.[key] ?? 0;
+    return look && value > 0 ? [{ key, value, ...look }] : [];
+  });
+
+const Reward: React.FC<{ goal: TrayGoal }> = ({ goal }) => (
+  <>
+    {gains(goal.reward).map(({ key, value, icon, label }) => (
+      <span key={key} className="gt-reward" title={`Reward: ${value} ${label}`}>
+        <Icon name={icon} size={14} />+{value}
+        <span className="gt-sr"> {label} as a reward</span>
+      </span>
+    ))}
+  </>
+);
+
+const Goal: React.FC<{ goal: TrayGoal; turn: number; places: boolean; onPick: (() => void) | null }> = ({ goal, turn, places, onPick }) => {
+  const { span, title, text, have, need, status } = goal;
+  const [done, setDone] = useState(0);
+  const before = useRef({ id: goal.id, status });
+  useEffect(() => {
+    const last = before.current;
+    before.current = { id: goal.id, status };
+    if (last.id !== goal.id || last.status === status || status !== 'done') return;
+    setDone(n => n + 1);
+    playSound('tick');
+  }, [goal.id, status]);
+
+  const body = (
+    <>
+      <span className="gt-icon">
+        <Icon name={status === 'done' ? 'check' : status === 'missed' ? 'close' : ICONS[span]} size={18} />
+        <Burst run={done} tone="good" size="small" />
+      </span>
+      <span className="gt-copy">
+        <span className="gt-when">
+          {status === 'done' ? 'Done' : status === 'missed' ? 'Out of reach now' : timeOf(goal, turn)}
+          {need > 1 && status === 'open' && <b>{have} of {need}</b>}
+          {status !== 'missed' && <Reward goal={goal} />}
+        </span>
+        <strong>{title}</strong>
+        {need > 1 && (
+          <span className="gt-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, have / need)})` }} /></span>
+        )}
+        <span className="gt-text">
+          {status === 'done' ? 'The reward comes when you end the turn.' : status === 'missed' ? 'A new goal comes next turn.' : text}
+        </span>
+      </span>
+      {onPick && <Icon name={places ? 'chevronRight' : 'locate'} size={16} />}
+    </>
+  );
+  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : ''}`;
+  return (
+    <li>
+      {onPick
+        ? <button type="button" className={className} onClick={onPick} title={span === 'match' ? 'See the race' : places ? 'Open the place where you do it' : 'Show it on the map'}>{body}</button>
+        : <div className={className}>{body}</div>}
+    </li>
+  );
+};
+
+/** Plays when the turn that paid a goal is over and the tray is in view again. */
+const usePaid = ({ game }: GameSession, hold: boolean): { paid: Milestone[]; run: number } => {
+  // A match that has just been opened tells no old news.
+  const seen = useRef(game.turn);
+  const [shown, setShown] = useState<{ paid: Milestone[]; run: number }>({ paid: [], run: 0 });
+  useEffect(() => {
+    if (hold || game.turn <= seen.current) return;
+    const from = seen.current;
+    seen.current = game.turn;
+    const paid = (game.log ?? []).filter((e): e is Milestone => e.kind === 'milestone' && e.turn >= from);
+    if (paid.length === 0) return;
+    playSound('achievement');
+    setShown(last => ({ paid, run: last.run + 1 }));
+  }, [game, hold]);
+  useEffect(() => {
+    if (shown.paid.length === 0) return;
+    const timer = window.setTimeout(() => setShown(last => ({ ...last, paid: [] })), REWARD_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+  return shown;
+};
+
+/** Three goals, always: one for this turn, one for the next few, one for the match. */
+export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, hold = false, onShowZone, onOpenRace, onOpenPlace }) => {
+  const { game } = session;
+  const goals = useMemo(() => trayGoals(session), [session]);
+  const { paid, run } = usePaid(session, hold);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!compact || !open) return;
+    const away = (event: Event): void => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [compact, open]);
+
+  if (game.outcome) return null;
+
+  const pick = ({ span, zoneId, task }: TrayGoal): (() => void) | null => {
+    const place = onOpenPlace && PLACES[task.kind];
+    if (span !== 'match' && !place && !zoneId) return null;
+    return () => {
+      setOpen(false);
+      if (span === 'match') onOpenRace();
+      else if (place) onOpenPlace(place);
+      else onShowZone(zoneId!);
+    };
+  };
+  const total = gains(paid.reduce<Partial<Resources>>((sum, { data: { delta } }) => ({
+    influencePoints: (sum.influencePoints ?? 0) + (delta?.influencePoints ?? 0),
+    economicOutput: (sum.economicOutput ?? 0) + (delta?.economicOutput ?? 0),
+  }), {}));
+  const reward = (
+    <div className={`gt-paid${paid.length > 0 ? ' is-on' : ''}`} role="status">
+      {paid.length > 0 && (
+        <>
+          <Icon name="trophy" size={18} />
+          <span>
+            <strong>{paid.length === 1 ? paid[0].title : `${paid.length} goals reached`}</strong>
+            {total.map(({ key, value, label }) => (
+              <span key={key} className="gt-gain">+<CountUp value={value} silent /> {label}</span>
+            ))}
+          </span>
+        </>
+      )}
+      <Burst run={run} tone="gold" size="medium" />
+    </div>
+  );
+  const list = (
+    <ul className="gt-list">
+      {goals.map(goal => <Goal key={goal.id} goal={goal} turn={game.turn} places={goal.span === 'match' || !!(onOpenPlace && PLACES[goal.task.kind])} onPick={pick(goal)} />)}
+    </ul>
+  );
+  const style = { '--you': factionColor(game.playerFaction) } as CSSProperties;
+
+  if (!compact) return (
+    <section ref={root} className="gt" aria-label="Your goals" data-guide="goals" style={style}>
+      <h2><Icon name="objectives" size={16} />Your goals</h2>
+      {reward}
+      {list}
+    </section>
+  );
+
+  // The first that still needs doing.
+  const next = goals.find(g => g.status === 'open') ?? goals[2];
+  return (
+    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
+      <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Icon name={ICONS[next.span]} size={18} />
+        <span><small>{open ? 'Your goals' : timeOf(next, game.turn)}</small>{!open && <strong>{next.title}</strong>}</span>
+        <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
+      </button>
+      {reward}
+      {open && list}
+    </section>
+  );
+};

@@ -4,6 +4,7 @@ import { GAME_ACTIONS, nextTreaty } from '../game/actions';
 import type { PolicyAction } from '../game/actions';
 import { relationOf } from '../game/commands/effects';
 import type { PanelProps } from '../game/session';
+import { ProjectCards } from '../features/projects';
 import { ActionPips, CostTags, FactionPicker, OrderNoteBox } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
 import { OutlookRow } from '../features/zone/OutlookBits';
@@ -13,6 +14,8 @@ import './ActionPanel.css';
 
 export interface ActionPanelProps extends PanelProps {
   selectedZone: string | null;
+  /** Brings a zone into view on the map. */
+  onShowZone?: (zoneId: string) => void;
 }
 
 const CATEGORIES: { id: ActionCategory; name: string }[] = [
@@ -22,7 +25,7 @@ const CATEGORIES: { id: ActionCategory; name: string }[] = [
   { id: 'covert', name: 'Covert' },
 ];
 
-export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onClose, selectedZone }) => {
+export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onClose, selectedZone, onShowZone }) => {
   const { game } = session;
   const player = game.playerFaction;
   const [category, setCategory] = useState<ActionCategory>('diplomatic');
@@ -56,6 +59,8 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
   };
 
   return (
+    <>
+    <ProjectCards session={session} dispatch={dispatch} onShowZone={onShowZone} />
     <section className="act-panel" aria-label="National policy">
       <header className="act-header">
         <h2>National policy</h2>
@@ -105,5 +110,6 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
         })}
       </ul>
     </section>
+    </>
   );
 };

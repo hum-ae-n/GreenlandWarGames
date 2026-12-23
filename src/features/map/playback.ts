@@ -2,11 +2,12 @@ import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import { neighborsOf, pathBetween, zoneDistance } from '../../game/adjacency';
 import { isUntraced } from '../news/newsworthy';
-import { GROUP_WORDS, UNIT_WORDS, caption, firstSentence, fromTitle, list } from './captions';
+import type { UnitType } from '../../game/military';
+import { GROUP_WORDS, SHORT_WORDS, caption, firstSentence, fromTitle, list } from './captions';
 import type { CaptionPart, GroupKind } from './captions';
 import type { RichEffect, WidePicture } from './effects';
 import type { NewsCard } from './film';
-import { CARD_MS, GLIDE_MS, HOLD_MS, NEWS_MS, READ_MS, stepMs } from './timing';
+import { CARD_MS, GLIDE_MS, HOLD_MS, MAX_RAW_MS, NEWS_MS, QUIET_MS, READ_MS, pacedMs, stepMs } from './timing';
 import type { FilmKind } from './types';
 
 export type BeatKind = 'card' | 'move' | 'battle' | 'threat' | 'news' | 'income';
@@ -35,6 +36,10 @@ export interface Beat {
   before: Map<string, FactionId | null>;
   /** Owner of each zone once this beat is over. */
   owners: Map<string, FactionId | null>;
+  /** Above 1 slows the effects down, below 1 speeds them up. */
+  pace: number;
+  /** Everything small in one picture. A turn with nothing but these is a quiet one. */
+  quiet?: boolean;
   /** Further events of the same sort join this beat. */
   group?: string;
   names: string[];
@@ -53,26 +58,44 @@ const OTHERS = 5;
 const MY_BATTLES = 6;
 const WORLD = 7;
 const NUCLEAR = 8;
+const PRIZES = 8.5;
 const INCOME = 9;
 /** Beats kept for each part: a leading rival, the smaller powers together, the world. */
-const CAPS: Record<number, number> = { 1: 3, 2: 3, 3: 3, 4: 3, [OTHERS]: 2, [WORLD]: 3 };
+const CAPS: Record<number, number> = { 1: 2, 2: 2, 3: 2, 4: 2, [OTHERS]: 2, [WORLD]: 2, [NUCLEAR]: 1 };
+/** A fight between others is over sooner than one of the player's own. */
+const THEIRS = 0.62;
 const MAX_GROUP = 4;
-/** Film time before it is paced. Longer turns lose their smallest beats: routine first, then the rest. */
-const FULL_MS = 12000;
-const ROUTINE = 30;
-const MAX_RAW_MS = 15600;
+/** Small effects shown together, and the time they share. */
+const MAX_SMALL = 5;
+const SMALL_MS = 1350;
+/** Ice is news when its extent passes one of these steps. */
+const ICE_STEP = 5;
+/** From here on a story is worth the player's time on any turn. */
+const MATTERS = 60;
 const ALWAYS = 1000;
 
 /** Policies that a target will not thank you for. */
 const HOSTILE = /protest|council|force|campaign|patrol|exercise|intelligence|base/;
 
-export const beatMs = (beat: Beat): number => {
-  const shown = beat.steps.reduce((sum, step) => sum + stepMs(step), 0);
-  const read = beat.kind === 'card' ? CARD_MS : beat.news ? NEWS_MS : READ_MS;
-  return Math.max(shown, read) + (beat.kind === 'card' ? 0 : GLIDE_MS + HOLD_MS);
-};
+/** How long its words have to stand. */
+export const readMs = (beat: Beat): number =>
+  (beat.kind === 'card' ? CARD_MS : beat.news ? NEWS_MS : beat.kind === 'income' ? 0 : READ_MS);
+
+/** How long its effects take, and the rest after them. */
+export const shownMs = (beat: Beat): number => beat.steps.reduce((sum, step) => sum + stepMs(step), 0) * beat.pace;
+export const holdMs = (beat: Beat): number => (beat.kind === 'card' ? 0 : HOLD_MS);
+
+/** The whole map needs no waiting for the camera: the picture starts while it is still on its way. */
+export const beatMs = (beat: Beat): number =>
+  Math.max(shownMs(beat), readMs(beat)) + holdMs(beat) + (beat.focus.length > 0 ? GLIDE_MS : 0);
 
 export const filmMs = (beats: Beat[]): number => beats.reduce((sum, b) => sum + beatMs(b), 0);
+
+/** A turn that brought the player nothing but its income. */
+export const isQuiet = (beats: Beat[]): boolean => beats.every(b => b.quiet || b.kind === 'card' || b.kind === 'income');
+
+/** How long the film really takes at normal speed, after its lead-in. */
+export const playMs = (beats: Beat[]): number => Math.min(pacedMs(filmMs(beats)), isQuiet(beats) ? QUIET_MS : Infinity);
 
 /** Which picture tells a story that has no zone of its own. */
 const pictureFor = (e: GameEvt): WidePicture | null => {
@@ -148,7 +171,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
     }
     const beat: Beat = {
       order: i, section: sectionOf(e.actor), weight: weight + e.importance * 5, zoneIds: zones, focus: zones, steps: [], cues: [e],
-      faction: e.actor, before: new Map(), owners: new Map(), names: target ? [name(target)] : [], ...rest, group,
+      faction: e.actor, before: new Map(), owners: new Map(), pace: 1, names: target ? [name(target)] : [], ...rest, group,
     };
     remember(beat);
     beats.push(beat);
@@ -197,6 +220,51 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
     });
   };
 
+  // ---- everything small, shown together ----
+  interface Small { by: FactionId; sort: GroupKind | 'intent'; order: number; to?: string; fx?: RichEffect }
+  const small: Small[] = [];
+  /** Work in a zone that changes hands or sees a fight would only confuse what happens there. */
+  const note = (by: FactionId, sort: Small['sort'], order: number, zones: string[], fx?: RichEffect): void => {
+    if (sort !== 'claim' && zones.some(z => fought.has(z) || changes.has(z))) return;
+    small.push({ by, sort, order, to: zones[zones.length - 1], fx });
+  };
+
+  const meanwhile = (): Beat | null => {
+    if (small.length === 0) return null;
+    // Each power once before any of them a second time, and pictures before mere words.
+    const turnOf = (s: Small): number => small.filter(x => x.by === s.by && x.order < s.order).length;
+    const picked = small.filter(s => s.fx)
+      .sort((a, b) => Number(b.sort === 'claim') - Number(a.sort === 'claim') || turnOf(a) - turnOf(b) || a.order - b.order).slice(0, MAX_SMALL);
+    const step = picked.map(s => s.fx!);
+    const powers = [...new Set([...picked, ...small].map(s => s.by))];
+    const sortsOf = (by: FactionId): Small['sort'][] => [...new Set(small.filter(s => s.by === by).map(s => s.sort))];
+    const parts: CaptionPart[] = [];
+    const [only] = powers;
+    const [sort] = sortsOf(only);
+    if (powers.length === 1 && sortsOf(only).length === 1 && sort !== 'intent') {
+      parts.push(...caption(state, only, GROUP_WORDS[sort](list(small.map(s => name(s.to!))))));
+    } else {
+      powers.slice(0, powers.length > 3 ? 2 : 3).forEach((by, i, all) => {
+        const more = powers.length > all.length;
+        const end = i < all.length - 1 ? (i === all.length - 2 && !more ? ' and' : ',') : more ? ' and others are busy' : '';
+        parts.push(...caption(state, by, `${SHORT_WORDS[sortsOf(by)[0]]}${end}`));
+      });
+    }
+    const zones = [...new Set(step.flatMap(fx => (fx.kind === 'move' ? fx.path : 'zoneId' in fx ? [fx.zoneId] : [])))];
+    const length = stepMs(step);
+    // Every claim changes its zone here, whether there was room for its picture or not.
+    const claims = small.filter(s => s.sort === 'claim');
+    claims.forEach(s => { if (!zones.includes(s.to!)) zones.push(s.to!); });
+    return {
+      kind: 'move', order: Math.min(...small.map(s => s.order)), section: 0, weight: claims.length > 0 ? ALWAYS : 20, zoneIds: zones,
+      focus: step.length === 1 ? zones.filter((_, i) => i === 0 || i === zones.length - 1) : [],
+      steps: step.length > 0 ? [step] : [], cues: step.length > 0 ? [events[picked[0].order]] : [],
+      faction: powers.length === 1 ? only : 'world', caption: parts,
+      before: new Map(claims.map(s => [s.to!, null])), owners: new Map(claims.map(s => [s.to!, s.by])),
+      pace: Math.min(1, SMALL_MS / Math.max(1, length)), quiet: true, names: [],
+    };
+  };
+
   // ---- one event after another ----
   const show = (e: GameEvt, i: number): void => {
     const zone = e.zoneId && state.zones[e.zoneId] ? e.zoneId : undefined;
@@ -204,6 +272,11 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
     switch (e.kind) {
       case 'claim': {
         if (!zone || !actor) return;
+        // A claim next door concerns the player, one far away is part of the background.
+        if (!busy(zone) && !neighborsOf(zone).some(z => state.zones[z]?.controller === me)) {
+          note(actor, 'claim', i, [zone], { kind: 'claim', zoneId: zone, faction: actor });
+          return;
+        }
         add(e, i, [zone], 65, {
           kind: 'move', groupKind: 'claim', steps: [[{ kind: 'claim', zoneId: zone, faction: actor }]],
           caption: caption(state, actor, `claims ${name(zone)}`),
@@ -216,7 +289,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         if (!at) return;
         const mine = b.attacker === me || b.defender === me;
         add(e, i, [at], mine ? 120 : 70, {
-          kind: 'battle', faction: b.attacker, section: mine ? MY_BATTLES : sectionOf(b.attacker),
+          kind: 'battle', faction: b.attacker, section: mine ? MY_BATTLES : sectionOf(b.attacker), pace: mine ? 1 : THEIRS,
           steps: [[{
             kind: 'battle', zoneId: at, attacker: b.attacker, defender: b.defender, success: b.success,
             attackerUnits: b.attackerUnits, defenderUnits: b.defenderUnits,
@@ -249,19 +322,12 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'move': {
         const path = e.data.path.filter(z => state.zones[z]);
         if (!actor || path.length < 2 || !path.some(visible)) return;
-        add(e, i, path, 14, {
-          kind: 'move', groupKind: 'move', focus: [path[0], path[path.length - 1]],
-          steps: [[{ kind: 'move', path, faction: actor, unitType: e.data.unitType }]],
-          caption: caption(state, actor, `moves ${UNIT_WORDS[e.data.unitType] ?? 'forces'} to ${name(path[path.length - 1])}`),
-        });
+        note(actor, 'move', i, path, { kind: 'move', path, faction: actor, unitType: e.data.unitType });
         return;
       }
       case 'build': {
         if (!zone || !actor || !visible(zone)) return;
-        add(e, i, [zone], 10, {
-          kind: 'move', groupKind: 'build', steps: [[{ kind: 'build', zoneId: zone, faction: actor, unitType: e.data.unitType }]],
-          caption: caption(state, actor, `deploys ${UNIT_WORDS[e.data.unitType] ?? 'forces'} to ${name(zone)}`),
-        });
+        note(actor, 'build', i, [zone], { kind: 'build', zoneId: zone, faction: actor, unitType: e.data.unitType });
         return;
       }
       case 'threat': {
@@ -281,12 +347,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       }
       case 'zone_action': {
         if (!zone || !actor || actor === me) return;
-        const mine = state.zones[zone].controller === me;
-        if (!mine && !visible(zone)) return;
-        add(e, i, [zone], mine ? 35 : 2, {
-          kind: 'move', groupKind: mine ? undefined : 'work', steps: [[{ kind: 'work', zoneId: zone, faction: actor }]],
-          caption: fromTitle(state, actor, e.title),
-        });
+        if (visible(zone)) note(actor, 'work', i, [zone], { kind: 'work', zoneId: zone, faction: actor });
         return;
       }
       case 'policy': {
@@ -297,11 +358,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
           return;
         }
         if (e.target === me) return dealing(e, i, actor, 36, e.data.accepted && !HOSTILE.test(e.data.actionId));
-        if (!zone || !visible(zone)) return;
-        add(e, i, [zone], 2, {
-          kind: 'move', groupKind: 'work', steps: [[{ kind: 'work', zoneId: zone, faction: actor }]],
-          caption: fromTitle(state, actor, e.title),
-        });
+        if (zone && visible(zone)) note(actor, 'work', i, [zone], { kind: 'work', zoneId: zone, faction: actor });
         return;
       }
       case 'deal':
@@ -314,7 +371,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'tension': {
         if (e.importance < 2 || e.data.with === me) return;
         const levels = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
-        return dealing(e, i, e.data.with, 34, levels.indexOf(e.data.to) < levels.indexOf(e.data.from));
+        return dealing(e, i, e.data.with, 52, levels.indexOf(e.data.to) < levels.indexOf(e.data.from));
       }
       case 'crisis':
       case 'discovery':
@@ -326,11 +383,12 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         const closed = e.kind !== 'environment' || !zone ? [] : Object.keys(state.zones)
           .filter(z => z !== zone && (state.blockedZones?.[z] ?? 0) > (old?.blockedZones?.[z] ?? 0) && old);
         if (!zone) {
-          if (e.importance >= 2) headline(e, i, weight, e.kind === 'crisis' ? null : pictureFor(e), e.kind === 'crisis' ? 'crisis' : 'neutral').section = WORLD;
+          if (e.importance >= 2) headline(e, i, weight + (e.importance > 2 ? 15 : 0), e.kind === 'crisis' ? null : pictureFor(e), e.kind === 'crisis' ? 'crisis' : 'neutral').section = WORLD;
           return;
         }
         const zones = [...closed, zone];
-        add(e, i, zones, weight, {
+        const near = zones.some(z => state.zones[z].controller === me || neighborsOf(z).some(n => state.zones[n]?.controller === me));
+        add(e, i, zones, weight + (near ? 10 : 0), {
           kind: 'news', section: WORLD, faction: 'world',
           steps: [zones.map(z => ({ kind: 'alert', zoneId: z, tone }))],
           caption: [{ text: e.title.includes(name(zone)) ? e.title : `${e.title}: ${list([zone, ...closed].map(name))}` }],
@@ -349,6 +407,60 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         if (actor && actor !== me && e.importance >= 2) headline(e, i, 90, null, 'crisis').section = WORLD;
         return;
       }
+      case 'project': {
+        const { projectId, status, paid, stages } = e.data;
+        const own = events.some(x => x.kind === 'project' && x.data.status === 'lost' && x.data.projectId === projectId
+          && (x.actor === me || x.target === me));
+        // Losing a race is told with the winner's moment, and alone only when that moment is missing.
+        if (status === 'lost') {
+          const told = events.some(x => x.kind === 'project' && x.data.status === 'finished' && x.data.projectId === projectId);
+          if (own && !told) headline(e, i, 80, null, 'crisis').section = PRIZES;
+          return;
+        }
+        const at = zone ?? state.grandProjects?.find(p => p.id === projectId)?.zoneId;
+        const done = status === 'finished';
+        if (!actor) return;
+        if (!at || !state.zones[at]) {
+          headline(e, i, done ? 112 : 30, null, done && actor !== me ? 'crisis' : 'good').section = done ? PRIZES : sectionOf(actor);
+          return;
+        }
+        const fx: RichEffect = { kind: 'project', zoneId: at, faction: actor, paid, stages, status };
+        // The player has just paid for this stage and seen it.
+        if (!done && actor === me) return;
+        if (!done) {
+          note(actor, 'project', i, [at], fx);
+          return;
+        }
+        add(e, i, [at], 112, {
+          kind: 'move', section: PRIZES, steps: [[fx]],
+          caption: [...fromTitle(state, actor, e.title), ...(own ? [{ text: 'Your work on it is lost' }] : [])],
+        });
+        return;
+      }
+      case 'flashpoint': {
+        const { status, winner } = e.data;
+        if (!zone) return;
+        const lead = winner ?? (status === 'opened' ? null : actor);
+        const mine = lead === me || state.zones[zone].controller === me;
+        if (status === 'lead' && !mine && lead) {
+          note(lead, 'contest', i, [zone], { kind: 'flashpoint', zoneId: zone, faction: lead, status });
+          return;
+        }
+        add(e, i, [zone], status === 'settled' ? 108 : status === 'opened' ? 60 : 70, {
+          kind: 'news', section: status === 'settled' ? PRIZES : WORLD, faction: lead ?? 'world',
+          steps: [[{ kind: 'flashpoint', zoneId: zone, faction: lead, status }]],
+          caption: fromTitle(state, e.actor, e.title),
+        });
+        return;
+      }
+      case 'reaction':
+        return dealing(e, i, e.data.by, 64, e.data.mood === 'pleased');
+      case 'intent':
+        // Only that it changed. What it was may be more than the player knew.
+        note(e.data.by, 'intent', i, []);
+        return;
+      // Left out on purpose: 'milestone' is told by the goal tray and the briefing, and the player's own orders,
+      // finished research, answered crises, reports, achievements and the end of the match have places of their own.
       case 'nuclear': {
         if (e.actor !== 'world' && e.scope === 'you') return;
         headline(e, i, 110, 'nuclear').section = NUCLEAR;
@@ -375,46 +487,102 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         });
         // It touches nothing, so it holds no zone back.
         beat.zoneIds = [];
+        beat.focus = [];
         return;
       }
     }
   };
 
+  if (what === 'order') {
+    const battle = events.find((e): e is GameEvt<'battle'> => e.kind === 'battle' && e.data.attacker === me);
+    return battle ? [musterBeat(battle, events, state, old ?? null)] : [];
+  }
   // The player's own orders have been seen already, unless this is about one of them.
   events.forEach((e, i) => {
-    if (what === 'order' ? e.scope !== 'you' : e.scope === 'you' && e.kind !== 'discovery' && e.kind !== 'income') return;
-    show(e, i);
+    if (e.scope !== 'you' || OWN_NEWS.includes(e.kind)) show(e, i);
   });
-  if (what === 'order') return beats;
-  const card = cardBeat(events);
-  return [card, ...arrange(trim(beats, filmMs([card])))];
+  const rest = meanwhile();
+  const card = cardBeat(events, state, old ?? null);
+  return [card, ...arrange(trim(rest ? [rest, ...beats] : beats, filmMs([card])))];
 };
 
-/** The new season. When it comes with ice on the move, the map shows that behind the card. */
-const cardBeat = (events: GameEvt[]): Beat => {
-  const ice = events.find(e => e.kind === 'environment' && !e.zoneId && e.importance < 2);
-  const steps: RichEffect[][] = ice?.kind === 'environment'
-    ? [[{ kind: 'wide', picture: 'ice', rising: ice.data.iceChange > 0 }]] : [];
+/** What can happen to the player at the end of a turn without an order. */
+const OWN_NEWS: GameEvt['kind'][] = ['discovery', 'income', 'project', 'flashpoint'];
+
+/**
+ * The player's own attack, up to the first shots and no further. How it ends is told by the battle scene,
+ * so nothing here may depend on it.
+ */
+const musterBeat = (e: GameEvt<'battle'>, events: GameEvt[], state: GameState, old: GameState | null): Beat => {
+  const { attacker, defender, zoneId, operation, attackerUnits } = e.data;
+  const name = state.zones[zoneId]?.name ?? 'the Arctic';
+  // The units that acted with this order, where they stood before it.
+  const sent = (old?.militaryUnits ?? []).filter(u => u.owner === attacker && !u.acted
+    && state.militaryUnits.find(now => now.id === u.id)?.acted !== false);
+  const spare = [...attackerUnits];
+  const groups = new Map<string, UnitType[]>();
+  sent.forEach(u => {
+    const k = spare.indexOf(u.type as UnitType);
+    if (k < 0 || !state.zones[u.location]) return;
+    spare.splice(k, 1);
+    groups.set(u.location, [...groups.get(u.location) ?? [], u.type as UnitType]);
+  });
+  if (groups.size === 0) {
+    const from = Object.values((old ?? state).zones).filter(z => z.controller === attacker && z.id !== zoneId)
+      .sort((a, b) => zoneDistance(zoneId, a.id) - zoneDistance(zoneId, b.id))[0];
+    if (from) groups.set(from.id, attackerUnits.slice(0, 3));
+  }
+  const routes = [...groups].map(([from, units]) => ({ path: from === zoneId ? [zoneId] : pathBetween(from, zoneId), units }));
   return {
-    kind: 'card', order: -1, section: 0, weight: ALWAYS, zoneIds: [], focus: [], steps, cues: [], faction: 'world',
-    caption: [{ text: ice?.title ?? 'The Arctic moves' }], before: new Map(), owners: new Map(), names: [],
+    kind: 'battle', order: events.indexOf(e), section: MY_BATTLES, weight: ALWAYS, zoneIds: [zoneId],
+    focus: [...new Set([...groups.keys(), zoneId])],
+    steps: [[{ kind: 'muster', zoneId, faction: attacker, defender, operation, routes }]], cues: [], faction: attacker,
+    caption: caption(state, attacker, ORDER_WORDS[operation]?.(name) ?? `attacks ${name}`),
+    before: new Map(), owners: new Map(), pace: 1, names: [name],
   };
 };
 
-/** Leaves out the least important beats until the turn fits its time. */
+const ORDER_WORDS: Partial<Record<string, (zone: string) => string>> = {
+  invasion: z => `moves on ${z}`, strike: z => `launches a strike on ${z}`,
+  blockade: z => `closes in on ${z}`, intercept: z => `goes out to meet the enemy in ${z}`,
+};
+
+/** The season that begins. The ice joins it only when it has passed a round number, not for every small loss. */
+const cardBeat = (events: GameEvt[], state: GameState, old: GameState | null): Beat => {
+  const step = (s: GameState): number => Math.ceil(s.globalIceExtent / ICE_STEP);
+  const told = events.some(e => e.kind === 'environment' && e.importance > 1 && e.data.iceChange !== 0);
+  const news = old !== null && !told && step(old) !== step(state);
+  const season = `${state.season === 'summer' ? 'Summer' : 'Winter'} ${state.year} begins`;
+  const growing = old !== null && state.globalIceExtent > old.globalIceExtent;
+  return {
+    kind: 'card', order: -1, section: -1, weight: ALWAYS, zoneIds: [], focus: [], cues: [], faction: 'world',
+    steps: news ? [[{ kind: 'wide', picture: 'ice', rising: growing }]] : [],
+    caption: [{ text: news ? `${season}. Ice ${growing ? 'grows' : 'shrinks'} to ${Math.round(state.globalIceExtent)}%` : season }],
+    before: new Map(), owners: new Map(), pace: 0.7, names: [],
+  };
+};
+
+/**
+ * What matters to the player is told in full, as far as the time allows. A minor story comes up only on a turn without
+ * one of those, in place of the small things. The ticker, the toasts and the briefing have all of it.
+ */
 const trim = (beats: Beat[], taken: number): Beat[] => {
   const kept = new Set<Beat>();
   const count = new Map<number, number>();
-  [...beats].sort((a, b) => b.weight - a.weight).forEach(b => {
+  const minor = (b: Beat): boolean => !b.quiet && b.weight < MATTERS;
+  const heavy = beats.some(b => !b.quiet && !minor(b) && b.section !== INCOME);
+  const claims = beats.some(b => b.quiet && b.owners.size > 0);
+  const [story] = heavy || claims ? [] : beats.filter(minor).sort((a, b) => b.weight - a.weight);
+  if (story) story.quiet = true;
+  [...beats].filter(b => (b.quiet ? !story || b === story : !minor(b))).sort((a, b) => b.weight - a.weight).forEach(b => {
     const n = count.get(b.section) ?? 0;
-    // Routine work is only worth showing when a rival did nothing else.
-    if (n >= (CAPS[b.section] ?? Infinity) || (b.group?.startsWith('work') && n > 0)) return;
+    if (n >= (CAPS[b.section] ?? Infinity)) return;
     count.set(b.section, n + 1);
     kept.add(b);
   });
   const byWeight = [...kept].sort((a, b) => a.weight - b.weight);
   for (const beat of byWeight) {
-    if (taken + filmMs([...kept]) <= (beat.weight < ROUTINE ? FULL_MS : MAX_RAW_MS) || beat.weight >= ALWAYS) break;
+    if (taken + filmMs([...kept]) <= MAX_RAW_MS || beat.weight >= ALWAYS) break;
     kept.delete(beat);
   }
   return beats.filter(b => kept.has(b));

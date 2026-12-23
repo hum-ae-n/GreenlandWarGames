@@ -2,6 +2,7 @@ import type { FactionId, GameState, MapZone, Resources } from '../types/game';
 import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
+import { ownsProject } from './grandProjects';
 import { chance, random, randomInt } from './rng';
 import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
@@ -84,7 +85,8 @@ export const zoneYield = (
 ): { amount: number; share: number } => {
   const { oil, gas, minerals, shipping } = state.zones[zoneId].resources;
   const last = state.lastYieldTurn?.[`${actionId}:${zoneId}`];
-  const rested = last === undefined ? 3 : Math.min(3, Math.max(0, state.turn - last));
+  const rested = last === undefined || ownsProject(state, actor, 'icebreaker_flagship')
+    ? 3 : Math.min(3, Math.max(0, state.turn - last));
   const full = actionId === 'extract' ? oil + gas + minerals * 0.5 : shipping * 1.5;
   return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor)), share: REST_SHARE[rested] };
 };

@@ -5,11 +5,12 @@ import './NewsScene.css';
 type SceneId = 'flag' | 'battle' | 'radar' | 'port' | 'storm' | 'station';
 
 const SCENE_OF: Record<NewsKind, SceneId> = {
-  claim: 'flag', capture: 'flag', goal: 'flag', end: 'flag', award: 'flag',
-  battle: 'battle', crisis: 'radar', threat: 'radar', alert: 'radar', worse: 'radar',
-  treaty: 'port', deal: 'port', sanction: 'port', blockade: 'port', venture: 'port', build: 'port',
+  claim: 'flag', capture: 'flag', goal: 'flag', end: 'flag', award: 'flag', prize: 'flag',
+  battle: 'battle', crisis: 'radar', threat: 'radar', alert: 'radar', worse: 'radar', contest: 'radar', anger: 'radar',
+  treaty: 'port', deal: 'port', sanction: 'port', blockade: 'port', venture: 'port', build: 'port', project: 'port',
   weather: 'storm',
   world: 'station', discovery: 'station', research: 'station', better: 'station', relief: 'station', answer: 'station',
+  monument: 'station', praise: 'station',
 };
 
 const Ship = ({ x, y, flip = false, color, className = '' }: {

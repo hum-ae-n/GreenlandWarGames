@@ -102,6 +102,65 @@ describe('scheduling', () => {
   });
 });
 
+describe('title theme and cues', () => {
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 10; i++) {
+      FakeAudioContext.last.currentTime += 0.1;
+      vi.advanceTimersByTime(100);
+    }
+  };
+
+  it('plays the whole title theme without a bad note', async () => {
+    const { getChiptuneEngine } = await load();
+    const warn = vi.spyOn(console, 'warn');
+    const engine = getChiptuneEngine();
+    engine.setMood('menu');
+    engine.start();
+    let quietest = Infinity;
+    for (let section = 0; section < 10; section++) {
+      const before = FakeAudioContext.last.starts;
+      run(10.5);
+      quietest = Math.min(quietest, FakeAudioContext.last.starts - before);
+    }
+    expect(quietest).toBeGreaterThan(20);
+    expectSafeTimes();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('holds the song back while a cue plays, then lets it return', async () => {
+    const { getChiptuneEngine } = await load();
+    const engine = getChiptuneEngine();
+    engine.start();
+    expect(engine.playCue([{ at: 0, dur: 1, vol: 0.1, freq: 220 }], 5)).toBe(true);
+    const after = FakeAudioContext.last.starts;
+    run(3);
+    expect(FakeAudioContext.last.starts).toBe(after);
+    run(3);
+    expect(FakeAudioContext.last.starts).toBeGreaterThan(after);
+    expectSafeTimes();
+  });
+
+  it('brings the song in at once when a cue is stopped early', async () => {
+    const { getChiptuneEngine } = await load();
+    const engine = getChiptuneEngine();
+    engine.playCue([{ at: 0, dur: 1, vol: 0.1, freq: 220 }], 60);
+    const before = FakeAudioContext.last.starts;
+    engine.stopCue();
+    engine.stopCue();
+    run(1);
+    expect(FakeAudioContext.last.starts).toBeGreaterThan(before);
+  });
+
+  it('makes no audio context for a cue before the first gesture', async () => {
+    vi.stubGlobal('navigator', { userActivation: { hasBeenActive: false } });
+    const Spy = vi.fn(() => new FakeAudioContext());
+    vi.stubGlobal('AudioContext', Spy);
+    const { getChiptuneEngine } = await load();
+    expect(getChiptuneEngine().playCue([{ at: 0, dur: 1, vol: 0.1, freq: 220 }], 5)).toBe(false);
+    expect(Spy).not.toHaveBeenCalled();
+  });
+});
+
 describe('failure safety', () => {
   const useEverything = async () => {
     const { getChiptuneEngine, playSound, updateSettings } = await load();

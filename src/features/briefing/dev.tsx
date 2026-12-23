@@ -72,7 +72,7 @@ function Dev() {
             session={session}
             events={events}
             resumed={query.has('resumed')}
-            leaderLine={query.has('line') ? { leaderId: 'indigenous_elder', message: 'The ice remembers every footprint.' } : undefined}
+            leaderLine={query.has('line') ? { leaderId: 'indigenous_elder', message: 'The ice remembers every footprint.', tone: 'negotiation' } : undefined}
             onContinue={() => { setOpen(''); setSaid('Continued'); }}
             onShowBattle={battle => setSaid(`Battle at ${battle.zoneId}`)}
             onShowZone={zone => { setOpen(''); setSaid(`Zone ${zone}`); }}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { playSound } from '../../audio/eventSounds';
-import type { LeaderId } from '../../components/PixelArt';
+import type { LeaderLine as Line } from '../../app/moments';
 import type { BattleReport, GameEvt } from '../../game/events';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
@@ -27,7 +27,7 @@ export interface TurnBriefingProps {
   events: GameEvt[];
   /** True when shown again after a reload. */
   resumed?: boolean;
-  leaderLine?: { leaderId: LeaderId; message: string };
+  leaderLine?: Line;
   /** The player has read it and comes back from a battle or the front page: no entrance and no sounds. */
   read?: boolean;
   onContinue(): void;
@@ -125,7 +125,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
               <h3>Also this turn</h3>
               {view.cards.length > 0 && <Cards cards={view.cards} onShowBattle={onShowBattle} />}
               {view.notes.length > 0 && <Notes notes={view.notes} />}
-              {leaderLine && <LeaderLine {...leaderLine} />}
+              {leaderLine && <LeaderLine leaderId={leaderLine.leaderId} tone={leaderLine.tone} message={leaderLine.message} />}
             </section>
           )}
         </div>

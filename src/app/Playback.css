@@ -64,6 +64,33 @@
   padding: 16px;
 }
 
+/* ---- Curtain ---- */
+
+/* Black while the question that ended the turn fades away over it, then the picture opens from the middle. */
+.playback__curtain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.playback__curtain::before,
+.playback__curtain::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 50.5%;
+  background: #02060c;
+  animation: curtain-up 520ms 170ms cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+
+.playback__curtain::before { top: 0; transform-origin: top; }
+.playback__curtain::after { bottom: 0; transform-origin: bottom; }
+
+.playback.is-cut .playback__curtain::before,
+.playback.is-cut .playback__curtain::after { animation: curtain-down 200ms cubic-bezier(0.5, 0, 0.8, 0.4) both; }
+
 /* ---- Words ---- */
 
 .playback__words {
@@ -130,7 +157,7 @@
   border: 2px solid #02060c;
   box-shadow: 0 0 0 2px var(--season), 0 8px 22px rgba(0, 0, 0, 0.6);
   will-change: transform;
-  animation: season-in 420ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
+  animation: season-in 420ms 190ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
 }
 
 .season-card.is-summer { --season: #ffd97a; }
@@ -204,9 +231,12 @@
   line-height: 1.45;
 }
 
+@keyframes curtain-up { from { transform: none; } to { transform: scaleY(0); } }
+@keyframes curtain-down { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes playback-top { from { transform: translateY(-100%); } }
 @keyframes playback-bottom { from { transform: translateY(100%); } }
 @keyframes playback-caption { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes curtain-still { from { visibility: visible; } to { visibility: hidden; } }
 @keyframes season-in { from { opacity: 0; transform: scale(0.82); } }
 @keyframes season-glow { from { opacity: 0.1; transform: translateY(6px); } }
 @keyframes season-now { from { background: var(--season); transform: scaleY(2.6); } }
@@ -242,6 +272,12 @@
   .season-card { width: 280px; }
   .season-card__title { font-size: 28px; }
 }
+
+/* Without motion the curtain is simply there or gone. */
+.calm .playback .playback__curtain::before,
+.calm .playback .playback__curtain::after { animation: curtain-still 200ms steps(1, end) both; }
+.calm .playback.is-cut .playback__curtain::before,
+.calm .playback.is-cut .playback__curtain::after { animation: none; }
 
 .calm .playback *,
 .calm .season-card__glow { animation: none; }

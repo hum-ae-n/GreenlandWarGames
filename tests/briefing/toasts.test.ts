@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GameEvt } from '../../src/game/events';
 import { filterOf, KIND_LABEL } from '../../src/features/feedback/kinds';
+import { knownLog } from '../../src/features/feedback/knownLog';
 import { toastsFrom } from '../../src/features/feedback/toastRules';
 import { play, POWERS } from '../news/play';
 
@@ -21,6 +22,12 @@ describe('toasts', () => {
     expect(toastsFrom([evt('a'), evt('i', { kind: 'income', data: { delta: {} } } as Partial<GameEvt>)])).toEqual([]);
   });
 
+  it('do not repeat a crisis result the dialog has just shown (ISS-177)', () => {
+    const answered = { kind: 'crisis_resolved', data: { crisisId: 'c', choiceId: 'x', success: true, rolled: false, instigator: null } };
+    expect(toastsFrom([evt('c', answered as Partial<GameEvt>), evt('claim')])).toEqual([]);
+    expect(toastsFrom([evt('wait', { kind: 'crisis', data: { crisisId: 'c' } } as Partial<GameEvt>)])).toEqual([]);
+  });
+
   it.each(POWERS)('tell a turn from an order in a real match as %s', faction => {
     let orders = 0;
     play(faction, 6, {
@@ -29,6 +36,8 @@ describe('toasts', () => {
         if (!ok) return;
         const shown = toastsFrom(events);
         if (command.type === 'end_turn') expect(shown).toEqual([]);
+        // The dialog shows what an answered crisis brought, so a toast would say it twice.
+        else if (command.type === 'resolve_crisis' || command.type === 'defer_crisis') expect(shown).toEqual([]);
         else {
           expect(events.some(e => e.kind === 'income')).toBe(false);
           expect(shown.length).toBeGreaterThan(0);
@@ -46,5 +55,20 @@ describe('the log', () => {
     expect(KIND_LABEL.opportunity).toBe('Opportunity');
     expect(filterOf(evt('t', { kind: 'threat', scope: 'rival' } as Partial<GameEvt>))).toBe('rival');
     expect(filterOf(evt('o', { kind: 'opportunity', scope: 'world' } as Partial<GameEvt>))).toBe('you');
+  });
+
+  it('has a name for every new kind and files it by who did it', () => {
+    (['project', 'flashpoint', 'intent', 'reaction', 'milestone'] as const).forEach(kind => {
+      expect(KIND_LABEL[kind]).toMatch(/^[A-Z][a-z ]+$/);
+      expect(filterOf(evt(kind, { kind, scope: 'rival', actor: 'russia' } as Partial<GameEvt>))).toBe('rival');
+      expect(filterOf(evt(kind, { kind, scope: 'you' } as Partial<GameEvt>))).toBe('you');
+    });
+  });
+
+  it('tells the player about every rival stage and contest', () => {
+    const rival = { actor: 'russia', scope: 'rival', zoneId: 'nsr_east' } as const;
+    const project = evt('p', { ...rival, kind: 'project', data: { projectId: 'polar_cable', status: 'stage', paid: 2, stages: 4 } } as Partial<GameEvt>);
+    const contest = evt('f', { ...rival, kind: 'flashpoint', data: { flashpointId: 'f', status: 'lead', winner: 'russia' } } as Partial<GameEvt>);
+    expect(knownLog([project, contest], 'usa', () => null)).toEqual([project, contest]);
   });
 });

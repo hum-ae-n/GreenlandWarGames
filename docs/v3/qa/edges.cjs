@@ -26,8 +26,7 @@ const loadSave = async file => {
       if (!localStorage.getItem('arctic_dominion_autosave')) localStorage.setItem('arctic_dominion_autosave', t);
     }, text),
   });
-  await page.getByRole('button', { name: 'Continue your match' }).click();
-  await page.locator('.shell').waitFor();
+  await resume(page, { reload: false });
   await page.waitForTimeout(600);
   if (shots) await page.screenshot({ path: path.join(shots, `${width}-edge-${file}.jpg`), type: 'jpeg', quality: 70 });
   const seen = [await page.locator('.dlg__body').first().getAttribute('aria-label').catch(() => null)];

@@ -6,6 +6,7 @@ import type { FactionId, GameState } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { factsOf, newsKindOf, newsWeight } from './newsworthy';
 import type { Facts, Owners } from './newsworthy';
+import { isOfferTitle } from './offers';
 import { OUTLET_ORDER } from './outlets';
 import type { OutletId } from './outlets';
 import { HEADLINES, SECOND_LOOK } from './templates';
@@ -159,7 +160,9 @@ const logHolds = (game: GameState, turn: number): boolean => {
 };
 
 const fromRecord = (game: GameState, turn: number): Edition => {
-  const notable = game.turnHistory?.find(r => r.turn === turn)?.notable ?? [];
+  const notable = (game.turnHistory?.find(r => r.turn === turn)?.notable ?? [])
+    // What was decided at the player's desk was never a headline.
+    .filter(title => !isOfferTitle(title));
   const seed = game.rng?.seed ?? 1;
   const stories = notable.map((headline, i): Story => ({
     id: `record_${turn}_${i}`,

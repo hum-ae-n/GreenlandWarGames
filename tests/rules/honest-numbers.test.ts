@@ -144,7 +144,10 @@ describe('income forecast', () => {
           const { events } = runCommand(quiet, { type: 'end_turn' });
           const disturbed = events.some(e => e.turn === game.turn && (
             (e.kind === 'world' && e.data.eventId !== 'nuclear_cost') || e.kind === 'discovery'
-            || (e.kind === 'environment' && e.importance > 1)));
+            || (e.kind === 'environment' && e.importance > 1)
+            // A prize or a refund can fill the treasury before the income arrives.
+            || (e.kind === 'flashpoint' && e.data.status === 'settled' && e.data.winner === game.playerFaction)
+            || (e.kind === 'project' && e.data.status === 'lost' && e.scope === 'you')));
           if (disturbed) return;
           const income = events.find(e => e.kind === 'income' && e.title.startsWith('Income:'))!;
           expect(forecast, `seed ${seed} turn ${game.turn}`).toEqual(income.kind === 'income' && income.data.delta);

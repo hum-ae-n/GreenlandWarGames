@@ -1331,3 +1331,35 @@ export const intentMarks: (state: GameState) => IntentMark[];
 export const projectMarks: (state: GameState) => ProjectMark[];
 export const flashpointMarks: (state: GameState) => FlashpointMark[];
 ```
+
+### As built (round 3)
+
+**Loading.** `src/App.tsx` imports only the title. `src/app/Game.tsx` (exports `begin`, `show`, `resume`, `Game`) and the intro are loaded after it, so nothing under `src/app/store.ts` may be imported by the title, not even through another file. `tests/title/imports.test.ts` checks this. `ErrorBoundary` reaches the store with a dynamic import for the same reason. Read `introLength` from `src/features/intro/introLength.ts`: the index would bring in the whole scene.
+
+```ts
+// src/app/store.ts
+export const startMatch: (faction: FactionId, seed?: number, options?: MatchOptions) => void;
+/** Opens the file on another power, or turns to it when it is already open. */
+export const openDossier: (faction: FactionId) => void;
+/** Brings back a crisis that was put off this turn. */
+export const reopenCrisis: () => void;
+// PanelId gains 'dossier'; AppState gains dossierOf
+
+// src/app/moments.ts
+// LeaderLine gains tone: LeaderTone
+// New kind 'project' { projectId; zoneName; leaderLine? }: the player finished a grand project.
+// Rivals' projects and settled contests open no dialog: the film and the briefing tell them.
+
+// src/features/guide/progress.ts
+/** The player started without the guide, so it is not offered again. */
+export const declineGuide: () => void;
+
+// src/game/rivalMind.ts
+/** What the player may know about a rival. The secret agenda is null until two reports have come in. */
+export const rivalView: (state: GameState, faction: FactionId) => RivalView;
+```
+
+- A crisis is pending while `crisisPending(game)` holds. `activeCrisis` alone also covers one that was put off this turn.
+- A moment never opens while a panel is open. Close the panel first, as the Talk button in the dossier does.
+- `data-guide` also marks `"claim"`, `"projects"`, `"contest"` and `"crisis"`.
+- Every new field in `GameState` is optional. Saves from rounds 1 and 2 have none of them and must stay playable to the end.

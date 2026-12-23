@@ -1,0 +1,298 @@
+.title-screen {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: #061226;
+  color: var(--text);
+}
+
+.title-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+}
+
+.title-scene canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* Darkens the side the words stand on, and the edges. */
+.title-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(4, 10, 24, 0.72) 0%, rgba(4, 10, 24, 0.42) 34%, transparent 58%),
+    linear-gradient(0deg, rgba(4, 10, 24, 0.55), transparent 30%);
+  transition: background-color var(--dur-slow);
+}
+
+.title-screen--new .title-shade,
+.title-screen--credits .title-shade {
+  background-color: rgba(4, 10, 22, 0.8);
+}
+
+.title-front {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(14px, 4.5vh, 44px);
+  height: 100%;
+  padding: calc(16px + var(--safe-top)) calc(clamp(16px, 5vw, 80px) + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(clamp(16px, 5vw, 80px) + var(--safe-left));
+}
+
+.title-sound {
+  position: absolute;
+  top: calc(14px + var(--safe-top));
+  right: calc(16px + var(--safe-right));
+}
+
+.title-sound .audio-toggle {
+  background: rgba(8, 18, 34, 0.78);
+}
+
+.title-logo {
+  line-height: 0;
+}
+
+.title-logo canvas {
+  /* 158 picture pixels wide; whole steps keep them square. */
+  width: calc(158px * var(--logo));
+  height: auto;
+  margin-left: calc(-3px * var(--logo));
+  image-rendering: pixelated;
+}
+
+.title-screen {
+  --logo: 4;
+}
+
+.title-line {
+  margin-top: 10px;
+  color: #dcebf8;
+  font-size: clamp(16px, 1.45vw, 21px);
+  line-height: 1.4;
+  text-shadow: 0 1px 0 #040a16, 0 0 14px rgba(4, 10, 24, 0.9);
+  animation: title-in 700ms 900ms var(--ease) backwards;
+}
+
+.title-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.title-menu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: min(100%, 420px);
+}
+
+.title-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  background: rgba(10, 22, 40, 0.82);
+  border: 1px solid rgba(140, 190, 230, 0.32);
+  border-left: 4px solid rgba(140, 190, 230, 0.45);
+  border-radius: 3px;
+  color: var(--text);
+  font: 600 15px/1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+  animation: title-in 420ms var(--ease) backwards;
+  animation-delay: calc(700ms + var(--n, 0) * 55ms);
+}
+
+.title-item:nth-child(2) { --n: 1; }
+.title-item:nth-child(3) { --n: 2; }
+.title-item:nth-child(4) { --n: 3; }
+.title-item:nth-child(5) { --n: 4; }
+.title-item:nth-child(6) { --n: 5; }
+
+.title-item svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.title-item:hover,
+.title-item:focus-visible {
+  background: rgba(24, 52, 84, 0.94);
+  border-color: var(--accent);
+  transform: translateX(4px);
+}
+
+.title-item:focus-visible,
+.title-back:focus-visible,
+.pick button:focus-visible,
+.pick summary:focus-visible,
+.credits a:focus-visible,
+.credits button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.title-item:active {
+  transform: translateX(4px) translateY(1px);
+}
+
+.title-item--main {
+  grid-column: 1 / -1;
+  min-height: 60px;
+}
+
+.title-item--main strong {
+  display: block;
+  font-size: 21px;
+  letter-spacing: 0.01em;
+}
+
+.title-item--lead,
+.title-item--continue {
+  background: #d9f1ff;
+  border-color: #ffffff;
+  border-left-color: var(--accent);
+  color: #071526;
+}
+
+.title-item--continue {
+  border-left-color: var(--power);
+}
+
+.title-item--lead svg,
+.title-item--continue svg {
+  color: #0b4a78;
+}
+
+.title-item--lead:hover,
+.title-item--lead:focus-visible,
+.title-item--continue:hover,
+.title-item--continue:focus-visible {
+  background: #ffffff;
+}
+
+.title-item small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: #234a68;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.title-item small i {
+  width: 10px;
+  height: 10px;
+  background: var(--power);
+  border: 1px solid #071526;
+}
+
+.title-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--text);
+  font: 600 15px/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.title-back:hover {
+  border-color: var(--accent);
+}
+
+.title-problem {
+  grid-column: 1 / -1;
+  padding: 10px 14px;
+  background: rgba(10, 22, 40, 0.94);
+  border-left: 4px solid var(--warn);
+  color: var(--warn);
+  font-size: 15px;
+}
+
+.title-wait {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-dim);
+}
+
+@keyframes title-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@media (min-width: 1700px) and (min-height: 1000px) {
+  .title-screen { --logo: 5; }
+  .title-menu { width: 480px; }
+}
+
+@media (max-width: 1100px), (max-height: 700px) {
+  .title-screen { --logo: 3; }
+}
+
+@media (max-width: 560px), (max-height: 500px) {
+  .title-screen { --logo: 2; }
+  .title-front { gap: 10px; }
+}
+
+/* A phone held upright: name in the sky, ship in the middle, menu on the ice. */
+@media (max-aspect-ratio: 1/1) {
+  .title-front {
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .title-head {
+    margin-top: 58px;
+    text-align: center;
+  }
+
+  .title-line {
+    max-width: 30ch;
+    margin-top: 4px;
+    margin-inline: auto;
+    text-wrap: balance;
+  }
+
+  .title-logo canvas {
+    margin-left: 0;
+  }
+
+  .title-shade {
+    background: linear-gradient(0deg, rgba(4, 10, 24, 0.86) 0%, rgba(4, 10, 24, 0.5) 34%, transparent 52%);
+  }
+}
+
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) {
+  .title-line { display: none; }
+}
+
+/* A phone held sideways has room for the name and the menu, and nothing more. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .title-line { display: none; }
+  .title-menu { gap: 8px; width: min(52%, 420px); }
+  .title-item { min-height: 44px; padding: 0 12px; gap: 9px; font-size: 14px; }
+  .title-item--main { min-height: 50px; }
+  .title-item--main strong { font-size: 18px; }
+  .title-item small { margin-top: 2px; font-size: 13px; }
+}
+
+@media (max-width: 400px) {
+  .title-item { padding: 0 12px; gap: 9px; }
+}

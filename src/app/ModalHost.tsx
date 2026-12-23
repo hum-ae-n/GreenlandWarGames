@@ -2,19 +2,22 @@ import { Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
+import type { FactionId } from '../types/game';
 import { LeaderDialog } from '../components/LeaderDialog';
 import { Tutorial } from '../components/Tutorial';
 import { Dialog } from './Dialog';
 import { showZone } from './hud';
+import { talkTo } from './leaderLines';
 import { EndTurnPrompt, LeavePrompt } from './prompts';
 import { isDecision, pendingDecisions } from './moments';
 import type { Moment } from './moments';
 import {
   AchievementPopup, BattleReportModal, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
-  NuclearModal, ObjectivesPanel, ReputationPanel, SavePanel, SettingsPanel, TechPanel, TurnBriefing,
+  NuclearModal, ObjectivesPanel, ProjectDone, ReputationPanel, RivalDossier, SavePanel, SettingsPanel, TechPanel,
+  TurnBriefing, replayGuide,
 } from './slots';
 import {
-  closeMoment, closePanel, dispatch, getAppState, loadSession, openFrontPage, reviewBattle, useApp,
+  closeMoment, closePanel, dispatch, getAppState, loadSession, openDossier, openFrontPage, reviewBattle, showMoment, useApp,
 } from './store';
 import type { PanelId } from './store';
 import { markTutorialSeen } from './tutorialSeen';
@@ -23,6 +26,15 @@ const closeHelp = (): void => {
   markTutorialSeen();
   closePanel();
 };
+
+/** The guide starts over from this turn. Only a guided match can show it. */
+const guideAgain = (session: GameSession | null): (() => void) | undefined =>
+  session?.game.guided && !session.game.outcome
+    ? () => {
+      replayGuide(session);
+      closeHelp();
+    }
+    : undefined;
 
 /** Closes the briefing and brings the zone into view. A waiting decision opens over it. */
 const continueAt = (zoneId: string): void => {
@@ -35,12 +47,35 @@ const NewsPanel: React.FC<{ session: GameSession }> = ({ session }) => {
   return <FrontPage session={session} turn={turn} onTurn={setTurn} />;
 };
 
+const DossierPanel: React.FC<{ session: GameSession }> = ({ session }) => {
+  const faction = useApp(app => app.dossierOf);
+  const talk = (to: FactionId): void => {
+    const moment = talkTo(session.game, to);
+    if (!moment) return;
+    closePanel();
+    showMoment(moment);
+  };
+  return (
+    <RivalDossier
+      session={session}
+      dispatch={dispatch}
+      // The dossier itself passes over a power that is no rival, the player's own included.
+      faction={faction ?? session.game.playerFaction}
+      onFaction={openDossier}
+      onTalk={talk}
+      onShowZone={zoneId => { closePanel(); showZone(zoneId); }}
+    />
+  );
+};
+
 interface PanelSpec {
   label: string;
   width: number;
   /** Panels marked here also work on the title screen. */
   render: (session: GameSession | null) => ReactNode;
   onClose?: () => void;
+  /** Does not fade out, because the film starts in the same moment. */
+  leavesAtOnce?: boolean;
 }
 
 const inMatch = (render: (session: GameSession) => ReactNode) => (session: GameSession | null): ReactNode =>
@@ -73,10 +108,11 @@ const PANELS: Record<PanelId, PanelSpec> = {
     render: session => <SavePanel session={session} onLoad={loadSession} onClose={closePanel} />,
   },
   settings: { label: 'Settings', width: 510, render: () => <SettingsPanel onClose={closePanel} /> },
-  help: { label: 'How to play', width: 640, render: () => <Tutorial onComplete={closeHelp} />, onClose: closeHelp },
+  help: { label: 'How to play', width: 640, render: session => <Tutorial onComplete={closeHelp} onReplayGuide={guideAgain(session)} />, onClose: closeHelp },
   leave: { label: 'Leave match', width: 440, render: () => <LeavePrompt /> },
+  dossier: { label: 'Rival powers', width: 980, render: inMatch(session => <DossierPanel session={session} />) },
   news: { label: 'Front page', width: 860, render: inMatch(session => <NewsPanel session={session} />) },
-  endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />) },
+  endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />), leavesAtOnce: true },
 };
 
 const MOMENT_LABELS: Record<Moment['kind'], string> = {
@@ -87,6 +123,7 @@ const MOMENT_LABELS: Record<Moment['kind'], string> = {
   discovery: 'Discovery',
   environment: 'Environmental event',
   achievement: 'Achievement unlocked',
+  project: 'Grand project finished',
   leader: 'Message from a leader',
 };
 
@@ -109,7 +146,7 @@ const renderMoment = (moment: Moment, session: GameSession): ReactNode => {
     case 'nuclear':
       return <NuclearModal prompt={moment.prompt} dispatch={dispatch} onClose={closeMoment} />;
     case 'crisis':
-      return <CrisisModal crisis={moment.crisis} dispatch={dispatch} onClose={closeMoment} />;
+      return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} />;
     case 'battle':
       return <BattleReportModal battle={moment.battle} playerFaction={moment.playerFaction} onClose={closeMoment} />;
     case 'discovery':
@@ -122,6 +159,16 @@ const renderMoment = (moment: Moment, session: GameSession): ReactNode => {
         ? <AchievementPopup achievement={achievement} onClose={closeMoment} />
         : <button className="ui-btn" onClick={closeMoment}>Achievement unlocked. Continue</button>;
     }
+    case 'project':
+      return (
+        <ProjectDone
+          projectId={moment.projectId}
+          zoneName={moment.zoneName}
+          faction={session.game.playerFaction}
+          leaderLine={moment.leaderLine}
+          onClose={closeMoment}
+        />
+      );
     case 'leader':
       return (
         <LeaderDialog leaderId={moment.leaderId} tone={moment.tone} message={moment.message} onDismiss={closeMoment} />
@@ -155,7 +202,13 @@ export const ModalHost: React.FC = () => {
   if (!panel) return null;
   const spec = PANELS[panel];
   return (
-    <Dialog key={panel} label={spec.label} width={spec.width} onClose={spec.onClose ?? closePanel}>
+    <Dialog
+      key={panel}
+      label={spec.label}
+      width={spec.width}
+      onClose={spec.onClose ?? closePanel}
+      leavesAtOnce={spec.leavesAtOnce}
+    >
       <Suspense fallback={loading}>{spec.render(session)}</Suspense>
     </Dialog>
   );

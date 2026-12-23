@@ -3,6 +3,7 @@ import type { FactionId, GameState, Resources } from '../types/game';
 import { readinessCost } from './commands/nuclear';
 import { nextReadiness, nuclearHeat } from './drama';
 import { applyEconomicEffects } from './economics';
+import { projectIncome } from './grandProjects';
 import { trackOf } from './history';
 import { tickMilitary } from './operations';
 import { RULES } from './rules';
@@ -51,6 +52,11 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
   baseIncome(state);
   applyEconomicEffects(state, economy);
   applyTechEffects(state, tech);
+  factionIds(state).forEach(id => {
+    const { economicOutput = 0, influencePoints = 0 } = projectIncome(state, id);
+    state.factions[id].resources.economicOutput += economicOutput;
+    state.factions[id].resources.influencePoints += influencePoints;
+  });
 
   const track = trackOf(state);
   factionIds(state).forEach(id => {

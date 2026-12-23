@@ -1,6 +1,6 @@
 /* The modal host draws the backdrop; this file styles only the cards inside it. */
 .crisis-card { --crisis-tone: var(--warn); box-sizing: border-box; width: 100%; color: var(--text); font: 14px/1.5 var(--font-ui);
-  background: var(--bg-panel); border: 1px solid color-mix(in srgb, var(--crisis-tone) 55%, var(--line)); border-radius: 12px; overflow: hidden;
+  background: var(--bg-panel); border: 1px solid color-mix(in srgb, var(--crisis-tone) 55%, var(--line)); border-radius: 12px; overflow: clip;
   box-shadow: 0 0 60px color-mix(in srgb, var(--crisis-tone) 25%, transparent);
 }
 .crisis-card p, .crisis-card h2, .crisis-card h3 { margin: 0; }
@@ -26,6 +26,42 @@
 .crisis-immediate .crisis-urgency { animation: crisis-blink 900ms 4 steps(2, jump-none); }
 @keyframes crisis-blink { from { opacity: 1; } to { opacity: .45; } }
 .crisis-where { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px !important; color: var(--text-dim); }
+
+.crisis-head-clock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.crisis-clock { display: grid; justify-items: center; gap: 2px; font: 700 13px/1.2 var(--font-ui); color: var(--text); white-space: nowrap; }
+.crisis-clock svg { width: 76px; height: 76px; overflow: visible; }
+.crisis-clock text { fill: var(--text); font: 800 34px/1 var(--font-mono); }
+.crisis-clock circle { fill: none; stroke-width: 6; }
+.crisis-clock-track { stroke: color-mix(in srgb, var(--crisis-tone) 26%, var(--bg-deep)); }
+.crisis-clock-hand { stroke: var(--crisis-tone); stroke-linecap: round; animation: crisis-wind 900ms 200ms backwards ease-out; }
+@keyframes crisis-wind { from { stroke-dashoffset: 0; } }
+.crisis-clock-last .crisis-clock-track { stroke: var(--bad); }
+.crisis-clock-last text { fill: var(--bad); }
+.crisis-clock-last svg { animation: crisis-throb 900ms 4 ease-in-out; }
+@keyframes crisis-throb { 50% { transform: scale(1.08); } }
+
+.crisis-timeout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.crisis-timeout .crisis-effects-label { flex: 1 0 100%; font-weight: 700; color: var(--text); }
+.crisis-timeout-text { flex: 1 0 100%; color: var(--text-dim); }
+
+/* Always in reach, however long the answers are. */
+.crisis-foot {
+  position: sticky; bottom: 0; z-index: var(--z-raised); display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px;
+  margin: 0 -20px -20px; padding: 12px 20px max(14px, var(--safe-bottom));
+  background: var(--bg-panel); border-top: 1px solid var(--line);
+}
+.crisis-foot > :only-child { grid-column: 1 / -1; }
+.crisis-later {
+  display: grid; align-content: center; gap: 2px; min-height: 48px; padding: 6px 12px; font: 13px/1.25 var(--font-ui); text-align: center;
+  color: var(--text-dim); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+  transition: border-color var(--dur-fast), transform var(--dur-fast);
+}
+.crisis-later strong { font-size: 15px; color: var(--text); }
+.crisis-later:not(:disabled):hover { border-color: var(--crisis-tone); }
+.crisis-later:not(:disabled):active { transform: scale(.98); }
+.crisis-later:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.crisis-later:disabled { cursor: not-allowed; border-style: dashed; }
+.crisis-later:disabled strong { color: var(--text-dim); }
 
 .crisis-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 20px 20px; }
 .crisis-text { color: var(--text); max-width: 62ch; }
@@ -116,6 +152,24 @@
 .crisis-notice-legendary { --crisis-tone: var(--warn); }
 .crisis-notice-discovery { --crisis-tone: var(--good); }
 .crisis-notice-environment { --crisis-tone: var(--accent); }
+
+/* Small phones: the answers come first, and each one opens up when it is picked. */
+@media (max-width: 480px) {
+  .crisis-head { padding: 12px 14px 8px; }
+  .crisis-body { gap: 8px; padding: 2px 14px 14px; }
+  .crisis-foot { grid-template-columns: 1fr 1fr; margin: 0 -14px -14px; padding: 8px 14px max(8px, var(--safe-bottom)); }
+  .crisis-foot .crisis-primary { min-height: 48px; padding: 6px 8px; font-size: 14px; }
+  .crisis-later { padding: 4px 6px; }
+  .crisis-head h2 { font-size: 19px; }
+  .crisis-choice:has(input):not(.crisis-choice-on) .crisis-effects-sure { display: none; }
+  .crisis-clock svg { width: 60px; height: 60px; }
+  .crisis-clock { font-size: 12px; }
+  .crisis-urgency { margin-bottom: 4px; }
+  .crisis-text { font-size: 14px; line-height: 1.4; }
+  .crisis-choice:has(input) { gap: 4px; padding: 9px 11px; }
+  .crisis-choice:has(input):not(.crisis-choice-on) .crisis-choice-text { display: none; }
+  .crisis-chip { padding: 1px 6px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .crisis-card, .crisis-card *, .crisis-head::after, .crisis-medal { animation: none !important; transition: none !important; }

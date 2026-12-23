@@ -100,4 +100,29 @@ describe('new event kinds', () => {
     expect(await heard(evt('opportunity', { status: 'taken' }, { actor: 'usa', scope: 'you' }))).toBe('deal');
     expect(await heard(evt('opportunity', { status: 'expired' }, world))).toBeUndefined();
   });
+
+  const you = { actor: 'usa', scope: 'you' };
+  const world = { actor: 'world', scope: 'world' };
+
+  it('gives each moment of a grand project its own sound', async () => {
+    const stage = { projectId: 'polar_cable', paid: 2, stages: 4 };
+    expect(await heard(evt('project', { ...stage, status: 'started' }, you))).toBe('stage');
+    expect(await heard(evt('project', { ...stage, status: 'stage' }, you))).toBe('stage');
+    expect(await heard(evt('project', { ...stage, status: 'finished' }, you))).toBe('projectDone');
+    expect(await heard(evt('project', { ...stage, status: 'lost' }, you))).toBe('refusal');
+    expect(await heard(evt('project', { ...stage, status: 'finished' }))).toBe('alert');
+  });
+
+  it('tells a contested zone won from one lost', async () => {
+    expect(await heard(evt('flashpoint', { flashpointId: 'f', status: 'opened' }, world))).toBe('contestOpen');
+    expect(await heard(evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'usa' }, you))).toBe('contestWon');
+    expect(await heard(evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'russia' }, { target: 'usa' }))).toBe('refusal');
+  });
+
+  it('marks a goal reached, and does not sound the alarm for a crisis put off', async () => {
+    expect(await heard(evt('milestone', { milestoneId: 'm' }, you))).toBe('milestone');
+    expect(await heard(evt('crisis', { crisisId: 'c' }, you))).toBe('click');
+    expect(await heard(evt('crisis', { crisisId: 'c' }, world))).toBe('crisis');
+    expect(await heard(evt('crisis_resolved', { choiceId: 'timeout', rolled: false, success: false }, you))).toBe('refusal');
+  });
 });

@@ -6,7 +6,7 @@ import { MINOR_HEADLINES } from './minorTemplates';
 export type NewsKind =
   | 'claim' | 'capture' | 'battle' | 'treaty' | 'deal' | 'sanction' | 'blockade' | 'threat' | 'crisis' | 'answer'
   | 'discovery' | 'weather' | 'world' | 'worse' | 'better' | 'alert' | 'relief' | 'goal' | 'research' | 'build'
-  | 'award' | 'venture' | 'end';
+  | 'award' | 'venture' | 'project' | 'monument' | 'contest' | 'prize' | 'anger' | 'praise' | 'end';
 
 export type HeadlineSet = readonly [saltwind: readonly string[], tick: readonly string[], flag: readonly string[]];
 

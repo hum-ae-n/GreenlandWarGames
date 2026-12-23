@@ -23,6 +23,7 @@
   color: var(--text, #e6eef8);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
+  cursor: pointer;
   animation: fb-toast-in var(--dur, 250ms) cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 
@@ -94,6 +95,32 @@
 .fb-toast-close:focus-visible {
   outline: 2px solid var(--accent, #6cc6ff);
   outline-offset: -2px;
+}
+
+/* Phones: at the top of the map, where no sheet and no order button ever reaches. Same condition as useCompact. */
+@media (max-width: 767px), (max-height: 500px) {
+  .fb-toasts {
+    top: var(--fb-toast-top, 8px);
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+  .fb-toast { animation-name: fb-toast-drop; }
+  .fb-toast-body { padding: 6px 0 7px 10px; }
+  .fb-toast-text { font-size: 13px; }
+}
+
+/* On its side the sheet stands at the right, so the toast keeps to the left. */
+@media (max-height: 500px) {
+  .fb-toasts { right: auto; width: min(360px, 40vw); margin: 0; }
+}
+
+@keyframes fb-toast-drop {
+  from { opacity: 0; transform: translateY(-24px); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes fb-toast-in {

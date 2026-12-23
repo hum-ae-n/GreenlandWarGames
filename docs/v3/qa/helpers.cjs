@@ -2,10 +2,15 @@
 const { chromium } = require('playwright');
 
 const URL = process.env.URL || 'http://localhost:4173';
-const POWERS = { usa: 'United States of America', russia: 'Russian Federation', china: "People's Republic of China", eu: 'European Union' };
+/** The order of the cards on the new-game screen. */
+const POWERS = ['usa', 'russia', 'china', 'eu'];
+const KEYS = { settings: 'arctic_dominion_settings', tutorial: 'arctic_dominion_tutorial_seen', guide: 'arctic_dominion_guide' };
 
-/** A page that writes down everything that goes wrong on it. */
-const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, tutorial = false, init } = {}) => {
+/**
+ * A page that writes down everything that goes wrong on it. `firstVisit` leaves the browser empty, as a new player has it:
+ * the intro then plays in full and the guide is on. Otherwise both are off.
+ */
+const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, firstVisit = false, init } = {}) => {
   // The default autoplay policy is what players get, so no audio flags here.
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height } });
@@ -21,19 +26,25 @@ const open = async ({ width = 1366, height = 768, instant = true, speed = instan
     requests.push(r.url());
     if (/^https?:/.test(r.url()) && !r.url().startsWith(URL)) problems.push(`request to another site: ${r.url()}`);
   });
-  await page.addInitScript(({ speed, tutorial }) => {
-    if (speed && !localStorage.getItem('arctic_dominion_settings'))
-      localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed, confirmEndTurn: false }));
-    if (!tutorial) localStorage.setItem('arctic_dominion_tutorial_seen', 'true');
-  }, { speed, tutorial });
+  if (!firstVisit) await page.addInitScript(({ speed, KEYS }) => {
+    if (!localStorage.getItem(KEYS.settings))
+      localStorage.setItem(KEYS.settings, JSON.stringify(speed ? { speed, confirmEndTurn: false, intro: 'off' } : { intro: 'off' }));
+    localStorage.setItem(KEYS.tutorial, 'true');
+    if (!localStorage.getItem(KEYS.guide)) localStorage.setItem(KEYS.guide, JSON.stringify({ seen: true, tips: [], progress: null }));
+  }, { speed, KEYS });
   if (init) await init(page);
   await page.goto(URL);
   return { browser, page, problems, requests };
 };
 
-const start = async (page, faction = 'usa') => {
-  await page.locator('button.power', { hasText: POWERS[faction] }).click();
-  await page.locator('.shell').waitFor();
+/** Title, new game, match. `difficulty` is 'Observer', 'Diplomat' or 'Commander'. */
+const start = async (page, faction = 'usa', { difficulty, guided } = {}) => {
+  await page.locator('.title-item--main:not(.title-item--continue)').click();
+  await page.locator('.pick-start').first().waitFor();
+  if (difficulty) await page.locator('.pick-levels label', { hasText: difficulty }).click();
+  if (guided !== undefined) await page.locator('.pick-guide input').setChecked(guided);
+  await page.locator('.pick-start').nth(POWERS.indexOf(faction)).click();
+  await page.locator('.shell').waitFor({ timeout: 40000 });
 };
 
 const turnOf = page => page.locator('.topbar__date').innerText().then(t => Number(/Turn (\d+)/.exec(t)[1]));
@@ -55,6 +66,7 @@ const clearDialogs = async (page, problems) => {
       dialog.locator('button.crisis-primary:enabled'),
       dialog.locator('label.crisis-choice'),
       dialog.locator('.battle-continue'),
+      dialog.locator('.gp-finale .ui-btn'),
       dialog.locator('.leader .ui-btn'),
       dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }),
       dialog.locator('.dlg__close'),
@@ -96,9 +108,9 @@ const saved = page => page.evaluate(() => {
   return key ? JSON.parse(localStorage.getItem(key)).session : null;
 });
 
-const resume = async page => {
-  await page.reload();
-  await page.getByRole('button', { name: 'Continue your match' }).click();
+const resume = async (page, { reload = true } = {}) => {
+  if (reload) await page.reload();
+  await page.locator('.title-item--continue').click();
   await page.locator('.shell').waitFor();
 };
 

@@ -329,20 +329,128 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   ],
   venture: [
     [
-      '{who} takes a chance: {what}',
-      'Offer accepted: {what}',
-      '{what}: {who} says yes',
-      'What {who} gets out of it: {what}',
+      '{who} makes its choice on {topic}',
+      'What we know about {who} and {topic}',
+      '{who} steps in over {topic}; locals want details',
+      'Quiet decision, loud questions: {who} and {topic}',
     ],
     [
-      'QUICK HANDS! {who} snaps up {what}',
-      'Blink and you missed it: {what}',
-      'First come, first served: {who} and {what}',
+      'QUICK HANDS! {who} jumps on {topic}',
+      'Blink and you missed it: {who} moves on {topic}',
+      'Who cashes in on {topic}? {who}, we hear',
     ],
     [
-      '{who} seizes the moment: {what}',
-      'Foresight pays: {what}',
-      'Another good idea from {who}: {what}',
+      '{who} settles {topic} with a steady hand',
+      'A wise word from {who} on {topic}',
+      'Trust {who} to take care of {topic}',
+    ],
+  ],
+  project: [
+    [
+      'Work moves ahead on the {what}: {who} has paid {result}',
+      'Cranes in the snow: {who} builds at the {what}',
+      '{who} puts its name to the {what}. Can it finish?',
+      'Neighbours watch {who} work on the {what}',
+    ],
+    [
+      'BIG CONCRETE! {who} pours money into the {what}',
+      '{who} doubles down on the {what}: {result} paid',
+      'The race for the {what} is ON. {who} is paying',
+    ],
+    [
+      '{who} builds the future: {result} of the {what}',
+      'On time and on budget: {who} and its {what}',
+      'Workers sing as {who} advances the {what}',
+    ],
+  ],
+  monument: [
+    [
+      '{who} now owns the {what} at {zone}',
+      'The {what} is finished. {who} was first',
+      'After years of drawings: {who} opens the {what}',
+      'What the {what} in {zone} means for coastal towns',
+    ],
+    [
+      'JACKPOT: {who} wins the race for the {what}',
+      'First past the post! The {what} belongs to {who}',
+      'Everyone else can go home: {who} has the {what}',
+    ],
+    [
+      '{who} gives the world the {what}',
+      'A wonder rises in {zone}, thanks to {who}',
+      'Generations will thank {who} for the {what}',
+    ],
+  ],
+  contest: [
+    [
+      'Several powers want {zone}, and there is a deadline',
+      'All eyes on {zone} as rivals gather',
+      'Who will prevail in {zone}? The clock is running',
+      '{zone} did not ask to be this popular',
+    ],
+    [
+      'PLACE YOUR BETS: the scramble for {zone} is on',
+      'Prize money on the ice! Everybody wants {zone}',
+      '{zone} is the hottest square on the board',
+    ],
+    [
+      'Destiny calls at {zone}',
+      '{zone} awaits its rightful guardian',
+      'May the finest flag fly over {zone}',
+    ],
+  ],
+  prize: [
+    [
+      '{who} comes out ahead in {zone}',
+      'The contest for {zone} is over: {who} wins',
+      '{zone} decided. Losing sides ask for a recount, {who} does not',
+      'How {who} won {zone}, day by day',
+    ],
+    [
+      'WINNER! {who} scoops the prize at {zone}',
+      '{who} cleans up at {zone}. The rest pay for the drinks',
+      'Cash in your slips: {who} takes the {zone} pot',
+    ],
+    [
+      '{who} prevails at {zone}, as foretold',
+      'Fair play rewarded: {who} wins {zone}',
+      'A deserved triumph for {who} in {zone}',
+    ],
+  ],
+  anger: [
+    [
+      '{who} protests against {target}',
+      'Sharp words from {who} for {target}',
+      '{who} summons the ambassador of {target}',
+      'Relations sour: {who} is unhappy with {target}',
+    ],
+    [
+      '{who} is FUMING, and {target} is the reason',
+      'Grudge alert: {who} against {target}',
+      'Somebody hide the crockery: {who} is angry with {target}',
+    ],
+    [
+      '{who} expects better manners from {target}',
+      'The patience of {who} with {target} has limits',
+      '{who} will remember what {target} did',
+    ],
+  ],
+  praise: [
+    [
+      'Warm words from {who} for {target}',
+      '{who} thanks {target}. Diplomats look surprised',
+      'A rare thaw: {who} speaks well of {target}',
+      '{who} and {target} find something to agree on',
+    ],
+    [
+      'Aww! {who} loves {target} today',
+      'Friendship rally: {who} cheers {target}',
+      '{target} is in the good books of {who}. For now',
+    ],
+    [
+      '{who} salutes the good sense of {target}',
+      '{target} earns the respect of {who}',
+      'Flowers for {target}, with regards from {who}',
     ],
   ],
   end: [

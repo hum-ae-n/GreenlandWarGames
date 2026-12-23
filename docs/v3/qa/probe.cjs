@@ -2,7 +2,7 @@
 const { open, start, turnOf, isOver, clearDialogs, selectZone } = require('./helpers.cjs');
 const out = process.argv[2] || 'docs/v3/qa/round-1';
 const log = (...a) => console.log(...a);
-const cont = async page => { await page.reload(); await page.getByRole('button', { name: /Continue your match/ }).click(); await page.locator('.shell, .ending').first().waitFor(); };
+const cont = async page => { await page.reload(); await page.locator('.title-item--continue').click(); await page.locator('.shell, .ending').first().waitFor(); };
 const probe = async (name, opts, run) => {
   const s = await open(opts);
   try { await run(s.page, s.problems); } catch (e) { log(name, 'ERR', e.message.split('\n')[0]); }

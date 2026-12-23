@@ -11,7 +11,7 @@ import type { PlaybackControls } from '../../app/usePlayback';
 import { createInitialGameState } from '../../game/state';
 import { updateSettings, useSettings } from '../settings/settingsStore';
 import { LivingMap } from './index';
-import type { MapEffect, MapHandle, ThreatMark } from './index';
+import type { LivingMapProps, MapEffect, MapHandle } from './index';
 import type { RichEffect } from './effects';
 import '../../ui/tokens.css';
 import '../../App.css';
@@ -50,6 +50,19 @@ const EFFECTS: Record<string, RichEffect> = {
   income: { kind: 'income', zoneIds: ['alaska', 'beaufort_us', 'bering_us'], text: '+61 economy, +15 influence', faction: 'usa' },
   ice: { kind: 'wide', picture: 'ice', rising: false },
   storm: { kind: 'wide', picture: 'storm', rising: false },
+  siteStage: { kind: 'project', zoneId: 'beaufort_us', faction: 'usa', paid: 2, stages: 3, status: 'stage' },
+  siteDone: { kind: 'project', zoneId: 'beaufort_us', faction: 'usa', paid: 3, stages: 3, status: 'finished' },
+  prizeOpen: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: null, status: 'opened' },
+  prizeLead: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: 'russia', status: 'lead' },
+  prizeWon: { kind: 'flashpoint', zoneId: 'high_arctic_east', faction: 'usa', status: 'settled' },
+  muster: {
+    kind: 'muster', zoneId: 'chukchi_ru', faction: 'usa', defender: 'russia', operation: 'invasion',
+    routes: [{ path: ['alaska', 'bering_us', 'chukchi_ru'], units: ['surface_fleet', 'ground_forces'] }, { path: ['nsr_east', 'chukchi_ru'], units: ['aircraft'] }],
+  },
+  musterBlockade: {
+    kind: 'muster', zoneId: 'fram_strait', faction: 'norway', defender: 'russia', operation: 'blockade',
+    routes: [{ path: ['svalbard', 'fram_strait'], units: ['surface_fleet', 'submarine', 'icebreaker_combat'] }],
+  },
   nuclear: { kind: 'wide', picture: 'nuclear', rising: true },
 };
 
@@ -77,9 +90,20 @@ const demoTurn = (): GameEvt[] => [
   evt<'income'>(10, { kind: 'income', actor: 'usa', title: 'Income: +61 economy, +15 influence', data: { delta: {} } }),
 ];
 
-const marks: { claimable?: string[]; threatened?: ThreatMark[] } = query.has('marks') ? {
+const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'projects' | 'flashpoints'> = query.has('marks') ? {
   claimable: ['north_pole', 'high_arctic_west'],
   threatened: [{ zoneId: 'alaska', by: 'russia', level: 'danger' }, { zoneId: 'beaufort_us', by: 'canada', level: 'watch' }],
+  intents: [
+    { by: 'russia', kind: 'strike', zoneId: 'svalbard', exact: true }, { by: 'china', kind: 'court', zoneId: 'nsr_central', exact: false },
+    { by: 'canada', kind: 'project', zoneId: 'nwp_west', exact: true }, { by: 'denmark', kind: 'fortify', zoneId: 'greenland_south', exact: false },
+    { by: 'eu', kind: 'contest', zoneId: 'iceland', exact: false },
+  ],
+  projects: [
+    { projectId: 'a', zoneId: 'kara', faction: 'russia', paid: 1, stages: 3, finished: false },
+    { projectId: 'b', zoneId: 'beaufort_us', faction: 'usa', paid: 2, stages: 3, finished: false },
+    { projectId: 'c', zoneId: 'norwegian_sea', faction: 'norway', paid: 3, stages: 3, finished: true },
+  ],
+  flashpoints: [{ zoneId: 'high_arctic_east', leader: 'russia', turnsLeft: 3 }, { zoneId: 'giuk_gap', leader: null, turnsLeft: 1 }],
 } : {};
 
 const Bench = () => {

@@ -115,6 +115,11 @@
 .mil-scout small { font-size: 14px; font-weight: 400; color: var(--text-dim); }
 
 .mil-confirm { position: sticky; bottom: 0; display: grid; gap: 6px; padding: 8px 0; background: linear-gradient(transparent, var(--bg-panel) 14px); box-shadow: 0 24px 0 var(--bg-panel); }
+.mil-confirm-sheet { z-index: 2; gap: 8px; margin-inline: -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg-raised); border-top: 1px solid var(--accent); box-shadow: 0 24px 0 var(--bg-raised), 0 -10px 24px rgba(3, 8, 16, .5); }
+.mil-confirm-sheet .mil-stance { min-height: 58px; background: var(--bg-panel); }
+.mil-confirm-sheet .mil-stance-loss { font-size: 12px; }
+.mil-confirm .mil-chance { display: flex; align-items: baseline; justify-content: space-between; color: var(--text); }
+.mil-chance b { font: 800 20px/1 var(--font-mono); }
 .mil-confirm p, .mil-why { font-size: 14px; color: var(--warn); }
 .mil-go { min-height: 46px; padding: 0 16px; font-weight: 700 !important; color: var(--bg-deep) !important; background: var(--accent); border: 0; border-radius: var(--radius); transition: transform var(--dur-fast), filter var(--dur-fast); }
 .mil-go small { display: block; font-size: 14px; font-weight: 500; }

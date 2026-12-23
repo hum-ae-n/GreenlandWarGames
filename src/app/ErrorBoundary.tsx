@@ -1,8 +1,10 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { hasAutosave, loadAutosave } from '../features/save/saveStore';
-import { loadSession, quit } from './store';
 import './ErrorBoundary.css';
+
+// The store holds every rule of the game, so it is fetched only when something needs repair.
+const importStore = () => import('./store');
 
 interface State {
   error: Error | null;
@@ -21,11 +23,17 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     console.error('The game stopped:', error, info.componentStack);
   }
 
+  private repair(run: (store: Awaited<ReturnType<typeof importStore>>) => void): void {
+    importStore().then(store => {
+      run(store);
+      this.setState({ error: null, message: null });
+    }).catch(() => this.setState({ message: 'The game could not be loaded. Check your connection and reload the page.' }));
+  }
+
   private resume = (): void => {
     const result = loadAutosave();
     if (result.status === 'ok') {
-      loadSession(result.session);
-      this.setState({ error: null, message: null });
+      this.repair(store => store.loadSession(result.session));
     } else {
       this.setState({
         message: result.status === 'none' ? 'There is no saved match to resume.' : result.message,
@@ -34,8 +42,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   };
 
   private newGame = (): void => {
-    quit();
-    this.setState({ error: null, message: null });
+    this.repair(store => store.quit());
   };
 
   render(): ReactNode {

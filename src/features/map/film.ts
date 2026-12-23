@@ -30,6 +30,8 @@ export interface FilmView {
   /** News that has no place on the map. */
   news: NewsCard | null;
   fast: boolean;
+  /** The picture closes: a battle opens as a scene of its own next. */
+  cut?: boolean;
 }
 
 let view: FilmView | null = null;

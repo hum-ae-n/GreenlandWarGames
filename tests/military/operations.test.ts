@@ -24,6 +24,8 @@ const heat = (state: GameState, a: FactionId, b: FactionId): number => {
 const invasionReady = (seed = 1): { state: GameState; unitIds: string[] } => {
   const state = emptyGame('usa', seed);
   setZoneController(state, 'high_arctic_east', 'usa');
+  // Homelands have tests of their own, so the reserves here are used up.
+  state.homeReserves = { laptev: 0 };
   const types: UnitType[] = ['ground_forces', 'surface_fleet', 'aircraft', 'submarine'];
   const unitIds = types.map(t => addUnit(state, 'usa', t, 'high_arctic_east').id);
   return { state, unitIds };
@@ -193,12 +195,9 @@ describe('invasion (ISS-025, ISS-038, ISS-092)', () => {
     const unitIds = suggestForce(state, 'usa', 'invasion', 'chukchi_ru');
     const check = checkOperation(state, 'usa', { operation: 'invasion', unitIds, zoneId: 'chukchi_ru' });
     expect(check.ok).toBe(true);
-    const pair = checkOperation(state, 'usa', {
-      operation: 'invasion', zoneId: 'chukchi_ru',
-      unitIds: state.militaryUnits.filter(u => u.owner === 'usa' && u.location === 'alaska' && u.type !== 'aircraft').map(u => u.id),
-    });
-    expect(pair.odds).toBeGreaterThan(20);
-    expect(pair.odds).toBeLessThan(90);
+    // A homeland: everything in reach gives an even chance at best. See tests/rivals/homeland.test.ts.
+    expect(check.odds).toBeGreaterThan(20);
+    expect(check.odds).toBeLessThanOrEqual(60);
   });
 
   it('works through the player\'s command and leaves the old session alone', () => {
@@ -278,7 +277,7 @@ describe('charges (ISS-032, ISS-033)', () => {
 describe('garrisons and odds (ISS-144, ISS-066, ISS-035)', () => {
   it('counts the garrison, so an empty zone is not free and fortifying helps', () => {
     const { state, unitIds } = invasionReady();
-    const order = { operation: 'invasion' as const, unitIds: unitIds.slice(0, 2), zoneId: 'laptev' };
+    const order = { operation: 'invasion' as const, unitIds, zoneId: 'laptev' };
     const normal = checkOperation(state, 'usa', order);
     state.zones.laptev.militaryPresence.russia = 14;
     const fortified = checkOperation(state, 'usa', order);

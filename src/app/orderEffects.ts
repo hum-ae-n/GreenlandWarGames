@@ -28,6 +28,10 @@ const effectOf = (evt: GameEvt): MapEffect | null => {
       const names: Record<string, string> = ZONE_ACTION_NAMES;
       return { kind: 'float', zoneId, text: gained || names[evt.data.actionId] || 'Done', tone: gained ? 'good' : 'neutral' };
     }
+    case 'project':
+      return zoneId
+        ? { kind: 'project', zoneId, faction, paid: evt.data.paid, stages: evt.data.stages, status: evt.data.status }
+        : null;
     case 'intel':
       return zoneId ? { kind: 'float', zoneId, text: 'Report received', tone: 'neutral' } : null;
     default:

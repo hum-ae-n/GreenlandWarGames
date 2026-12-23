@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
+import { TONE_MOODS, aboutLine } from '../../app/leaderLines';
+import type { LeaderLine as Line } from '../../app/moments';
 import { FactionIcon, LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
-import type { FactionIconId, LeaderId } from '../../components/PixelArt';
+import type { FactionIconId } from '../../components/PixelArt';
 import type { BattleReport } from '../../game/events';
 import type { GameSession } from '../../game/session';
 import type { FactionId } from '../../types/game';
@@ -70,7 +72,7 @@ export const Powers = ({ session, places, moves }: { session: GameSession; place
             <span className="powers__copy">
               <strong>{game.factions[row.faction].shortName}{me && ' (you)'}</strong>
               {move && (
-                <span>{move.text}{move.more > 0 && <em> and {move.more} more</em>}</span>
+                <span>{move.text}.{move.more > 0 && <em> And {move.more} more.</em>}</span>
               )}
             </span>
             <b className="powers__points">{row.points}<span className="briefing__sr"> points</span></b>
@@ -104,19 +106,22 @@ const MAX_NOTES = 3;
 /** One line each. The log has the numbers. */
 export const Notes = ({ notes }: { notes: Note[] }) => (
   <ul className="notes">
-    {notes.slice(0, MAX_NOTES).map(({ id, icon, title }) => (
-      <li key={id}><Icon name={icon} size={16} />{title}</li>
+    {notes.slice(0, MAX_NOTES).map(({ id, icon, title, text }) => (
+      <li key={id}><Icon name={icon} size={16} /><span>{title}{text && <em>{text}</em>}</span></li>
     ))}
     {notes.length > MAX_NOTES && <li className="notes__more">{notes.length - MAX_NOTES} more in the log</li>}
   </ul>
 );
 
-export const LeaderLine = ({ leaderId, message }: { leaderId: LeaderId; message: string }) => (
-  <figure className="line">
-    <PixelPortrait leader={leaderId} size={56} />
-    <div>
-      <figcaption>{LEADER_NAMES[leaderId]}</figcaption>
-      <blockquote>{message}</blockquote>
-    </div>
-  </figure>
-);
+export const LeaderLine = ({ leaderId, message, tone }: Line) => {
+  const about = aboutLine(message);
+  return (
+    <figure className="line">
+      <PixelPortrait leader={leaderId} size={56} mood={TONE_MOODS[tone]} />
+      <div>
+        <figcaption>{LEADER_NAMES[leaderId]}{about && <small>{about}</small>}</figcaption>
+        <blockquote>{message}</blockquote>
+      </div>
+    </figure>
+  );
+};

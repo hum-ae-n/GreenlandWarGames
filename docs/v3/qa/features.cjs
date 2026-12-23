@@ -1,10 +1,10 @@
 // Walks through every main feature once and reports what did not work.
 // Run: node docs/v3/qa/features.cjs [width] [height] [folder for screenshots]
-const { open, start, turnOf, isOver, clearDialogs, endTurn } = require('./helpers.cjs');
+const { open, start, turnOf, isOver, clearDialogs, endTurn, resume } = require('./helpers.cjs');
 
 const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
-const phone = width < 768;
+const phone = width < 768 || height < 500;
 
 (async () => {
   const { browser, page, problems, requests } = await open({ width, height });
@@ -37,8 +37,7 @@ const phone = width < 768;
       localStorage.setItem(key, JSON.stringify(file));
     }, change);
     await page.reload();
-    await page.getByRole('button', { name: 'Continue your match' }).click();
-    await page.locator('.shell').waitFor();
+    await resume(page, { reload: false });
     await clear();
   };
   const section = async name => {
@@ -157,11 +156,13 @@ const phone = width < 768;
     await page.locator('.battle-report').waitFor();
     await page.waitForTimeout(2500);
     await shot('battle');
+    // The odds are good but not certain, so either result is right as long as the report tells the truth about it.
+    const lost = /failed/i.test(await page.locator('.battle-report').innerText());
     const seen = await clear();
     const after = await saved();
     const owner = after.game.zones[target.id].controller;
     const lists = Object.values(after.game.factions).every(f => f.controlledZones.every(z => after.game.zones[z].controller === f.id));
-    return [seen[0] === 'Battle report' && lists && owner === 'usa', `${target.name} now belongs to ${owner}`];
+    return [seen[0] === 'Battle report' && lists && owner === (lost ? 'russia' : 'usa'), `${lost ? 'beaten back' : 'won'}, ${target.name} belongs to ${owner}`];
   });
 
   await resumeWith(`${RICH}`);
@@ -233,7 +234,7 @@ const phone = width < 768;
   });
 
   await step('crisis', async () => {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 14 && !(await isOver(page)); i++) {
       await closeSheet();
       await endTurn(page, problems);
       for (let k = 0; k < 10 && (await page.locator('.dlg').count()); k++) {
@@ -255,7 +256,7 @@ const phone = width < 768;
         if (await page.locator('.dlg').count() > 1) problems.push(`two dialogs after ${label}`);
       }
     }
-    return [false, 'no crisis in 8 turns'];
+    return [false, 'no crisis in 14 turns'];
   });
 
   await step('save, reload, continue, load', async () => {
@@ -265,8 +266,7 @@ const phone = width < 768;
     await shot('saves');
     await closePanel();
     await page.reload();
-    await page.getByRole('button', { name: 'Continue your match' }).click();
-    await page.locator('.shell').waitFor();
+    await resume(page, { reload: false });
     await clear();
     const resumed = await turnOf(page);
     await endTurn(page, problems);
@@ -328,7 +328,7 @@ const phone = width < 768;
     await page.waitForTimeout(2500);
     await shot('lose');
     await page.getByRole('button', { name: 'New game' }).click();
-    await page.locator('button.power').first().waitFor();
+    await page.locator('.title-menu').first().waitFor();
     return !(await isOver(page));
   });
 

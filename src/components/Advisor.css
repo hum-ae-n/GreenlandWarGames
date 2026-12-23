@@ -45,6 +45,16 @@
   font-size: var(--text-xs);
 }
 
+.advisor__head span { min-width: 0; }
+
+/* Closed, the title gives way to the first line of the advice. */
+.advisor__head[aria-expanded='false'] small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .advisor__head > svg:last-child {
   color: var(--tone);
 }

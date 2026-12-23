@@ -67,6 +67,21 @@ military brinkmanship.
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+### Before the match
+- **Animated title and intro**, drawn in code and different for each power
+- **Three difficulty levels**, with everything they change written on the screen
+- **Guided first turns** on the real map: skip them or replay them at any time
+
+### Rivals with faces
+- **Agendas**: every rival has a public plan and a secret one. Two intelligence reports reveal the secret
+- **Memory**: rivals remember favours and slights, and answer them in words and deeds
+- **Next moves** shown on the map, and a file on every power
+
+### Things to play for
+- **7 grand projects**, paid in stages. The first power to finish one owns it
+- **Contested zones** with a date and a prize
+- **Three goals** always open, and a race view that compares every power's way to win
+
 ### The turn
 - **20 turns**, from summer 2030 to winter 2039, with 3 action points each
 - **End Turn plays as a film**: the camera follows each rival's move, battle and claim on the map. Step through it, speed it up or skip it
@@ -96,7 +111,7 @@ military brinkmanship.
 - **Honest odds**: every order shows its chance, likely losses and the reasons before you commit
 - **Three stances**: cautious, standard and all-out trade losses against odds
 - **Fog**: forces you cannot see are given as a range until you scout them
-- A staged battle report for every fight of yours
+- A short battle scene and a report for every fight of yours
 
 ### Comfort
 - Works on phones, tablets and desktops
@@ -111,7 +126,7 @@ military brinkmanship.
 ```
 ╔═══════════════════════════════════════════════════════════════════════════╗
 ║                                                                           ║
-║    [1] SELECT FACTION     Choose your superpower or regional player       ║
+║    [1] START A MATCH      Choose a power, a difficulty and the guide      ║
 ║                                                                           ║
 ║    [2] MANAGE RESOURCES   Balance economy, influence, and military        ║
 ║                                                                           ║
@@ -286,17 +301,23 @@ GreenlandWarGames/
 ├── src/
 │   ├── app/            # Screens, layout, store, dialogs, turn playback, 3D parts
 │   ├── audio/          # Procedural music and sound effects
-│   ├── components/     # Panels, dialogs, portraits, title and end screens
+│   ├── components/     # Panels, dialogs, portraits, end screen
 │   ├── data/           # Factions and zones
 │   ├── features/
 │   │   ├── briefing/      # The account of a finished turn
 │   │   ├── feedback/      # Toasts and the turn log
+│   │   ├── goals/         # Goal tray and victory race
+│   │   ├── guide/         # The guided first turns
+│   │   ├── intro/         # The scene before a match
 │   │   ├── juice/         # Counting numbers, bursts and shake
+│   │   ├── leaders/       # The file on each power
 │   │   ├── map/           # The animated 2D polar map and the turn director
 │   │   ├── news/          # Outlets, headlines, ticker and front page
 │   │   ├── opportunities/ # Time-limited offers
+│   │   ├── projects/      # Grand projects and contested zones
 │   │   ├── save/          # Autosave and save slots
 │   │   ├── settings/      # Comfort and sound settings
+│   │   ├── title/         # Title screen and new game
 │   │   └── zone/          # Zone orders, previews and the battle stage
 │   ├── game/           # Rules only: no React, no browser. Commands, turns, rivals, victory
 │   ├── types/          # Shared types

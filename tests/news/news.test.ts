@@ -5,6 +5,7 @@ import type { GameSession } from '../../src/game/session';
 import { dateOf, dateText, lastFinishedTurn, openingState } from '../../src/features/news/calendar';
 import { buildEdition, editionFor, placesFor } from '../../src/features/news/edition';
 import type { Edition, Story } from '../../src/features/news/edition';
+import { isOfferTitle } from '../../src/features/news/offers';
 import { OUTLET_ORDER } from '../../src/features/news/outlets';
 import { HEADLINES, SECOND_LOOK } from '../../src/features/news/templates';
 import type { NewsKind } from '../../src/features/news/templates';
@@ -61,6 +62,36 @@ describe('what gets printed', () => {
     expect(told(edition(hidden))).toEqual([]);
   });
 
+  it('speaks of an offer by what it is about, never by its title', () => {
+    const titles: string[] = [];
+    for (const faction of POWERS) for (const seed of [1, 2, 3]) play(faction, seed, {
+      active: false,
+      onTurn: (_, after) => titles.push(...(after.game.opportunities ?? []).map(o => o.title)),
+    });
+    const offers = [...new Set(titles)];
+    expect(offers.length).toBeGreaterThan(15);
+    for (const title of offers) {
+      expect(isOfferTitle(title), title).toBe(true);
+      const page = edition([evt('opportunity', { opportunityId: 'o', status: 'taken' }, { actor: 'usa', scope: 'you', title: `${title}: take it` })]);
+      expect(page.lead!.kind).toBe('venture');
+      told(page).forEach(s => {
+        expect(s.headline.toLowerCase()).not.toContain(title.toLowerCase());
+        expect(s.headline).not.toMatch(/quiet arrangement|: take it|[{}]/);
+      });
+    }
+  });
+
+  it('prints projects, contests and what the rivals think of the player', () => {
+    const kindOf = (e: GameEvt) => edition([e]).lead?.kind ?? null;
+    const project = (status: EventData['project']['status']) => evt('project', { projectId: 'sensor_net', status, paid: 1, stages: 3 });
+    expect((['started', 'stage', 'finished', 'lost'] as const).map(status => kindOf(project(status)))).toEqual(['project', 'project', 'monument', null]);
+    expect(kindOf(evt('flashpoint', { flashpointId: 'f', status: 'opened' }, { actor: 'world' }))).toBe('contest');
+    expect(kindOf(evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'russia' }))).toBe('prize');
+    expect(kindOf(evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: null }, { actor: 'world' }))).toBeNull();
+    expect(kindOf(evt('reaction', { by: 'russia', mood: 'angry', cause: 'x' }, { target: 'usa' }))).toBe('anger');
+    expect(kindOf(evt('reaction', { by: 'russia', mood: 'pleased', cause: 'x' }, { target: 'usa' }))).toBe('praise');
+  });
+
   it('tells a battle and the capture that follows as one story', () => {
     const captured = { attacker: 'russia', defender: 'usa', success: true, captured: true } as EventData['battle'];
     const page = edition([
@@ -114,8 +145,12 @@ describe.each(POWERS)('a full match as %s', faction => {
     const { session } = matches[0];
     const cut: GameSession = { ...session, game: { ...session.game, log: session.game.log!.filter(e => e.turn > 3) } };
     const filled = { ...cut, game: { ...cut.game, log: Array.from({ length: 500 }, (_, i) => cut.game.log![i % cut.game.log!.length]) } };
-    const { notable } = session.game.turnHistory!.find(r => r.turn === 2)!;
+    const record = filled.game.turnHistory!.find(r => r.turn === 2)!;
+    const { notable } = record;
     expect(told(editionFor(filled, 2)).map(s => s.headline)).toEqual(notable);
+    // An offer the player took is on the record too, and stays off the page.
+    const withOffer = { ...filled, game: { ...filled.game, turnHistory: [{ ...record, notable: [...notable, 'Miners want Kara Sea: sell the licence'] }] } };
+    expect(told(editionFor(withOffer, 2)).map(s => s.headline)).toEqual(notable);
   });
 });
 

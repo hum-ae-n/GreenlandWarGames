@@ -1,6 +1,7 @@
 // What happens in the Arctic without anyone ordering it.
 import type { FactionId, GameState, Resources, TensionLevel } from '../types/game';
 import { deltaParts, joinList, shortName, signed } from './commands/effects';
+import { eventSeverity } from './difficulty';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { offCooldown, startCooldown } from './history';
@@ -269,6 +270,10 @@ const SCRIPTED_EVENTS: Readonly<Record<number, WorldEvent>> = {
   },
 };
 
+/** Difficulty changes what a bad event takes from the player, never what a good one gives. */
+const sizedLoss = (delta: Partial<Resources>, severity: number): Partial<Resources> =>
+  Object.fromEntries(Object.entries(delta).map(([key, n]) => [key, n < 0 ? -Math.max(1, Math.round(-n * severity)) : n]));
+
 const applyWorldEvent = (state: GameState, event: WorldEvent): void => {
   const effects = typeof event.effects === 'function' ? event.effects(state) : event.effects;
   const parts: string[] = [];
@@ -278,7 +283,8 @@ const applyWorldEvent = (state: GameState, event: WorldEvent): void => {
     const now = Math.round(state.globalIceExtent);
     if (state.globalIceExtent !== before) parts.push(`Arctic ice ${effects.iceMelt > 0 ? 'falls' : 'recovers'} to ${now}%`);
   }
-  (Object.entries(effects.factions ?? {}) as [FactionId, Partial<Resources>][]).forEach(([id, delta]) => {
+  (Object.entries(effects.factions ?? {}) as [FactionId, Partial<Resources>][]).forEach(([id, plain]) => {
+    const delta = id === state.playerFaction ? sizedLoss(plain, eventSeverity(state)) : plain;
     const before = { ...state.factions[id].resources };
     addResources(state, id, delta);
     const after = state.factions[id].resources;

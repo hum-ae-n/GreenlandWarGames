@@ -3,13 +3,14 @@ import { drainEvents, emit } from '../events';
 import type { ActionCost } from '../rules';
 import { canPay } from '../rules';
 import type { CommandPreview, CommandResult, GameCommand, GameSession } from '../session';
-import { checkOpportunity, takeOpportunity } from '../opportunities';
+import { checkOpportunity, dropOvertaken, takeOpportunity } from '../opportunities';
 import {
   checkBuild, checkMove, checkOperation, performBuild, performMove, performOperation,
 } from '../operations';
 import { cancelResearch, startResearch, TECH_TREE } from '../technology';
 import { resolveTurn } from '../turns';
-import { applyCrisisChoice } from './crisis';
+import { fundProject, grandProjectCost, checkFunding } from '../grandProjects';
+import { applyCrisisChoice, checkDeferral, crisisPending, deferCrisis } from './crisis';
 import { resolveNuclear } from './nuclear';
 import { settleMatch } from '../victory';
 import { checkZoneAction, performZoneAction } from '../zoneActions';
@@ -137,10 +138,23 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
     check: ({ game }, c) => checkOpportunity(game, c.opportunityId, c.optionId),
     perform: ({ game }, c) => takeOpportunity(game, c.opportunityId, c.optionId),
   },
+  fund_project: {
+    check: ({ game }, c) => ({
+      cost: grandProjectCost(game, game.playerFaction, c.projectId),
+      ...checkFunding(game, game.playerFaction, c.projectId),
+    }),
+    perform: ({ game }, c) => {
+      fundProject(game, game.playerFaction, c.projectId);
+    },
+  },
+  defer_crisis: {
+    check: ({ game }) => checkDeferral(game),
+    perform: ({ game }) => deferCrisis(game),
+  },
   end_turn: {
     check: ({ game }) => {
       if (game.nuclearPrompt) return refuse(FREE, 'Decide on the nuclear alert first.');
-      if (game.activeCrisis) return refuse(FREE, `Answer the crisis first: ${game.activeCrisis.title}.`);
+      if (crisisPending(game)) return refuse(FREE, `Answer the crisis first: ${game.activeCrisis!.title}.`);
       return allowed;
     },
     perform: session => resolveTurn(session),
@@ -168,6 +182,7 @@ export const runCommand = (session: GameSession, command: GameCommand): CommandR
     applyCommandReputation(next.game, next.game.eventQueue ?? []);
     // A government that spends its last support falls now, not when the turn ends.
     settleMatch(next.game);
+    dropOvertaken(next.game);
   }
   return { session: next, ok: true, events: drainEvents(next.game) };
 };

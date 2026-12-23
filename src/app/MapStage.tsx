@@ -1,6 +1,8 @@
-import { Suspense, forwardRef, useEffect, useRef, useState } from 'react';
+import { Suspense, forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { flashpointMarks, intentMarks, projectMarks } from '../features/map/objectiveMarks';
 import type { MapHandle } from '../features/map/types';
+import { useBattlePending } from './usePlayback';
 import type { GameSession } from '../game/session';
 import type { Threat } from '../game/threats';
 import { Icon } from '../ui/Icon';
@@ -58,6 +60,14 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   const open = !!zone && showZoneBar;
   const folded = size === 'folded';
   const beside = useSideOrders();
+  const { game } = session;
+  // The 3D view plays no film. It stays as it was until the player has seen the battle.
+  const held = useRef(game);
+  if (!useBattlePending()) held.current = game;
+  const objectives = useMemo(
+    () => ({ intents: intentMarks(game), projects: projectMarks(game), flashpoints: flashpointMarks(game) }),
+    [game],
+  );
 
   const drag = useDragHandle(bar, direction => {
     if (direction === 'up') setSize(folded ? 'half' : 'full');
@@ -99,6 +109,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
         validTargets={validTargets}
         claimable={claimable}
         threatened={threatened}
+        {...objectives}
       />
     </MapErrorBoundary>
   );
@@ -124,7 +135,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
       {ticker && <div className="stage__ticker">{ticker}</div>}
 
       <div className="stage__field">
-        <div className="stage__map">
+        <div className="stage__map" data-guide="map">
           {view === '2d' ? flatMap : (
             <MapErrorBoundary
               fallback={flatMap}
@@ -134,7 +145,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
               }}
             >
               <Suspense fallback={<div className="stage__notice" role="status">Loading the 3D view…</div>}>
-                <ArcticMap3D gameState={session.game} selectedZone={selectedZone} onZoneSelect={onZoneSelect} />
+                <ArcticMap3D gameState={held.current} selectedZone={selectedZone} onZoneSelect={onZoneSelect} />
               </Suspense>
             </MapErrorBoundary>
           )}

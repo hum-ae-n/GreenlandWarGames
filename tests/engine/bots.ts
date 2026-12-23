@@ -2,9 +2,13 @@
 import type { FactionId } from '../../src/types/game';
 import { runCommand, previewCommand } from '../../src/game/commands';
 import type { OfferEffect } from '../../src/game/commands/offerEffects';
+import type { DifficultyId } from '../../src/game/difficulty';
 import type { GameEvt } from '../../src/game/events';
-import { checkOperation, suggestForce } from '../../src/game/operations';
+import { objectiveValue, openFlashpoints } from '../../src/game/flashpoints';
+import { fundingIdeas } from '../../src/game/grandProjects';
+import { checkOperation, eligibleUnits, suggestForce, unitsAt } from '../../src/game/operations';
 import { openOpportunities } from '../../src/game/opportunities';
+import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { TECH_TREE } from '../../src/game/technology';
@@ -105,7 +109,8 @@ const bestOffer = (session: GameSession): GameCommand | null => {
 
 const zoneValue = (session: GameSession, id: string): number => {
   const z = session.game.zones[id];
-  return 10 + z.resources.shipping * 2 + (z.resources.oil + z.resources.gas) * 1.5 + (z.type === 'chokepoint' ? 20 : 0);
+  return 10 + z.resources.shipping * 2 + (z.resources.oil + z.resources.gas) * 1.5 + (z.type === 'chokepoint' ? 20 : 0)
+    + objectiveValue(session.game, session.game.playerFaction, id) * 0.4;
 };
 
 const bestClaim = (session: GameSession): GameCommand | null => {
@@ -122,6 +127,38 @@ const RESEARCH_PATH = [
   'soft_power_projection', 'intelligence_network', 'arctic_treaty_system', 'deep_sea_mining', 'rare_earth_processing',
 ];
 
+/** Pays the next stage of the grand project that promises most, unless a rival is about to win the race. */
+const bestFunding = (session: GameSession): GameCommand | null => {
+  const [best] = fundingIdeas(session.game, session.game.playerFaction);
+  if (!best || best.value < 40) return null;
+  const order: GameCommand = { type: 'fund_project', projectId: best.projectId };
+  return legal(session, order) ? order : null;
+};
+
+/** Shows the flag once a turn in a contested zone, and sends up to two units there. */
+const bestContest = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const me = game.playerFaction;
+  for (const { zoneId } of openFlashpoints(game)) {
+    const shown = eventsThisTurn(game).some(e =>
+      e.kind === 'zone_action' && e.actor === me && e.zoneId === zoneId);
+    const presence = (['fortify', 'patrol'] as const)
+      .map((actionId): GameCommand => ({ type: 'zone_action', actionId, zoneId })).find(c => legal(session, c));
+    if (!shown && presence && objectiveValue(game, me, zoneId) > 0) return presence;
+    if (unitsAt(game, zoneId, me).length >= 2) continue;
+    const unit = eligibleUnits(game, me, 'patrol', zoneId).find(u =>
+      u.location !== zoneId && !openFlashpoints(game).some(f => f.zoneId === u.location));
+    if (!unit) continue;
+    const options: GameCommand[] = [
+      { type: 'move_units', unitIds: [unit.id], toZoneId: zoneId },
+      { type: 'operation', operation: 'patrol', unitIds: [unit.id], zoneId },
+    ];
+    const order = options.find(c => legal(session, c));
+    if (order) return order;
+  }
+  return null;
+};
+
 const competentOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
@@ -129,6 +166,11 @@ const competentOrder = (session: GameSession): GameCommand | null => {
 
   const claim = bestClaim(session);
   if (claim) return claim;
+
+  const funding = bestFunding(session);
+  if (funding) return funding;
+  const contest = bestContest(session);
+  if (contest) return contest;
 
   if (res.legitimacy > 45) {
     const attacks = Object.keys(game.zones)
@@ -187,9 +229,12 @@ const takeTurn = (table: Table, bot: BotName): void => {
 
 /** Plays until the match ends, or until the given turn is reached. */
 export const playMatch = (
-  faction: FactionId, seed: number, bot: BotName, options: { untilTurn?: number; from?: GameSession; onTurn?: (s: GameSession) => void } = {}
+  faction: FactionId, seed: number, bot: BotName,
+  options: { untilTurn?: number; from?: GameSession; onTurn?: (s: GameSession) => void; difficulty?: DifficultyId } = {}
 ): MatchRun => {
-  const table: Table = { session: options.from ?? createSession(faction, seed), events: [], problems: [] };
+  const table: Table = {
+    session: options.from ?? createSession(faction, seed, { difficulty: options.difficulty }), events: [], problems: [],
+  };
   for (let i = 0; i < 30 && !table.session.game.outcome; i++) {
     if (options.untilTurn && table.session.game.turn >= options.untilTurn) break;
     options.onTurn?.(table.session);

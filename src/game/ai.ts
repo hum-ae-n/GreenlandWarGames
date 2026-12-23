@@ -3,20 +3,29 @@ import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../types/
 import { GAME_ACTIONS, checkPolicy, performPolicy } from './actions';
 import { ZONES } from '../data/zones';
 import { areAdjacent, neighborsOf, zoneDistance } from './adjacency';
+import { planningOf } from './difficulty';
+import { objectiveValue, openFlashpoints } from './flashpoints';
+import { GRAND_PROJECTS, fundProject, fundingIdeas } from './grandProjects';
 import { DAMAGED_BELOW, OPERATION_SPECS, UNIT_SPECS, UNIT_TYPES, garrisonOf, unitSpec } from './military';
 import type { OperationType, UnitType } from './military';
 import {
   blockadeAt, blockadeDrain, checkBuild, checkMove, checkOperation, hasTreaty, performBuild, performMove,
-  performOperation, rangeFor, suggestForce, targetsIn, unitsAt, unitsOf,
+  homeDefence, performOperation, rangeFor, suggestForce, targetsIn, unitsAt, unitsOf,
 } from './operations';
 import type { OperationOrder } from './operations';
 import { treatyOdds } from './reputation';
+import {
+  agendaLean, agendaWarlike, seeksPeace, announceChange, announceReaction, ensureMinds, grievance, grudgeTarget, leaderOf, owesFavour, takeNotice,
+  wantsBack, worstSlight,
+} from './rivalMind';
+import type { ChangeOfMind, Intent, IntentKind, Memory, Reaction, Temper } from './rivalMind';
 import { chance, random, randomInt } from './rng';
 import { RULES, apOf, isBlocked } from './rules';
 import type { ZoneActionId } from './rules';
 import { getTensionBetween } from './state';
 import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
 import type { AttackPlan } from './threats';
+import { canSee } from './visibility';
 import { checkZoneAction, performZoneAction, relevantZoneActions, zoneYield } from './zoneActions';
 
 export type AIPersonality = 'aggressive' | 'diplomatic' | 'economic' | 'expansionist' | 'defensive';
@@ -126,7 +135,8 @@ const MINORS: FactionId[] = ['canada', 'norway', 'denmark'];
 export const FIRST_WAR_TURN = 3;
 /** An idea has to be at least this good to be worth an action point. */
 const GOOD_ENOUGH = 11;
-const NOISE = 14;
+/** The luck in a score on the middle level, which GOOD_ENOUGH is set for. */
+const USUAL_NOISE = 14;
 /** How often a rival with a full appetite for war is ready to attack. */
 const WARLIKE = 0.2;
 /**
@@ -147,6 +157,13 @@ interface Idea {
   key: string;
   score: number;
   focus: Focus;
+  kind: IntentKind;
+  zoneId?: string;
+  target?: FactionId;
+  /** Tells apart orders of one kind in one zone: a unit type, for instance. */
+  detail?: string;
+  /** What it is about to do, for the player, after "Russia is about to". Missing when it stays private. */
+  words?: string;
   run: () => void;
 }
 
@@ -159,8 +176,12 @@ interface Mood {
   belligerent: boolean;
   /** Whether it is ready to plan an attack on the player. True whenever it is belligerent. */
   plotting: boolean;
-  /** Powers that attacked it in the last two turns. */
+  /** Powers that attacked it in the last two turns, or did it a harm it has not got over. */
   grudges: FactionId[];
+  /** Everyone it treats as an enemy. Looked at afresh before every order. */
+  enemies: FactionId[];
+  /** Rivals plan a turn further ahead on the hardest level. */
+  looksAhead: boolean;
   /** Claims made this turn. Grabbing one zone after another looks bad and leaves nothing for anyone else. */
   claims: number;
   /** Battles started this turn. */
@@ -174,7 +195,13 @@ const heatWith = (state: GameState, a: FactionId, b: FactionId): number => {
   return { cooperation: -2, competition: -1, confrontation: 0, crisis: 1, conflict: 2 }[level];
 };
 
-const isEnemy = (state: GameState, mood: Mood, other: FactionId): boolean => {
+const findEnemies = (state: GameState, mood: Mood): FactionId[] =>
+  (Object.keys(state.factions) as FactionId[]).filter(other => isHostileTo(state, mood, other));
+
+const isEnemy = (mood: Mood, other: FactionId): boolean => mood.enemies.includes(other);
+
+const isHostileTo = (state: GameState, mood: Mood, other: FactionId): boolean => {
+  if (other !== mood.me && !hasTreaty(state, mood.me, other) && other === grudgeTarget(state.rivalMinds?.[mood.me])) return true;
   if (other === mood.me || mood.profile.allies.includes(other)) return mood.grudges.includes(other);
   if (hasTreaty(state, mood.me, other)) return false;
   return mood.grudges.includes(other) || mood.profile.rivals.includes(other) || heatWith(state, mood.me, other) >= 1;
@@ -226,26 +253,87 @@ const plottingFactor = (state: GameState): number => {
   return Math.min(PLOTTING.most, PLOTTING.base + PLOTTING.perZone * Math.max(0, gained - PLOTTING.tolerated));
 };
 
-const readMood = (state: GameState, me: FactionId): Mood => {
+const grudgesOf = (state: GameState, me: FactionId): FactionId[] => [...new Set([
+  ...recentAttackers(state, me),
+  ...(Object.keys(state.factions) as FactionId[]).filter(f => f !== me && worstSlight(state, me, f) >= 2),
+])];
+
+/** How it feels about war and what it puts first. Settled once per turn, together with its intent. */
+const rollTemper = (state: GameState, me: FactionId): Temper => {
   const profile = AI_PROFILES[me];
-  const grudges = recentAttackers(state, me);
-  const temper = (profile.riskTolerance + profile.priorities.military) / 200;
+  const nerve = (profile.riskTolerance + profile.priorities.military) / 200;
   const roll = random(state);
-  const urge = state.turn >= FIRST_WAR_TURN ? temper * WARLIKE + (grudges.length > 0 ? 0.15 : 0) : 0;
+  const attacked = recentAttackers(state, me).length > 0;
+  const urge = state.turn >= FIRST_WAR_TURN ? (nerve * WARLIKE + (attacked ? 0.15 : 0)) * agendaWarlike(state, me) : 0;
+  // A homeland lost to the player is what it plans for first.
+  const revenge = worstSlight(state, me, state.playerFaction) >= 3 ? 1.6 : 1;
   return {
-    me, profile, grudges, claims: 0, attacks: 0,
+    turn: state.turn,
     focus: pickFocus(state, profile),
     belligerent: roll < urge,
-    plotting: roll < urge * plottingFactor(state),
+    plotting: roll < urge * plottingFactor(state) * revenge,
   };
 };
+
+const readMood = (state: GameState, me: FactionId, temper: Temper): Mood => ({
+  me,
+  enemies: [],
+  profile: AI_PROFILES[me],
+  grudges: grudgesOf(state, me),
+  looksAhead: planningOf(state).looksAhead,
+  claims: 0,
+  attacks: 0,
+  focus: temper.focus as Focus,
+  belligerent: temper.belligerent,
+  plotting: temper.plotting,
+});
 
 /** Enemy units able to reach a zone, a measure of how exposed it is. */
 const threatTo = (state: GameState, mood: Mood, zoneId: string): number =>
   state.militaryUnits.filter(u =>
-    u.status !== 'destroyed' && isEnemy(state, mood, u.owner) && zoneDistance(u.location, zoneId) <= 1).length;
+    u.status !== 'destroyed' && isEnemy(mood, u.owner) && zoneDistance(u.location, zoneId) <= 1).length;
+
+/** Names as they stand inside a sentence the player reads. */
+const nameFor = (state: GameState, faction: FactionId): string =>
+  faction === state.playerFaction ? 'you' : faction === 'usa' || faction === 'eu' ? `the ${state.factions[faction].shortName}` : state.factions[faction].shortName;
+const ownerFor = (state: GameState, faction: FactionId): string =>
+  faction === state.playerFaction ? 'your' : `${nameFor(state, faction)}'s`;
+
+/** What a contested objective here is worth, on the scale of an idea. */
+const prizeIn = (state: GameState, me: FactionId, zoneId: string): number => objectiveValue(state, me, zoneId) * 0.22;
+/** In a contested zone a move is about the prize and not about the zone. */
+const kindIn = (state: GameState, me: FactionId, zoneId: string, kind: IntentKind): IntentKind =>
+  openFlashpoints(state).some(f => f.zoneId === zoneId) && objectiveValue(state, me, zoneId) > 0 ? 'contest' : kind;
 
 // ---------------------------------------------------------------- where ideas come from
+
+const ZONE_KINDS: Record<ZoneActionId, IntentKind> = {
+  claim: 'expand', explore: 'invest', extract: 'consolidate', toll: 'consolidate', fortify: 'fortify', negotiate: 'court',
+  invest: 'invest', pressure: 'pressure', patrol: 'pressure', intel: 'consolidate',
+};
+
+/** Orders that count towards winning a contested zone. */
+const PRESENCE: readonly ZoneActionId[] = ['claim', 'fortify', 'patrol', 'invest'];
+
+const zoneWords = (state: GameState, action: ZoneActionId, zone: MapZone): string => {
+  const owner = zone.controller ? nameFor(state, zone.controller) : '';
+  switch (action) {
+    case 'claim': return `claim ${zone.name}`;
+    case 'explore': return `survey ${zone.name}`;
+    case 'extract': return `extract oil and gas from ${zone.name}`;
+    case 'toll': return `collect tolls at ${zone.name}`;
+    case 'fortify': return `reinforce the garrison of ${zone.name}`;
+    case 'negotiate': return `open talks with ${owner} over ${zone.name}`;
+    case 'invest': return `start a joint venture in ${zone.name}`;
+    case 'pressure': return `put pressure on ${owner} over ${zone.name}`;
+    case 'patrol': return `send patrol ships through ${zone.name}`;
+    case 'intel': return '';
+  }
+};
+
+/** How much a bad memory, or a rival that leads, adds to an unfriendly order against this power. */
+const spite = (state: GameState, mood: Mood, target: FactionId): number =>
+  grievance(state, mood.me, target) + (mood.looksAhead && leaderOf(state) === target ? 5 : 0);
 
 const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
@@ -258,7 +346,10 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
     switch (action) {
       case 'claim':
         return [(w.territorial * (18 + zoneValue(zone))) / 100
-          + (profile.expansionTargets.includes(zone.id) ? 8 : 0) - mood.claims * 25, 'territorial'];
+          + (profile.expansionTargets.includes(zone.id) ? 8 : 0) - mood.claims * 25 + prizeIn(state, me, zone.id)
+          // One zone opens the way to the next.
+          + (mood.looksAhead ? 0.25 * Math.max(0, ...neighborsOf(zone.id)
+            .filter(id => state.zones[id].controller === null).map(id => zoneValue(state.zones[id]))) : 0), 'territorial'];
       case 'extract':
         return [zoneYield(state, me, 'extract', zone.id).amount * (w.economic / 100) * need * 1.6, 'economic'];
       case 'toll':
@@ -268,16 +359,22 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
       case 'fortify': {
         const danger = Math.min(3, threatTo(state, mood, zone.id));
         const garrison = garrisonOf(zone, me);
-        return [(danger * 8 + Math.max(0, 12 - garrison)) * (0.4 + w.military / 150) * (1 - garrison / 30), 'military'];
+        // Looking ahead means seeing who could be here a turn later.
+        const later = mood.looksAhead && state.militaryUnits.some(u =>
+          u.owner === state.playerFaction && u.type === 'ground_forces' && u.status !== 'destroyed' && areWithin(u.location, zone.id, 2)) ? 6 : 0;
+        return [(danger * 8 + Math.max(0, 12 - garrison) + later) * (0.4 + w.military / 150) * (1 - garrison / 30)
+          + prizeIn(state, me, zone.id) * 0.5, 'military'];
       }
       case 'negotiate':
-        return [w.diplomatic * 0.1 + Math.max(0, heatWith(state, me, owner!) + 1) * 8, 'diplomatic'];
+        return [w.diplomatic * 0.12 + Math.max(0, heatWith(state, me, owner!) + 1) * 8 - grievance(state, me, owner!) * 0.4, 'diplomatic'];
       case 'invest':
-        return [res.economicOutput > 90 ? w.economic * 0.24 * Math.max(0.5, need) : 0, 'economic'];
+        return [res.economicOutput > 90 ? w.economic * 0.24 * Math.max(0.5, need) + prizeIn(state, me, zone.id) * 0.5 : 0, 'economic'];
       case 'pressure':
-        return [isEnemy(state, mood, owner!) && res.influencePoints > 50 ? profile.riskTolerance * 0.17 : 0, 'diplomatic'];
+        return [isEnemy(mood, owner!) && res.influencePoints > 50
+          ? profile.riskTolerance * 0.17 + spite(state, mood, owner!) : 0, 'diplomatic'];
       case 'patrol':
-        return [isEnemy(state, mood, owner!) ? w.military * 0.12 + Math.max(0, 45 - res.legitimacy) * 0.25 : 0, 'military'];
+        return [isEnemy(mood, owner!) ? w.military * 0.12 + Math.max(0, 45 - res.legitimacy) * 0.25
+          + spite(state, mood, owner!) + prizeIn(state, me, zone.id) * 0.7 : 0, 'military'];
       case 'intel':
         return [2, 'military'];
     }
@@ -287,15 +384,41 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
     relevantZoneActions(state, me, zoneId)
       .filter(action => checkZoneAction(state, me, action, zoneId).ok)
       .map((action): Idea => {
-        const [score, focus] = scoreOf(action, state.zones[zoneId]);
+        const zone = state.zones[zoneId];
+        const [score, focus] = scoreOf(action, zone);
         return {
-          key: action, score, focus,
+          key: action, score, focus, zoneId,
+          kind: PRESENCE.includes(action) ? kindIn(state, me, zoneId, ZONE_KINDS[action]) : ZONE_KINDS[action],
+          ...(zone.controller && zone.controller !== me ? { target: zone.controller } : {}),
+          ...(action === 'intel' ? {} : { words: zoneWords(state, action, zone) }),
           run: () => {
             if (action === 'claim') mood.claims++;
             performZoneAction(state, me, action, zoneId);
           },
         };
       }));
+};
+
+const POLICY_KINDS: Record<string, IntentKind> = {
+  propose_treaty: 'court', arctic_council_motion: 'court', diplomatic_protest: 'pressure', naval_patrol: 'pressure',
+  military_exercise: 'pressure', show_of_force: 'pressure', influence_campaign: 'pressure', resource_extraction: 'invest',
+  shipping_investment: 'invest', icebreaker_construction: 'invest', base_expansion: 'fortify', intelligence_gathering: 'pressure',
+};
+
+const policyWords = (state: GameState, id: string, target: FactionId | undefined, zone: MapZone | undefined): string => {
+  const them = target ? nameFor(state, target) : '';
+  switch (id) {
+    case 'propose_treaty': return `offer ${them} a treaty`;
+    case 'arctic_council_motion': return `take ${them} to the Arctic Council`;
+    case 'diplomatic_protest': return `protest against ${them}`;
+    case 'naval_patrol': return `shadow ${target ? ownerFor(state, target) : ''} fleet`;
+    case 'military_exercise': return `hold an exercise aimed at ${them}`;
+    case 'show_of_force': return `make a show of force against ${them}`;
+    case 'resource_extraction': return `develop the fields in ${zone?.name}`;
+    case 'shipping_investment': return 'build new ports';
+    case 'icebreaker_construction': return 'order new icebreakers';
+    default: return `expand its base in ${zone?.name}`;
+  }
 };
 
 const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
@@ -307,16 +430,19 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
 
   const scoreOf = (id: string, target: FactionId | undefined, zone: MapZone | undefined): [number, Focus] => {
     const heat = target ? heatWith(state, me, target) : 0;
-    const enemy = target ? isEnemy(state, mood, target) : false;
+    const enemy = target ? isEnemy(mood, target) : false;
     switch (id) {
       case 'propose_treaty': {
         const odds = treatyOdds(state, me, target!).chance / 100;
-        return [enemy && profile.personality === 'aggressive' ? 0 : w.diplomatic * odds * (0.3 + Math.max(0, heat + 1) * 0.08), 'diplomatic'];
+        if ((enemy && profile.personality === 'aggressive' && !seeksPeace(state, me)) || worstSlight(state, me, target!) >= 2) return [0, 'diplomatic'];
+        return [w.diplomatic * odds * (0.3 + Math.max(0, heat + 1) * 0.08) + (owesFavour(state, me, target!) ? 8 : 0), 'diplomatic'];
       }
       case 'arctic_council_motion':
-        return [(w.diplomatic / 100) * ((90 - res.legitimacy) * 0.3 + Math.max(0, heat) * 12), 'diplomatic'];
+        return [(w.diplomatic / 100) * ((90 - res.legitimacy) * 0.3 + Math.max(0, heat) * 12)
+          - grievance(state, me, target!) * 0.3, 'diplomatic'];
       case 'diplomatic_protest':
-        return [enemy ? 4 + (100 - profile.riskTolerance) * 0.08 + Math.max(0, 45 - res.legitimacy) * 0.15 : 0, 'diplomatic'];
+        return [enemy ? 4 + (100 - profile.riskTolerance) * 0.08 + Math.max(0, 45 - res.legitimacy) * 0.15
+          + spite(state, mood, target!) : 0, 'diplomatic'];
       case 'resource_extraction':
         return [res.economicOutput > 80 && res.legitimacy > 30 ? w.economic * 0.22 + (zone ? (20 - zone.resources.oil - zone.resources.gas) * 0.2 : 0) : 0, 'economic'];
       case 'shipping_investment':
@@ -330,7 +456,8 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
       case 'base_expansion':
         return [res.economicOutput > 110 && zone ? (w.military / 100) * (8 + Math.min(3, threatTo(state, mood, zone.id)) * 4) * (1 - garrisonOf(zone, me) / 30) : 0, 'military'];
       case 'show_of_force':
-        return [enemy && res.legitimacy > 35 ? (w.military + profile.riskTolerance - 80) * 0.2 : 0, 'military'];
+        return [enemy && res.legitimacy > 35 ? (w.military + profile.riskTolerance - 80) * 0.2
+          + spite(state, mood, target!) * 0.6 : 0, 'military'];
       case 'intelligence_gathering':
         return [enemy ? 4 : 0, 'military'];
       case 'influence_campaign':
@@ -347,7 +474,13 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
       .filter(zone => checkPolicy(state, me, action.id, target, zone?.id).ok)
       .map((zone): Idea => {
         const [score, focus] = scoreOf(action.id, target, zone);
-        return { key: action.id, score, focus, run: () => performPolicy(state, me, action.id, target, zone?.id) };
+        const covert = action.category === 'covert';
+        return {
+          key: action.id, score, focus, kind: POLICY_KINDS[action.id] ?? 'consolidate',
+          ...(target ? { target } : {}), ...(zone ? { zoneId: zone.id } : {}),
+          ...(covert ? {} : { words: policyWords(state, action.id, target, zone) }),
+          run: () => performPolicy(state, me, action.id, target, zone?.id),
+        };
       }));
   });
 };
@@ -358,7 +491,7 @@ const bestBase = (state: GameState, mood: Mood): string | null => {
     threatTo(state, mood, zone.id) * 3
     + neighborsOf(zone.id).filter(id => {
       const owner = state.zones[id].controller;
-      return owner !== null && isEnemy(state, mood, owner);
+      return owner !== null && isEnemy(mood, owner);
     }).length;
   const homes = ownZones(state, mood.me).filter(z => !blockadeAt(state, z.id));
   return homes.sort((a, b) => front(b) - front(a) || zoneValue(b) - zoneValue(a))[0]?.id ?? null;
@@ -383,8 +516,22 @@ const buildIdeas = (state: GameState, mood: Mood): Idea[] => {
         - owned * 3
         + (type === 'ground_forces' && owned === 0 ? 10 : 0)
         - (spare < 30 ? 8 : 0);
-    return { key: 'build', score, focus: 'military', run: () => performBuild(state, me, type, base) };
+    return {
+      key: 'build', score: score && score + prizeIn(state, me, base) * 0.3, focus: 'military', kind: 'build', zoneId: base, detail: type,
+      words: `build ${/^[AEIOU]/.test(spec.name) ? 'an' : 'a'} ${spec.name} in ${state.zones[base].name}`.replace('a Ground Forces', 'Ground Forces'),
+      run: () => performBuild(state, me, type, base),
+    };
   });
+};
+
+const warWords = (state: GameState, operation: OperationType, target: FactionId, zone: MapZone, units: number): string => {
+  const force = units === 1 ? 'one unit' : `about ${units} units`;
+  switch (operation) {
+    case 'invasion': return `invade ${zone.name} with ${force}`;
+    case 'strike': return `strike ${ownerFor(state, target)} forces in ${zone.name} with ${force}`;
+    case 'blockade': return `blockade ${zone.name} with ${force}`;
+    default: return `drive ${ownerFor(state, target)} forces out of ${zone.name} with ${force}`;
+  }
 };
 
 const warIdeas = (state: GameState, mood: Mood): Idea[] => {
@@ -397,7 +544,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
 
   return Object.keys(state.zones).flatMap(zoneId => {
     const zone = state.zones[zoneId];
-    const target = targetsIn(state, me, zoneId).find(f => isEnemy(state, mood, f));
+    const target = targetsIn(state, me, zoneId).find(f => isEnemy(mood, f));
     if (!target) return [];
     return operations.flatMap((operation): Idea[] => {
       // Small powers defend; they only march to win back what was theirs.
@@ -405,6 +552,8 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       // The player is warned a turn ahead, so an invasion of their zone starts as a plan.
       const warned = operation === 'invasion' && zone.controller === state.playerFaction;
       if (warned ? !mayPlan(state, me, zoneId) : !mood.belligerent) return [];
+      // Nobody can warn the owner of a zone that has none, so the player's units there may be struck but not overrun.
+      if (operation === 'invasion' && !warned && target === state.playerFaction) return [];
       // Hunting ships in someone else's waters is for open crises; at home it is always fair.
       const atHome = zone.controller === me || blockadeAt(state, zoneId)?.target === me;
       if (operation === 'intercept' && !atHome && heatWith(state, me, target) < 1) return [];
@@ -416,7 +565,8 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       if (legitimacy - OPERATION_SPECS[operation].legitimacyCost < legitimacyReserve(profile)) return [];
       const worth = {
         invasion: 30 + zoneValue(zone) * (profile.priorities.territorial / 100),
-        strike: 10 + unitsAt(state, zoneId, target).length * 5 + garrisonOf(zone, target) * 0.4,
+        // A strike also wears down the reserves of a homeland, which opens the way for an invasion.
+        strike: 10 + unitsAt(state, zoneId, target).length * 5 + garrisonOf(zone, target) * 0.4 + (homeDefence(state, zoneId)?.reserves ?? 0) * 0.2,
         blockade: 3 + blockadeDrain(zone) * 0.8,
         intercept: 4 + unitsAt(state, zoneId, target).length * 2
           + (atHome ? 7 : 0) + (blockadeAt(state, zoneId)?.target === me ? 20 : 0),
@@ -425,11 +575,17 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
         + (preview.odds - lowestOdds) * 0.3
         + heatWith(state, me, target) * 7
         + (mood.grudges.includes(target) ? 10 : 0)
+        + spite(state, mood, target)
+        + (wantsBack(state, me, zoneId) ? 10 : 0)
+        + prizeIn(state, me, zoneId)
         // Diplomats rather let the other side fire first.
         - (profile.personality === 'diplomatic' && !mood.grudges.includes(target) ? 10 : 0)
         - mood.attacks * 14;
       return [{
-        key: `war_${operation}`, score, focus: 'military',
+        key: `war_${operation}`, score, focus: 'military', zoneId, target,
+        kind: kindIn(state, me, zoneId, 'strike'),
+        // An attack on the player is announced in its own way. Until then it stays private.
+        ...(warned ? {} : { words: warWords(state, operation, target, zone, unitIds.length) }),
         run: () => {
           mood.attacks++;
           // The point is paid when the attack comes. Planning it still takes up one of the rival's orders this turn.
@@ -454,7 +610,16 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
   const order = (operation: OperationType, units: MilitaryUnitState[], zoneId: string, score: number): void => {
     const it: OperationOrder = { operation, unitIds: units.map(u => u.id), zoneId };
     if (score > 0 && checkOperation(state, me, it).ok) {
-      ideas.push({ key: operation, score, focus: 'military', run: () => performOperation(state, me, it) });
+      ideas.push({
+        key: operation, score, focus: 'military', zoneId,
+        // Not to be mixed up with a patrol of the coast guard, which needs no units.
+        detail: operation,
+        kind: operation === 'defense' ? 'fortify' : operation === 'patrol' ? 'contest' : 'consolidate',
+        words: operation === 'defense' ? `dig in at ${state.zones[zoneId].name}`
+          : operation === 'patrol' ? `patrol ${state.zones[zoneId].name} with ${units.length === 1 ? 'one unit' : `${units.length} units`}`
+            : `bring damaged units home to ${state.zones[zoneId].name}`,
+        run: () => performOperation(state, me, it),
+      });
     }
   };
 
@@ -467,6 +632,15 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
     if (garrison.length > 0) order('defense', garrison, zone.id, threatTo(state, mood, zone.id) * 6 * military);
   });
 
+  // A contest is decided by who is there, and a patrol may enter anybody's waters.
+  openFlashpoints(state).forEach(({ zoneId }) => {
+    const there = unitsAt(state, zoneId, me).filter(u => !u.acted);
+    const wing = idle.filter(u => u.location !== zoneId && !openFlashpoints(state).some(f => f.zoneId === u.location)
+      && u.status !== 'damaged' && zoneDistance(u.location, zoneId) <= rangeFor(u, 'patrol'));
+    if (there.length + wing.length > 0)
+      order('patrol', [...there, ...wing].slice(0, 2), zoneId, prizeIn(state, me, zoneId) + 6 - unitsAt(state, zoneId, me).length * 2);
+  });
+
   // Reposition: be where a claim opens up, or next to a rival's zone.
   idle.filter(u => unitSpec(u).mobility > 0 && u.status !== 'damaged').forEach(unit => {
     const usefulness = (zoneId: string): number => {
@@ -474,11 +648,12 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
       const claim = zone.controller === null && !unitsAt(state, zoneId, me).length
         && !neighborsOf(zoneId).some(id => state.zones[id].controller === me)
         ? 8 + (profile.expansionTargets.includes(zoneId) ? 8 : 0) : 0;
+      const prize = prizeIn(state, me, zoneId) * (unitsAt(state, zoneId, me).length > (unit.location === zoneId ? 1 : 0) ? 0.3 : 0.8);
       const front = unit.type === 'ground_forces' && neighborsOf(zoneId).some(id => {
         const owner = state.zones[id].controller;
-        return owner !== null && isEnemy(state, mood, owner);
+        return owner !== null && isEnemy(mood, owner);
       }) ? 12 * military : 0;
-      return claim + front;
+      return claim + front + prize;
     };
     const here = usefulness(unit.location);
     let best: { zoneId: string; gain: number } | null = null;
@@ -489,7 +664,11 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
     }
     if (best) {
       const { zoneId, gain } = best;
-      ideas.push({ key: 'move', score: gain + 4, focus: 'territorial', run: () => performMove(state, me, [unit.id], zoneId) });
+      ideas.push({
+        key: 'move', score: gain + 4, focus: 'territorial', zoneId, detail: unit.id, kind: kindIn(state, me, zoneId, 'expand'),
+        words: `send ${/^[AEIOU]/.test(unitSpec(unit).name) ? 'an' : 'a'} ${unitSpec(unit).name} to ${state.zones[zoneId].name}`.replace('a Ground Forces', 'Ground Forces'),
+        run: () => performMove(state, me, [unit.id], zoneId),
+      });
     }
   });
   return ideas;
@@ -534,30 +713,169 @@ const settlePlan = (state: GameState, me: FactionId): void => {
   else performOperation(state, me, order);
 };
 
+// ---------------------------------------------------------------- choosing
+
+const projectIdeas = (state: GameState, mood: Mood): Idea[] => {
+  const { me, profile } = mood;
+  return fundingIdeas(state, me).slice(0, 2).map(({ projectId, value }): Idea => ({
+    key: 'grand_project', detail: projectId, kind: 'project', focus: 'economic',
+    score: 6 + value * (0.12 + profile.priorities.economic / 400),
+    words: `pay for the next stage of the ${GRAND_PROJECTS.find(p => p.id === projectId)?.name ?? 'grand project'}`,
+    run: () => { fundProject(state, me, projectId); },
+  }));
+};
+
+/** Everything it could do now, with its agendas weighed in. */
+const ideasFor = (state: GameState, mood: Mood): Idea[] => {
+  mood.enemies = findEnemies(state, mood);
+  return [
+    ...zoneIdeas(state, mood), ...policyIdeas(state, mood), ...buildIdeas(state, mood),
+    ...warIdeas(state, mood), ...unitIdeas(state, mood), ...projectIdeas(state, mood),
+  ]
+    .filter(idea => idea.score > 0)
+    .map(idea => ({ ...idea, score: idea.score * agendaLean(state, mood.me, idea) }));
+};
+
+const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target ?? '', idea.detail ?? ''].join('|');
+
+/** The player will hear of it: it is aimed at them, it happens before their eyes, or the whole Arctic talks about it. */
+const makesNews = (state: GameState, idea: Idea): boolean =>
+  !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim'
+    || idea.key.startsWith('war_') || idea.key === 'propose_treaty'
+    || (!!idea.zoneId && canSee(state, state.playerFaction, idea.zoneId)));
+
+/** A great power wants to be seen acting: until it has been this turn, public deeds weigh this much more. */
+const SHOWS_THE_FLAG = 9;
+
+/** The best idea as this rival sees it, or null when nothing is worth an action point. */
+const bestOf = (state: GameState, mood: Mood, ideas: Idea[], bonus: (idea: Idea) => number): Idea | null => {
+  const { noise, slip } = planningOf(state);
+  const done = habits(state, mood.me);
+  const rated = ideas
+    .map(idea => ({
+      idea,
+      score: idea.score * (idea.focus === mood.focus ? 1.35 : 1)
+        - (done.get(idea.key) ?? 0) * REPEAT_PENALTY + random(state) * noise + bonus(idea),
+    }))
+    // Less luck in the scores must not mean fewer orders.
+    .filter(({ score }) => score > GOOD_ENOUGH - (USUAL_NOISE - noise) / 2);
+  if (rated.length === 0) return null;
+  if (slip > 0 && chance(state, slip)) return rated[randomInt(state, 0, rated.length - 1)].idea;
+  return rated.reduce((best, next) => (next.score > best.score ? next : best)).idea;
+};
+
+// ---------------------------------------------------------------- intents
+
+/** Kinds that make a turn worth watching. A rival shows one of these as its next move when it has a good one. */
+const MAIN_MOVES: Partial<Record<IntentKind, number>> = {
+  expand: 10, contest: 12, strike: 10, project: 9, court: 5, pressure: 4, build: 3, invest: 2,
+};
+
+/** Settles what this rival feels like and will try first when the coming turn ends. Changes nothing but the dice. */
+export const planNextMove = (state: GameState, me: FactionId): { temper: Temper; intent?: Intent } => {
+  const temper = rollTemper(state, me);
+  const name = state.factions[me].shortName;
+  const plan = planOf(state, me);
+  if (plan) {
+    const { zoneId, turn } = plan;
+    return { temper, intent: {
+      kind: 'strike', zoneId, target: state.playerFaction, turn,
+      text: `${name} is massing next to ${state.zones[zoneId].name} and may attack it.`,
+    } };
+  }
+  const taken = Object.values(state.rivalMinds ?? {}).flatMap(m =>
+    (m?.intent?.turn === state.turn && m.intent.move?.startsWith('claim|') ? [m.intent.zoneId] : []));
+  const mood = readMood(state, me, temper);
+  const ideas = ideasFor(state, mood)
+    // Two rivals after the same empty zone would make one of them look foolish.
+    .filter(idea => idea.words && !(idea.key === 'claim' && taken.includes(idea.zoneId)));
+  const best = bestOf(state, mood, ideas, idea => MAIN_MOVES[idea.kind] ?? 0);
+  if (!best) return { temper };
+  return { temper, intent: {
+    kind: best.kind, turn: state.turn, move: moveId(best),
+    ...(best.zoneId ? { zoneId: best.zoneId } : {}), ...(best.target ? { target: best.target } : {}),
+    text: `${name} is about to ${best.words}.`,
+  } };
+};
+
+/** What came between a rival and the move it had shown. The first true reason counts. */
+const whyNot = (state: GameState, mood: Mood, intent: Intent, answered: boolean): ChangeOfMind => {
+  const { me } = mood;
+  const [key] = intent.move!.split('|');
+  const zone = intent.zoneId ? state.zones[intent.zoneId] : undefined;
+  const same = (words: string): ChangeOfMind => ({ exact: words, rough: words });
+  if (zone && isBlocked(state, zone.id) && (key === 'claim' || key === 'move' || key.startsWith('war_')))
+    return { exact: `Weather has closed ${zone.name}.`, rough: 'The weather has closed the way.' };
+  // A strike is aimed at forces, whoever holds the zone they are in.
+  if (zone?.controller && ![me, intent.target].includes(zone.controller) && ['claim', 'move', 'war_invasion'].includes(key)) {
+    const you = zone.controller === state.playerFaction;
+    const winner = you ? 'You' : state.factions[zone.controller].shortName;
+    return key === 'claim'
+      ? { exact: `${winner} got to ${zone.name} first.`, rough: 'Another power got there first.' }
+      : { exact: `${winner} ${you ? 'hold' : 'holds'} ${zone.name} now.`, rough: 'Another power holds the place now.' };
+  }
+  if (zone && key.startsWith('war_') && zone.controller === me) return same('It already has what it wanted.');
+  if (intent.target && zone && zone.controller === null) return { exact: `Nobody holds ${zone.name} any more.`, rough: 'The target has gone.' };
+  if (key.startsWith('war_') && intent.target) {
+    if (hasTreaty(state, me, intent.target) || !isHostileTo(state, mood, intent.target)) return same('Relations have improved since.');
+    const force = suggestForce(state, me, key.slice('war_'.length) as OperationType, zone!.id, intent.target, oddsWanted(mood.profile));
+    if (apOf(state, me) > 0 && force.length > 0 && state.factions[me].resources.legitimacy < 45) return same('It cannot afford the outcry now.');
+    return same(force.length === 0 ? 'Its forces are no longer in place.' : 'The odds are no longer good enough.');
+  }
+  if (intent.target && ['negotiate', 'invest', 'pressure', 'patrol'].includes(key)) return same('Relations have changed since.');
+  if (key === 'build' && zone && blockadeAt(state, zone.id)) return { exact: `${zone.name} is blockaded.`, rough: 'A blockade is in the way.' };
+  if (answered) return same('It had to answer you first.');
+  if (key === 'defense' || key === 'evacuation' || key === 'move') return same('Its units were needed elsewhere.');
+  return same('It could no longer afford it, or saw no more use in it.');
+};
+
 // ---------------------------------------------------------------- the turn
 
-const runFaction = (state: GameState, me: FactionId, maxActions: number): void => {
+/** Puts what the player just did ahead of everything else. The dice still decide between two good answers. */
+const ANSWERS = 24;
+
+const isAnswer = (state: GameState, idea: Idea, mood: Reaction['mood']): boolean => {
+  const player = state.playerFaction;
+  // The answer is given in public, so a secret campaign does not count.
+  if (!idea.words && !idea.key.startsWith('war_')) return false;
+  const aimed = idea.target === player;
+  return mood === 'pleased' ? aimed && (idea.kind === 'court' || idea.kind === 'invest')
+    : aimed && (idea.kind === 'pressure' || idea.kind === 'strike' || idea.kind === 'contest');
+};
+
+type Notice = Reaction & { memory: Memory };
+
+const runFaction = (state: GameState, me: FactionId, maxActions: number, notice?: Notice): void => {
   settlePlan(state, me);
-  const mood = readMood(state, me);
-  for (let acts = 0; acts < maxActions && apOf(state, me) > 0; acts++) {
-    const ideas = [
-      ...zoneIdeas(state, mood), ...policyIdeas(state, mood), ...buildIdeas(state, mood),
-      ...warIdeas(state, mood), ...unitIdeas(state, mood),
-    ];
-    const done = habits(state, me);
-    let best: Idea | null = null;
-    let bestScore = GOOD_ENOUGH;
-    for (const idea of ideas) {
-      if (idea.score <= 0) continue;
-      const score = idea.score * (idea.focus === mood.focus ? 1.35 : 1)
-        - (done.get(idea.key) ?? 0) * REPEAT_PENALTY + random(state) * NOISE;
-      if (score > bestScore) {
-        best = idea;
-        bestScore = score;
-      }
-    }
+  const mind = state.rivalMinds?.[me];
+  const temper = mind?.temper?.turn === state.turn ? mind.temper : rollTemper(state, me);
+  const mood = readMood(state, me, temper);
+  let acts = 0;
+  let seen = false;
+  const ready = (): boolean => acts < maxActions && apOf(state, me) > 0;
+  const give = (idea: Idea): void => {
+    acts++;
+    seen ||= makesNews(state, idea);
+    idea.run();
+  };
+
+  if (notice) {
+    announceReaction(state, notice);
+    const best = ready() ? bestOf(state, mood, ideasFor(state, mood).filter(i => isAnswer(state, i, notice.mood)), () => ANSWERS) : null;
+    if (best) give(best);
+  }
+
+  const intent = mind?.intent;
+  if (intent?.move && intent.turn === state.turn) {
+    const move = ready() ? ideasFor(state, mood).find(idea => moveId(idea) === intent.move) : undefined;
+    if (move) give(move);
+    else announceChange(state, me, intent, whyNot(state, mood, intent, !!notice && acts > 0));
+  }
+
+  while (ready()) {
+    const best = bestOf(state, mood, ideasFor(state, mood), idea => (!seen && makesNews(state, idea) ? SHOWS_THE_FLAG : 0));
     if (!best) return;
-    best.run();
+    give(best);
   }
 };
 
@@ -576,7 +894,9 @@ const shuffled = (state: GameState, factions: FactionId[]): FactionId[] => {
  * Each act emits its own event, so several battles in one turn are all reported.
  */
 export const runRivals = (state: GameState): void => {
-  shuffled(state, MAJORS).forEach(f => runFaction(state, f, RULES.actionPoints));
+  ensureMinds(state);
+  const notices = takeNotice(state);
+  shuffled(state, MAJORS).forEach(f => runFaction(state, f, Infinity, notices.find(n => n.by === f)));
   if (state.turn % 2 === 0) shuffled(state, MINORS).forEach(f => runFaction(state, f, 2));
   else MINORS.filter(f => f !== state.playerFaction).forEach(f => settlePlan(state, f));
 };

@@ -163,3 +163,109 @@ Measured on 40 seeded matches per row. Use it to see whether round 3 helps.
 | eu | competent | 37% | 20% | 49% | 8.9 s | 7.9 s |
 
 **Round 3, "Rivals with faces":** opponents with an agenda, a memory and a visible next move; grand projects and contested objectives for the middle of the match; goals that are always within reach; leaders who react; a title, an intro and a guided start; battle scenes. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 5.
+
+### Round 3: rivals with faces
+
+**Before the match**
+- An animated title scene with Continue, New Game, saved games, settings, help and credits. Continue comes first when there is a match to go back to.
+- New Game shows the four powers with a challenge rating, three difficulty levels (Observer, Diplomat, Commander) with everything they change written out, a seed, and a tick box for the guide. Two clicks start a match. The level is shown on the end screen and kept for a rematch.
+- An intro drawn in code, about 18 seconds the first time and at most 5 after that, with its own ending for each power. Any key or tap skips it, and a setting turns it off.
+- A guided start on the real map in place of pages of text: claim a zone, end the turn, see what a rival did, answer a mild crisis, choose a goal. It can be skipped, and replayed from How to play.
+
+**Rivals**
+- Every rival has a public agenda and a secret one drawn for each match. Two intelligence reports reveal the secret one. Both change what it does.
+- Rivals remember favours and slights, answer within a turn, and say why. Leaders speak about something that just happened, with a face and a voice to match.
+- The map shows each rival's likely next move. Choose a power in the World list for its file: what it wants, remembers and does next, and what you can do about it.
+- Homelands have reserves that help defend them, so no power can be overrun on turn 1.
+
+**Something to play for**
+- Seven grand projects, paid in stages from turn 3. The first power to finish one owns it, the others get half their money back, and whoever takes the zone takes the project. Finishing your own has a scene.
+- Contested zones: a marked place, a date, a prize, and rivals who want it too.
+- Three goals are always open, for this turn, the next few and the match. Objectives has a race view with each power's closest way to win.
+- A crisis counts down, can be put off for a rising price, and has an outcome of its own when time runs out.
+
+**The turn**
+- Quiet turns play in 3 to 4 seconds, and rivals' small moves share one scene.
+- Your battles play as a short scene with the units that took part, and the map no longer gives the result away first.
+- Headlines and briefing lines keep their subject, and the best way to win is always one that can still be reached.
+
+**Fixed while putting the round together**
+- Messages about last turn's orders stayed on screen in the new turn, and could cover the guide.
+- On a small phone the longest news outlet name pushed "Front page" off the screen.
+- Rising numbers ran through the news ticker and, on phones, behind the goal strip. They now have a solid tag and stay on top.
+- On a phone held sideways the goal strip lay under the zone orders.
+- The End turn question is gone before the film's first picture.
+
+**For developers**
+- `src/App.tsx` holds only the title. The match (`src/app/Game.tsx`) and the intro load after it. `FactionSelect` is gone. A test keeps the rules out of the first load.
+- 474 tests, up from 296. New browser check: `qa/opening.cjs` for title, new game, intro and guide. The older checks start through the title. `qa/features.cjs` no longer fails when a battle is lost by chance.
+- Saves from rounds 1 and 2 load and were played to the end. No new package.
+- Pictures of the round are in `qa/round-3/`.
+- Sizes, gzip: 72 KB of code and 3 KB of styles for the title (limit 150, was 148). The whole game without 3D is 352 KB of code and 43 KB of styles, **over the limit of 300** (ISS-196). A match opens with about 295 KB of code. Three.js is still separate, 242 KB.
+- From End Turn to the briefing took 5 to 7 seconds on average at normal speed and 9 at most, over one whole match per power.
+
+**Balance** (`npm run sim`, 200 seeded matches per row, Diplomat). Diplomat is the level to compare with earlier rounds.
+
+| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever | Attack warnings | Called off | Unwarned invasions | Offers | Taken | World events |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| usa | passive | 1% | points 78%, nuclear 10%, collapse 6%, diplomatic 3%, peace 3%, economic 2% | russia 85%, nobody 10%, china 3%, eu 2%, usa 1% | 19.0 | 6.7 | 0.9 | 0.0 | 200 | 0 | 19% | 0.0 | 0.0 | 0 | 8.8 | 0.0 | 20.9 |
+| russia | passive | 19% | points 53%, collapse 24%, diplomatic 14%, nuclear 10% | usa 57%, russia 19%, china 10%, nobody 10%, eu 5% | 17.9 | 4.8 | 1.5 | 0.0 | 200 | 0 | 21% | 0.3 | 0.1 | 0 | 8.2 | 0.0 | 19.7 |
+| china | passive | 0% | points 63%, diplomatic 30%, hegemonic 4%, economic 2%, collapse 2% | russia 57%, usa 39%, eu 5% | 18.8 | 9.1 | 2.1 | 0.0 | 200 | 0 | 1% | 0.0 | 0.0 | 0 | 8.1 | 0.0 | 20.7 |
+| eu | passive | 0% | points 94%, diplomatic 3%, peace 2%, military 2%, economic 1%, hegemonic 1% | russia 84%, usa 11%, china 6% | 19.9 | 10.0 | 2.4 | 0.0 | 200 | 0 | 0% | 0.0 | 0.0 | 0 | 8.6 | 0.0 | 21.6 |
+| usa | claimer | 5% | points 51%, nuclear 27%, collapse 18%, diplomatic 5% | russia 65%, nobody 27%, usa 5%, eu 4% | 16.4 | 4.9 | 0.9 | 0.0 | 200 | 0 | 67% | 1.0 | 0.3 | 0 | 7.4 | 0.0 | 18.3 |
+| russia | claimer | 38% | points 42%, collapse 34%, nuclear 17%, diplomatic 8% | usa 42%, russia 38%, nobody 17%, eu 3%, china 1% | 16.5 | 3.6 | 1.1 | 0.0 | 200 | 0 | 40% | 1.1 | 0.3 | 0 | 7.5 | 0.0 | 18.6 |
+| china | claimer | 0% | points 70%, diplomatic 17%, collapse 13%, nuclear 1% | russia 69%, usa 25%, eu 6%, nobody 1% | 18.6 | 9.7 | 1.6 | 0.0 | 200 | 0 | 2% | 0.9 | 0.3 | 0 | 8.7 | 0.0 | 20.2 |
+| eu | claimer | 2% | points 93%, nuclear 3%, diplomatic 2%, collapse 2%, economic 2%, peace 1% | russia 88%, usa 7%, nobody 3%, eu 2%, china 1% | 19.6 | 9.0 | 1.8 | 0.0 | 200 | 0 | 21% | 0.9 | 0.2 | 0 | 9.1 | 0.0 | 21.0 |
+| usa | competent | 81% | points 74%, scientific 14%, diplomatic 10%, military 3% | usa 81%, russia 12%, eu 8% | 19.7 | 11.3 | 4.8 | 0.0 | 200 | 3 | 100% | 2.4 | 0.9 | 0 | 12.3 | 7.5 | 21.5 |
+| russia | competent | 97% | economic 44%, points 23%, hegemonic 19%, scientific 10%, diplomatic 3%, military 1% | russia 97%, usa 3%, eu 1% | 17.1 | 8.2 | 3.6 | 0.0 | 200 | 0 | 88% | 1.9 | 0.6 | 0 | 10.4 | 6.5 | 20.0 |
+| china | competent | 46% | points 53%, scientific 27%, diplomatic 20%, military 1% | china 46%, russia 33%, usa 16%, eu 5% | 19.5 | 12.2 | 3.8 | 0.0 | 200 | 0 | 50% | 1.7 | 0.5 | 0 | 12.5 | 8.3 | 21.2 |
+| eu | competent | 51% | points 81%, scientific 17%, diplomatic 2%, economic 1%, peace 1% | eu 51%, russia 46%, usa 3%, china 1% | 19.9 | 14.2 | 5.5 | 0.0 | 200 | 0 | 85% | 2.6 | 0.8 | 0 | 12.6 | 8.2 | 21.5 |
+
+"Lead" is the player's points less those of the best rival.
+
+| Faction | Player | Lead | Shown intents that came true | Rival turns with nothing visible | Reactions | Turns at a cap | Projects finished | Contested zones won |
+|---|---|---|---|---|---|---|---|---|
+| usa | passive | -294 | 98% | 2% | 0.4 | 82% | china 1.9, russia 1.4, eu 0.3 | russia 1.5, usa 1.3, eu 0.6, nobody 0.3, china 0.2 |
+| russia | passive | -20 | 98% | 1% | 0.8 | 86% | china 1.6, usa 1.1, eu 0.5 | usa 1.1, eu 0.8, russia 0.8, china 0.4, nobody 0.4 |
+| china | passive | -518 | 98% | 17% | 0.7 | 73% | russia 1.1, usa 1.1, eu 0.3 | russia 1.5, eu 1.2, usa 0.7, nobody 0.3 |
+| eu | passive | -452 | 98% | 12% | 0.0 | 63% | china 2.0, russia 1.4, usa 0.9 | china 1.4, russia 1.3, usa 1.1, nobody 0.2, eu 0.0 |
+| usa | claimer | -120 | 94% | 0% | 2.3 | 73% | russia 1.2, china 0.9, eu 0.1 | eu 1.0, russia 0.8, usa 0.5, china 0.5, nobody 0.3 |
+| russia | claimer | 194 | 94% | 0% | 3.0 | 86% | china 0.9, usa 0.7, eu 0.3 | eu 0.9, usa 0.8, china 0.7, russia 0.4, nobody 0.3 |
+| china | claimer | -232 | 94% | 2% | 3.3 | 89% | russia 1.3, usa 0.8, eu 0.3 | eu 1.6, russia 1.0, usa 0.5, china 0.3, nobody 0.3 |
+| eu | claimer | -240 | 93% | 2% | 3.0 | 72% | russia 1.2, china 1.1, usa 0.8 | china 1.4, russia 1.0, usa 1.0, eu 0.3, nobody 0.2 |
+| usa | competent | 192 | 92% | 0% | 10.8 | 17% | usa 1.8, russia 1.3, china 0.9, eu 0.3 | usa 1.8, russia 0.9, eu 0.8, china 0.4, nobody 0.2 |
+| russia | competent | 516 | 91% | 0% | 9.7 | 42% | russia 2.2, china 0.9, usa 0.6, eu 0.1 | russia 1.3, usa 0.7, eu 0.7, china 0.4, nobody 0.2 |
+| china | competent | -51 | 92% | 1% | 10.0 | 6% | china 2.1, russia 1.2, usa 0.8, eu 0.2 | china 1.2, eu 1.1, russia 1.0, usa 0.5, nobody 0.2 |
+| eu | competent | -36 | 90% | 1% | 11.3 | 3% | eu 1.3, russia 1.2, china 1.0, usa 0.7 | eu 1.3, russia 0.9, china 0.9, usa 0.7, nobody 0.2 |
+
+The three levels side by side: Observer / Diplomat / Commander.
+
+| Faction | Player | Wins O | Wins D | Wins C | DEFCON 2 O | DEFCON 2 D | DEFCON 2 C | At a cap O | At a cap D | At a cap C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| usa | passive | 0% | 1% | 23% | 17% | 19% | 14% | 89% | 82% | 81% |
+| russia | passive | 52% | 19% | 2% | 24% | 21% | 40% | 89% | 86% | 79% |
+| china | passive | 0% | 0% | 0% | 0% | 1% | 0% | 85% | 73% | 68% |
+| eu | passive | 0% | 0% | 0% | 0% | 0% | 0% | 79% | 63% | 61% |
+| usa | claimer | 13% | 5% | 14% | 62% | 67% | 64% | 81% | 73% | 73% |
+| russia | claimer | 51% | 38% | 4% | 51% | 40% | 55% | 86% | 86% | 78% |
+| china | claimer | 2% | 0% | 0% | 4% | 2% | 1% | 94% | 89% | 87% |
+| eu | claimer | 7% | 2% | 2% | 18% | 21% | 14% | 88% | 72% | 64% |
+| usa | competent | 89% | 81% | 72% | 100% | 100% | 100% | 22% | 17% | 17% |
+| russia | competent | 98% | 97% | 69% | 76% | 88% | 92% | 42% | 42% | 41% |
+| china | competent | 69% | 46% | 25% | 35% | 50% | 32% | 11% | 6% | 5% |
+| eu | competent | 76% | 51% | 43% | 85% | 85% | 88% | 9% | 3% | 2% |
+
+Against the targets for this round:
+
+| Target | Result |
+|---|---|
+| No unwarned invasions | Met: 0 in all 7,200 matches |
+| Shown intent comes true at least 70% of the time | Met: 89-99% |
+| Fewer than 25% of rival turns with nothing to show | Met: 22% at most |
+| No passive win rate up by more than 2 points | Met on Diplomat: USA 5 to 1, Russia 17 to 19, China and EU 0 |
+| Competent play at a cap on fewer than 20% of turns | **Missed for Russia**: 41-42% on every level. The USA is at 22% on Observer. All others are under 20% |
+| DEFCON 2 not more common | **Missed by a little**: up 1 to 3 points in four rows (passive China, claiming Russia, China and EU), down in six others. Passive EU stays at 0% and the competent USA at 100%. A competent USA also reached it on turns 1-2 in 3 of 200 matches, where it was 0 |
+
+Competent China (46%) and EU (51%) now win inside the target of 35-60%. The USA (81%) and Russia (97%) are still far above it (round 5). A Russia that only claims early wins 38%, up from 26% (target under 25%). The levels do not only make things harder: a passive Russia wins 52% on Observer, and a passive USA wins 23% on Commander against 1% on Diplomat (ISS-198). No crashes, unfinished matches or illegal numbers.
+
+**Not checked:** Safari, Firefox, real phones and screen readers. Nobody has listened to the music, voices and effects (ISS-152). Frame rates were not measured again (ISS-082). Every browser run used headless Chromium, played by scripts, so whether the round is more fun still needs people.

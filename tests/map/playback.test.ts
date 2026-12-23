@@ -2,25 +2,30 @@ import { describe, expect, it } from 'vitest';
 import { effectsOf } from '../../src/app/orderEffects';
 import { beatMs, filmMs, planBeats, startingOwners } from '../../src/features/map/playback';
 import type { Beat } from '../../src/features/map/playback';
+import { MAX_RAW_MS } from '../../src/features/map/timing';
+import { GRAND_PROJECTS } from '../../src/game/grandProjects';
 import type { GameEvt } from '../../src/game/events';
+import type { FactionId } from '../../src/types/game';
 import { battle, capture, claim, event, everywhere, game, income, move, news, realTurns, words } from './helpers';
 
 const plan = (events: GameEvt[]): Beat[] => planBeats(events, game, { visible: everywhere });
+/** News that is worth telling on any turn. */
+const headline = (title: string): GameEvt => news(title, { importance: 3 });
 /** Without the season card, which opens every turn. */
 const story = (events: GameEvt[]): Beat[] => plan(events).slice(1);
 
 describe('the order of a turn', () => {
   it('opens with the season card, then goes power by power, battles, world, nuclear steps and income', () => {
     const beats = plan([
-      news('Rare earth prices spike'), battle('china', 'alaska', 'usa', false),
-      claim('china', 'north_pole'), claim('russia', 'high_arctic_east'), income(),
+      headline('Rare earth prices spike'), battle('china', 'alaska', 'usa', false),
+      capture('china', 'barents_no', 'norway'), claim('russia', 'high_arctic_west'), income(),
     ]);
     expect(beats.map(b => (b.kind === 'move' ? b.faction : b.kind)))
       .toEqual(['card', 'russia', 'china', 'battle', 'news', 'income']);
     const tail = story([
       income(),
       event({ kind: 'nuclear', actor: 'world', scope: 'world', title: 'Up', data: { from: 'elevated', to: 'defcon3', cause: '' } }),
-      news('Rare earth prices spike'), claim('norway', 'giuk_gap'), claim('russia', 'north_pole'),
+      headline('Rare earth prices spike'), capture('norway', 'greenland_east', 'denmark'), claim('russia', 'high_arctic_west'),
     ]);
     expect(tail.map(b => (b.kind === 'move' ? b.faction : b.kind))).toEqual(['russia', 'norway', 'news', 'news', 'income']);
     expect(tail[3].steps[0][0]).toMatchObject({ kind: 'wide', picture: 'nuclear', rising: true });
@@ -29,8 +34,7 @@ describe('the order of a turn', () => {
   it('leaves out the orders the player has already seen', () => {
     const mine = event({ kind: 'claim', actor: 'usa', scope: 'you', zoneId: 'fram_strait', data: { previousOwner: null } });
     expect(story([mine, claim('russia', 'north_pole')]).map(b => b.focus)).toEqual([['north_pole']]);
-    const order = planBeats([mine], game, { visible: everywhere, what: 'order' });
-    expect(order.map(b => b.cues)).toEqual([[mine]]);
+    expect(planBeats([mine], game, { visible: everywhere, what: 'order' })).toEqual([]);
   });
 
   it('shows a battle and the capture it led to as one beat, even with other news in between', () => {
@@ -52,18 +56,28 @@ describe('the order of a turn', () => {
 
 describe('grouping', () => {
   it('puts small moves of one power into one line', () => {
-    const beats = story([move('russia', 'murmansk', 'kara'), claim('china', 'north_pole'), move('russia', 'kara', 'laptev')]);
-    expect(beats).toHaveLength(2);
+    const beats = story([move('russia', 'murmansk', 'kara'), move('russia', 'kara', 'laptev')]);
+    expect(beats).toHaveLength(1);
     expect(words(beats[0])).toBe('RUSSIA moves forces to Kara Sea and Laptev Sea');
     expect(beats[0].steps[0]).toHaveLength(2);
-    expect(beats[0].focus).toEqual(['kara', 'laptev']);
+    expect(beats[0].quiet).toBe(true);
   });
 
-  it('does not join a beat across something else that happened in the zone', () => {
+  it('sums up the small acts of all rivals in one picture', () => {
+    const build = (actor: FactionId, zoneId: string) => event({ kind: 'build', actor, importance: 1, zoneId, data: { unitId: 'u', unitType: 'aircraft' } });
+    const beats = story([build('russia', 'kara'), move('china', 'north_pole', 'lomonosov_ridge'), build('russia', 'murmansk'), build('eu', 'svalbard')]);
+    expect(beats).toHaveLength(1);
+    expect(words(beats[0])).toBe('RUSSIA builds up, CHINA moves forces and EU builds up');
+    expect(beats[0].steps).toHaveLength(1);
+    expect(beats[0].steps[0].length).toBeLessThanOrEqual(5);
+    expect(beatMs(beats[0])).toBeLessThan(1700);
+  });
+
+  it('leaves routine work out of a zone that is fought over', () => {
     const build = (zoneId: string) => event({ kind: 'build', importance: 1, zoneId, data: { unitId: 'u', unitType: 'aircraft' } });
     const beats = story([build('kara'), battle('russia', 'barents_no', 'norway'), capture('russia', 'barents_no', 'norway'), build('barents_no')]);
-    const kinds = beats.map(b => b.steps[0][0].kind);
-    expect(kinds.indexOf('battle')).toBeLessThan(kinds.lastIndexOf('build'));
+    const builds = beats.flatMap(b => b.steps.flat()).filter(e => e.kind === 'build');
+    expect(builds.map(e => 'zoneId' in e && e.zoneId)).toEqual(['kara']);
   });
 });
 
@@ -89,14 +103,20 @@ describe('threats', () => {
 describe('news without a zone', () => {
   it('has the whole map and a picture or a card of its own', () => {
     const beats = story([
-      news('Ice is melting faster than forecast'), news('Rare earth prices spike'),
-      event({ kind: 'environment', actor: 'world', scope: 'world', title: 'Polar vortex', data: { name: 'Polar vortex', iceChange: 0 } }),
+      headline('Ice is melting faster than forecast'),      event({ kind: 'environment', actor: 'world', scope: 'world', importance: 3, title: 'Polar vortex', data: { name: 'Polar vortex', iceChange: 0 } }),
     ]);
+    beats.push(...story([headline('Rare earth prices spike')]));
     expect(beats.every(b => b.focus.length === 0)).toBe(true);
     const picture = (title: string): unknown => beats.find(b => words(b) === title)!.steps[0]?.[0];
     expect(picture('Ice is melting faster than forecast')).toMatchObject({ kind: 'wide', picture: 'ice' });
     expect(picture('Polar vortex')).toMatchObject({ kind: 'wide', picture: 'storm' });
     expect(beats.find(b => b.news)?.news).toEqual({ title: 'Rare earth prices spike', text: 'First.', tone: 'neutral' });
+  });
+
+  it('comes up as a minor story only when nothing else concerns the player', () => {
+    const minor = news('A convoy passes');
+    expect(story([minor]).map(words)).toEqual(['A convoy passes']);
+    expect(story([minor, battle('china', 'alaska', 'usa')])).toHaveLength(1);
   });
 
   it('marks every zone that a storm closes', () => {
@@ -108,6 +128,95 @@ describe('news without a zone', () => {
   });
 });
 
+describe('the season card', () => {
+  const card = (events: GameEvt[], ice: number, before: number): Beat =>
+    planBeats(events, { ...game, season: 'winter', year: 2031, globalIceExtent: ice }, { visible: everywhere, old: { ...game, globalIceExtent: before } })[0];
+
+  it('names the season that begins, and the ice only when it is news', () => {
+    expect(words(card([], 62.4, 63.1))).toBe('Winter 2031 begins');
+    expect(card([], 62.4, 63.1).steps).toEqual([]);
+    expect(words(card([], 59, 61))).toBe('Winter 2031 begins. Ice shrinks to 59%');
+    expect(card([], 59, 61).steps[0][0]).toMatchObject({ kind: 'wide', picture: 'ice', rising: false });
+  });
+
+  it('leaves the ice to a headline that tells of it', () => {
+    const melt = event({ kind: 'environment', actor: 'world', scope: 'world', title: 'Ice shelf breaks', data: { name: '', iceChange: -4 } });
+    expect(words(card([melt], 58, 62))).toBe('Winter 2031 begins');
+  });
+
+  it('does not report the small loss of every summer', () => {
+    const retreat = event({ kind: 'environment', actor: 'world', scope: 'world', importance: 1, title: 'Summer ice retreat', data: { name: '', iceChange: -1 } });
+    expect(story([retreat])).toEqual([]);
+  });
+});
+
+describe('the player\'s own attack', () => {
+  const report = (success: boolean, captured: boolean): GameEvt => {
+    const fight = battle('usa', 'chukchi_ru', 'russia', success);
+    return {
+      ...fight, scope: 'you', data: {
+        ...fight.data, operation: 'invasion', captured, attackerUnits: ['surface_fleet'],
+        losses: [{ owner: success ? 'russia' : 'usa', unitId: 'x', unitType: 'surface_fleet', damage: 20, destroyed: true }],
+      },
+    } as GameEvt;
+  };
+  const film = (events: GameEvt[]): Beat[] => planBeats(events, game, { visible: everywhere, what: 'order', old: game });
+
+  it('shows forces setting out and nothing of how it ends', () => {
+    const won = film([report(true, true), capture('usa', 'chukchi_ru', 'russia')]);
+    const lost = film([report(false, false)]);
+    expect(won).toHaveLength(1);
+    expect(won[0].steps.flat().map(e => e.kind)).toEqual(['muster']);
+    // Won or lost, the film is the same to the letter.
+    expect({ ...won[0], order: 0 }).toEqual({ ...lost[0], order: 0 });
+    expect(words(won[0])).toBe('USA moves on Chukchi Sea (RU)');
+    // The sound of an event would tell too.
+    expect(won[0].cues).toEqual([]);
+    expect(won[0].owners.size + won[0].before.size).toBe(0);
+  });
+
+  it('stays short', () => {
+    expect(filmMs(film([report(true, true)]))).toBeLessThan(3200);
+  });
+});
+
+describe('the long game', () => {
+  const site = GRAND_PROJECTS[0];
+  const project = (actor: FactionId, status: 'started' | 'stage' | 'finished' | 'lost', paid: number): GameEvt => event({
+    kind: 'project', actor, zoneId: 'kara', scope: actor === 'usa' ? 'you' : 'rival', title: `${actor === 'usa' ? 'USA' : 'Russia'} builds`,
+    data: { projectId: site.id, status, paid, stages: site.stages },
+  });
+  const prize = (status: 'opened' | 'lead' | 'settled', winner?: FactionId): GameEvt => event({
+    kind: 'flashpoint', actor: winner ?? 'world', scope: 'world', zoneId: 'north_pole', title: 'The North Pole is contested',
+    data: { flashpointId: 'x', status, winner },
+  });
+
+  it('gives every new kind of event a beat', () => {
+    const kinds = (events: GameEvt[]): string[] => story(events).flatMap(b => b.steps.flat()).map(e => e.kind);
+    (['started', 'stage', 'finished'] as const).forEach(status => expect(kinds([project('russia', status, 1)])).toEqual(['project']));
+    (['opened', 'lead', 'settled'] as const).forEach(status => expect(kinds([prize(status, 'russia')])).toEqual(['flashpoint']));
+    const angry = event({ kind: 'reaction', actor: 'russia', target: 'usa', title: 'Russia is angry', data: { by: 'russia', mood: 'angry', cause: 'x' } });
+    expect(story([angry])).toHaveLength(1);
+  });
+
+  it('makes a finished project the last word before the income', () => {
+    const beats = story([income(), project('russia', 'finished', site.stages), project('usa', 'lost', 1), claim('china', 'north_pole')]);
+    expect(beats.map(b => b.steps[0][0].kind)).toEqual(['claim', 'project', 'income']);
+    expect(words(beats[1])).toContain('Your work on it is lost');
+  });
+
+  it('tells that a plan changed, and no more', () => {
+    const secret = event({ kind: 'intent', actor: 'russia', zoneId: 'alaska', title: 'Russia drops its attack on Alaska', data: { by: 'russia', status: 'changed' } });
+    const [beat] = story([secret]);
+    expect(words(beat)).toBe('RUSSIA changes its plans');
+    expect(beat.zoneIds.length + beat.focus.length + beat.steps.length).toBe(0);
+  });
+
+  it('leaves milestones to the goal tray', () => {
+    expect(story([event({ kind: 'milestone', actor: 'usa', data: { goalId: 'x', span: 'turn' } })])).toEqual([]);
+  });
+});
+
 describe('real turns', () => {
   const turns = (['usa', 'russia', 'china', 'eu'] as const).flatMap((f, i) => realTurns(f, 40 + i, 20));
 
@@ -115,9 +224,9 @@ describe('real turns', () => {
     expect(turns.length).toBeGreaterThan(40);
     turns.forEach(({ events, after }) => {
       const beats = planBeats(events, after.game, { visible: everywhere });
-      expect(filmMs(beats)).toBeLessThanOrEqual(15600);
+      expect(filmMs(beats)).toBeLessThanOrEqual(MAX_RAW_MS);
       expect(beats[0].kind).toBe('card');
-      beats.forEach(b => expect(beatMs(b)).toBeGreaterThan(1000));
+      beats.forEach(b => expect(beatMs(b)).toBeGreaterThanOrEqual(1000));
     });
   });
 

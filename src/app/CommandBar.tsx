@@ -1,5 +1,5 @@
 import { getSettings } from '../features/settings/settingsStore';
-import { RULES, apOf } from '../game/rules';
+import { apAllowance, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
@@ -13,14 +13,15 @@ const requestEndTurn = (pointsLeft: number): void => {
   else dispatch({ type: 'end_turn' });
 };
 
-const ActionPips: React.FC<{ left: number }> = ({ left }) => (
-  <div className="pips" role="img" aria-label={`${left} of ${RULES.actionPoints} action points left`}>
+/** Three a turn, and one more each from the polar research city and from a prize. */
+const ActionPips: React.FC<{ left: number; total: number }> = ({ left, total }) => (
+  <div className="pips" role="img" aria-label={`${left} of ${total} action points left`}>
     <span className="pips__row">
-      {Array.from({ length: Math.max(left, RULES.actionPoints) }, (_, i) => (
+      {Array.from({ length: Math.max(left, total) }, (_, i) => (
         <i key={i} className={i < left ? 'is-full' : ''} />
       ))}
     </span>
-    <span className="pips__text">{left} of {RULES.actionPoints} actions</span>
+    <span className="pips__text">{left} of {total} actions</span>
   </div>
 );
 
@@ -29,9 +30,10 @@ const EndTurn: React.FC<{ session: GameSession }> = ({ session }) => {
   const left = apOf(session.game, session.game.playerFaction);
   return (
     <div className="endturn">
-      <ActionPips left={left} />
+      <ActionPips left={left} total={apAllowance(session.game, session.game.playerFaction)} />
       <button
         className={`endturn__btn${left === 0 ? ' is-ready' : ''}`}
+        data-guide="end-turn"
         onClick={() => requestEndTurn(left)}
         disabled={presenting !== null}
       >
@@ -109,6 +111,7 @@ export const TabBar: React.FC<TabBarProps> = ({ session, offers, open, onOpen })
           key={id}
           className={open === id ? 'is-open' : ''}
           aria-expanded={open === id}
+          data-guide={id === 'actions' ? 'actions' : undefined}
           onClick={() => onOpen(open === id ? null : id)}
         >
           <Icon name={icon} size={22} />

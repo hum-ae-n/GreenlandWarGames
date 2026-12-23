@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RULES } from '../game/rules';
+import { DIFFICULTIES } from '../game/difficulty';
 import { VICTORY_GOALS } from '../game/victory';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
@@ -7,6 +8,8 @@ import './Tutorial.css';
 
 interface TutorialProps {
   onComplete: () => void;
+  /** Starts the guide over the map again. Without it there is no such button. */
+  onReplayGuide?: () => void;
 }
 
 interface Step {
@@ -16,58 +19,107 @@ interface Step {
   points?: [string, string][];
 }
 
+const { grandProjects, flashpoints, opportunities, crises, zoneActionCosts } = RULES;
+const waves = `${grandProjects.waves.slice(0, -1).join(', ')} and ${grandProjects.waves[grandProjects.waves.length - 1]}`;
+
 const STEPS: Step[] = [
   {
     title: 'The race for the Arctic',
     icon: 'ice',
     text:
       `The ice is melting and the great powers are moving in. You lead one of them for ${RULES.maxTurns} turns, from summer 2030 to winter 2039. ` +
-      'Each turn is half a year. Every turn is a safe place to stop: the match saves itself.',
+      'The match saves itself after every turn.',
     points: [
-      ['Take ground', 'before your rivals do. Six zones have no owner at the start.'],
-      ['Make friends', 'or make demands. Every power remembers how you treat it.'],
-      ['Keep the peace', 'at least enough. If it comes to nuclear war, everyone loses.'],
+      ['Win', `by completing one of ${VICTORY_GOALS.length - 1} goals before a rival does, or with the most points after turn ${RULES.maxTurns}.`],
+      ['Points', 'come from zones, chokepoints, treaties, contested zones and grand projects.'],
+      ['Lose', 'if your government falls, your last zone is taken, or the great powers go to nuclear war.'],
     ],
   },
   {
     title: 'The map',
     icon: 'world',
-    text: 'You look down on the North Pole. Each hexagon is a zone, coloured by the power that holds it.',
+    text: 'You look down on the North Pole. Each hexagon is a zone, coloured by the power that holds it. Choose one to see what you can do there.',
     points: [
-      ['Choose a zone', 'to see what it is worth and what you can do there.'],
-      ['A pale dashed outline', 'marks a zone you can claim now. Rivals want them too.'],
-      ['An amber outline', 'means rival forces are in reach. Red means an attack is coming at the end of this turn: fortify, send units or calm things down.'],
+      ['Free zones', `have a pale dashed outline when you can claim them. A claim costs ${zoneActionCosts.claim.ip} influence.`],
+      ['In reach', 'of rival forces: an amber outline.'],
+      ['About to be attacked', 'at the end of this turn: a red outline. Fortify, send units or calm things down.'],
     ],
   },
   {
-    title: `${RULES.actionPoints} action points a turn`,
+    title: `${RULES.actionPoints} actions a turn`,
     icon: 'actions',
-    text:
-      'Almost everything you do costs action points, and often influence or economy as well. ' +
-      'Points do not carry over, so spend them before you end the turn.',
+    text: 'Almost everything you do costs an action, and often influence or economy as well. Unused actions are lost at the end of the turn.',
     points: [
-      ['Influence', 'pays for claims, talks and pressure.'],
-      ['Economy', 'pays for units, surveys and investment.'],
-      ['Legitimacy', 'is how the world sees you. Let it reach zero and your government falls.'],
+      ['Influence', `pays for claims, talks and pressure. You can store ${RULES.influenceCap}.`],
+      ['Economy', `pays for units, projects and investment. You can store ${RULES.economyCap}.`],
+      ['Legitimacy', 'is how the world sees you. Force and broken promises lower it. At zero your government falls.'],
+      ['Research', 'costs no action. Keep a project running in Technology.'],
     ],
   },
   {
-    title: 'Offers, deals and force',
-    icon: 'opportunity',
-    text: 'The Actions tab holds diplomatic, economic, military and covert moves. The Military tab builds units and plans operations.',
+    title: 'Your three goals',
+    icon: 'objectives',
+    text: 'There is always one goal for this turn, one for the next few turns and one for the match. They come from how your match stands.',
     points: [
-      ['Offers', 'appear at the top of Actions and close after a turn or two. A number on the tab says how many are open.'],
-      ['Economy and Technology', 'are where you sign deals, impose sanctions and earn lasting bonuses.'],
+      ['Choose one', 'and it takes you to the place where you can do it.'],
+      ['Reaching one', 'pays a little influence or economy when the turn ends. Waiting pays nothing.'],
+      ['The match goal', 'is your best path to victory that is still open. Objectives shows them all, and the race.'],
+    ],
+  },
+  {
+    title: 'Offers and orders',
+    icon: 'opportunity',
+    text: 'Actions holds diplomatic, economic, military and covert moves. Military builds units and plans operations.',
+    points: [
+      ['Offers', `come from turn ${opportunities.fromTurn} on and stay open for ${opportunities.turns} turns. You can only pick one answer.`],
+      ['Economy', 'is where you sign trade deals and impose sanctions.'],
       ['Operations', 'show their odds, losses and reasons first. A cautious stance saves units, an all-out one buys better odds with them.'],
     ],
   },
   {
-    title: 'Tension',
+    title: 'Grand projects',
+    icon: 'project',
+    text: `Two of them open on turns ${waves}. Everybody can build, but only the first power to pay every stage owns the project.`,
+    points: [
+      ['One stage a turn', 'at most, under Actions. Each costs an action and economy, and a large realm builds dearer.'],
+      ['The owner', 'gets its points and a benefit for the rest of the match.'],
+      ['Everyone else', `gets ${Math.round(grandProjects.refundShare * 100)}% of the money back.`],
+      ['Whoever takes', 'the zone it stands in takes the project too.'],
+    ],
+  },
+  {
+    title: 'Contested zones',
+    icon: 'contest',
+    text:
+      `From turn ${flashpoints.fromTurn} on, one zone at a time has a prize and a date. Whoever scores most there in ${flashpoints.turns[0]} or ${flashpoints.turns[1]} turns wins ` +
+      `${flashpoints.points} points and the prize.`,
+    points: [
+      ['Holding the zone', `scores ${flashpoints.score.control} at the end of each turn.`],
+      ['Units there', `score ${flashpoints.score.unit} each, up to ${flashpoints.score.maxUnits}.`],
+      ['A patrol or fortifying', `there scores ${flashpoints.score.presence} that turn, a joint venture ${flashpoints.score.venture} every turn.`],
+      ['A tie', 'goes to nobody.'],
+    ],
+  },
+  {
+    title: 'Your rivals',
+    icon: 'eye',
+    text: 'Each great power follows an aim it admits to and one it does not. It remembers what you do to it, and what you do for it.',
+    points: [
+      ['Their next move', 'is shown on the map. Without intelligence you only know roughly what is coming.'],
+      ['Intelligence', 'on their zones shows the exact move, and in time the hidden aim.'],
+      ['Reactions', 'follow at once. A slight makes a power hostile, a favour makes it easier to deal with.'],
+    ],
+  },
+  {
+    title: 'Tension and crises',
     icon: 'nuclear',
     text:
       'Relations run from cooperation through competition, confrontation and crisis to conflict. ' +
-      'Push several powers at once and nuclear readiness climbs. The bar at the top shows how close you are, and why.',
-    points: [['Crises', 'stop the game for a decision. Read the odds before you answer.']],
+      'Push several powers at once and the nuclear alert climbs. The bar at the top shows how close you are, and why.',
+    points: [
+      ['A crisis', 'asks for a decision. Every answer shows its odds and its price.'],
+      ['You can wait', `with most of them. That costs ${crises.deferCost} influence, and more each time.`],
+    ],
   },
   {
     title: 'When you end the turn',
@@ -76,19 +128,25 @@ const STEPS: Step[] = [
     points: [
       ['Click, tap or Space', 'goes to the next move. Hold it to play fast. Escape skips everything.'],
       ['The briefing', 'shows what changed, where you rank and what to watch out for next.'],
-      ['The Log tab', 'keeps every turn and its front page.'],
+      ['The Log', 'keeps every turn and its front page.'],
     ],
   },
   {
+    title: 'Difficulty',
+    icon: 'shield',
+    text: 'You choose it before a match. This is everything that changes. The rules are the same for all of you.',
+    points: DIFFICULTIES.map((d): [string, string] => [d.name, d.summary]),
+  },
+  {
     title: 'Ways to win',
-    icon: 'objectives',
-    text: 'Objectives shows your progress on every path. Pick one by the middle of the match.',
+    icon: 'crown',
+    text: 'Objectives shows your progress on every path, and whether there is still time for it.',
     points: VICTORY_GOALS.map((v): [string, string] => [v.name, v.howToWin]),
   },
 ];
 
-/** How to play. Opens by itself for first-time players only; afterwards it lives behind Help. */
-export const Tutorial: React.FC<TutorialProps> = ({ onComplete }) => {
+/** How to play: the whole game on a few pages, for reading. The guide over the map teaches it by doing. */
+export const Tutorial: React.FC<TutorialProps> = ({ onComplete, onReplayGuide }) => {
   const [index, setIndex] = useState(0);
   const step = STEPS[index];
   const last = index === STEPS.length - 1;
@@ -113,6 +171,7 @@ export const Tutorial: React.FC<TutorialProps> = ({ onComplete }) => {
         )}
       </div>
       <div className="tut__foot">
+        <span className="tut__page">{index + 1} of {STEPS.length}</span>
         <div className="tut__dots">
           {STEPS.map((s, i) => (
             <button
@@ -126,9 +185,9 @@ export const Tutorial: React.FC<TutorialProps> = ({ onComplete }) => {
         </div>
         {index > 0
           ? <button className="ui-btn" onClick={() => setIndex(index - 1)}>Back</button>
-          : <button className="ui-btn" onClick={onComplete}>Skip</button>}
+          : onReplayGuide && <button className="ui-btn" onClick={onReplayGuide}>Show me on the map</button>}
         <button className="ui-btn ui-btn--primary" onClick={last ? onComplete : () => setIndex(index + 1)}>
-          {last ? 'Play' : 'Next'}
+          {last ? 'Close' : 'Next'}
         </button>
       </div>
     </div>

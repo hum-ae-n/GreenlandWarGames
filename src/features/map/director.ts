@@ -4,17 +4,15 @@ import type { Camera, View } from './camera';
 import type { CaptionPart } from './captions';
 import type { RichEffect } from './effects';
 import type { FilmView } from './film';
-import { filmMs, planBeats, startingOwners } from './playback';
+import { filmMs, holdMs, planBeats, playMs, readMs, shownMs, startingOwners } from './playback';
 import type { Beat } from './playback';
 import type { Scene } from './scene';
-import { CARD_MS, GLIDE_MS, HOLD_MS, NEWS_MS, READ_MS, STAGGER_MS, pacedMs, stepMs } from './timing';
+import { CUT_MS, GLIDE_MS, LEAD_MS, STAGGER_MS, stepMs } from './timing';
 import type { FilmKind } from './types';
 import { clamp } from './util';
 
 /** Share of a battle after which its result is known. */
 const RESULT_AT = 0.74;
-/** Lets the film bars and a changed layout settle before the first picture. */
-const LEAD_MS = 80;
 const FAST = 4;
 
 /** What the director needs from the map. All its times are film time, which `setRate` speeds up. */
@@ -101,7 +99,7 @@ export class Director {
     this.map.ownersChanged();
 
     try {
-      await this.run(beats, control.signal);
+      await this.run(beats, control.signal, what);
     } finally {
       outer.removeEventListener('abort', stop);
       this.finish(control);
@@ -131,11 +129,12 @@ export class Director {
     this.show({ caption, key: ++this.lines });
   }
 
-  private async run(beats: Beat[], signal: AbortSignal): Promise<void> {
+  private async run(beats: Beat[], signal: AbortSignal, what: FilmKind): Promise<void> {
     const { map } = this;
     const { scene } = map;
     const raw = filmMs(beats);
-    const rate = pacedMs(raw) / raw;
+    // An order is one short picture and needs no pressing.
+    const rate = what === 'order' ? 1 : playMs(beats) / raw;
     if (map.still) void map.resetCamera(0);
     await map.after(LEAD_MS, signal);
 
@@ -165,19 +164,20 @@ export class Director {
       });
       map.ownersChanged();
     }
+    if (what !== 'order' || signal.aborted) return;
+    this.show({ cut: true });
+    await map.after(CUT_MS, signal);
   }
 
   private async playBeat(beat: Beat, rate: number, signal: AbortSignal): Promise<void> {
     const { map } = this;
-    if (beat.kind === 'card') {
-      // Nothing to wait for: the card stands over the whole map.
-      void this.lookAt([], GLIDE_MS * rate);
-    } else {
-      this.cue(beat, 0);
-      if (map.still) await map.after(120, signal);
-      else await this.lookAt(beat.focus, GLIDE_MS * rate);
-    }
+    if (beat.kind !== 'card') this.cue(beat, 0);
+    // The whole map is a view to start from: its picture begins while the camera is on its way there.
+    if (beat.focus.length === 0) void this.lookAt([], GLIDE_MS * rate);
+    else if (map.still) await map.after(120, signal);
+    else await this.lookAt(beat.focus, GLIDE_MS * rate);
 
+    const pace = rate * beat.pace;
     for (const [index, step] of beat.steps.entries()) {
       if (signal.aborted) return;
       if (index > 0) this.cue(beat, index);
@@ -187,21 +187,19 @@ export class Director {
         this.crew.onCue(beat.cues[0]);
       } else if (index === 0 && beat.intro) {
         // The result line and its sound arrive together with the result plate.
-        void map.after(stepMs(step) * RESULT_AT * rate, signal).then(() => {
+        void map.after(stepMs(step) * RESULT_AT * pace, signal).then(() => {
           if (signal.aborted) return;
           this.say(beat.caption);
           this.crew.onCue(beat.cues[0]);
         });
       }
       await Promise.all(step.map(async (effect, k) => {
-        await map.after(k * STAGGER_MS * rate, signal);
-        if (!signal.aborted) await map.playEffect(effect, rate, true);
+        await map.after(k * STAGGER_MS * pace, signal);
+        if (!signal.aborted) await map.playEffect(effect, pace, true);
       }));
     }
     // Short pictures stay until their line can be read.
-    const shown = beat.steps.reduce((sum, step) => sum + stepMs(step), 0) * rate;
-    const read = (beat.kind === 'card' ? CARD_MS : beat.news ? NEWS_MS : READ_MS) * rate;
-    await map.after(Math.max(0, read - shown) + (beat.kind === 'card' ? 0 : HOLD_MS * rate), signal);
+    await map.after((Math.max(0, readMs(beat) - shownMs(beat)) + holdMs(beat)) * rate, signal);
   }
 
   /** A battle is heard when it is decided, everything else when it appears. */

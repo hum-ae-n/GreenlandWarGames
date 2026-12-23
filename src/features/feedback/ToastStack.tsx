@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { GameEvt } from '../../game/events';
+import { useCompact } from '../../ui/useMediaQuery';
 import { useSettings } from '../settings/settingsStore';
 import { edgeColor, KIND_LABEL } from './kinds';
 import { eventKey, MAX_SHOWN, toastsFrom } from './toastRules';
@@ -42,7 +43,12 @@ const fromEvent = (evt: GameEvt): Toast => ({
   warning: false,
 });
 
-const newest = (toasts: Toast[]): Toast[] => toasts.slice(-MAX_SHOWN);
+/** Phones have room for one, at the top and gone sooner. */
+const PHONE_MS = 2600;
+
+const newest = (toasts: Toast[], phone: boolean): Toast[] =>
+  phone ? toasts.slice(-1).map(t => (t.warning ? t : { ...t, lifetime: PHONE_MS })) : toasts.slice(-MAX_SHOWN);
+
 
 function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; onDone(key: string): void }) {
   const remaining = useRef(toast.lifetime);
@@ -58,13 +64,17 @@ function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; o
   }, [paused, toast.key, onDone]);
 
   return (
-    <div className={`fb-toast${toast.warning ? ' fb-toast-warning' : ''}`} style={{ '--fb-edge': toast.color } as CSSProperties}>
+    // A tap anywhere on it is enough. The close button does the same for the keyboard and for screen readers.
+    <div
+      onClick={() => onDone(toast.key)}
+      className={`fb-toast${toast.warning ? ' fb-toast-warning' : ''}`} style={{ '--fb-edge': toast.color } as CSSProperties}
+    >
       <div className="fb-toast-body" tabIndex={0}>
         <span className="fb-toast-sr">{toast.label}.</span>
         <strong className="fb-toast-title" title={toast.title}>{toast.title}</strong>
         <span className="fb-toast-text" title={toast.text}>{toast.text}</span>
       </div>
-      <button type="button" className="fb-toast-close" aria-label={`Close: ${toast.title}`} onClick={() => onDone(toast.key)}>
+      <button type="button" className="fb-toast-close" aria-label={`Close: ${toast.title}`} onClick={e => { e.stopPropagation(); onDone(toast.key); }}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
@@ -75,6 +85,10 @@ function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; o
 
 export function ToastStack({ events, notice }: ToastStackProps) {
   const { reducedMotion } = useSettings();
+  const compact = useCompact();
+  // Read by the effects below, which must not run again when a phone is turned.
+  const phone = useRef(compact);
+  phone.current = compact;
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -84,9 +98,11 @@ export function ToastStack({ events, notice }: ToastStackProps) {
 
   useEffect(() => {
     const seen = previous.current!;
-    const added = toastsFrom(events.filter(evt => !seen.has(eventKey(evt)))).map(fromEvent);
+    const batch = toastsFrom(events.filter(evt => !seen.has(eventKey(evt))));
+    const top = Math.max(...batch.map(evt => evt.importance));
+    const added = (phone.current ? batch.filter(evt => evt.importance === top).slice(0, 1) : batch).map(fromEvent);
     previous.current = new Set(events.map(eventKey));
-    if (added.length) setToasts(shown => newest([...shown, ...added]));
+    if (added.length) setToasts(shown => newest([...shown, ...added], phone.current));
   }, [events]);
 
   useEffect(() => {
@@ -102,7 +118,7 @@ export function ToastStack({ events, notice }: ToastStackProps) {
       warning: true,
     };
     // Only one refusal at a time: the latest reason replaces the last.
-    setToasts(shown => newest([...shown.filter(t => !t.warning), toast]));
+    setToasts(shown => newest([...shown.filter(t => !t.warning), toast], phone.current));
   }, [notice]);
 
   const dismiss = useCallback((key: string) => {

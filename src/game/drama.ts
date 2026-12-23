@@ -4,6 +4,7 @@
 import type { FactionId, GameState, MapZone, NuclearReadinessLevel, TensionLevel } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
 import type { IconName } from '../ui/Icon';
+import { eventSeverity } from './difficulty';
 import { chance, nextId, pick } from './rng';
 import { RULES } from './rules';
 import { offCooldown, startCooldown } from './history';
@@ -24,7 +25,8 @@ export type CrisisType =
   | 'territorial_incursion'   // Enemy forces in your zone
   | 'cyber_attack'            // Infrastructure under attack
   | 'hostage_situation'       // Civilians detained
-  | 'greenland_unrest';       // Independence movement erupts
+  | 'greenland_unrest'        // Independence movement erupts
+  | 'boats_in_ice';           // A small rescue, for a first match
 
 export interface CrisisEvent {
   id: string;
@@ -35,7 +37,10 @@ export interface CrisisEvent {
   targetZone?: string;
   urgency: 'immediate' | 'urgent' | 'developing';
   choices: CrisisChoice[];
+  /** Turns in which it can be answered, the first one included. */
   turnsToRespond: number;
+  /** What happens when nobody answers in time. A crisis without it must be answered at once. */
+  timeout?: { text: string; consequences: CrisisChoice['consequences'] };
 }
 
 export interface CrisisChoice {
@@ -78,8 +83,44 @@ const CRISES: { id: string; make: CrisisMaker; when?: (state: GameState) => bool
   { id: 'ally', make: s => createAlliedRequestCrisis(s) },
 ];
 
+/** The one crisis of a guided start: small stakes, three fair answers, and time to think. */
+export const createBoatsInIceCrisis = (state: GameState): CrisisEvent => ({
+  id: nextId(state, 'crisis_boats'),
+  type: 'boats_in_ice',
+  title: 'Fishing boats caught in the ice',
+  description: 'The wind has turned and closed the ice around four trawlers. The crews are safe and have food for a week, but they would like to know who is coming.',
+  urgency: 'developing',
+  turnsToRespond: 2,
+  timeout: {
+    text: 'The wind turns again and frees the boats. The crews thank the wind.',
+    consequences: { legitimacyChange: -4 },
+  },
+  choices: [
+    {
+      id: 'send_icebreaker',
+      label: 'Send an icebreaker',
+      description: 'It costs fuel and three days, and everybody watches the ship go out.',
+      consequences: { economicChange: -15, legitimacyChange: 6 },
+    },
+    {
+      id: 'ask_neighbours',
+      label: 'Ask the neighbours for help',
+      description: 'Norway has a tug close by. Asking is cheap, and being asked is pleasant.',
+      consequences: { influenceChange: -8, tensionChange: [{ faction: 'norway', amount: -15 }], legitimacyChange: 2 },
+    },
+    {
+      id: 'drop_supplies',
+      label: 'Drop supplies and wait',
+      description: 'A transport plane leaves blankets, coffee and a radio.',
+      consequences: { economicChange: -5 },
+    },
+  ],
+});
+
 /** From turn 3, a set chance each turn. The same crisis does not come back within the cooldown. */
 export const generateCrisis = (state: GameState): CrisisEvent | null => {
+  // A guided match has its first, mild crisis at the end of turn 2. The real ones begin on turn 4.
+  if (state.guided && state.turn === 2) return createBoatsInIceCrisis(state);
   if (state.turn < RULES.events.crisisFromTurn || !chance(state, RULES.events.crisisChance)) return null;
   const pool = CRISES.filter(c => (!c.when || c.when(state)) && offCooldown(state, `crisis:${c.id}`));
   if (pool.length === 0) return null;
@@ -164,7 +205,7 @@ const createAircraftInterceptCrisis = (state: GameState): CrisisEvent => {
     description: `Two ${state.factions[enemyFaction].shortName} military aircraft are approaching your airspace at high speed. They have not responded to radio contact. You have minutes to decide.`,
     instigator: enemyFaction,
     urgency: 'immediate',
-    turnsToRespond: 0,
+    turnsToRespond: 1,
     choices: [
       {
         id: 'scramble_intercept',
@@ -214,6 +255,10 @@ const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
     instigator: enemyFaction,
     urgency: 'urgent',
     turnsToRespond: 2,
+    timeout: {
+      text: 'The trial goes ahead without you, and your operative talks.',
+      consequences: { legitimacyChange: -20, influenceChange: -25, tensionChange: [{ faction: enemyFaction, amount: 15 }] },
+    },
     choices: [
       {
         id: 'deny_everything',
@@ -313,7 +358,11 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
     description: `A high-ranking ${state.factions[enemyFaction].shortName} Arctic military official wants to defect. They're offering detailed intelligence on enemy submarine patrol routes and missile positions. But it could be a trap.`,
     instigator: enemyFaction,
     urgency: 'urgent',
-    turnsToRespond: 1,
+    turnsToRespond: 2,
+    timeout: {
+      text: 'The defector stops waiting and is arrested at the border with your number in his pocket.',
+      consequences: { influenceChange: -20, legitimacyChange: -5, tensionChange: [{ faction: enemyFaction, amount: 20 }] },
+    },
     choices: [
       {
         id: 'accept_defector',
@@ -365,7 +414,11 @@ const createGreenlandUnrestCrisis = (state: GameState): CrisisEvent => {
     title: 'Greenland independence surge',
     description: `Massive protests in Nuuk demanding independence referendum. Denmark is struggling to maintain control. Both USA and China are courting the independence movement with investment promises.`,
     urgency: 'developing',
-    turnsToRespond: 2,
+    turnsToRespond: 3,
+    timeout: {
+      text: 'Nuuk decides without you, and others are thanked from the balcony.',
+      consequences: { influenceChange: -25, legitimacyChange: -10 },
+    },
     choices: [
       {
         id: 'support_independence',
@@ -421,6 +474,10 @@ const createIndigenousBlockadeCrisis = (state: GameState): CrisisEvent => {
     targetZone,
     urgency: 'urgent',
     turnsToRespond: 2,
+    timeout: {
+      text: 'The camp grows into a town, and every broadcast opens with the question why nobody came.',
+      consequences: { legitimacyChange: -20, economicChange: -35 },
+    },
     choices: [
       {
         id: 'negotiate_rights',
@@ -522,7 +579,11 @@ const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
     instigator: enemyFaction,
     targetZone,
     urgency: 'urgent',
-    turnsToRespond: 1,
+    turnsToRespond: 2,
+    timeout: {
+      text: 'The leak burns for weeks while the ministries argue about whose job it is.',
+      consequences: { economicChange: -55, legitimacyChange: -10, militaryReadinessChange: -10 },
+    },
     choices: [
       {
         id: 'military_response',
@@ -589,7 +650,11 @@ const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
     title: 'Climate emergency',
     description: `A massive ice shelf collapse has created a climate emergency. Rising seas threaten coastal Arctic communities. The world is watching how you respond - this could define your legacy.`,
     urgency: 'developing',
-    turnsToRespond: 2,
+    turnsToRespond: 3,
+    timeout: {
+      text: 'Volunteers do the work, and they say so to every camera.',
+      consequences: { legitimacyChange: -20, influenceChange: -15 },
+    },
     choices: [
       {
         id: 'massive_aid',
@@ -663,7 +728,13 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
     title: 'Ally requests aid',
     description: `${state.factions[allyFaction].shortName} is facing military pressure from ${state.factions[enemyFaction].shortName} and has invoked your mutual defense agreement. They need immediate military support. Refusing could end the alliance.`,
     urgency: 'urgent',
-    turnsToRespond: 1,
+    turnsToRespond: 2,
+    timeout: {
+      text: 'Your ally finds the silence easy to understand.',
+      consequences: {
+        legitimacyChange: -20, influenceChange: -30, tensionChange: [{ faction: allyFaction, amount: 55 }],
+      },
+    },
     choices: [
       {
         id: 'full_support',
@@ -1025,6 +1096,9 @@ export const generateEnvironmentalEvent = (state: GameState): EnvironmentalEvent
   if (pool.length === 0) return null;
   const chosen = structuredClone(pick(state, pool));
   startCooldown(state, `environment:${chosen.name}`);
+  chosen.effects.unitEffects?.forEach(e => {
+    if (e.factionId === state.playerFaction) e.damagePercent = Math.max(1, Math.round(e.damagePercent * eventSeverity(state)));
+  });
   return { id: nextId(state, 'environment'), ...chosen };
 };
 

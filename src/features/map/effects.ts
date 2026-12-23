@@ -1,5 +1,6 @@
 import type { FactionId } from '../../types/game';
-import type { UnitType } from '../../game/military';
+import type { EventData } from '../../game/events';
+import type { OperationType, UnitType } from '../../game/military';
 import { factionColor } from '../../ui/factionVisuals';
 import { ring, sparks } from './fxKit';
 import type { FxEnv } from './fxKit';
@@ -8,6 +9,7 @@ import { along, hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { outlined } from './labels';
 import type { Scene } from './scene';
+import { flashpointFx, musterFx, projectFx } from './objectiveEffects';
 import { drawSprite } from './sprites';
 import { drawBorder, drawOwned, outerEdges } from './staticLayer';
 import { effectMs } from './timing';
@@ -26,7 +28,13 @@ type FilmEffect =
   | { kind: 'work'; zoneId: string; faction: FactionId }
   | { kind: 'chance'; zoneId: string }
   | { kind: 'income'; zoneIds: string[]; text: string; faction: FactionId }
-  | { kind: 'wide'; picture: WidePicture; rising: boolean };
+  | { kind: 'wide'; picture: WidePicture; rising: boolean }
+  | { kind: 'flashpoint'; zoneId: string; faction: FactionId | null; status: EventData['flashpoint']['status'] }
+  /** Forces on their way to a fight, up to the first shots. It knows nothing of the result. */
+  | {
+    kind: 'muster'; zoneId: string; faction: FactionId; defender: FactionId; operation: OperationType;
+    routes: { path: string[]; units: UnitType[] }[];
+  };
 
 /** A map effect, with the unit types the turn film knows about. */
 export type RichEffect = (MapEffect & { attackerUnits?: UnitType[]; defenderUnits?: UnitType[] }) | FilmEffect;
@@ -77,11 +85,13 @@ const claimFx = (scene: Scene, geo: ZoneGeo, faction: FactionId): Shape => {
         sparks(ctx, { x: c.x, y: c.y + 28 }, span(t, 0.3, 0.7), Math.round(c.x), 16, 80, [color, '#ffffff', mix(color, '#ffffff', 0.5)], 30);
       }
       ctx.globalAlpha = Math.min(1, drop * 3) * fade;
-      const y = env.still ? c.y - 8 : lerp(c.y - 190, c.y - 8, drop < 1 ? easeIn(drop) : 1) - Math.sin(span(t, 0.3, 0.42) * Math.PI) * 9;
+      // It starts under the upper edge of its own hex: from above, it would seem to mark the zone next door.
+      const y = env.still ? c.y - 8 : lerp(c.y - 40, c.y - 8, drop < 1 ? easeIn(drop) : 1) - Math.sin(span(t, 0.3, 0.42) * Math.PI) * 9;
+      const size = env.still ? 1 : lerp(0.55, 1, easeOut(drop));
       ctx.fillStyle = 'rgba(3,9,18,0.45)';
       ctx.fillRect(c.x - 34 * drop, c.y + 31, 40 * drop, 6);
       const wave = env.still ? 0 : Math.sin(env.ms / 130) * 1.6;
-      drawSprite(ctx, 'flag', color, c.x + wave * 0.4, y, 74 + wave);
+      drawSprite(ctx, 'flag', color, c.x + wave * 0.4, y, 74 * size + wave);
       ctx.globalAlpha = 1;
     },
   };
@@ -324,6 +334,10 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
     case 'threat': return threatFx(geo, scene.board.get(e.fromZoneId), e.faction);
     case 'work': return workFx(geo, e.faction);
     case 'chance': return chanceFx(geo);
+    case 'project': return projectFx(geo, e.faction, e.paid, e.stages, e.status);
+    case 'flashpoint': return flashpointFx(geo, e.faction, e.status);
+    case 'muster':
+      return musterFx(geo, e.faction, e.defender, e.operation, e.routes.map(r => ({ path: scene.board.route(r.path), units: r.units })));
     case 'link': {
       const from = scene.board.get(e.fromZoneId);
       return from ? linkFx(scene, from, geo, e.faction, e.tone === 'good') : null;

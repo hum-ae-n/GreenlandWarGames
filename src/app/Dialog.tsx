@@ -14,6 +14,8 @@ interface DialogProps {
   look?: 'panel' | 'moment' | 'scene';
   /** False for decisions: Escape and clicks outside then explain why it stays open. */
   dismissible?: boolean;
+  /** Gone in the same frame, for a question whose answer starts a film. */
+  leavesAtOnce?: boolean;
 }
 
 const NUDGE_MS = 2600;
@@ -39,7 +41,7 @@ const fadeOut = (dialog: HTMLElement, scrolled: number): void => {
 
 /** Backdrop, layer, focus and closing for everything that opens over the game. */
 export const Dialog: React.FC<DialogProps> = ({
-  label, children, onClose, width = 640, look = 'panel', dismissible = true,
+  label, children, onClose, width = 640, look = 'panel', dismissible = true, leavesAtOnce = false,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const ref = useFocusTrap();
@@ -63,12 +65,12 @@ export const Dialog: React.FC<DialogProps> = ({
   useLayoutEffect(() => {
     const dialog = frame.current;
     return () => {
-      if (!dialog || isStill()) return;
+      if (!dialog || leavesAtOnce || isStill()) return;
       const scrolled = dialog.querySelector('.dlg__content')?.scrollTop ?? 0;
       // Still on the page means this was only a rehearsal by strict mode.
       queueMicrotask(() => { if (!dialog.isConnected) fadeOut(dialog, scrolled); });
     };
-  }, []);
+  }, [leavesAtOnce]);
 
   useEffect(() => {
     if (nudge === 0) return;

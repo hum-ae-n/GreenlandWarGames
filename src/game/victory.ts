@@ -4,12 +4,14 @@ import type { FactionId, GameState } from '../types/game';
 import type { EndType, MatchOutcome } from './events';
 import { emit } from './events';
 import { ZONES } from '../data/zones';
-import { generateStartingUnits } from './military';
+import { UNIT_SPECS, generateStartingUnits } from './military';
+import { TREATIES, policyById } from './actions';
 import { READINESS_NAMES } from './drama';
 import { trackOf } from './history';
+import { treatyOdds } from './reputation';
 import { RULES } from './rules';
 import type { GameSession } from './session';
-import { startingFriends, newTreaties } from './state';
+import { STARTING_TREATIES, startingFriends, newTreaties } from './state';
 import type { TechState } from './technology';
 import { TECH_TREE } from './technology';
 
@@ -242,6 +244,134 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
   }
 };
 
+// --- Can it still be won? ---
+
+/** How fast a well-played power gets things done. Deliberately on the generous side: a goal is only ruled out when it is out. */
+const PACE = {
+  /** Influence and economy that come in each turn when nothing better is known. */
+  influence: 18,
+  economy: 30,
+  /** Economy a turn that a power can add to its income with one turn of work. */
+  incomeGrowth: 22,
+  /** Raw tension that one turn of talks takes out of relations. */
+  talks: 32,
+  legitimacy: 6,
+  /** Treaty talks held in a turn: three of its own, and as many that others ask for. */
+  treatyTalks: 6,
+  /** Share of its treaties that a power pays for itself. The partner pays for those it proposes. */
+  ownTreaties: 0.4,
+} as const;
+
+const finalTechIds = (): string[] => Object.values(TECH_TREE).filter(t => t.tier === 3).map(t => t.id);
+
+/** Turns until a price is saved up, the coming one included. */
+const turnsToSave = (have: number, price: number, perTurn: number): number =>
+  price <= have ? 1 : 1 + Math.ceil((price - have) / Math.max(1, perTurn));
+
+/** A technology and everything it still needs. */
+const missingTechs = (tech: TechState, id: string, found = new Set<string>()): Set<string> => {
+  if (!tech.researched.includes(id) && !found.has(id)) {
+    found.add(id);
+    TECH_TREE[id].prerequisites.forEach(p => missingTechs(tech, p, found));
+  }
+  return found;
+};
+
+const turnsToMasterTechs = (tech: TechState, count: number): number => {
+  const open = finalTechIds().filter(id => !tech.researched.includes(id));
+  const paths = count === 1 ? open.map(id => [id]) : open.flatMap((a, i) => open.slice(i + 1).map(b => [a, b]));
+  const lengthOf = (ids: string[]): number => {
+    const needed = new Set<string>();
+    ids.forEach(id => missingTechs(tech, id, needed));
+    let turns = 0;
+    needed.forEach(id => { turns += TECH_TREE[id].cost.turnsToResearch; });
+    return turns - (tech.currentResearch && needed.has(tech.currentResearch) ? tech.researchProgress : 0);
+  };
+  return Math.min(...paths.map(lengthOf));
+};
+
+/** Turns of good play until the condition can be true: 0 when it is now, Infinity when it cannot become true. */
+const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): number => {
+  const res = game.factions[faction].resources;
+  const income = Math.max(PACE.economy, trackOf(game).income[faction] ?? 0);
+  switch (goal) {
+    case 'hegemonic': {
+      const missing = END.hegemonicZones - zoneCount(game, faction);
+      const free = Object.values(game.zones).filter(z => !z.controller).length;
+      const claims = Math.min(missing, free);
+      const { ap, ip } = RULES.zoneActionCosts.claim;
+      // One invasion a turn is as fast as anyone goes.
+      return Math.max(
+        Math.ceil((claims * ap) / RULES.actionPoints), missing - claims, turnsToSave(res.influencePoints, claims * ip, PACE.influence));
+    }
+    case 'economic': {
+      const incomes = trackOf(game).income;
+      const best = Math.max(...MAJOR_POWERS.filter(f => f !== faction).map(f => incomes[f] ?? 0));
+      return Math.ceil((Math.max(END.economicIncome, best + 1) - (incomes[faction] ?? 0)) / PACE.incomeGrowth);
+    }
+    case 'diplomatic': {
+      const missing = END.diplomaticTreaties - newTreaties(game, faction);
+      const proposal = policyById('propose_treaty');
+      const tries = game.relations
+        .filter(r => r.factions.includes(faction))
+        .flatMap(r => {
+          const { chance } = treatyOdds(game, faction, r.factions.find(f => f !== faction)!);
+          const signed = r.treaties.filter(name => !(STARTING_TREATIES[r.factions.join('|')] ?? []).includes(name)).length;
+          // Treaties with a partner in crisis are on paper already and count again once things calm down.
+          const back = r.tensionLevel === 'crisis' || r.tensionLevel === 'conflict' ? signed : 0;
+          return [
+            ...Array.from({ length: back }, () => 1),
+            ...TREATIES.filter(name => !r.treaties.includes(name)).map((_, i) => 100 / Math.max(5, chance - i * 10)),
+          ];
+        })
+        .sort((x, y) => x - y)
+        .slice(0, missing);
+      if (tries.length < missing) return Infinity;
+      return Math.max(
+        Math.ceil(tries.reduce((sum, n) => sum + n, 0) / PACE.treatyTalks),
+        turnsToSave(res.influencePoints, missing * (proposal?.cost.ip ?? 0) * PACE.ownTreaties, PACE.influence),
+      ) + Math.max(0, Math.ceil(((proposal?.minLegitimacy ?? 0) - res.legitimacy) / PACE.legitimacy));
+    }
+    case 'military': {
+      const own = forceStrength(game, faction);
+      const top = strongestRivals(faction, f => forceStrength(game, f))[0].force;
+      const units = Math.ceil(Math.max(1, top / END.militaryRivalShare - own) / 100);
+      const { costEO, costIP } = UNIT_SPECS.ground_forces;
+      return Math.max(
+        Math.ceil((units * RULES.buildAp) / RULES.actionPoints),
+        turnsToSave(res.economicOutput, units * costEO, income),
+        turnsToSave(res.influencePoints, units * costIP, PACE.influence),
+      );
+    }
+    case 'scientific': {
+      if (!tech || faction !== game.playerFaction) return Infinity;
+      const left = END.scientificTechs - finalTechs(tech);
+      return Math.max(
+        left > 0 ? turnsToMasterTechs(tech, left) : 0,
+        Math.ceil((END.scientificLegitimacy - res.legitimacy) / PACE.legitimacy), 1);
+    }
+    case 'nobel_peace': {
+      const levels = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
+      const tension = game.relations
+        .filter(r => r.factions.includes(faction) && r.factions.every(f => MAJOR_POWERS.includes(f)))
+        .reduce((sum, r) => {
+          const level = levels.indexOf(r.tensionLevel);
+          return sum + (level === 0 ? 0 : r.tensionValue + (level - 1) * 50);
+        }, 0);
+      return Math.ceil(tension / PACE.talks);
+    }
+  }
+};
+
+/** The turn whose end can bring the win at the earliest, played well from here. */
+const earliestWin = (
+  game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal, m: Measure, held: number,
+): number => {
+  if (m.met) return game.turn + Math.max(0, m.needed - held - 1);
+  const first = game.turn + Math.max(1, turnsToMeet(game, tech, faction, goal)) - 1;
+  return Math.max(first, goal === 'nobel_peace' ? END.peaceFromTurn : 0) + m.needed - 1;
+};
+
 const STREAK_GOALS = VICTORY_GOALS.map(g => g.type).filter((t): t is StreakGoal => t !== 'points');
 
 // --- Progress for the interface ---
@@ -260,6 +390,10 @@ export interface GoalProgress extends GoalInfo {
   note?: string;
   /** True while the goal cannot be counted at all. */
   waiting?: boolean;
+  /** False when even good play from here could not finish it in the turns that are left. */
+  reachable: boolean;
+  /** The turn whose end can bring the win at the earliest. Null when it cannot be won any more. */
+  bestTurn: number | null;
 }
 
 /** Major powers by points. Ties go to the one with more zones, then more legitimacy. */
@@ -298,11 +432,15 @@ export const goalProgress = (session: GameSession, faction: FactionId = session.
         met: place === 0,
         held: turnsDone,
         needed: RULES.maxTurns,
+        reachable: true,
+        bestTurn: RULES.maxTurns,
       };
     }
     const m = measure(game, tech, faction, info.type);
     const held = Math.min(m.needed, trackOf(game).streaks[faction]?.[info.type] ?? 0);
     const done = held >= m.needed;
+    const best = done ? game.turn : earliestWin(game, tech, faction, info.type, m, held);
+    const reachable = done || (!game.outcome && best <= RULES.maxTurns);
     return {
       ...info,
       progress: done ? 100 : Math.min(99, Math.round((m.share * 0.7 + (held / m.needed) * 0.3) * 100)),
@@ -312,6 +450,8 @@ export const goalProgress = (session: GameSession, faction: FactionId = session.
       needed: m.needed,
       ...(m.note && !done && !m.met ? { note: m.note } : {}),
       ...(m.waiting ? { waiting: true } : {}),
+      reachable,
+      bestTurn: reachable ? best : null,
     };
   });
 };
@@ -477,9 +617,12 @@ export const dangerLevels = (state: GameState): DangerLevel[] => {
   return DEFEATS.map(d => ({ ...d, ...values[d.type] }));
 };
 
-/** The goal the player is closest to, leaving out those that cannot be counted yet. Points leads until another gets going. */
+/**
+ * The goal to go for: the closest one that can still be finished in time. Points lead until another gets going,
+ * and again as soon as nothing else can be done before the match ends.
+ */
 export const leadingGoal = (goals: GoalProgress[]): GoalProgress => {
-  const [best] = goals.filter(g => g.type !== 'points' && !g.waiting)
+  const [best] = goals.filter(g => g.type !== 'points' && !g.waiting && g.reachable)
     .sort((a, b) => b.held / b.needed - a.held / a.needed || b.progress - a.progress);
   return best && (best.held > 0 || best.progress >= 30) ? best : goals.find(g => g.type === 'points')!;
 };

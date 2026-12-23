@@ -2,6 +2,7 @@ import type {
   CrisisEventState, EnvironmentalEventState, FactionId, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
+import { crisisPending } from '../game/commands/crisis';
 import type { BattleReport, GameEvt } from '../game/events';
 import type { GameSession } from '../game/session';
 import { lastFinishedTurn } from '../features/news/calendar';
@@ -12,6 +13,7 @@ export type LeaderTone = 'greeting' | 'threat' | 'negotiation' | 'taunt' | 'vict
 export interface LeaderLine {
   leaderId: LeaderId;
   message: string;
+  tone: LeaderTone;
 }
 
 /** What a moment shows. Everything it needs is captured here when it is queued. */
@@ -31,13 +33,15 @@ export type MomentBody =
   | { kind: 'discovery'; discovery: ResourceDiscoveryState; zoneName: string }
   | { kind: 'environment'; event: EnvironmentalEventState }
   | { kind: 'achievement'; achievementId: string }
+  /** The player has finished a grand project. The rival it was taken from may have the last word. */
+  | { kind: 'project'; projectId: string; zoneName: string; leaderLine?: LeaderLine }
   | { kind: 'leader'; leaderId: LeaderId; tone: LeaderTone; message: string };
 
 export type Moment = { key: string } & MomentBody;
 
 /** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, leader: 6,
+  briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
 };
 
 /** Decisions must be answered; they cannot be dismissed. */
@@ -61,8 +65,13 @@ export const briefingOf = (session: GameSession, extra: { resumed?: boolean; lea
   return { key: `briefing:${turn}`, kind: 'briefing', events: lastTurnEvents(session), ...extra };
 };
 
+/** The crisis that is open, whether or not it wants an answer now. */
+export const openCrisis = ({ game: { activeCrisis: crisis } }: GameSession): Moment | null =>
+  crisis && { key: `crisis:${crisis.id}`, kind: 'crisis', crisis };
+
 /** Decisions the match is waiting for, whether they just happened or were restored from a save. */
-export const pendingDecisions = ({ game }: GameSession): Moment[] => {
+export const pendingDecisions = (session: GameSession): Moment[] => {
+  const { game } = session;
   if (game.outcome) return [];
   const list: Moment[] = [];
   if (game.nuclearPrompt) {
@@ -72,9 +81,9 @@ export const pendingDecisions = ({ game }: GameSession): Moment[] => {
       prompt: game.nuclearPrompt,
     });
   }
-  if (game.activeCrisis) {
-    list.push({ key: `crisis:${game.activeCrisis.id}`, kind: 'crisis', crisis: game.activeCrisis });
-  }
+  // One the player has put off waits until the next turn.
+  const crisis = crisisPending(game) ? openCrisis(session) : null;
+  if (crisis) list.push(crisis);
   return list;
 };
 
@@ -103,6 +112,8 @@ export const getsDialog = (evt: GameEvt, player: FactionId): boolean => {
     case 'environment': return evt.importance > 1;
     case 'achievement': return evt.scope !== 'rival';
     case 'crisis': return true;
+    // Many turns of saving end here. Rivals' projects and settled contests are told by the film and the briefing.
+    case 'project': return evt.actor === player && evt.data.status === 'finished';
     default: return false;
   }
 };
@@ -130,6 +141,14 @@ export const momentsFromEvents = (events: GameEvt[], session: GameSession): Mome
         break;
       case 'achievement':
         moments.push({ key: evt.id, kind: 'achievement', achievementId: evt.data.achievementId });
+        break;
+      case 'project':
+        moments.push({
+          key: evt.id,
+          kind: 'project',
+          projectId: evt.data.projectId,
+          zoneName: (evt.zoneId && game.zones[evt.zoneId]?.name) || 'the Arctic',
+        });
         break;
       default:
         break;

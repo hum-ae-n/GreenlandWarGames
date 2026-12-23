@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { FactionId } from '../types/game';
+import { DIFFICULTIES, difficultyOf } from '../game/difficulty';
 import type { EndType, MatchOutcome } from '../game/events';
 import { trackOf } from '../game/history';
 import { getLeaderReaction } from '../game/leaders';
@@ -136,6 +137,7 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
 
   const seed = game.rng?.seed ?? 0;
   const { headline, story } = tell(session, outcome);
+  const difficulty = DIFFICULTIES.find(d => d.id === difficultyOf(game));
   const table = standings(game);
   const top = Math.max(1, table[0].points);
   const mood = outcome.type === 'nuclear_apocalypse' ? 'nuclear'
@@ -159,6 +161,7 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
           </span>
           <p className="ending__result">
             {outcome.result === 'victory' ? 'Victory' : 'Defeat'} · {endName(outcome.type)}
+            {difficulty && <span title={difficulty.summary}> · {difficulty.name}</span>}
           </p>
           <h1 className="ending__title" ref={heading} tabIndex={-1}>{headline}</h1>
           <p className="ending__story">{story}</p>
@@ -221,5 +224,3 @@ export const GameOver: React.FC<GameOverProps> = ({ session, onNewGame, onRematc
     </main>
   );
 };
-
-export default GameOver;

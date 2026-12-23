@@ -36,6 +36,12 @@
 }
 
 .living-map__canvas { pointer-events: none; transform-origin: 0 0; }
+/* One picture stands in for all the others while the camera moves on a slow machine. */
+.living-map__flat { position: absolute; top: 0; left: 0; display: none; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+.living-map__stage.is-flat > .living-map__flat { display: block; }
+.living-map__stage.is-flat > :not(.living-map__flat, .living-map__canvas--fx) { display: none; }
+.living-map__stage.is-flat + .living-map__vignette { display: none; }
+
 .living-map__world {
   position: absolute;
   top: 0;
@@ -173,6 +179,8 @@
 .map-legend__mark { width: 16px; height: 16px; flex: none; }
 .map-legend__mark polygon { fill: none; stroke-width: 2; }
 .map-legend__mark.is-claim polygon { stroke-dasharray: 3.4 2.2; }
+.map-legend__mark circle { fill: var(--bg-raised, #1a2940); stroke: var(--text, #e6eef8); stroke-width: 2; }
+.map-legend__mark.is-rough circle { stroke-dasharray: 3.6 2.7; }
 .map-legend__mark.is-watch polygon { stroke: #ffb52e; }
 .map-legend__symbols img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
 

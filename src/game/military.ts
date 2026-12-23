@@ -251,7 +251,22 @@ export interface BattleSide {
   readiness: number;
   /** Garrison points that take part. Attackers have none. */
   garrison?: number;
+  /** Set when a power defends ground it has held from the start against an invasion. */
+  homeland?: HomeDefence;
 }
+
+/** What stands behind a zone a power has held from the start. The reserves and the pledges count like garrison points. */
+export interface HomeDefence {
+  /** Reserves called up for this fight. They shrink with every battle over the zone. */
+  reserves: number;
+  /** Names of treaty partners that send help. */
+  partners: string[];
+}
+
+/** The people, roads and radar of its own country: all of a homeland's defence counts this much more. */
+export const HOMELAND_BONUS = 1.25;
+/** What each treaty partner's help is worth, in garrison points. */
+export const PARTNER_POINTS = 5;
 
 export interface BattleSetup {
   attacker: BattleSide;
@@ -262,7 +277,7 @@ export interface BattleSetup {
 }
 
 /** Switches a single influence off, to measure what it is worth. */
-type Without = 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders';
+type Without = 'reserves' | 'partners' | 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders';
 
 const condition = (unit: MilitaryUnitState, without?: Without): number =>
   without === 'condition'
@@ -301,9 +316,18 @@ export const defensePower = ({ defender, zone }: BattleSetup, without?: Without)
     0,
   );
   const garrison = without === 'garrison' ? 0 : (defender.garrison ?? 0) * GARRISON_POWER;
-  const terrain = without === 'terrain' ? 1 : terrainFactor(zone);
-  return (sum + garrison) * terrain * readinessFactor(defender, without);
+  const terrain = without === 'terrain' ? 1 : terrainFactor(zone) * (defender.homeland ? HOMELAND_BONUS : 1);
+  return (sum + garrison + homelandPoints(defender, without) * GARRISON_POWER) * terrain * readinessFactor(defender, without);
 };
+
+const homelandPoints = ({ homeland }: BattleSide, without?: Without): number =>
+  !homeland ? 0
+    : (without === 'reserves' ? 0 : homeland.reserves)
+      + (without === 'partners' ? 0 : homeland.partners.length * PARTNER_POINTS);
+
+/** The part of the resistance that is no secret: reserves and pledges of help are public. Never more than their true share. */
+export const openResistance = ({ defender, zone }: BattleSetup): number =>
+  homelandPoints(defender) * GARRISON_POWER * terrainFactor(zone) * HOMELAND_BONUS * readinessFactor({ units: [], readiness: 0 });
 
 type SurpriseRoll = ReturnType<typeof rollCombatSurprise>;
 
@@ -412,17 +436,24 @@ const weigh = (found: { name: string; change: number }[]): BattleReason[] =>
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
     .slice(0, 3);
 
+/** The odds alone, for rivals and planners that compare many forces. */
+export const battleOdds = (setup: BattleSetup): number => clampPercent(chanceToWin(setup));
+
 /** A pure estimate. Never moves the match's random sequence. */
 export const estimateBattle = (setup: BattleSetup): Odds => {
   const { attacker, defender, zone } = setup;
   const exact = chanceToWin(setup);
   const garrison = defender.garrison ?? 0;
+  const { homeland } = defender;
   const count = defender.units.length;
   const candidates: [name: string, without: Without, present: boolean][] = [
     [`Garrison of ${garrison}`, 'garrison', garrison > 0],
     [count === 1 ? `${unitSpec(defender.units[0]).name} defending` : `${count} units defending`, 'defenders', count > 0],
     ['Defenders dug in', 'dugIn', defender.units.some(u => u.entrenched)],
-    [zone.type === 'territorial' ? 'Home ground' : 'Defenders hold the zone', 'terrain', count > 0 || garrison > 0],
+    [`Reserves of ${homeland?.reserves}`, 'reserves', !!homeland && homeland.reserves > 0],
+    [`Help from ${homeland?.partners.join(' and ')}`, 'partners', !!homeland && homeland.partners.length > 0],
+    [homeland ? 'Fighting for its homeland' : zone.type === 'territorial' ? 'Home ground' : 'Defenders hold the zone', 'terrain',
+      count > 0 || garrison > 0 || !!homeland],
     ['Strength, morale and experience', 'condition', true],
     ['National readiness', 'readiness', true],
     ['Combined arms', 'mix', isCombined(attacker.units)],
@@ -568,7 +599,7 @@ export const fightBattle = (state: GameState, setup: BattleSetup): BattleResult 
   const stance = stanceOf(setup);
   const ownLoss = ownLossOf(fromAttacker) * (success ? stance.lossWon : stance.lossBeaten);
   const loss = (won: boolean): number => scaleLoss(won, randomInt(state, ...(won ? LOSS_WON : LOSS_BEATEN)), ratio);
-  const opposed = setup.defender.units.length > 0 || (setup.defender.garrison ?? 0) > 0;
+  const opposed = setup.defender.units.length > 0 || (setup.defender.garrison ?? 0) > 0 || homelandPoints(setup.defender) > 0;
 
   const damage = [
     ...setup.attacker.units.map(unit => {

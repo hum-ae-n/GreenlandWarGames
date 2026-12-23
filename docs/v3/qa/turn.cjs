@@ -62,11 +62,13 @@ const compact = width < 768 || height < 500;
     await shot(page, 'match');
     await pressEndTurn(page);
     await film(page).waitFor();
+    // Measured while the film runs: a short one is over before the last picture below.
+    await page.waitForTimeout(700);
+    const map = await page.locator('.stage__map').boundingBox();
     for (let i = 0; i < 4; i++) {
-      await page.waitForTimeout(i ? 1700 : 700);
+      if (i) await page.waitForTimeout(1700);
       if (await film(page).count()) await shot(page, `film-${i}`);
     }
-    const map = await page.locator('.stage__map').boundingBox();
     check('the map fills the film', map.height > height * 0.6 && map.width > width * 0.95, `${Math.round(map.width)}x${Math.round(map.height)}`);
     await filmOver(page);
     await briefing(page).waitFor();
@@ -134,7 +136,7 @@ const compact = width < 768 || height < 500;
   });
 
   await run('triple click', { instant: false }, async ({ page }, check) => {
-    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'normal', confirmEndTurn: false })));
+    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'normal', confirmEndTurn: false, intro: 'off' })));
     await resume(page);
     await clearDialogs(page, []);
     await page.locator('.endturn__btn').evaluate(b => { b.click(); b.click(); b.click(); });

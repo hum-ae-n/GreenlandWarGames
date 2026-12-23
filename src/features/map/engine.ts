@@ -43,6 +43,9 @@ export interface EngineCallbacks {
 
 /** Quiet scenery runs at half rate; camera moves and effects get every frame. */
 const AMBIENT_MS = 32;
+/** On a slow machine: how long the camera must rest before the picture is drawn anew, and the least time between redraws on the way. */
+const SETTLE_MS = 130;
+const REDRAW_MS = 900;
 /** Pictures over the whole map are drawn at this share of the size and scaled up. */
 const WIDE_SCALE = 0.4;
 
@@ -64,6 +67,12 @@ export class MapEngine {
   private seen: View = { x: 0, y: 0, z: 1 };
   /** Smoothed frame time; slow machines get fewer redraws. */
   private pace = 16;
+  /** Everything in one picture, for camera moves on a slow machine: blending five of them takes most of a frame there. */
+  private flat: CanvasRenderingContext2D;
+  /** View the flat picture was made at. Null while it is not in use. */
+  private flatView: View | null = null;
+  /** Time since the camera last moved. A long frame counts only a little, or it would pass for a rest. */
+  private rested = 1000;
   private fxBox = '';
   private marks: MarkState = NO_MARKS;
   private running = new Set<Running>();
@@ -98,6 +107,11 @@ export class MapEngine {
       return ctx;
     });
     this.fx.canvas.style.display = 'none';
+    const flat = makeCanvas(1, 1);
+    flat.className = 'living-map__flat';
+    flat.setAttribute('aria-hidden', 'true');
+    stage.insertBefore(flat, this.fx.canvas);
+    this.flat = flat.getContext('2d', { alpha: false })!;
     this.director = new Director(this, {
       onFilm: setFilm,
       onPlaying: cb.onPlaying,
@@ -145,6 +159,8 @@ export class MapEngine {
       l.canvas.width = l.canvas.height = 0;
       l.canvas.remove();
     });
+    this.flat.canvas.width = this.flat.canvas.height = 0;
+    this.flat.canvas.remove();
     this.backdrop.destroy();
   }
 
@@ -185,18 +201,76 @@ export class MapEngine {
     this.cb.onOwners();
   }
 
+  /** Where a picture made at `d` belongs now, as an offset and a scale. */
+  private follow(d: View): { x: number; y: number; k: number } {
+    const cam = this.camera;
+    const k = cam.z / d.z;
+    return { x: (1 - k) * cam.w / 2 + (d.x - cam.x) * cam.z, y: (1 - k) * cam.h / 2 + (d.y - cam.y) * cam.z, k };
+  }
+
   /** Moves the pictures that are scaled by the page rather than redrawn. */
   private place(): void {
-    const cam = this.camera;
-    this.backdrop.place(cam);
+    if (this.flatView) {
+      const { x, y, k } = this.follow(this.flatView);
+      const m = this.flatMargin;
+      this.flat.canvas.style.transform = `translate(${x - m.x * k}px, ${y - m.y * k}px) scale(${k / this.flatScale})`;
+      return;
+    }
+    this.backdrop.place(this.camera);
     // Between redraws the drawn layers follow the camera as they are.
-    const d = this.drawn;
-    const k = cam.z / d.z;
-    const same = k === 1 && d.x === cam.x && d.y === cam.y;
-    const css = same ? '' : `translate(${(1 - k) * cam.w / 2 + (d.x - cam.x) * cam.z}px, ${(1 - k) * cam.h / 2 + (d.y - cam.y) * cam.z}px) scale(${k})`;
+    const { x, y, k } = this.follow(this.drawn);
+    const css = k === 1 && x === 0 && y === 0 ? '' : `translate(${x}px, ${y}px) scale(${k})`;
     [this.base, this.names, this.live].forEach(l => {
       l.canvas.style.transform = css;
     });
+  }
+
+  private get flatScale(): number {
+    return Math.min(1.25, this.dpr);
+  }
+
+  private get flatMargin(): { x: number; y: number } {
+    return { x: Math.round(this.camera.w * 0.2), y: Math.round(this.camera.h * 0.2) };
+  }
+
+  /** The flat picture no longer reaches every edge of the screen. */
+  private get flatShort(): boolean {
+    if (!this.flatView) return true;
+    const { w, h } = this.camera;
+    const { x, y, k } = this.follow(this.flatView);
+    const m = this.flatMargin;
+    return x - m.x * k > 0 || y - m.y * k > 0 || x + (w + m.x) * k < w || y + (h + m.y) * k < h;
+  }
+
+  /** Puts everything into one picture. */
+  private flatten(): void {
+    const cam = this.camera;
+    const m = this.flatMargin;
+    const scale = this.flatScale;
+    const { canvas } = this.flat;
+    const w = Math.round((cam.w + m.x * 2) * scale);
+    const h = Math.round((cam.h + m.y * 2) * scale);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    this.flat.setTransform(scale, 0, 0, scale, 0, 0);
+    this.flat.fillStyle = '#060d18';
+    this.flat.fillRect(0, 0, w, h);
+    this.backdrop.drawInto(this.flat, cam, -m.x, -m.y);
+    const { x, y, k } = this.follow(this.drawn);
+    [this.base, this.live, this.names].forEach(l => {
+      this.flat.imageSmoothingEnabled = l !== this.live;
+      this.flat.drawImage(l.canvas, m.x + x, m.y + y, cam.w * k, cam.h * k);
+    });
+    this.flatView = { x: cam.x, y: cam.y, z: cam.z };
+    this.stage.classList.add('is-flat');
+  }
+
+  private unflatten(): void {
+    if (!this.flatView) return;
+    this.flatView = null;
+    this.stage.classList.remove('is-flat');
   }
 
   // ---- camera ----
@@ -264,6 +338,16 @@ export class MapEngine {
 
   resetCamera(ms = GLIDE_MS): Promise<void> {
     return this.glide({ x: 0, y: 0, z: this.camera.fitZoom }, ms);
+  }
+
+  /** Middle of a zone in page pixels, or null when it is off screen. */
+  screenOf(id: string): { x: number; y: number } | null {
+    const geo = this.scene.board.get(id);
+    if (!geo) return null;
+    const p = this.camera.toScreen(geo.c);
+    if (p.x < 0 || p.y < 0 || p.x > this.camera.w || p.y > this.camera.h) return null;
+    const box = this.root.getBoundingClientRect();
+    return { x: box.left + p.x, y: box.top + p.y };
   }
 
   zoomBy(factor: number): void {
@@ -340,7 +424,32 @@ export class MapEngine {
   playTurn(events: GameEvt[], signal: AbortSignal, { what, state }: PlayTurnOptions = {}): Promise<void> {
     // The new state may come here before it comes through the props. The old one is what the film begins with.
     if (state) this.setState(state);
+    // The film of an attack stops short of the result, and so must the map around it.
+    if (what === 'order') this.veil(this.scene.state);
     return this.director.play(events, signal, what, this.scene.before);
+  }
+
+  veil(state: GameState): void {
+    this.setState(state);
+    this.scene.veil();
+    this.ownersChanged();
+  }
+
+  unveil(events: GameEvt[] = []): void {
+    if (!this.scene.veiled) return;
+    this.scene.unveil();
+    events.forEach(e => {
+      if (e.kind !== 'capture' || !e.zoneId || e.actor === 'world') return;
+      void this.playEffect({
+        kind: 'capture', zoneId: e.zoneId, faction: e.actor, previousOwner: e.data.previousOwner, fromZoneId: e.data.fromZoneId,
+      });
+    });
+    this.ownersChanged();
+  }
+
+  /** Nothing is marked while a film plays or a result is still to come. */
+  private get shownMarks(): MarkState {
+    return this.director.busy || this.scene.veiled ? NO_MARKS : this.marks;
   }
 
   nextBeat(): void {
@@ -393,34 +502,49 @@ export class MapEngine {
 
     // While the camera moves on a slow machine, the last picture is shifted and scaled instead of redrawn.
     const slow = this.pace > 22;
+    this.rested = moved ? 0 : this.rested + Math.min(dt, 45);
+    // A drag pauses between two pointer events; that is not its end.
+    const moving = moved || (slow && (this.rested < SETTLE_MS || this.root.classList.contains('is-dragging')));
     const stale = this.drawn.z !== cam.z || this.drawn.x !== cam.x || this.drawn.y !== cam.y;
-    const redraw = this.staticDirty || (stale && (!moved || now - this.drawnAt > (slow ? 420 : 0)));
+    const redraw = this.staticDirty || (stale && (!moving || (moved && (slow ? now - this.drawnAt > REDRAW_MS && this.farOff : true))));
     if (redraw) {
       this.staticDirty = false;
       this.namesDirty = false;
       this.drawn = { x: cam.x, y: cam.y, z: cam.z };
-      this.drawnAt = now;
       drawStatic(this.base, this.scene, cam, this.dpr);
       this.drawNames();
-      this.place();
-    } else {
-      if (this.namesDirty && !stale) {
-        this.namesDirty = false;
-        this.drawNames();
-      }
-      if (moved) this.place();
+      this.drawnAt = performance.now();
+    } else if (this.namesDirty && !stale) {
+      this.namesDirty = false;
+      this.drawNames();
     }
-    if (redraw || (this.liveDirty && !stale) || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS))) {
+    const live = redraw || (this.liveDirty && !stale)
+      || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS));
+    if (live) {
       this.liveDirty = false;
       this.lastLive = now;
       this.ambient.draw(this.live, cam, 1, now, s.reducedMotion);
-      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.director.busy ? NO_MARKS : this.marks);
+      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.shownMarks);
     }
+
+    const flat = slow && moving && !this.backdrop.changing;
+    if (!flat && this.flatView) {
+      this.unflatten();
+      this.place();
+    } else if (flat && (redraw || live || this.flatShort)) this.flatten();
+    if (moved || redraw || flat) this.place();
     this.renderEffects(now);
   }
 
+  /** The drawn zones have been shifted or scaled so far that a hole or a blur would show. */
+  private get farOff(): boolean {
+    const { x, y, k } = this.follow(this.drawn);
+    const { w, h } = this.camera;
+    return k > 1.6 || k < 0.62 || Math.abs(x + (w * (k - 1)) / 2) > w * 0.42 || Math.abs(y + (h * (k - 1)) / 2) > h * 0.42;
+  }
+
   private drawNames(): void {
-    drawLabels(this.names, this.scene, this.camera, this.dpr, this.director.busy ? NO_MARKS : this.marks);
+    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks);
   }
 
   /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */

@@ -80,6 +80,13 @@ export interface EventData {
   /** An invasion of the player's zone, announced one turn before it can happen. */
   threat: { by: FactionId; zoneId: string };
   opportunity: { opportunityId: string; status: 'offered' | 'taken' | 'expired' };
+  project: { projectId: string; status: 'started' | 'stage' | 'finished' | 'lost'; paid: number; stages: number };
+  flashpoint: { flashpointId: string; status: 'opened' | 'lead' | 'settled'; winner?: FactionId | null };
+  /** Only when a rival drops the move it had shown. The text says what changed its mind. */
+  intent: { by: FactionId; status: 'changed' };
+  /** A rival answers something the player did in the same turn. The text names the deed. */
+  reaction: { by: FactionId; mood: 'pleased' | 'angry'; cause: string };
+  milestone: { goalId: string; span: 'turn' | 'soon' | 'match'; delta?: Partial<Resources> };
   goal: { endType: EndType; held: number; needed: number };
   end: MatchOutcome;
 }

@@ -1,0 +1,42 @@
+import type { FactionId } from '../../types/game';
+
+export interface Words {
+  /** Where the flight begins, and when. */
+  place: string;
+  flight: string;
+  /** The heart of it, in two short lines. */
+  stakes: [string, string];
+}
+
+const WORDS: Partial<Record<FactionId, Words>> = {
+  usa: {
+    place: 'Alaska, summer 2030',
+    flight: 'The ice that guarded the north is breaking up.',
+    stakes: ['A great fleet, and three zones to sail it from.', 'Take the rest before somebody else does.'],
+  },
+  russia: {
+    place: 'Murmansk, summer 2030',
+    flight: 'Every thaw uncovers more of a very long coast.',
+    stakes: ['Everyone wants what you already hold.', 'Keep it, and the pole is yours.'],
+  },
+  china: {
+    place: 'The Bering Strait, summer 2030',
+    flight: 'A shorter road to every market is coming out of the ice.',
+    stakes: ['You start without a single zone.', 'Buy, befriend or bargain your way in.'],
+  },
+  eu: {
+    place: 'The Norwegian Sea, summer 2030',
+    flight: 'What melts up here is felt in every harbour at home.',
+    stakes: ['No zones, but the best name in the room.', 'Turn good will into a place on the map.'],
+  },
+};
+
+export const wordsFor = (faction: FactionId): Words => WORDS[faction] ?? WORDS.usa!;
+
+/** What each rival is after, for the moment its leader is on screen. */
+export const RIVAL_LINES: Partial<Record<FactionId, string>> = {
+  usa: 'Few zones, a large fleet, and a taste for more.',
+  russia: 'Holds more of the Arctic than anyone.',
+  china: 'Owns no shore. Has the money to change that.',
+  eu: 'Owns no shore. Has a great many friends.',
+};

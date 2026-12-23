@@ -21,7 +21,7 @@ describe('settings', () => {
     const { getSettings } = await load();
     expect(getSettings()).toEqual({
       reducedMotion: false, shake: true, flashes: true, speed: 'normal',
-      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true,
+      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, intro: 'auto',
     });
   });
 

@@ -29,7 +29,6 @@
 }
 
 .goals__body p,
-.goals__rivals p,
 .goals__dangers p {
   margin: 4px 0 0;
   color: var(--text-dim);
@@ -61,6 +60,11 @@
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--you) 14%, var(--bg-panel));
 }
+
+.goals__item.is-gone { opacity: .72; }
+.goals__item.is-gone .goals__bar span { background: var(--text-dim); }
+
+.goals p.goals__chance { margin-top: 6px; color: var(--text); font-size: var(--text-s); }
 
 .goals__percent {
   font-size: 18px;
@@ -107,27 +111,6 @@
   transform: scaleX(var(--value));
   transform-origin: left;
   transition: transform var(--dur-slow) var(--ease);
-}
-
-.goals__rivals {
-  display: grid;
-  gap: 16px;
-}
-
-.goals__rivals h3 {
-  display: flex;
-  justify-content: space-between;
-  color: var(--you);
-}
-
-.goals__rivals h3 span {
-  color: var(--text-dim);
-  font-size: var(--text-m);
-  font-weight: 400;
-}
-
-.goals__rivals .is-alarm p {
-  color: var(--warn);
 }
 
 .goals__dangers {

@@ -62,6 +62,38 @@ const SPEEDS: { value: Settings['speed']; label: string }[] = [
   { value: 'instant', label: 'Instant' },
 ];
 
+const INTROS: { value: Settings['intro']; label: string }[] = [
+  { value: 'auto', label: 'Short' },
+  { value: 'full', label: 'Full' },
+  { value: 'off', label: 'Off' },
+];
+
+/** One choice out of a few, side by side. */
+function Segments<T extends string>({ name, title, help, options, value, onPick }: {
+  name: string; title: string; help: string; options: { value: T; label: string }[]; value: T; onPick: (value: T) => void;
+}) {
+  return (
+    <fieldset className="set-row set-speed">
+      <legend className="set-title">{title}</legend>
+      <div className="set-segments">
+        {options.map(option => (
+          <label key={option.value} className={value === option.value ? 'set-picked' : undefined}>
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onPick(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      <p className="set-help">{help}</p>
+    </fieldset>
+  );
+}
+
 /** Comfort and sound choices. Content only: the dialog frame belongs to the caller. */
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
@@ -78,24 +110,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           help="Lets the view jolt when a battle or a disaster hits." />
         <Toggle field="flashes" title="Flashes" settings={settings}
           help="Lets bright flashes mark explosions and alarms." />
-        <fieldset className="set-row set-speed">
-          <legend className="set-title">Animation speed</legend>
-          <div className="set-segments">
-            {SPEEDS.map(speed => (
-              <label key={speed.value} className={settings.speed === speed.value ? 'set-picked' : undefined}>
-                <input
-                  type="radio"
-                  name="set-speed"
-                  value={speed.value}
-                  checked={settings.speed === speed.value}
-                  onChange={() => updateSettings({ speed: speed.value })}
-                />
-                {speed.label}
-              </label>
-            ))}
-          </div>
-          <p className="set-help">Sets how quickly turns and effects play out; instant skips them.</p>
-        </fieldset>
+        <Segments name="set-speed" title="Animation speed" options={SPEEDS} value={settings.speed}
+          onPick={speed => updateSettings({ speed })}
+          help="Sets how quickly turns and effects play out; instant skips them, and the opening scene." />
+        <Segments name="set-intro" title="Opening scene" options={INTROS} value={settings.intro}
+          onPick={intro => updateSettings({ intro })}
+          help="Plays before a new match. Short shows it in full the first time, then a few seconds of it." />
       </fieldset>
 
       <fieldset className="set-group">

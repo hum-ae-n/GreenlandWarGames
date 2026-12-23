@@ -7,7 +7,8 @@ export type SoundId =
   | 'click' | 'claim' | 'capture' | 'move' | 'battleWon' | 'battleLost' | 'build' | 'deal'
   | 'refusal' | 'moneyIn' | 'moneyOut' | 'alert' | 'crisis' | 'nuclear' | 'research'
   | 'intel' | 'achievement' | 'turnEnd' | 'victory' | 'defeat'
-  | 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season';
+  | 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season'
+  | 'stage' | 'projectDone' | 'contestOpen' | 'contestWon' | 'milestone';
 
 type Wave = NonNullable<Voice['wave']>;
 
@@ -91,6 +92,28 @@ export const SOUNDS: Record<SoundId, Voice[]> = {
     { ...note(1046.5, 0.4, 1, 0.13, 'sine'), ring: true },
     { ...note(1568, 0.4, 0.6, 0.05, 'sine'), ring: true },
   ],
+  // A stage paid: a beam lands, two rivets, and one step up.
+  stage: [
+    note(110, 0, 0.16, 0.3, 'sine', 55), noise(0, 0.09, 0.3, 420, 'lowpass'),
+    noise(0.13, 0.04, 0.24, 3000), noise(0.22, 0.04, 0.24, 3400),
+    note(392, 0.26, 0.1, 0.15, 'square'), note(523.25, 0.35, 0.26, 0.16, 'square'),
+  ],
+  // The ribbon is cut: a ship's horn, then a climbing fanfare over it.
+  projectDone: [
+    note(98, 0, 0.9, 0.2, 'sawtooth'), note(146.83, 0, 0.9, 0.14, 'sawtooth'),
+    ...run([392, 523.25, 659.25], 0.12, 0.12, 0.16, 'square', 0.3), note(783.99, 0.68, 0.75, 0.18, 'square'),
+    note(523.25, 0.68, 0.75, 0.13), { ...note(1568, 0.72, 0.9, 0.07, 'sine'), ring: true }, noise(0.68, 0.35, 0.07, 7000, 'highpass'),
+  ],
+  // A place on the map lights up: two sonar pings and a low drum.
+  contestOpen: [
+    { ...note(880, 0, 0.5, 0.14, 'sine'), ring: true }, { ...note(1174.66, 0.28, 0.6, 0.14, 'sine'), ring: true },
+    note(82.41, 0, 0.3, 0.24, 'sine', 50), note(82.41, 0.28, 0.3, 0.24, 'sine', 50),
+  ],
+  contestWon: [
+    noise(0, 0.14, 0.24, 350, 'lowpass'), ...run([293.66, 440, 587.33], 0.1, 0.12, 0.17, 'square', 0.05),
+    note(880, 0.36, 0.5, 0.17, 'square'), note(440, 0.36, 0.5, 0.13), noise(0.36, 0.25, 0.06, 6500, 'highpass'),
+  ],
+  milestone: [...run([659.25, 987.77], 0.1, 0.12, 0.14, 'sine'), { ...note(1318.5, 0.21, 0.5, 0.13, 'sine'), ring: true }],
 };
 
 /** Higher plays first when too many sounds arrive together. */
@@ -98,6 +121,7 @@ const WEIGHT: Record<SoundId, number> = {
   victory: 100, defeat: 100, nuclear: 90, crisis: 70, battleLost: 60, battleWon: 60, capture: 55,
   achievement: 50, research: 45, claim: 40, deal: 40, refusal: 40, build: 35, alert: 30,
   turnEnd: 30, moneyIn: 20, moneyOut: 20, intel: 20, move: 10, click: 5,
+  projectDone: 75, contestWon: 58, contestOpen: 48, milestone: 47, stage: 42,
   threat: 65, stamp: 45, news: 25, season: 22, spend: 8, tick: 0,
 };
 
@@ -189,9 +213,10 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
       const order = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
       return order.indexOf(evt.data.to) > order.indexOf(evt.data.from) ? 'alert' : 'deal';
     }
-    case 'crisis': return 'crisis';
+    // Putting the answer off is the player's own quiet order, not another alarm.
+    case 'crisis': return evt.scope === 'you' ? 'click' : 'crisis';
     // Without a roll nothing succeeded or failed: the choice was simply carried out.
-    case 'crisis_resolved': return evt.data.rolled === false ? 'click' : evt.data.success ? 'deal' : 'refusal';
+    case 'crisis_resolved': return evt.data.choiceId === 'timeout' ? 'refusal' : evt.data.rolled === false ? 'click' : evt.data.success ? 'deal' : 'refusal';
     case 'discovery': return 'research';
     case 'environment':
     case 'world': return 'alert';
@@ -208,6 +233,20 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
     case 'threat': return player && evt.target === player ? 'threat' : null;
     case 'opportunity':
       return evt.data.status === 'offered' ? 'alert' : evt.data.status === 'taken' ? 'deal' : null;
+    case 'project': {
+      const mine = evt.scope === 'you';
+      if (evt.data.status === 'finished') return mine ? 'projectDone' : 'alert';
+      if (evt.data.status === 'lost') return mine ? 'refusal' : null;
+      return mine ? 'stage' : 'build';
+    }
+    case 'flashpoint':
+      if (evt.data.status === 'opened') return 'contestOpen';
+      if (evt.data.status === 'settled')
+        return player && evt.data.winner === player ? 'contestWon' : evt.target === player ? 'refusal' : 'alert';
+      return evt.scope === 'you' ? 'claim' : 'alert';
+    case 'intent': return 'intel';
+    case 'reaction': return evt.data.mood === 'pleased' ? 'deal' : 'alert';
+    case 'milestone': return 'milestone';
     case 'end': return evt.data.result === 'victory' ? 'victory' : 'defeat';
     default: return null;
   }

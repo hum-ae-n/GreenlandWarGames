@@ -1,6 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { UnitType } from '../../game/military';
-import type { GameEvt } from '../../game/events';
+import type { EventData, GameEvt } from '../../game/events';
+import type { IntentKind } from '../../game/rivalMind';
 
 export type MapEffect =
   | { kind: 'claim'; zoneId: string; faction: FactionId }
@@ -9,7 +10,8 @@ export type MapEffect =
   | { kind: 'move'; path: string[]; faction: FactionId; unitType: UnitType }
   | { kind: 'battle'; zoneId: string; attacker: FactionId; defender: FactionId; success: boolean; fromZoneId?: string }
   | { kind: 'alert'; zoneId: string; tone: 'crisis' | 'discovery' | 'environment' }
-  | { kind: 'float'; zoneId: string; text: string; tone: 'good' | 'bad' | 'neutral' };
+  | { kind: 'float'; zoneId: string; text: string; tone: 'good' | 'bad' | 'neutral' }
+  | { kind: 'project'; zoneId: string; faction: FactionId; paid: number; stages: number; status: EventData['project']['status'] };
 
 /** A finished turn, or a battle the player has just ordered. */
 export type FilmKind = 'turn' | 'order';
@@ -33,6 +35,15 @@ export interface MapHandle {
    * Resolves when it is over; aborting the signal ends it at once. What it shows in words is in `film.ts`.
    */
   playTurn(events: GameEvt[], signal: AbortSignal, options?: PlayTurnOptions): Promise<void>;
+  /** Middle of a zone in page pixels, or null when it is off screen. */
+  screenOf(zoneId: string): { x: number; y: number } | null;
+  /**
+   * Keeps the map as it was before its last state, until `unveil`. For a battle whose result the player has yet to see.
+   * `playTurn` does this by itself for an order.
+   */
+  veil(state: GameState): void;
+  /** Shows the real state again. The zones that changed hands in these events do so in view. */
+  unveil(events?: GameEvt[]): void;
   /** Ends the current beat in its final state and goes on with the next one. */
   nextBeat(): void;
   /** Runs the film about four times as fast until it is called with false. */
@@ -45,6 +56,33 @@ export interface ThreatMark {
   level: 'watch' | 'danger';
 }
 
+/** What a rival is up to. */
+export interface IntentMark {
+  by: FactionId;
+  kind: IntentKind;
+  zoneId: string;
+  /** False when only the area is known: the zone is then the rival's side of it. */
+  exact: boolean;
+}
+
+/** A grand project standing on the map. */
+export interface ProjectMark {
+  projectId: string;
+  zoneId: string;
+  /** Its owner, or the power that has paid the most. */
+  faction: FactionId;
+  paid: number;
+  stages: number;
+  finished: boolean;
+}
+
+/** A contested objective. */
+export interface FlashpointMark {
+  zoneId: string;
+  leader: FactionId | null;
+  turnsLeft: number;
+}
+
 export interface LivingMapProps {
   gameState: GameState;
   selectedZone: string | null;
@@ -55,4 +93,7 @@ export interface LivingMapProps {
   claimable?: string[];
   /** The player's zones that rivals could attack ('watch') or have announced to attack ('danger'). */
   threatened?: ThreatMark[];
+  intents?: IntentMark[];
+  projects?: ProjectMark[];
+  flashpoints?: FlashpointMark[];
 }

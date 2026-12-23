@@ -1,83 +1,125 @@
 .leader {
-  --tone: var(--accent);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 24px;
   width: 100%;
-  align-items: end;
+  overflow: hidden;
+  background: var(--bg-panel);
+  border: 1px solid color-mix(in srgb, var(--side) 55%, var(--line));
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
+  animation: leader-rise 320ms var(--ease);
 }
 
-.leader--threat { --tone: var(--bad); }
-.leader--taunt { --tone: var(--warn); }
-.leader--victory { --tone: var(--bad); }
-.leader--defeat { --tone: var(--good); }
-
-.leader__portrait {
-  padding: 8px 8px 0;
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--tone) 34%, transparent));
-  border-bottom: 3px solid var(--tone);
-  animation: leader-in 420ms var(--ease);
+.leader__stage {
+  height: 236px;
 }
 
-.leader__portrait svg {
-  display: block;
+/* The name on the lower edge of the picture, as on the news. */
+.leader__plate {
+  position: absolute;
+  right: 0;
+  bottom: 20px;
+  left: 258px;
+  padding: 10px 20px 12px;
+  background: linear-gradient(90deg, rgba(4, 9, 18, 0.9), rgba(4, 9, 18, 0.62));
+  border-left: 5px solid var(--side);
+  animation: leader-plate 420ms 180ms var(--ease) both;
+}
+
+.leader__plate h2 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.leader__plate p {
+  color: var(--text-dim);
+  font-size: var(--text-m);
+  line-height: 1.35;
 }
 
 .leader__speech {
-  padding-bottom: 4px;
+  padding: 20px 24px 22px;
+  cursor: pointer;
 }
 
-.leader__speech h2 {
-  color: var(--tone);
-  font-size: var(--text-xl);
-  line-height: 1.2;
-}
-
-.leader__title {
-  color: var(--text-dim);
-  font-size: var(--text-s);
+.leader__about {
+  margin-bottom: 4px;
+  color: var(--side);
+  font-size: var(--text-m);
+  font-weight: 700;
 }
 
 .leader__line {
-  margin: 12px 0 18px;
-  font-size: clamp(19px, 2.4vw, 25px);
-  line-height: 1.35;
-  text-wrap: balance;
+  margin-bottom: 18px;
+  font-size: 23px;
+  line-height: 1.38;
+  text-wrap: pretty;
 }
 
 .leader__rest {
   opacity: 0;
 }
 
-@keyframes leader-in {
-  from { opacity: 0; transform: translateX(-40px); }
+.leader__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-@media (max-width: 767px) {
+@keyframes leader-rise {
+  from { opacity: 0; transform: translateY(28px); }
+}
+
+@keyframes leader-plate {
+  from { opacity: 0; transform: translateX(48px); }
+}
+
+@media (max-width: 560px), (max-height: 560px) {
+  .leader__stage { height: 156px; }
+  .leader__stage .lstage__figure { left: 14px; }
+  .leader__stage .lstage__drape { width: 12px; }
+
+  .leader__plate {
+    bottom: 14px;
+    left: 148px;
+    padding: 8px 12px 10px;
+  }
+
+  .leader__plate h2 { font-size: 19px; }
+  .leader__plate p { font-size: var(--text-s); }
+  .leader__speech { padding: 16px; }
+
+  .leader__line {
+    margin-bottom: 14px;
+    font-size: 19px;
+  }
+
+  .leader__speech .ui-btn { width: 100%; }
+}
+
+/* A phone on its side: the picture stands beside the words. */
+@media (max-height: 560px) and (min-width: 561px) {
   .leader {
-    gap: 14px;
-    align-items: start;
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
   }
 
-  .leader__portrait svg {
-    width: 72px;
-    height: 72px;
-  }
+  .leader__stage { height: auto; min-height: 212px; }
+  .leader__stage .lstage__figure { left: 52px; }
 
-  .leader__line {
-    margin: 10px 0 14px;
+  .leader__plate {
+    top: 0;
+    bottom: auto;
+    left: 0;
+    padding: 6px 12px;
+    border: 0;
   }
 }
 
-/* A phone on its side has little height: the line takes the width beside the portrait. */
-@media (max-height: 500px) {
-  .leader__portrait svg {
-    width: 88px;
-    height: 88px;
-  }
+.calm .leader,
+.calm .leader__plate { animation: none; }
 
-  .leader__line {
-    margin: 6px 0 10px;
-    font-size: 18px;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .leader,
+  .leader__plate { animation: none; }
 }

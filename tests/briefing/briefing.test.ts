@@ -6,7 +6,8 @@ import { createSession } from '../../src/game/session';
 import { getResearchSummary } from '../../src/game/technology';
 import { threatsTo } from '../../src/game/threats';
 import { MAJOR_POWERS, dangerLevels, goalProgress, placeOf, standings } from '../../src/game/victory';
-import { cardsFor } from '../../src/features/briefing/cards';
+import { rivalView } from '../../src/game/rivalMind';
+import { cardsFor, notesFor } from '../../src/features/briefing/cards';
 import { forwardHook } from '../../src/features/briefing/hook';
 import type { HookKind } from '../../src/features/briefing/hook';
 import { rivalMoves } from '../../src/features/briefing/rivals';
@@ -112,7 +113,14 @@ describe('rivals', () => {
       evt('intel', { lines: [] }, { zoneId: 'alaska', target: 'usa' }),
       evt('threat', { by: 'russia', zoneId: 'svalbard' }, { zoneId: 'svalbard', target: 'norway' }),
     ];
-    expect(russia(hidden)).toEqual({ faction: 'russia', main: null, text: 'Quiet turn', more: 0 });
+    expect(russia(hidden)).toMatchObject({ faction: 'russia', main: null, more: 0 });
+  });
+
+  it('says what a quiet power is after, as far as the player may know', () => {
+    const { intent, publicAgenda } = rivalView(s.game, 'russia');
+    const { text } = russia([]);
+    expect(text).toMatch(/^Russia /);
+    expect(text).toBe(intent ? intent.text.replace(/\.$/, '') : `Russia ${publicAgenda!.text.charAt(0).toLowerCase()}${publicAgenda!.text.slice(1).replace(/\.$/, '')}`);
   });
 
   it('picks by consequence', () => {
@@ -121,12 +129,26 @@ describe('rivals', () => {
     const sanction = evt('sanction', { sanctionName: 'Embargo', status: 'imposed' }, { target: 'eu' });
     const threat = evt('threat', { by: 'russia', zoneId: 'alaska' }, { zoneId: 'alaska', target: 'usa' });
     const claim = evt('claim', { previousOwner: null }, far);
-    const battle = evt('battle', {} as EventData['battle'], far);
+    const battle = evt('battle', { operation: 'invasion', success: false } as EventData['battle'], far);
     const capture = evt('capture', { previousOwner: 'eu' }, far);
     const rising = [build, treaty, sanction, threat, claim, battle, capture];
     rising.forEach((main, i) => {
-      expect(russia(rising.slice(0, i + 1))).toEqual({ faction: 'russia', main, text: 'Does it', more: i });
+      expect(russia(rising.slice(0, i + 1))).toMatchObject({ faction: 'russia', main, more: i });
     });
+  });
+
+  it('tells each move as a sentence about the power that made it', () => {
+    const lines: [GameEvt, string][] = [
+      [evt('battle', { operation: 'invasion', success: false } as EventData['battle'], far), 'Russia attacked Kara Sea and was thrown back'],
+      [evt('battle', { operation: 'strike', success: true } as EventData['battle'], { zoneId: 'alaska', target: 'usa' }), 'Russia struck your forces in Alaska Coast'],
+      [evt('capture', { previousOwner: 'usa' }, { zoneId: 'alaska', target: 'usa' }), 'Russia took Alaska Coast from you'],
+      [evt('capture', { previousOwner: 'eu' }, far), 'Russia took Kara Sea from EU'],
+      [evt('project', { projectId: 'polar_cable', status: 'stage', paid: 2, stages: 4 }), 'Russia paid stage 2 of 4 of the trans-polar data cable'],
+      [evt('project', { projectId: 'polar_cable', status: 'finished', paid: 4, stages: 4 }), 'Russia now owns the trans-polar data cable'],
+      [evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'russia' }, far), 'Russia won the contest for Kara Sea'],
+      [evt('tension', { with: 'russia', from: 'crisis', to: 'conflict' }, { actor: 'world' }), russia([]).text],
+    ];
+    lines.forEach(([event, text]) => expect(russia([event]).text).toBe(text));
   });
 
   it.each(POWERS)('only reports what is public or aimed at the player in a real match as %s', faction => {
@@ -134,7 +156,7 @@ describe('rivals', () => {
       active: false,
       onTurn: (_, after, events) => rivalMoves(after, events).forEach(({ main }) => {
         if (!main) return;
-        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear'].includes(main.kind)
+        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint'].includes(main.kind)
           || (main.kind === 'policy' && main.data.actionId === 'propose_treaty');
         const mine = main.target === faction || (!!main.zoneId && after.game.zones[main.zoneId].controller === faction);
         expect(open || mine).toBe(true);
@@ -162,6 +184,33 @@ describe('cards', () => {
     });
     expect(battles).toBeGreaterThan(0);
   });
+
+  it('tells damage as well as destruction', () => {
+    const loss = (owner: 'usa' | 'russia', damage: number, destroyed = false) => ({ unitId: 'u', unitType: 'submarine' as const, owner, damage, destroyed });
+    const battle = {
+      attacker: 'russia', defender: 'usa', operation: 'invasion', zoneId: 'alaska', success: false, captured: false,
+      losses: [loss('usa', 20), loss('russia', 40, true), loss('russia', 10)], garrisonLoss: 4,
+    } as unknown as EventData['battle'];
+    const card = (data: EventData['battle']) => cardsFor(createSession('usa', 4), [evt('battle', data, { zoneId: 'alaska', target: 'usa' })])[0].text;
+    expect(card(battle)).toBe('You: 1 damaged, garrison down 4. Russia: 1 unit destroyed, 1 damaged.');
+    expect(card({ ...battle, losses: [], garrisonLoss: 0 })).toBe('Neither side lost anything.');
+  });
+
+  it('gives projects, contests and goals a card, and reactions and plans a note', () => {
+    const s = createSession('usa', 4);
+    const mine = { actor: 'usa', scope: 'you' } as const;
+    const events = [
+      evt('project', { projectId: 'sensor_net', status: 'finished', paid: 3, stages: 3 }, { ...mine, id: 'a' }),
+      evt('flashpoint', { flashpointId: 'f', status: 'opened' }, { actor: 'world', scope: 'world', id: 'b' }),
+      evt('milestone', { goalId: 'g', span: 'turn', delta: { influencePoints: 5 } }, { ...mine, id: 'c', title: 'Goal reached: claim Fram Strait' }),
+      evt('reaction', { by: 'russia', mood: 'angry', cause: 'x' }, { id: 'd', importance: 2, text: 'It remembers.' }),
+      evt('intent', { by: 'russia', status: 'changed' }, { id: 'e', text: 'It changed its mind.' }),
+    ];
+    expect(cardsFor(s, events).map(c => [c.id, c.title])).toEqual([
+      ['a', 'The under-ice sensor net is yours'], ['b', 'Russia does it'], ['c', 'Claim Fram Strait'],
+    ]);
+    expect(notesFor(s, events).map(n => [n.id, n.text])).toEqual([['d', 'It remembers.'], ['e', 'It changed its mind.']]);
+  });
 });
 
 describe('the hook', () => {
@@ -177,6 +226,13 @@ describe('the hook', () => {
     s.tech.currentResearch = null;
     s.economy.tradeDeals = [];
     s.game.track!.streaks = {};
+    s.game.flashpoints = [];
+    s.game.grandProjects = [];
+    Object.values(s.game.rivalMinds!).forEach(mind => { delete mind!.intent; });
+    // An even turn, on which the points are told and the best path waits.
+    s.game.turn = 4;
+    // Nothing to claim, so the influence has to run out.
+    Object.values(s.game.zones).filter(z => !z.controller).forEach(z => { z.controller = 'norway'; });
     MAJOR_POWERS.forEach((id, i) => { s.game.factions[id].victoryPoints = 900 - i * 100; });
     return s;
   };
@@ -211,7 +267,7 @@ describe('the hook', () => {
       ['opportunity', () => { s.game.opportunities = []; }],
       ['research', () => { s.tech.currentResearch = null; }],
       ['deal', () => { s.economy.tradeDeals = []; }],
-      ['gap', () => { s.game.factions.russia.victoryPoints = 100; }],
+      ['gap', () => { s.game.turn++; }],
       ['aim', () => { s.game.turn = RULES.maxTurns; }],
       ['final', () => {}],
     ];
@@ -247,10 +303,11 @@ describe('the hook', () => {
             expect(MAJOR_POWERS.some(f => goalProgress(after, f).some(g => hook.text.startsWith(g.detail)))).toBe(true);
             break;
           case 'opportunity':
-            expect(game.opportunities!.some(o => o.expiresTurn === game.turn && hook.title.includes(o.title))).toBe(true);
+            expect(game.opportunities!.some(o => o.expiresTurn >= game.turn && hook.title.includes(o.title))).toBe(true);
             break;
           case 'research':
-            expect(getResearchSummary(tech).turnsRemaining).toBe(1);
+            expect(hook.title).toContain(getResearchSummary(tech).currentTech!.name);
+            if (hook.title.endsWith('next turn')) expect(getResearchSummary(tech).turnsRemaining).toBe(1);
             break;
           case 'deal':
             expect(economy.tradeDeals.some(d => d.isActive && d.turnsRemaining === 1 && hook.title.includes(d.name))).toBe(true);
@@ -263,7 +320,7 @@ describe('the hook', () => {
           }
           case 'final': expect(game.turn).toBe(RULES.maxTurns); break;
           case 'over': expect(game.outcome).toBeTruthy(); break;
-          case 'aim': expect(goalProgress(after).some(g => hook.title.includes(g.name))).toBe(true); break;
+          case 'aim': expect(goalProgress(after).some(g => g.reachable && `${hook.title} ${hook.text}`.includes(g.name))).toBe(true); break;
         }
       },
     });

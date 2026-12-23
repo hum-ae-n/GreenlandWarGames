@@ -45,6 +45,12 @@
   margin-top: 16px;
 }
 
+.tut__page {
+  display: none;
+  margin-right: auto;
+  color: var(--text-dim);
+}
+
 .tut__dots {
   display: flex;
   margin-right: auto;
@@ -86,7 +92,13 @@
     gap: 0;
   }
 
-  .tut__dots button {
-    width: 18px;
-  }
+  /* So many dots are too small for a finger. */
+  .tut__dots { display: none; }
+  .tut__page { display: block; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .tut__body { animation: none; }
+}
+
+.calm .tut__body { animation: none; }

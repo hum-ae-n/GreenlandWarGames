@@ -3,6 +3,7 @@ import { adviceFor } from '../../src/app/advisorTips';
 import { onShowZone, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus } from '../../src/app/hud';
 import { createSession } from '../../src/game/session';
 import { claimableZones } from '../../src/game/threats';
+import { trayGoals } from '../../src/game/goals';
 import { MAJOR_POWERS, goalProgress, leadingGoal, placeOf } from '../../src/game/victory';
 
 const majors = [...MAJOR_POWERS];
@@ -13,6 +14,8 @@ describe('what the interface says about winning', () => {
     const status = victoryStatus(session);
     expect(status.place).toBe(placeOf(session.game, faction));
     expect(status.goal.type).toBe(leadingGoal(goalProgress(session)).type);
+    expect(status.goal.reachable).toBe(true);
+    expect(trayGoals(session)[2].task).toEqual({ kind: 'match', goal: status.goal.type });
   });
 
   it('says the same under the Objectives button', () => {

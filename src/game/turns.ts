@@ -3,14 +3,18 @@
 
 import type { FactionId, GameState, Resources } from '../types/game';
 import { runRivals } from './ai';
-import { rollCrisis } from './commands/crisis';
+import { stepCrisis } from './commands/crisis';
 import { deltaParts, joinList, shortName } from './commands/effects';
 import { stepNuclear } from './commands/nuclear';
 import { ACHIEVEMENTS, generateEnvironmentalEvent, generateResourceDiscovery } from './drama';
 import { emit } from './events';
+import { stepFlashpoints } from './flashpoints';
 import { collectIncome, coolTensions } from './forecast';
+import { updateGoals } from './goals';
+import { stepGrandProjects } from './grandProjects';
 import { eventsThisTurn, recordTurn, trackOf } from './history';
 import { closeOpportunities, offerOpportunities } from './opportunities';
+import { chooseIntents, ensureMinds, rememberTurn } from './rivalMind';
 import { RULES, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
@@ -204,14 +208,18 @@ export const resolveTurn = (session: GameSession): void => {
   state.pendingDiscovery = null;
   state.pendingEnvironmentalEvent = null;
   noteHolders(state);
+  ensureMinds(state);
 
   runWorldEvents(state);
   runRivals(state);
-  rollCrisis(state);
+  rememberTurn(state);
+  stepFlashpoints(state);
+  stepCrisis(state);
   rollDiscovery(state);
   rollEnvironment(state);
   coolTensions(state);
   stepNuclear(state);
+  stepGrandProjects(state);
   runIncome(session);
   runResearch(session);
   noteHolders(state);
@@ -220,6 +228,7 @@ export const resolveTurn = (session: GameSession): void => {
     state.factions[id].victoryPoints = calculateVictoryPoints(state, id);
   });
   updateStreaks(session);
+  updateGoals(session);
   const over = settleMatch(state);
   measurePlans(state);
   closeOpportunities(state);
@@ -233,4 +242,5 @@ export const resolveTurn = (session: GameSession): void => {
   if (state.season === 'summer') state.year++;
   refreshActionPoints(state);
   countDownBlocks(state);
+  chooseIntents(state);
 };

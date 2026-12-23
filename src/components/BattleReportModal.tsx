@@ -1,25 +1,38 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { playSound } from '../audio/eventSounds';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { BattleStage } from '../features/zone/BattleStage';
-import { lineUp } from '../features/zone/battlePlan';
+import { lineUp, planBattle } from '../features/zone/battlePlan';
 import type { Fighter } from '../features/zone/battlePlan';
+import { hash } from '../features/map/util';
 import { Burst } from '../features/juice';
 import { useSettings } from '../features/settings/settingsStore';
+import { getAppState } from '../app/store';
 import { tensionStep } from '../game/drama';
 import type { BattleReport } from '../game/events';
 import { OPERATION_SPECS, STANCES, UNIT_SPECS } from '../game/military';
+import { LEADERS, getLeaderForFaction } from '../game/leaders';
 import type { FactionId } from '../types/game';
 import { factionColor } from '../ui/factionVisuals';
 import { UnitGlyph } from './MilitaryPanelParts';
+import { LEADER_NAMES, PixelPortrait } from './PixelArt';
 import './BattleReportModal.css';
 
 export interface BattleReportModalProps {
   battle: BattleReport;
   playerFaction: FactionId;
   onClose: () => void;
+  /** Whether the scene plays by itself. Left out, it does for a new battle and not for one opened again. */
+  play?: boolean;
 }
+
+/** Battles already watched. Looking at the report once more does not force the scene on anyone. */
+const watchedBattles = new WeakSet<BattleReport>();
+
+const isNew = (battle: BattleReport): boolean =>
+  !watchedBattles.has(battle) && !getAppState().moment?.key.startsWith('review:');
 
 type Mood = 'won' | 'lost' | 'watched';
 
@@ -87,6 +100,59 @@ const stampFor = (battle: BattleReport, me: FactionId): string => {
 
 const paint = (faction: FactionId): CSSProperties => ({ '--battle-faction': factionColor(faction) }) as CSSProperties;
 
+const LEADER_SPEECH_MS = 1700;
+
+interface Reply {
+  faction: FactionId;
+  mood: 'pleased' | 'angry';
+  line: string;
+}
+
+/** The leader on the other side answers. In a battle of others it is the winner who speaks. */
+const replyTo = (battle: BattleReport, me: FactionId): Reply | null => {
+  const winner = battle.success ? battle.attacker : battle.defender;
+  const faction = battle.attacker === me ? battle.defender : battle.defender === me ? battle.attacker : winner;
+  const leader = getLeaderForFaction(faction);
+  if (!leader) return null;
+  const pleased = faction === winner;
+  const lines = pleased ? LEADERS[leader].victories : LEADERS[leader].defeats;
+  // The same battle always gets the same answer.
+  const seed = [...battle.zoneId].reduce((sum, ch) => sum + ch.charCodeAt(0), battle.losses.length * 7 + battle.odds);
+  return lines.length > 0
+    ? { faction, mood: pleased ? 'pleased' : 'angry', line: lines[Math.floor(hash(seed, 9) * lines.length)] }
+    : null;
+};
+
+const LeaderReply = ({ reply, live }: { reply: Reply; live: boolean }) => {
+  const [speaking, setSpeaking] = useState(live);
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setTimeout(() => setSpeaking(false), LEADER_SPEECH_MS);
+    return () => window.clearTimeout(timer);
+  }, [live]);
+  const leader = getLeaderForFaction(reply.faction)!;
+  return (
+    <figure className={`battle-leader is-${reply.mood}`} style={paint(reply.faction)}>
+      <PixelPortrait leader={leader} size={64} mood={reply.mood} speaking={speaking} />
+      <figcaption>
+        <strong>{LEADER_NAMES[leader]}</strong>
+        <q>{reply.line}</q>
+      </figcaption>
+    </figure>
+  );
+};
+
+/** What a side paid, in one line to read at a glance. */
+const totalOf = (units: Fighter[], garrison: string | null): string => {
+  const lost = units.filter(u => u.loss?.destroyed).length;
+  const damage = units.reduce((sum, u) => sum + (u.loss && !u.loss.destroyed ? u.loss.damage : 0), 0);
+  const parts = [
+    lost > 0 && `${lost} ${lost === 1 ? 'unit' : 'units'} lost`,
+    damage > 0 && `${damage} damage`,
+  ].filter(Boolean);
+  return parts.join(', ') || (garrison && garrison !== 'Unhurt' ? 'Garrison hit' : 'No losses');
+};
+
 const Losses = ({ faction, units, me, garrisonLoss, shown }: {
   faction: FactionId; units: Fighter[]; me: FactionId;
   /** Null when no garrison took part. */
@@ -96,6 +162,8 @@ const Losses = ({ faction, units, me, garrisonLoss, shown }: {
 }) => (
   <section className="battle-losses" style={paint(faction)}>
     <h3>{faction === me ? 'Your losses' : `${FACTIONS[faction].shortName}'s losses`}</h3>
+    {!shown && <p className="battle-total">{totalOf(units, garrisonLoss)}</p>}
+    {shown && <p className="battle-total battle-counting">In battle</p>}
     <ul>
       {units.map(({ key, type, loss }) => (
         <li key={key}>
@@ -114,17 +182,63 @@ const Losses = ({ faction, units, me, garrisonLoss, shown }: {
 );
 
 /** One battle, staged: the two sides meet, then the verdict lands. The host supplies the backdrop. */
-export const BattleReportModal = ({ battle, playerFaction, onClose }: BattleReportModalProps) => {
-  const { reducedMotion } = useSettings();
+export const BattleReportModal = ({ battle, playerFaction, onClose, play }: BattleReportModalProps) => {
+  const { reducedMotion, speed } = useSettings();
   const calm = reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const [done, setDone] = useState(calm);
+  const [staged, setStaged] = useState(() => !calm && speed !== 'instant' && (play ?? isNew(battle)));
+  const [round, setRound] = useState(0);
+  const [done, setDone] = useState(!staged);
   const [landed, setLanded] = useState<ReadonlySet<string>>(new Set());
   const button = useRef<HTMLButtonElement>(null);
   const verdict = verdictFor(battle, playerFaction);
   const attackers = useMemo(() => lineUp(battle, 'attacker'), [battle]);
   const defenders = useMemo(() => lineUp(battle, 'defender'), [battle]);
 
+  const plan = useMemo(() => planBattle(battle, attackers, defenders), [battle, attackers, defenders]);
+  const reply = useMemo(() => replyTo(battle, playerFaction), [battle, playerFaction]);
+
   const finish = useCallback(() => setDone(true), []);
+  // The result sounds once: with the stamp, or at once when the scene is skipped. A report opened again stays silent.
+  const rung = useRef(false);
+  const [fresh] = useState(() => play ?? isNew(battle));
+  const { mood } = verdict;
+  const ring = useCallback(() => {
+    if (rung.current) return;
+    rung.current = true;
+    playSound('stamp');
+    if (mood !== 'watched') playSound(mood === 'won' ? 'battleWon' : 'battleLost');
+  }, [mood]);
+  useEffect(() => {
+    watchedBattles.add(battle);
+    if (done && (fresh || staged)) ring();
+  }, [battle, done, fresh, staged, ring]);
+
+  // The first press of anything brings the result; only the next one can close the report.
+  useEffect(() => {
+    if (done) return;
+    const skip = (event: Event): void => {
+      if (event instanceof KeyboardEvent && !['Escape', 'Enter', ' '].includes(event.key)) return;
+      if (event instanceof KeyboardEvent && event.repeat) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish();
+      button.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('click', skip, true);
+    document.addEventListener('keydown', skip, true);
+    return () => {
+      document.removeEventListener('click', skip, true);
+      document.removeEventListener('keydown', skip, true);
+    };
+  }, [done, finish]);
+
+  const watchAgain = (): void => {
+    setLanded(new Set());
+    rung.current = false;
+    setStaged(true);
+    setRound(n => n + 1);
+    setDone(false);
+  };
   const land = useCallback((key: string) => setLanded(current => new Set(current).add(key)), []);
 
   const nameOf = (id: FactionId): string => (id === playerFaction ? 'You' : FACTIONS[id].shortName);
@@ -149,29 +263,28 @@ export const BattleReportModal = ({ battle, playerFaction, onClose }: BattleRepo
     <article
       className={`battle-report battle-${done ? verdict.mood : 'open'}${calm ? ' battle-still' : ''}`}
       aria-labelledby="battle-title"
-      // Any click brings the scene to its end first, so the result is always seen.
-      onClickCapture={event => {
-        if (done) return;
-        event.stopPropagation();
-        finish();
-        button.current?.focus();
-      }}
     >
       <div className="battle-scene juice-host">
         <BattleStage
-          battle={battle} attackers={attackers} defenders={defenders}
+          key={round} battle={battle} plan={plan} attackers={attackers} defenders={defenders}
           names={{ attacker: nameOf(battle.attacker), defender: nameOf(battle.defender) }}
-          odds={{ text: `${watched ? `${FACTIONS[battle.attacker].shortName}'s` : 'Your'} chance: ${chance}%`, percent: chance }}
           stamp={stampFor(battle, playerFaction)} tone={verdict.mood}
-          done={done} onDone={finish} onLanded={land}
+          done={done} onDone={finish} onStamp={ring} onLanded={land}
         />
-        {mine && <Burst run={done && battle.captured ? 1 : 0} tone="gold" size="medium" />}
+        {mine && <Burst run={done && staged && battle.captured ? 1 : 0} tone="gold" size="medium" />}
       </div>
 
       <div className="battle-body">
         <header className="battle-verdict" aria-live="polite">
           <h2 id="battle-title" key={done ? 'end' : 'start'}>{done ? verdict.title : `${OPERATION_SPECS[battle.operation].name}: ${zone}`}</h2>
           <p>{done ? verdict.text : `${nameOf(battle.attacker)} against ${nameOf(battle.defender).replace('You', 'you')}${stance}.`}</p>
+          {!done && (
+            <div className="battle-odds">
+              <span>{watched ? `${FACTIONS[battle.attacker].shortName}'s` : 'Your'} chance: <b>{chance}%</b></span>
+              <i aria-hidden="true"><i style={{ width: `${chance}%` }} /></i>
+            </div>
+          )}
+          {done && reply && <LeaderReply reply={reply} live={staged && !calm} />}
         </header>
 
         <div className="battle-columns">
@@ -185,19 +298,22 @@ export const BattleReportModal = ({ battle, playerFaction, onClose }: BattleRepo
               <strong>{battle.surprise.title}.</strong> {battle.surprise.description}
             </p>
           )}
-          <p>{chanceText}{stance}.</p>
-          <p>{battle.worldReaction}</p>
           {!watched && (
             <p className="battle-price">
               {mine && battle.legitimacyCost > 0 && <span>-{battle.legitimacyCost} legitimacy</span>}
               {battle.tensionChange > 0 && <span>+{tensionStep(battle.tensionChange)} tension with {FACTIONS[other].shortName}</span>}
             </p>
           )}
+          <p>{chanceText}{stance}.</p>
+          <p>{battle.worldReaction}</p>
         </div>
       </div>
 
       <footer className="battle-foot">
-        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>Continue</button>
+        {!calm && (
+          <button className="battle-again" onClick={watchAgain} disabled={!done}>{staged ? 'Watch again' : 'Watch the battle'}</button>
+        )}
+        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>{done ? 'Continue' : 'Skip to the result'}</button>
       </footer>
     </article>
   );

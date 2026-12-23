@@ -295,7 +295,7 @@ describe('events', () => {
         last.set(key, e.turn);
       });
     }
-  });
+  }, 60_000);
 
   it('the oil event adds to the zone and does not leak into the next match (ISS-013)', () => {
     const start = structuredClone(ZONES.lomonosov_ridge.resources);

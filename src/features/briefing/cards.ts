@@ -3,6 +3,7 @@ import type { BattleReport, GameEvt } from '../../game/events';
 import type { GameSession } from '../../game/session';
 import { ACHIEVEMENTS } from '../../game/drama';
 import { TECH_TREE } from '../../game/technology';
+import { grandProjectName } from '../../game/goals';
 import type { IconName } from '../../ui/Icon';
 
 export interface BriefingCard {
@@ -26,19 +27,32 @@ const battleCard = (evt: GameEvt<'battle'>, me: string, nameOf: (id: BattleRepor
     : attacking
       ? won ? `Your attack on ${zone} got through` : `Your attack on ${zone} failed`
       : won ? `You held off ${other}` : `${other} got through`;
-  const mine = battle.losses.filter(l => l.owner === me && l.destroyed).length;
-  const theirs = battle.losses.filter(l => l.owner !== me && l.destroyed).length;
-  const lost = (n: number): string => (n === 0 ? 'no units' : `${n} ${n === 1 ? 'unit' : 'units'}`);
+  const toll = (own: boolean): string => {
+    const losses = battle.losses.filter(l => (l.owner === me) === own);
+    const destroyed = losses.filter(l => l.destroyed).length;
+    const damaged = losses.filter(l => !l.destroyed && l.damage > 0).length;
+    // The garrison counts with the side that held the zone.
+    const garrison = own !== attacking ? Math.round(battle.garrisonLoss ?? 0) : 0;
+    const parts = [
+      destroyed > 0 ? `${destroyed} ${destroyed === 1 ? 'unit' : 'units'} destroyed` : '',
+      damaged > 0 ? `${damaged} damaged` : '',
+      garrison > 0 ? `garrison down ${garrison}` : '',
+    ].filter(Boolean);
+    return `${own ? 'You' : other}: ${parts.length > 0 ? parts.join(', ') : 'no losses'}.`;
+  };
+  const unhurt = battle.losses.length === 0 && !battle.garrisonLoss;
   return {
     id: evt.id,
     tone: won ? 'good' : 'bad',
     icon: 'swords',
     label: `Battle, ${zone}`,
     title,
-    text: mine + theirs === 0 ? 'No units were destroyed on either side.' : `You lost ${lost(mine)}, ${other} lost ${lost(theirs)}.`,
+    text: unhurt ? 'Neither side lost anything.' : `${toll(true)} ${toll(false)}`,
     battle,
   };
 };
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const withoutPrefix = (title: string): string => title.replace(/^(Achievement|Research complete): /, '');
 
@@ -71,6 +85,32 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
             title: ACHIEVEMENTS[evt.data.achievementId]?.name ?? withoutPrefix(evt.title), text: evt.text,
           });
         break;
+      case 'project': {
+        const { status, projectId } = evt.data;
+        const mine = evt.actor === me;
+        // The last stage of a race and its end. Stages in between are told by the rival's row.
+        if (status === 'finished' || (status === 'lost' && mine))
+          add(1, {
+            id: evt.id, tone: status === 'finished' && mine ? 'good' : status === 'lost' || evt.target === me ? 'bad' : 'plain', icon: 'anchor', label: 'Grand project',
+            title: status === 'lost' ? `You lost the race for the ${grandProjectName(projectId)}`
+              : mine ? `The ${grandProjectName(projectId)} is yours` : evt.title,
+            text: evt.text,
+          });
+        break;
+      }
+      case 'flashpoint':
+        if (evt.data.status !== 'lead')
+          add(evt.data.status === 'settled' ? 1 : 2, {
+            id: evt.id, icon: 'flag', label: evt.data.status === 'settled' ? 'Contest settled' : 'New contest', title: evt.title, text: evt.text,
+            tone: evt.data.winner === me ? 'good' : evt.data.winner && evt.target === me ? 'bad' : 'plain',
+          });
+        break;
+      case 'milestone':
+        add(3, {
+          id: evt.id, tone: 'good', icon: 'objectives', label: 'Goal reached',
+          title: capital(evt.title.replace(/^Goal reached: /, '')), text: evt.text,
+        });
+        break;
       case 'environment':
         if (evt.importance > 1)
           add(4, { id: evt.id, tone: 'plain', icon: 'ice', label: 'Weather', title: evt.title, text: evt.text });
@@ -86,20 +126,26 @@ export interface Note {
   id: string;
   icon: IconName;
   title: string;
+  /** A second sentence, where the first does not say enough. */
+  text?: string;
 }
 
 const NOTE_ICONS: Partial<Record<GameEvt['kind'], IconName>> = {
   nuclear: 'nuclear', tension: 'handshake', goal: 'crown', income: 'coins', deal: 'handshake', opportunity: 'opportunity',
-  world: 'world', crisis: 'warning', capture: 'flag',
+  world: 'world', crisis: 'warning', capture: 'flag', flashpoint: 'flag', reaction: 'influence', intent: 'eye',
 };
 
-/** Other results that touch the player and have no place of their own above: relations, alert level, the race to win. */
+/** Other results that touch the player and have no place of their own above: relations, alert level, the race to win, and what the rivals made of it. */
 export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
   const me = game.playerFaction;
   const fought = new Set(events.filter(e => e.kind === 'battle').map(e => e.zoneId));
   const worthNoting = (evt: GameEvt): boolean => {
+    // What became of a plan the player had seen is worth a line however small it is.
+    if (evt.kind === 'intent') return true;
     if (evt.importance < 2) return false;
     switch (evt.kind) {
+      case 'reaction': return true;
+      case 'flashpoint': return evt.data.status === 'lead';
       case 'nuclear': return evt.data.from !== evt.data.to;
       case 'tension':
       case 'goal':
@@ -117,5 +163,9 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
     .filter(worthNoting)
     .map((evt, order) => ({ evt, order }))
     .sort((a, b) => b.evt.importance - a.evt.importance || a.order - b.order)
-    .map(({ evt }) => ({ id: evt.id, icon: NOTE_ICONS[evt.kind] ?? 'news', title: evt.kind === 'opportunity' ? `New offer: ${evt.title}` : evt.title }));
+    .map(({ evt }) => ({
+      id: evt.id, icon: NOTE_ICONS[evt.kind] ?? 'news',
+      title: evt.kind === 'opportunity' ? `New offer: ${evt.title}` : evt.title,
+      ...(evt.kind === 'intent' || evt.kind === 'reaction' ? { text: evt.text } : {}),
+    }));
 };

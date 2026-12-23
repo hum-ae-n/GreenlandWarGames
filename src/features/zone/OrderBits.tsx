@@ -1,6 +1,6 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { ActionCost } from '../../game/rules';
-import { apOf, RULES } from '../../game/rules';
+import { apAllowance, apOf } from '../../game/rules';
 import { describeCost, relationOf } from '../../game/commands/effects';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { OrderIcon } from './OrderIcon';
@@ -11,7 +11,7 @@ import './OrderBits.css';
 
 export const ActionPips: React.FC<{ game: GameState }> = ({ game }) => {
   const left = apOf(game, game.playerFaction);
-  const total = Math.max(RULES.actionPoints, left);
+  const total = Math.max(apAllowance(game, game.playerFaction), left);
   return (
     <span className="zone-pips" role="img" aria-label={`${left} of ${total} action points left`}>
       {Array.from({ length: total }, (_, i) => (

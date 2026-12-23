@@ -31,13 +31,8 @@ export const fromTitle = (state: GameState, actor: FactionId | 'world', title: s
   return title.startsWith(`${name} `) ? [nameTag(state, actor), { text: title.slice(name.length + 1) }] : [{ text: title }];
 };
 
-export const UNIT_WORDS: Record<string, string> = {
-  surface_fleet: 'a surface fleet', submarine: 'a submarine', aircraft: 'an air wing', ground_forces: 'ground forces',
-  icebreaker_combat: 'an armed icebreaker', missile_battery: 'a missile battery',
-};
-
 /** Actions that go into one line: "RUSSIA moves forces to Kara Sea and Laptev Sea". */
-export type GroupKind = 'claim' | 'build' | 'move' | 'work' | 'threat';
+export type GroupKind = 'claim' | 'build' | 'move' | 'work' | 'threat' | 'project' | 'contest';
 
 export const GROUP_WORDS: Record<GroupKind, (names: string) => string> = {
   claim: n => `claims ${n}`,
@@ -45,6 +40,15 @@ export const GROUP_WORDS: Record<GroupKind, (names: string) => string> = {
   move: n => `moves forces to ${n}`,
   work: n => `is at work in ${n}`,
   threat: n => `is massing next to ${n}`,
+  project: n => `builds on a grand project in ${n}`,
+  contest: n => `leads the contest for ${n}`,
+};
+
+/** The same without places, for the line that sums up everything small. */
+export const SHORT_WORDS: Record<GroupKind | 'intent', string> = {
+  claim: 'claims a zone', build: 'builds up', move: 'moves forces', work: 'is at work', threat: 'is massing',
+  project: 'builds a grand project', contest: 'leads a contest',
+  intent: 'changes its plans',
 };
 
 export const captionText = (parts: CaptionPart[]): string => parts.map(p => p.text).join(' ');

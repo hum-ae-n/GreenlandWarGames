@@ -12,6 +12,9 @@ export { NewsTicker } from '../features/news/NewsTicker';
 export { TurnLog } from '../features/feedback/TurnLog';
 export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
+export { FlashpointCard, ProjectDone } from '../features/projects';
+export { GoalTray } from '../features/goals';
+export { Guide, replayGuide } from '../features/guide';
 export {
   AchievementPopup, CrisisModal, DiscoveryPopup, EnvironmentalEventPopup, NuclearModal,
 } from '../components/CrisisModal';
@@ -42,6 +45,8 @@ export const SavePanel = lazy(() =>
   import('../features/save/SavePanel').then(m => ({ default: m.SavePanel })));
 export const TechPanel = lazy(() =>
   import('../components/TechPanel').then(m => ({ default: m.TechPanel })));
+export const RivalDossier = lazy(() =>
+  import('../features/leaders').then(m => ({ default: m.RivalDossier })));
 export const ReputationPanel = lazy(() =>
   import('../components/ReputationPanel').then(m => ({ default: m.ReputationPanel })));
 export const ArcticMap3D = lazy(() => import('../components/ArcticMap3D'));

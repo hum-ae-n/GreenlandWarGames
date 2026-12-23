@@ -37,6 +37,9 @@ export class Scene {
   /** Zones still drawn from the state before the last change. */
   readonly held = new Set<string>();
 
+  /** The whole map stays on this older state: a battle is over whose result the player has yet to see. */
+  private curtain: GameState | null = null;
+
   constructor(state: GameState, readonly board: Board) {
     this.state = state;
   }
@@ -44,6 +47,20 @@ export class Scene {
   setState(next: GameState): void {
     this.before = this.state;
     this.state = next;
+    // Whatever was held back is old news once the match has moved on.
+    this.curtain = null;
+  }
+
+  get veiled(): boolean {
+    return this.curtain !== null;
+  }
+
+  veil(): void {
+    this.curtain = this.before;
+  }
+
+  unveil(): void {
+    this.curtain = null;
   }
 
   release(): void {
@@ -52,7 +69,7 @@ export class Scene {
   }
 
   private source(id: string): GameState {
-    return this.before && this.held.has(id) ? this.before : this.state;
+    return this.curtain ?? (this.before && this.held.has(id) ? this.before : this.state);
   }
 
   ownerOf(id: string): FactionId | null {

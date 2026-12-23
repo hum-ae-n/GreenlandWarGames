@@ -288,7 +288,7 @@ describe('random play', () => {
     const succeeded = new Set<string>();
     let ran = 0;
     // Some orders are rarely possible at random: Russia signs a deal in fewer than one match in two.
-    const wanted = ['zone_action', 'policy', 'propose_deal', 'start_research', 'end_turn', 'take_opportunity'];
+    const wanted = ['zone_action', 'policy', 'propose_deal', 'start_research', 'end_turn', 'take_opportunity', 'fund_project', 'defer_crisis'];
     for (let seed = 1; (ran < 250 || !wanted.every(type => succeeded.has(type))) && seed < 60; seed++) {
       let s = session(faction, seed);
       const next = commandSource(seed * 97);

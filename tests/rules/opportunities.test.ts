@@ -110,6 +110,28 @@ describe('opportunities (ISS-165)', () => {
       .toMatchObject({ importance: 1, turn: 5, data: { status: 'expired' } });
   });
 
+  it('lapse at once, with the reason in the log, when what they were about is gone (ISS-183)', () => {
+    let lapsed = 0;
+    for (let seed = 1; seed <= 40 && lapsed < 3; seed++) {
+      const { session } = playMatch('usa', seed, 'passive', { untilTurn: 4 });
+      const offer = openOpportunities(session.game).find(o => o.zoneId && session.game.zones[o.zoneId].controller !== 'indigenous');
+      if (!offer) continue;
+      const moved = structuredClone(session);
+      moved.game.zones[offer.zoneId!].controller = 'indigenous';
+      Object.assign(moved.game.factions.usa.resources, { economicOutput: 300, influencePoints: 200, legitimacy: 90 });
+      const zoneId = Object.keys(moved.game.zones).find(id =>
+        previewCommand(moved, { type: 'zone_action', actionId: 'patrol', zoneId: id }).ok);
+      if (!zoneId) continue;
+      const { session: after, events } = runCommand(moved, { type: 'zone_action', actionId: 'patrol', zoneId });
+      expect(openOpportunities(after.game).some(o => o.id === offer.id)).toBe(false);
+      const gone = events.find(e => e.kind === 'opportunity' && e.data.opportunityId === offer.id)!;
+      expect(gone.title).toBe(`Offer lapsed: ${offer.title}`);
+      expect(gone.text).toMatch(/has changed hands/);
+      lapsed++;
+    }
+    expect(lapsed).toBe(3);
+  }, 60_000);
+
   it('are refused once gone or when the zone has changed hands', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const { session } = playMatch('russia', seed, 'passive', { untilTurn: 4 });

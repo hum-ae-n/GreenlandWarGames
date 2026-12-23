@@ -38,13 +38,13 @@
   70% { opacity: 1; }
   100% { opacity: 0; transform: translateY(-24px); }
 }
-/* Losses drop, so direction tells them apart as well as colour and sign. */
+/* Losses drop, so direction tells them apart as well as colour and sign. They stay within their parent: the news runs below it. */
 @keyframes juice-fall {
-  0% { opacity: 0; transform: translateY(-6px) scale(0.6); }
-  15% { opacity: 1; transform: translateY(2px) scale(1.25); }
-  30% { transform: translateY(4px) scale(1); }
+  0% { opacity: 0; transform: translateY(-14px) scale(0.6); }
+  15% { opacity: 1; transform: translateY(-8px) scale(1.25); }
+  30% { transform: translateY(-5px) scale(1); }
   70% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 0; transform: translateY(6px); }
 }
 @keyframes juice-fade {
   0%, 100% { opacity: 0; }

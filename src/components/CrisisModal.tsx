@@ -7,10 +7,11 @@ import type {
 import { FACTIONS } from '../data/factions';
 import { useShake } from '../features/juice';
 import { ZONES } from '../data/zones';
-import { isRisky } from '../game/commands/crisis';
+import { canWait, crisisTurnsLeft, deferralCost, isRisky } from '../game/commands/crisis';
 import { tensionStep } from '../game/drama';
 import type { Achievement, CrisisChoice } from '../game/drama';
-import type { Dispatch } from '../game/session';
+import type { Dispatch, GameSession } from '../game/session';
+import { previewCommand } from '../game/commands';
 import { factionColor } from '../ui/factionVisuals';
 import { Icon } from '../ui/Icon';
 import './CrisisModal.css';
@@ -67,6 +68,8 @@ const AnswerCard: React.FC<{ answer: Answer; onClose: () => void }> = ({ answer,
 
 export interface CrisisModalProps {
   crisis: CrisisEventState;
+  /** Lets the card say beforehand when the player cannot afford to wait. */
+  session?: GameSession;
   dispatch: Dispatch;
   onClose: () => void;
 }
@@ -77,10 +80,56 @@ const URGENCY: Record<CrisisEventState['urgency'], string> = {
   developing: 'Developing',
 };
 
-export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onClose }) => {
+const RING = 2 * Math.PI * 26;
+
+/** The turns left, as a ring that empties. One notch for each turn the crisis began with. */
+const CrisisClock: React.FC<{ left: number; total: number; waits: boolean }> = ({ left, total, waits }) => {
+  const share = waits ? left / Math.max(left, total) : 0;
+  const words = !waits ? 'cannot wait' : left === 1 ? 'last turn' : 'turns left';
+  return (
+    <span className={`crisis-clock ${left <= 1 || !waits ? 'crisis-clock-last' : ''}`} role="img" aria-label={waits ? `${left} ${left === 1 ? 'turn' : 'turns'} left to answer` : 'Must be answered now'}>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle className="crisis-clock-track" cx="32" cy="32" r="26" />
+        <circle
+          className="crisis-clock-hand" cx="32" cy="32" r="26" transform="rotate(-90 32 32)"
+          strokeDasharray={RING} strokeDashoffset={RING * (1 - share)}
+        />
+        <text x="32" y="33" dominantBaseline="middle" textAnchor="middle">{waits ? left : '!'}</text>
+      </svg>
+      <span aria-hidden="true">{words}</span>
+    </span>
+  );
+};
+
+export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, dispatch, onClose }) => {
+  // What was on the table when the card opened. The answer clears the crisis while the card still shows its result.
+  const [crisis] = useState(now);
   const [selected, setSelected] = useState<CrisisChoiceState | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const sent = useRef(false);
+
+  const waits = canWait(crisis);
+  const left = crisisTurnsLeft(crisis);
+  const price = deferralCost(crisis).ip ?? 0;
+  const waiting = session && !answer ? previewCommand(session, { type: 'defer_crisis' }) : null;
+  const cannotWait = refused ?? (waiting && !waiting.ok ? waiting.reason ?? null : null);
+
+  const later = (): void => {
+    if (sent.current) return;
+    const result = dispatch({ type: 'defer_crisis' });
+    if (!result.ok) {
+      setRefused(result.reason ?? 'It cannot wait.');
+      return;
+    }
+    sent.current = true;
+    setAnswer({
+      tone: 'plain',
+      stamp: left > 1 ? 'Not yet' : 'No answer',
+      title: left > 1 ? 'You wait another turn' : 'You let time run out',
+      details: [result.events.find(evt => evt.kind === 'crisis')?.text ?? ''].filter(Boolean),
+    });
+  };
 
   const confirm = (): void => {
     if (!selected || sent.current) return;
@@ -108,15 +157,20 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
 
   return (
     <article className={`crisis-card crisis-${crisis.urgency}`}>
-      <header className="crisis-head">
-        <span className="crisis-urgency">{URGENCY[crisis.urgency]}</span>
-        <h2>{crisis.title}</h2>
-        <p className="crisis-where">
-          {crisis.instigator && (
-            <strong style={{ color: factionColor(crisis.instigator) }}>{FACTIONS[crisis.instigator].shortName}</strong>
+      <header className="crisis-head crisis-head-clock">
+        <div>
+          <span className="crisis-urgency">{URGENCY[crisis.urgency]}</span>
+          <h2>{crisis.title}</h2>
+          {(crisis.instigator || place) && (
+            <p className="crisis-where">
+              {crisis.instigator && (
+                <strong style={{ color: factionColor(crisis.instigator) }}>{FACTIONS[crisis.instigator].shortName}</strong>
+              )}
+              {place && <span>{place}</span>}
+            </p>
           )}
-          {place && <span>{place}</span>}
-        </p>
+        </div>
+        {!answer && <CrisisClock left={left} total={left + (crisis.deferred ?? 0)} waits={waits} />}
       </header>
 
       {answer ? <AnswerCard answer={answer} onClose={onClose} /> : (
@@ -139,7 +193,7 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
                   </span>
                   <span className="crisis-choice-text">{choice.description}</span>
                   <span className="crisis-effects">
-                    <span className="crisis-effects-label">{risky ? 'If it works' : 'What it does'}</span>
+                    <span className={`crisis-effects-label ${risky ? '' : 'crisis-effects-sure'}`}>{risky ? 'If it works' : 'What it does'}</span>
                     <Chips chips={consequenceChips(choice.consequences as Consequences)} />
                   </span>
                   {risky && (
@@ -152,9 +206,24 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis, dispatch, onCl
               );
             })}
           </div>
-          <button type="button" className="crisis-primary" disabled={!selected} onClick={confirm}>
-            {selected ? `Order: ${selected.label}` : 'Choose a response'}
-          </button>
+          {waits && crisis.timeout && (
+            <p className="crisis-timeout">
+              <span className="crisis-effects-label">If nobody answers in time</span>
+              <span className="crisis-timeout-text">{crisis.timeout.text}</span>
+              <Chips chips={consequenceChips(crisis.timeout.consequences as Consequences)} />
+            </p>
+          )}
+          <div className="crisis-foot">
+            <button type="button" className="crisis-primary" disabled={!selected} onClick={confirm}>
+              {selected ? `Order: ${selected.label}` : 'Choose a response'}
+            </button>
+            {waits && (
+              <button type="button" className="crisis-later" disabled={!!cannotWait} onClick={later}>
+                <strong>{left > 1 ? 'Decide later' : 'Let time run out'}</strong>
+                <span>{cannotWait ?? (left > 1 ? `Costs ${price} influence` : 'When this turn ends')}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </article>

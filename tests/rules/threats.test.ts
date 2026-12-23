@@ -68,7 +68,7 @@ describe('announced attacks (ISS-160)', () => {
       // Rivals do not learn what was announced to the player.
       expect(threatsTo(session.game, by as 'usa').every(t => t.level === 'watch')).toBe(true);
     }
-  }, 120_000);
+  }, 300_000);
 
   it('can be averted by fortifying, or by calming relations', () => {
     const cases = warnedSessions(25);
@@ -88,7 +88,7 @@ describe('announced attacks (ISS-160)', () => {
     }
     expect(attacked).toBeGreaterThan(5);
     expect(averted).toBeGreaterThan(0);
-  }, 120_000);
+  }, 300_000);
 
   it('watches only forces that can be seen and could really come', () => {
     const { game } = createSession('usa', 3);

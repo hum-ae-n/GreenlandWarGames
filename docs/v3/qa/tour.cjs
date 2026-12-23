@@ -5,7 +5,7 @@ const [width = 1440, height = 900] = process.argv.slice(2, 4).map(Number);
 const out = process.argv[4] || 'docs/v3/qa/round-1';
 const faction = process.argv[5] || 'usa';
 (async () => {
-  const { browser, page, problems } = await open({ width, height, instant: false, tutorial: true });
+  const { browser, page, problems } = await open({ width, height, instant: false, firstVisit: true });
   let n = 0;
   const shot = async name => page.screenshot({ path: `${out}/${width}-${String(++n).padStart(2, '0')}-${name}.jpg`, type: 'jpeg', quality: 65 });
   const dlgText = () => page.locator('.dlg').first().innerText().then(t => t.replace(/\s+/g, ' ').slice(0, 700)).catch(() => '');

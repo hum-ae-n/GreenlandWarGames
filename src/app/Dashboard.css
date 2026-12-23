@@ -1,7 +1,7 @@
 .world {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   font-size: var(--text-m);
 }
 
@@ -42,15 +42,20 @@
 
 .world__threat.is-danger { --tone: var(--bad); }
 .world__threat.is-offer { --tone: var(--accent); }
+.world__threat.is-contest { --tone: var(--alert); }
 .world__threat > svg { color: var(--tone); }
 .world__threat.is-danger > svg { animation: threat-pulse 1.4s ease-in-out infinite; }
 
 .world__threat strong,
-.world__threat small {
-  display: block;
+.world__threat small { display: block; }
+
+/* An offer is a sentence, so it gets two lines before anything is cut. */
+.world__threat strong {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-s);
 }
 
 .world__threat small {
@@ -67,42 +72,6 @@
   color: var(--bg-deep);
   font: 700 var(--text-s)/1 var(--font-ui);
   cursor: pointer;
-}
-
-.world__goal p {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  line-height: 1.3;
-}
-
-.world__goal b {
-  color: var(--you);
-  font: 700 var(--text-l)/1.2 var(--font-mono);
-}
-
-.world__goal small {
-  display: block;
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-  line-height: 1.35;
-}
-
-.world__goal-bar {
-  height: 6px;
-  margin: 3px 0 4px;
-  background: var(--bg-track);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.world__goal-bar i {
-  display: block;
-  height: 100%;
-  background: var(--you);
-  transform-origin: left;
-  transition: transform var(--dur-slow) var(--ease);
 }
 
 /* One row for each power that can win: place, points, and below that how tense things are with it */
@@ -275,4 +244,23 @@ button.world__power:hover,
 
   .world__power { grid-template-columns: 14px 64px minmax(0, 1fr) auto; }
   .world__relation { grid-template-columns: minmax(0, 1fr) 110px 90px; }
+}
+
+/* A laptop screen: everything has to fit beside the map without scrolling. The top bar already explains the nuclear alert. */
+@media (min-width: 1100px) and (max-height: 859px) {
+  .world { gap: 7px; }
+  .world h2 { margin-bottom: 2px; }
+  .world__nuclear,
+  .world__power .world__steps { display: none; }
+  .world__power { grid-template-columns: 14px 52px minmax(0, 1fr) 34px 84px; padding: 2px 6px; }
+  .world__threat { padding: 4px 4px 4px 8px; }
+  .world__threat strong { line-height: 1.2; }
+  .world__smaller summary { min-height: 24px; }
+  .world .gt-list { gap: 4px; }
+  .world .gt-goal { padding: 4px 8px; }
+  .world .gt-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+  /* Two warnings are as many as fit. The Actions tab still counts the offers. */
+  .world__threat ~ .world__threat ~ .world__threat { display: none; }
+  .world:has(.world__threat ~ .world__threat) .gt-goal--turn:not(.is-done):not(.is-missed) .gt-text { display: none; }
 }

@@ -57,6 +57,24 @@ export class Backdrop {
     return true;
   }
 
+  /** True while the season changes over: two pictures are up then. */
+  get changing(): boolean {
+    return this.painter !== null || this.fading.size > 0;
+  }
+
+  /** Copies terrain and sky as the camera sees them into another picture, whose corner lies at x, y on screen. */
+  drawInto(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number): void {
+    const copy = (c: HTMLCanvasElement, wx: number, wy: number, width: number): void => {
+      const p = cam.toScreen({ x: wx, y: wy });
+      ctx.drawImage(c, p.x - x, p.y - y, width * cam.z, ((width * c.height) / c.width) * cam.z);
+    };
+    ctx.imageSmoothingEnabled = false;
+    if (this.terrain) copy(this.terrain, -WORLD_X, -WORLD_Y, this.terrain.width * CELL);
+    ctx.imageSmoothingEnabled = true;
+    const { x: sx, y: sy, w } = this.ambient.skyBox;
+    copy(this.ambient.sky, sx, sy, w);
+  }
+
   place(cam: Camera): void {
     const put = (c: HTMLCanvasElement, x: number, y: number, width: number): void => {
       const p = cam.toScreen({ x, y });

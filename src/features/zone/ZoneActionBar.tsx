@@ -163,7 +163,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
             </div>
           )}
           {offered.map(({ actionId, command, outlook }) => (
-            <button key={actionId} type="button" className="zone-order" disabled={!outlook.ok} onClick={() => dispatch(command)}>
+            <button key={actionId} type="button" className="zone-order" data-guide={actionId === 'claim' && outlook.ok ? 'claim' : undefined} disabled={!outlook.ok} onClick={() => dispatch(command)}>
               <span className="zone-order-name"><OrderIcon name={ACTION_ICONS[actionId]} />{ZONE_ACTION_NAMES[actionId]}</span>
               {outlook.ok
                 ? outlook.text && <span className="zone-order-effect">{outlook.text}</span>

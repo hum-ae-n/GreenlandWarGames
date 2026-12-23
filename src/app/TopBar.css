@@ -1,6 +1,7 @@
 .topbar {
   position: relative;
-  z-index: var(--z-hud);
+  /* One above the goal strip on phones, which its rising numbers pass over. */
+  z-index: calc(var(--z-hud) + 1);
   display: flex;
   align-items: center;
   gap: 18px;
@@ -116,8 +117,15 @@
 .stat-chip small.is-up { color: var(--good); }
 .stat-chip small.is-down { color: var(--bad); }
 
-/* Changes rise from below the bar, so they never cover the number they belong to. */
-.stat-chip .juice-delta { top: calc(100% + 18px); }
+/* Changes rise from below the bar, so they never cover the number they belong to. The tag keeps them apart from the news running there. */
+.stat-chip .juice-delta {
+  top: calc(100% + 16px);
+  padding: 3px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: var(--bg-deep);
+  text-shadow: none;
+}
 
 .topbar__nuclear {
   --tone: var(--text-dim);

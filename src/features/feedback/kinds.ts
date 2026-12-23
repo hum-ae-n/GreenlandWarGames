@@ -9,6 +9,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   discovery: 'Discovery', environment: 'Climate', world: 'News', research: 'Research',
   nuclear: 'Nuclear', achievement: 'Achievement', goal: 'Victory race', end: 'Final',
   threat: 'Threat', opportunity: 'Opportunity',
+  project: 'Grand project', flashpoint: 'Contested zone', intent: 'Change of plan', reaction: 'Reaction', milestone: 'Goal reached',
 };
 
 export const edgeColor = (evt: GameEvt): string =>

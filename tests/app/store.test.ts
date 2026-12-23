@@ -3,6 +3,7 @@ import { FakeStorage } from '../feedback/fakes';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import { runCommand } from '../../src/game/commands';
+import { projectInfo } from '../../src/game/grandProjects';
 import { knownLog } from '../../src/features/feedback/knownLog';
 import type { GameEvt } from '../../src/game/events';
 
@@ -13,7 +14,9 @@ vi.stubGlobal('localStorage', storage);
 vi.stubGlobal('window', { localStorage: storage });
 
 const store = await import('../../src/app/store');
-const { getAppState, dispatch, closeMoment, closePanel, openFrontPage, openPanel, loadSession, reviewBattle, setPresenter } = store;
+const {
+  getAppState, dispatch, closeMoment, closePanel, openDossier, openFrontPage, openPanel, loadSession, reopenCrisis, reviewBattle, setPresenter, startMatch,
+} = store;
 
 const queued = (): string[] => {
   const { moment, queue } = getAppState();
@@ -101,6 +104,89 @@ describe('resuming (ISS-164)', () => {
     openPanel('objectives');
     expect(getAppState().panel).toBe('objectives');
     closePanel();
+  });
+});
+
+describe('a crisis that can wait', () => {
+  const patient = (session: GameSession): void => {
+    session.game.activeCrisis = {
+      ...structuredClone(CRISIS), urgency: 'developing', turnsToRespond: 2, dueTurn: session.game.turn + 1,
+      timeout: { text: 'Too late.', consequences: {} },
+    } as never;
+  };
+
+  it('stays away for the rest of the turn once it is put off, and comes back when asked', () => {
+    begin(patient);
+    expect(queued()).toEqual(['crisis']);
+    expect(dispatch({ type: 'defer_crisis' }).ok).toBe(true);
+    closeMoment();
+    expect(queued()).toEqual([]);
+    reopenCrisis();
+    expect(queued()).toEqual(['crisis']);
+    reopenCrisis();
+    expect(queued()).toEqual(['crisis']);
+    // Closing it again is allowed: it was already put off this turn.
+    closeMoment();
+    expect(queued()).toEqual([]);
+  });
+
+  it('asks again on the next turn', () => {
+    begin(patient);
+    dispatch({ type: 'defer_crisis' });
+    closeMoment();
+    dispatch({ type: 'end_turn' });
+    expect(queued()).toContain('crisis');
+  });
+
+  it('cannot be closed before it is answered or put off', () => {
+    begin(patient);
+    closeMoment();
+    expect(queued()).toEqual(['crisis']);
+  });
+});
+
+describe('rivals with faces', () => {
+  it('opens the file on a rival, but never on top of a decision', () => {
+    begin();
+    openDossier('russia');
+    expect(getAppState()).toMatchObject({ panel: 'dossier', dossierOf: 'russia' });
+    openDossier('usa');
+    expect(getAppState().dossierOf).toBe('usa');
+    closePanel();
+    begin(session => { session.game.activeCrisis = CRISIS; });
+    openDossier('russia');
+    expect(getAppState().panel).toBeNull();
+  });
+
+  it('opens one scene for a finished project, whoever it was taken from', () => {
+    begin(session => {
+      const { game } = session;
+      game.turn = 9;
+      Object.assign(game.factions.china.resources, { economicOutput: 300, influencePoints: 200 });
+      game.grandProjects = [{
+        id: 'polar_cable', paid: { china: projectInfo('polar_cable')!.stages - 1, russia: 2 }, lastPaid: {},
+      }];
+    });
+    closeMoment();
+    expect(dispatch({ type: 'fund_project', projectId: 'polar_cable' }).ok).toBe(true);
+    expect(queued()).toEqual(['project']);
+  });
+});
+
+describe('a new match', () => {
+  it('leaves How to play closed when the guide is on, and opens it when it is not', () => {
+    startMatch('usa', 5, { guided: true });
+    expect(getAppState()).toMatchObject({ panel: null, screen: 'playing' });
+    expect(getAppState().session!.game.guided).toBe(true);
+    startMatch('usa', 5);
+    expect(getAppState().panel).toBe('help');
+    closePanel();
+    expect(queued()).toEqual(['leader']);
+  });
+
+  it('starts at the chosen level', () => {
+    startMatch('eu', 5, { difficulty: 'commander' });
+    expect(getAppState().session!.game.difficulty).toBe('commander');
   });
 });
 

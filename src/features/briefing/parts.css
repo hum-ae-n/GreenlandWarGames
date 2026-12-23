@@ -85,12 +85,14 @@
 .cards + .notes { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .notes li { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; }
 .notes svg { flex: none; margin: 2px 3px 0; color: var(--text-dim); }
+.notes em { display: block; font-style: normal; color: var(--text-dim); }
 .notes li.notes__more { padding-left: 32px; color: var(--text-dim); }
 
 .line { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; }
 .briefing__columns h3 + .line { margin-top: 0; }
 .line .pixel-portrait { flex: none; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 6px; }
 .line figcaption { font-size: 14px; font-weight: 700; }
+.line figcaption small { display: block; color: var(--text-dim); font-size: 13px; font-weight: 400; }
 .line blockquote { font-size: 15px; line-height: 1.4; }
 
 @media (max-width: 767px) {

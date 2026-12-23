@@ -6,11 +6,15 @@ import { factionColor } from '../../ui/factionVisuals';
 import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
 import { MapLegend } from './MapLegend';
-import type { LivingMapProps, MapHandle, ThreatMark } from './types';
+import { INTENT_WORDS } from './objectiveMarks';
+import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, ThreatMark } from './types';
 import './LivingMap.css';
 
 const NO_ZONES: string[] = [];
 const NO_THREATS: ThreatMark[] = [];
+const NO_INTENTS: IntentMark[] = [];
+const NO_PROJECTS: ProjectMark[] = [];
+const NO_FLASHPOINTS: FlashpointMark[] = [];
 
 const TYPE_NAMES: Record<string, string> = {
   territorial: 'Territory', eez: 'Economic zone', continental_shelf: 'Continental shelf',
@@ -25,6 +29,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   {
     gameState, selectedZone, onZoneSelect,
     validTargets = NO_ZONES, claimable = NO_ZONES, threatened = NO_THREATS,
+    intents = NO_INTENTS, projects = NO_PROJECTS, flashpoints = NO_FLASHPOINTS,
   }, ref,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -63,8 +68,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
   useLayoutEffect(() => engineRef.current?.setState(gameState), [gameState]);
   useEffect(
-    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened }),
-    [selectedZone, validTargets, claimable, threatened],
+    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints }),
+    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints],
   );
 
   useImperativeHandle(ref, () => ({
@@ -72,6 +77,9 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     resetCamera: async o => engineRef.current?.resetCamera(o?.durationMs),
     playEffect: async effect => engineRef.current?.playEffect(effect),
     playTurn: async (events, signal, o) => engineRef.current?.playTurn(events, signal, o),
+    screenOf: id => engineRef.current?.screenOf(id) ?? null,
+    veil: state => engineRef.current?.veil(state),
+    unveil: events => engineRef.current?.unveil(events),
     nextBeat: () => engineRef.current?.nextBeat(),
     setFast: fast => engineRef.current?.setFast(fast),
   }), []);
@@ -80,6 +88,17 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     (id: string) => (engineRef.current ? engineRef.current.scene.ownerOf(id) : (gameState.zones[id]?.controller ?? null)),
     [gameState],
   );
+  /** A battle is over whose result the player has yet to see: nothing here may give it away. */
+  const veiled = engineRef.current?.scene.veiled ?? false;
+  /** What a zone is part of besides its owner, in words. */
+  const objectivesIn = (id: string): string[] => (veiled ? [] : [
+    ...flashpoints.filter(f => f.zoneId === id).map(f =>
+      `Contested: ${f.turnsLeft} ${f.turnsLeft === 1 ? 'turn' : 'turns'} left, ${f.leader ? `${ownerName(gameState, f.leader)} leads` : 'nobody leads'}`),
+    ...projects.filter(p => p.zoneId === id).map(p =>
+      `Grand project of ${ownerName(gameState, p.faction)}, ${p.finished ? 'finished' : `stage ${p.paid} of ${p.stages}`}`),
+    ...intents.filter(m => m.zoneId === id).map(m =>
+      `${ownerName(gameState, m.by)} ${INTENT_WORDS[m.kind]}${m.exact ? ' here' : ', exact place unknown'}`),
+  ]);
   const tip = hovered && !playing ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
   const tipThreat = tip && threatened.find(t => t.zoneId === tip.id);
@@ -108,6 +127,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
             {ownerName(gameState, tipOwner)}, {TYPE_NAMES[tip.type]?.toLowerCase()}
           </span>
           {tipNote && <em>{tipNote}</em>}
+          {objectivesIn(tip.id).map(line => <em key={line}>{line}</em>)}
         </div>
       )}
 
@@ -139,9 +159,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
               onClick={() => onZoneSelect(selectedZone === z.id ? null : z.id)}
             >
               {z.name}, {ownerName(gameState, ownerOf(z.id))}
-              {validTargets.includes(z.id) ? ', valid target' : claimable.includes(z.id) ? ', you can claim it' : ''}
-              {threatened.some(t => t.zoneId === z.id && t.level === 'danger') ? ', attack expected' : ''}
+              {validTargets.includes(z.id) ? ', valid target' : !veiled && claimable.includes(z.id) ? ', you can claim it' : ''}
+              {!veiled && threatened.some(t => t.zoneId === z.id && t.level === 'danger') ? ', attack expected' : ''}
               {isBlocked(gameState, z.id) ? ', closed by weather' : ''}
+              {objectivesIn(z.id).map(line => `. ${line}`).join('')}
             </button>
           </li>
         ))}

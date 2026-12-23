@@ -9,6 +9,9 @@ import type { OperationOrder } from './operations';
 import type { ActionCost, Check, ZoneActionId } from './rules';
 import { createInitialGameState } from './state';
 import { newSeed } from './rng';
+import { applyDifficulty, DEFAULT_DIFFICULTY } from './difficulty';
+import type { DifficultyId } from './difficulty';
+import { chooseIntents, ensureMinds } from './rivalMind';
 
 /** Everything a match is. Plain JSON: this exact object is what gets saved. */
 export interface GameSession {
@@ -17,11 +20,26 @@ export interface GameSession {
   tech: TechState;
 }
 
-export const createSession = (faction: FactionId, seed: number = newSeed()): GameSession => ({
-  game: createInitialGameState(faction, seed),
-  economy: createInitialEconomicState(),
-  tech: createInitialTechState(),
-});
+export interface MatchOptions {
+  difficulty?: DifficultyId;
+  /** A first match with the guided start. */
+  guided?: boolean;
+}
+
+export const createSession = (
+  faction: FactionId, seed: number = newSeed(), options: MatchOptions = {}
+): GameSession => {
+  const session: GameSession = {
+    game: createInitialGameState(faction, seed),
+    economy: createInitialEconomicState(),
+    tech: createInitialTechState(),
+  };
+  if (options.guided) session.game.guided = true;
+  applyDifficulty(session.game, options.difficulty ?? DEFAULT_DIFFICULTY);
+  ensureMinds(session.game);
+  chooseIntents(session.game);
+  return session;
+};
 
 /** Every way the player can change a match. */
 export type GameCommand =
@@ -39,6 +57,8 @@ export type GameCommand =
   | { type: 'resolve_crisis'; choiceId: string }
   | { type: 'resolve_nuclear'; choice: 'escalate' | 'maintain' | 'deescalate' }
   | { type: 'take_opportunity'; opportunityId: string; optionId: string }
+  | { type: 'fund_project'; projectId: string }
+  | { type: 'defer_crisis' }
   | { type: 'end_turn' };
 
 export interface CommandResult {

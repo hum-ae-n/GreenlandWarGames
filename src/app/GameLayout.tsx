@@ -1,6 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { FactionId } from '../types/game';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
@@ -17,15 +16,16 @@ import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
 import { CommandBar, MoreMenu, OfferBadge, TabBar } from './CommandBar';
 import type { SectionId } from './CommandBar';
 import { onShowZone } from './hud';
-import { talkTo } from './leaderLines';
 import { MapStage } from './MapStage';
 import type { BarInset } from './MapStage';
 import { getsDialog } from './moments';
 import { Playback } from './Playback';
-import { ActionPanel, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadTurnEnd } from './slots';
-import { dispatch, openFrontPage, showMoment, useApp } from './store';
+import {
+  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadTurnEnd,
+} from './slots';
+import { dispatch, openDossier, openFrontPage, openPanel, useApp } from './store';
 import { TopBar } from './TopBar';
-import { usePlayback } from './usePlayback';
+import { useBattlePending, usePlayback } from './usePlayback';
 import './GameLayout.css';
 
 const DOCK_TABS: { id: SectionId; icon: IconName; label: string }[] = [
@@ -59,9 +59,15 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const presenting = useApp(app => app.presenting);
   const lastEvents = useApp(app => app.lastEvents);
   const notice = useApp(app => app.notice);
+  /** Nothing else has the stage: no film, no moment, no panel. */
+  const free = useApp(app => app.presenting === null && app.moment === null && app.panel === null);
+  // How a battle ended is told by its scene. Until then the lists keep their old numbers and nothing pops up.
+  const pending = useBattlePending();
+  const told = useRef(session);
+  if (!pending) told.current = session;
   const news = useMemo(
-    () => (presenting ? NO_EVENTS : lastEvents.filter(evt => !getsDialog(evt, game.playerFaction))),
-    [presenting, lastEvents, game.playerFaction],
+    () => (presenting || pending ? NO_EVENTS : lastEvents.filter(evt => !getsDialog(evt, game.playerFaction))),
+    [presenting, pending, lastEvents, game.playerFaction],
   );
 
   const mapRef = useRef<MapHandle>(null);
@@ -145,15 +151,17 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     setPlanTarget(zoneId);
   };
 
-  const talk = (faction: FactionId): void => {
-    const moment = talkTo(game, faction);
-    if (moment) showMoment(moment);
-  };
-
   const world = (
     <>
-      <Dashboard session={session} threats={threats} offers={offers} onTalk={talk} onShowZone={goToZone} onOpenOffers={() => showSection('actions')} />
-      <Advisor session={session} selectedZone={selectedZone} startOpen={!compact} onShowZone={goToZone} />
+      <Dashboard
+        session={told.current}
+        threats={threats}
+        offers={offers}
+        onRival={openDossier}
+        onShowZone={goToZone}
+        onOpenOffers={() => showSection('actions')}
+      />
+      <Advisor session={told.current} selectedZone={selectedZone} startOpen={!compact} onShowZone={goToZone} />
     </>
   );
 
@@ -163,8 +171,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       case 'actions':
         return (
           <>
+            <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
-            <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} />
+            <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} onShowZone={goToZone} />
           </>
         );
       case 'military':
@@ -199,7 +208,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       style={{ '--bar-bottom': `${bar.bottom}px`, '--bar-right': `${bar.right}px` } as CSSProperties}
     >
       <TopBar
-        session={session}
+        session={told.current}
         small={compact || narrow}
         onOpenWorld={() => showSection(compact && sheet === 'world' ? null : 'world')}
       />
@@ -223,11 +232,22 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         onBarSize={setBar}
       />
 
+      {(compact || narrow) && !sheet && !presenting && (
+        <GoalTray
+          session={told.current}
+          compact
+          hold={!free}
+          onShowZone={goToZone}
+          onOpenRace={() => openPanel('objectives')}
+          onOpenPlace={place => (place === 'actions' ? showSection('actions') : openPanel(place))}
+        />
+      )}
+
       {!compact && (
         <aside className="shell__dock">
           <div className="shell__tabs" role="tablist" aria-label="Sections">
             {tabs.map(({ id, icon, label }) => (
-              <button key={id} role="tab" aria-selected={tab === id} onClick={() => showSection(id)}>
+              <button key={id} role="tab" aria-selected={tab === id} data-guide={id === 'actions' ? 'actions' : undefined} onClick={() => showSection(id)}>
                 <Icon name={icon} size={18} />
                 {label}
                 {id === 'actions' && <OfferBadge count={offers.length} />}
@@ -260,10 +280,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
       {presenting && <Playback game={game} what={presenting} controls={playback} />}
       <div className={`shell__toasts${presenting ? ' is-away' : ''}`}>
-        <ToastStack events={news} notice={notice} />
+        {/* A new turn starts clean: what the last orders did is old news by then. */}
+        <ToastStack key={game.turn} events={news} notice={notice} />
       </div>
+      <Guide session={session} selectedZone={selectedZone} visible={free && !sheet} onShowZone={goToZone} onLeave={() => undefined} />
     </div>
   );
 };
-
-export default GameLayout;

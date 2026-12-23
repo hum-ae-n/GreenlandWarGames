@@ -1,16 +1,37 @@
 // Plays seeded matches without a browser and prints how the rules behave.
 // Run: npx vite-node scripts/sim.ts [matches per faction and player, default 200]
+//   [--difficulty=observer|diplomat|commander, default diplomat] [--players=passive,claimer,competent]
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import type { FactionId } from '../src/types/game';
-import type { EndType } from '../src/game/events';
+import { knownLog } from '../src/features/feedback/knownLog';
+import type { DifficultyId } from '../src/game/difficulty';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES } from '../src/game/difficulty';
+import type { EndType, GameEvt } from '../src/game/events';
+import type { Intent } from '../src/game/rivalMind';
+import { RULES } from '../src/game/rules';
 import { MAJOR_POWERS } from '../src/game/victory';
+import type { FactionId } from '../src/types/game';
 import type { BotName, MatchRun } from '../tests/engine/bots';
 import { BOT_NAMES, playMatch } from '../tests/engine/bots';
 
-const matches = Math.max(1, Number(process.argv.slice(2).find(a => /^\d+$/.test(a)) ?? 200));
+const args = process.argv.slice(2);
+const option = (name: string): string | undefined => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+const matches = Math.max(1, Number(args.find(a => /^\d+$/.test(a)) ?? 200));
+const difficulty = (option('difficulty') ?? DEFAULT_DIFFICULTY) as DifficultyId;
+if (!DIFFICULTIES.some(d => d.id === difficulty)) throw new Error(`Unknown difficulty "${difficulty}".`);
+const players = BOT_NAMES.filter(b => option('players')?.split(',').includes(b) ?? true);
+
+type Deeds = 'military' | 'pressure' | 'talks' | 'economy' | 'ground' | 'defence' | 'projects';
+const DEED_NAMES: Deeds[] = ['military', 'pressure', 'talks', 'economy', 'ground', 'defence', 'projects'];
+
+/** What one rival did in all matches with one hidden agenda. */
+interface AgendaTally {
+  turns: number;
+  deeds: Partial<Record<Deeds, number>>;
+}
 
 interface Tally {
   faction: FactionId;
@@ -32,20 +53,58 @@ interface Tally {
   earlyAlarms: number;
   everDefcon2: number;
   turns: number;
+  /** The player's points less those of the best rival, summed. */
+  margin: number;
+  /** Turns the player began with a full treasury or full influence. */
+  capped: number;
+  intents: number;
+  kept: number;
+  reactions: number;
+  rivalTurns: number;
+  unseenTurns: number;
+  projects: Partial<Record<FactionId, number>>;
+  flashpoints: Partial<Record<FactionId | 'nobody', number>>;
+  /** Keyed by "rival agenda". */
+  agendas: Record<string, AgendaTally>;
   problems: Record<string, number>;
 }
 
-const bump = <K extends string>(map: Partial<Record<K, number>>, key: K): void => {
-  map[key] = (map[key] ?? 0) + 1;
+const bump = <K extends string>(map: Partial<Record<K, number>>, key: K, by = 1): void => {
+  map[key] = (map[key] ?? 0) + by;
 };
 
 const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'defcon1';
 
+const deedOf = (e: GameEvt): Deeds | null => {
+  const id = e.kind === 'zone_action' || e.kind === 'policy' ? e.data.actionId : e.kind;
+  if (['battle', 'blockade', 'threat'].includes(id)) return 'military';
+  if (['pressure', 'patrol', 'diplomatic_protest', 'naval_patrol', 'military_exercise', 'show_of_force', 'influence_campaign'].includes(id)) return 'pressure';
+  if (['propose_treaty', 'arctic_council_motion', 'negotiate'].includes(id)) return 'talks';
+  if (['extract', 'toll', 'explore', 'invest', 'resource_extraction', 'shipping_investment', 'icebreaker_construction'].includes(id)) return 'economy';
+  if (id === 'claim' || id === 'move') return 'ground';
+  if (['fortify', 'base_expansion', 'defense', 'build'].includes(id)) return 'defence';
+  return id === 'project' && e.kind === 'project' && e.data.status !== 'lost' ? 'projects' : null;
+};
+
+/** True when an event of the turn is the move the rival had shown. */
+const isMove = (e: GameEvt, by: FactionId, intent: Intent): boolean => {
+  if (e.actor !== by || (intent.zoneId && e.kind !== 'project' && e.zoneId !== intent.zoneId)) return false;
+  if (!intent.move) return e.kind === 'battle' && e.data.operation === 'invasion';
+  const [key] = intent.move.split('|');
+  if (key.startsWith('war_')) return e.kind === 'battle' || (e.kind === 'zone_action' && e.data.actionId === 'blockade');
+  if (key === 'grand_project') return e.kind === 'project';
+  if (e.kind === 'zone_action' || e.kind === 'policy') return e.data.actionId === key && (!intent.target || e.target === intent.target);
+  return e.kind === key;
+};
+
 const runSet = (faction: FactionId, bot: BotName): Tally => {
   const t: Tally = {
     faction, bot, wins: 0, winners: {}, endings: {}, battles: 0, captures: 0, unclaimed: 0, reachedTen: 0,
-    openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0, problems: {},
+    openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0,
+    margin: 0, capped: 0, intents: 0, kept: 0, reactions: 0, rivalTurns: 0, unseenTurns: 0, projects: {}, flashpoints: {}, agendas: {},
+    problems: {},
   };
+  const rivals = MAJOR_POWERS.filter(f => f !== faction);
   const openings = new Set<string>();
   const problem = (text: string): void => {
     bump(t.problems, text);
@@ -53,11 +112,19 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
   for (let seed = 1; seed <= matches; seed++) {
     let early = false;
     let run: MatchRun;
+    const shown: { turn: number; by: FactionId; intent: Intent }[] = [];
     try {
       run = playMatch(faction, seed, bot, {
+        difficulty,
         onTurn: ({ game }) => {
           // The state at the start of turns 2 and 3 is what turns 1 and 2 produced.
           if (game.turn <= 3 && isAlarm(game.nuclearReadiness)) early = true;
+          const res = game.factions[faction].resources;
+          if (res.economicOutput >= RULES.economyCap || res.influencePoints >= RULES.influenceCap) t.capped++;
+          rivals.forEach(by => {
+            const intent = game.rivalMinds?.[by]?.intent;
+            if (intent) shown.push({ turn: game.turn, by, intent });
+          });
           if (game.turn === 10) {
             t.reachedTen++;
             t.unclaimed += Object.values(game.zones).filter(z => !z.controller).length;
@@ -69,7 +136,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       continue;
     }
     run.problems.forEach(problem);
-    const { outcome, turn, factions } = run.session.game;
+    const { outcome, turn, factions, turnHistory = [], rivalMinds = {} } = run.session.game;
     if (!outcome) {
       problem('match did not end');
       continue;
@@ -81,6 +148,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     bump(t.endings, outcome.type);
     bump(t.winners, outcome.winner ?? 'nobody');
     t.turns += turn;
+    t.margin += factions[faction].victoryPoints - Math.max(...rivals.map(f => factions[f].victoryPoints));
     if (early) t.earlyAlarms++;
     if (run.events.some(e => e.kind === 'nuclear' && isAlarm(e.data.to))) t.everDefcon2++;
     t.battles += run.events.filter(e => e.kind === 'battle').length;
@@ -96,11 +164,50 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       } else if (e.kind === 'world') {
         if (e.data.eventId === 'attack_called_off') t.averted++;
         else if (e.data.eventId !== 'nuclear_cost') t.events++;
+      } else if (e.kind === 'reaction') {
+        t.reactions++;
+      } else if (e.kind === 'project' && e.data.status === 'finished') {
+        bump(t.projects, e.actor as FactionId);
+      } else if (e.kind === 'flashpoint' && e.data.status === 'settled') {
+        bump(t.flashpoints, e.data.winner ?? 'nobody');
       } else if (e.kind === 'battle' && e.data.operation === 'invasion' && e.data.defender === faction
         && !warned.has(`${e.turn}:${e.data.attacker}:${e.data.zoneId}`)) {
         t.unwarned++;
         problem('invasion without a warning');
       }
+    });
+
+    // Only turns that were played to the end. A match can stop in the middle of one.
+    const byTurn = new Map<number, GameEvt[]>();
+    run.events.forEach(e => byTurn.set(e.turn, [...(byTurn.get(e.turn) ?? []), e]));
+    turnHistory.forEach(({ turn: at, owners }) => {
+      const events = byTurn.get(at) ?? [];
+      const known = knownLog(events, faction, owners);
+      rivals.forEach(by => {
+        t.rivalTurns++;
+        if (!known.some(e => e.actor === by)) t.unseenTurns++;
+        const agenda = rivalMinds[by]?.hiddenAgenda.id.split(':')[0];
+        if (!agenda) return;
+        const tally = (t.agendas[`${by} ${agenda}`] ??= { turns: 0, deeds: {} });
+        tally.turns++;
+        events.forEach(e => {
+          const deed = e.actor === by ? deedOf(e) : null;
+          if (deed) bump(tally.deeds, deed);
+        });
+      });
+    });
+    shown.filter(s => turnHistory.some(h => h.turn === s.turn)).forEach(({ turn: at, by, intent }) => {
+      const events = byTurn.get(at) ?? [];
+      t.intents++;
+      if (events.some(e => isMove(e, by, intent))) {
+        t.kept++;
+        return;
+      }
+      const explained = events.some(e => e.actor === by
+        && (e.kind === 'intent' || (e.kind === 'world' && e.data.eventId === 'attack_called_off')));
+      // An announced attack on a zone that changed hands first is news of its own.
+      const overtaken = !intent.move && events.some(e => e.kind === 'capture' && e.zoneId === intent.zoneId);
+      if (!explained && !overtaken) problem(`intent dropped without a word: ${intent.move ?? 'announced attack'}`.split('|')[0]);
     });
     openings.add(
       run.events
@@ -113,26 +220,51 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
   return t;
 };
 
-const percent = (n: number): string => `${Math.round((n / matches) * 100)}%`;
+const percent = (n: number, of = matches): string => (of === 0 ? '-' : `${Math.round((n / of) * 100)}%`);
 const share = (counts: Partial<Record<string, number>>): string =>
   Object.entries(counts).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([k, n]) => `${k} ${percent(n ?? 0)}`).join(', ');
+const each = (n: number): string => (n / matches).toFixed(1);
+const perMatch = (counts: Partial<Record<string, number>>): string =>
+  Object.entries(counts).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([k, n]) => `${k} ${each(n ?? 0)}`).join(', ') || 'none';
 
-const row = (t: Tally): string => {
-  const each = (n: number): string => (n / matches).toFixed(1);
-  return `| ${[
-    t.faction, t.bot, percent(t.wins), share(t.endings), share(t.winners), each(t.turns), each(t.battles), each(t.captures),
-    t.reachedTen ? (t.unclaimed / t.reachedTen).toFixed(1) : '-', t.openings.length, t.earlyAlarms, percent(t.everDefcon2),
-    each(t.warnings), each(t.averted), t.unwarned, each(t.offers), each(t.taken), each(t.events),
-  ].join(' | ')} |`;
+const row = (cells: (string | number)[]): string => `| ${cells.join(' | ')} |`;
+const table = (heads: string[], rows: (string | number)[][]): void => {
+  console.log([row(heads), `|${'---|'.repeat(heads.length)}`, ...rows.map(row), ''].join('\n'));
+};
+
+const mainRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, percent(t.wins), share(t.endings), share(t.winners), each(t.turns), each(t.battles), each(t.captures),
+  t.reachedTen ? (t.unclaimed / t.reachedTen).toFixed(1) : '-', t.openings.length, t.earlyAlarms, percent(t.everDefcon2),
+  each(t.warnings), each(t.averted), t.unwarned, each(t.offers), each(t.taken), each(t.events),
+];
+
+const rivalRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, Math.round(t.margin / matches), percent(t.kept, t.intents), percent(t.unseenTurns, t.rivalTurns), each(t.reactions),
+  percent(t.capped, t.turns), perMatch(t.projects), perMatch(t.flashpoints),
+];
+
+/** Adds up what each rival did under each agenda, over every kind of player. */
+const agendaRows = (tallies: Tally[]): (string | number)[][] => {
+  const all: Record<string, AgendaTally> = {};
+  tallies.forEach(t => Object.entries(t.agendas).forEach(([key, { turns, deeds }]) => {
+    const [rival] = key.split(' ');
+    for (const name of [key, `${rival} (all)`]) {
+      const sum = (all[name] ??= { turns: 0, deeds: {} });
+      sum.turns += turns;
+      DEED_NAMES.forEach(d => bump(sum.deeds, d, deeds[d] ?? 0));
+    }
+  }));
+  return Object.entries(all).sort(([a], [b]) => a.localeCompare(b)).map(([key, { turns, deeds }]) =>
+    [key, turns, ...DEED_NAMES.map(d => ((deeds[d] ?? 0) / turns).toFixed(2))]);
 };
 
 /** Runs one faction and player in its own process, so the table uses every core. */
 const runInChild = (faction: FactionId, bot: BotName): Promise<Tally> =>
   new Promise((resolve, reject) => {
     const runner = fileURLToPath(new URL('../node_modules/vite-node/vite-node.mjs', import.meta.url));
-    const child = spawn(process.execPath, [runner, fileURLToPath(import.meta.url), String(matches), `--only=${bot}:${faction}`], {
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
+    const child = spawn(process.execPath, [
+      runner, fileURLToPath(import.meta.url), String(matches), `--difficulty=${difficulty}`, `--only=${bot}:${faction}`,
+    ], { stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     child.stdout.on('data', chunk => {
       out += chunk;
@@ -146,7 +278,7 @@ const runInChild = (faction: FactionId, bot: BotName): Promise<Tally> =>
 
 const main = async (): Promise<void> => {
   const started = performance.now();
-  const jobs = BOT_NAMES.flatMap(bot => MAJOR_POWERS.map(faction => ({ faction, bot })));
+  const jobs = players.flatMap(bot => MAJOR_POWERS.map(faction => ({ faction, bot })));
   const tallies: Tally[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -157,18 +289,23 @@ const main = async (): Promise<void> => {
   };
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism()) }, worker));
 
-  console.log(`${matches} seeded matches for each faction and player\n`);
-  console.log('| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever | Attack warnings | Called off | Unwarned invasions | Offers | Taken | World events |');
-  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
-  tallies.forEach(t => console.log(row(t)));
+  console.log(`${matches} seeded matches for each faction and player, level ${difficulty}\n`);
+  table(['Faction', 'Player', 'Wins', 'Endings', 'Winners', 'Avg turns', 'Battles', 'Captures', 'Unclaimed T10', 'Rival openings',
+    'DEFCON 2 on T1-2', 'DEFCON 2 ever', 'Attack warnings', 'Called off', 'Unwarned invasions', 'Offers', 'Taken', 'World events'],
+  tallies.map(mainRow));
+  console.log('Rivals and goals. "Lead" is the player\'s points less those of the best rival.\n');
+  table(['Faction', 'Player', 'Lead', 'Shown intents that came true', 'Rival turns with nothing visible', 'Reactions', 'Turns at a cap',
+    'Projects finished', 'Flashpoints won'], tallies.map(rivalRow));
+  console.log('What a rival does in one turn, by hidden agenda.\n');
+  table(['Rival, agenda', 'Turns', ...DEED_NAMES], agendaRows(tallies));
 
   const problems = tallies.flatMap(t => Object.entries(t.problems).map(([text, n]) => `${t.faction}/${t.bot}: ${text} (x${n})`));
-  console.log(`\nErrors: ${problems.length === 0 ? 'none' : ''}`);
+  console.log(`Errors: ${problems.length === 0 ? 'none' : ''}`);
   problems.slice(0, 40).forEach(p => console.log(`  ${p}`));
   if (problems.length > 0) process.exitCode = 1;
   console.log(`Finished in ${((performance.now() - started) / 1000).toFixed(1)} s`);
 };
 
-const only = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(':');
+const only = option('only')?.split(':');
 if (only) console.log(JSON.stringify(runSet(only[1] as FactionId, only[0] as BotName)));
 else await main();

@@ -1,0 +1,231 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { aboutLine, automaticLine, greetingFor, inThirdPerson, spokenZone, talkTo } from '../../src/app/leaderLines';
+import type { Moment } from '../../src/app/moments';
+import { isUntraced } from '../../src/features/news/newsworthy';
+import { voiceBlip } from '../../src/audio/voice';
+import { LEADER_NAMES } from '../../src/components/PixelArt';
+import type { LeaderId } from '../../src/components/PixelArt';
+import { ZONES } from '../../src/data/zones';
+import { LINES, OPENINGS, STANCE, TALK } from '../../src/features/leaders/lines';
+import { portraitShapes } from '../../src/features/leaders/portrait';
+import type { Mood } from '../../src/features/leaders/portrait';
+import { runCommand } from '../../src/game/commands';
+import type { GameEvt } from '../../src/game/events';
+import { GRAND_PROJECTS } from '../../src/game/grandProjects';
+import { createSession } from '../../src/game/session';
+import type { GameSession } from '../../src/game/session';
+import { endName } from '../../src/game/victory';
+import type { FactionId } from '../../src/types/game';
+import { playMatch } from '../engine/bots';
+
+const engine = vi.hoisted(() => ({ playVoices: vi.fn() }));
+vi.mock('../../src/audio/ChiptuneEngine', () => ({ getChiptuneEngine: () => engine }));
+
+type Line = Extract<Moment, { kind: 'leader' }>;
+const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
+const LEADERS = Object.keys(LEADER_NAMES) as LeaderId[];
+const words = (text: string): number => text.split(/\s+/).length;
+
+/** One finished turn or order as the store hands it over. */
+const lineFor = (session: GameSession, events: GameEvt[], last: number, ended = true): Line | null =>
+  automaticLine(session, events, last, ended) as Line | null;
+
+const evt = (rest: Partial<GameEvt> & Pick<GameEvt, 'kind' | 'data'>): GameEvt =>
+  ({ id: 'x', turn: 3, importance: 2, scope: 'you', title: '', text: '', actor: 'usa', ...rest }) as unknown as GameEvt;
+
+const at = (turn: number, faction: FactionId = 'usa', seed = 1): GameSession => {
+  const session = createSession(faction, seed);
+  return { ...session, game: { ...session.game, turn } };
+};
+
+/** Names without the small words that change with who is speaking. */
+const plain = (text: string): string => text.toLowerCase()
+  .replace(/ (with|against) \w+( \w+)?$/, '').replace(/ \([a-z]+\)/g, '').replace(/\bthe /g, '')
+  .replace(/\b(it|they) (?=want)/g, 'we ').replace(/\b(it was|they were)\b/g, 'we were')
+  .replace(/\b(its|their)\b/g, 'our').replace(/\b(it|them)\b/g, 'us');
+
+/** Everything the player learned from these events by name. */
+const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): string[] => events
+  .filter(e => !isUntraced(e))
+  .flatMap(e => {
+    const mine = e.actor === me || e.target === me;
+    const zone = e.zoneId ? ZONES[e.zoneId]?.name : undefined;
+    switch (e.kind) {
+      case 'reaction': return [e.data.cause, ...(game.grandProjects ?? []).filter(p => p.owner === me).map(p => projectName(p.id))];
+      case 'project': return [projectName(e.data.projectId)];
+      case 'goal': return [endName(e.data.endType)];
+      case 'deal': return mine ? [e.data.dealName] : [];
+      case 'sanction': return mine ? [e.data.sanctionName] : [];
+      case 'policy': return mine ? [e.title] : [];
+      case 'threat': return e.target === me && e.data.zoneId ? [ZONES[e.data.zoneId].name] : [];
+      case 'battle': return mine ? [ZONES[e.data.zoneId].name] : [];
+      case 'capture': return zone && (mine || e.data.previousOwner === me) ? [zone] : [];
+      case 'flashpoint': return zone ? [zone] : [];
+      default: return [];
+    }
+  });
+const projectName = (id: string): string => GRAND_PROJECTS.find(p => p.id === id)!.name;
+
+beforeEach(() => { greetingFor('usa'); });
+
+describe('the words', () => {
+  const pools = LEADERS.flatMap(id => Object.entries(LINES[id]).map(([cause, lines]) => ({ id, cause, lines: lines! })));
+
+  it('name their cause in every single line, and no line stands twice', () => {
+    const all = [
+      ...pools.flatMap(p => p.lines), ...Object.values(TALK).flatMap(t => [...t!.slight, ...t!.favour, ...t!.agenda]),
+      ...Object.values(STANCE).flatMap(s => Object.values(s!).flat()), ...Object.values(OPENINGS).flat(),
+    ] as string[];
+    all.forEach(line => expect(line, line).toMatch(/\{[xX]\}/));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('stay within 25 words with the longest name of their kind', () => {
+    const longest: Record<string, string> = {
+      zone: 'the Northern Sea Route East', deal: 'long-term energy contract', project: 'nuclear icebreaker flagship',
+      deed: 'You took the Northern Sea Route East, which we wanted',
+    };
+    const kind = (cause: string): string => cause === 'angry' || cause === 'pleased' ? 'deed'
+      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing'].includes(cause) ? 'deal'
+        : ['raced', 'outraced'].includes(cause) ? 'project' : 'zone';
+    pools.forEach(({ cause, lines }) => lines.forEach(line => {
+      const full = line.replace(/\{[xX]\}/g, longest[kind(cause)]);
+      expect(words(full), full).toBeLessThanOrEqual(25);
+    }));
+  });
+
+  it('say zones the way people do', () => {
+    expect(spokenZone('Chukchi Sea (RU)')).toBe('the Chukchi Sea');
+    expect(spokenZone('Svalbard')).toBe('Svalbard');
+    expect(inThirdPerson('You took Kara Sea, which it wanted')).toBe('You took Kara Sea, which they wanted');
+  });
+});
+
+describe('automatic lines', () => {
+  it('stay silent when nothing happened, and for events that are nobody\'s business', () => {
+    const session = at(9);
+    const zoneId = Object.keys(ZONES)[0];
+    expect(lineFor(session, [], 1)).toBeNull();
+    expect(lineFor(session, [
+      evt({ kind: 'capture', actor: 'russia', zoneId, data: { previousOwner: 'china' } as never }),
+      evt({ kind: 'policy', actor: 'russia', title: 'Rumours unsettle USA', text: 'nobody traced it', target: 'usa',
+        data: { actionId: 'influence_campaign', accepted: true } as never }),
+    ], 1)).toBeNull();
+  });
+
+  it('answer a reaction before everything else', () => {
+    const zoneId = Object.keys(ZONES)[0];
+    const line = lineFor(at(9), [
+      evt({ kind: 'capture', actor: 'russia', zoneId, data: { previousOwner: 'usa' } as never }),
+      evt({ kind: 'reaction', actor: 'china', target: 'usa', data: { by: 'china', mood: 'angry', cause: 'You claimed Svalbard, which it wanted' } }),
+    ], 7)!;
+    expect(line.leaderId).toBe('xi');
+    expect(line.tone).toBe('threat');
+    expect(line.message).toContain('You claimed Svalbard, which we wanted');
+    expect(aboutLine(line.message)).toBe('You claimed Svalbard, which they wanted');
+  });
+
+  it('keep a turn between two lines in peace', () => {
+    const treaty = [evt({ kind: 'policy', target: 'norway', title: 'USA and Norway sign the Arctic Security Pact', data: { actionId: 'propose_treaty', accepted: true } as never })];
+    expect(lineFor(at(5), treaty, 4)).toBeNull();
+    expect(lineFor(at(5), treaty, 3)!.message).toContain('Arctic Security Pact');
+  });
+
+  it('fit 40 matches: a cause each time, no repeats, no secrets', { timeout: 240_000 }, () => {
+    let spoken = 0;
+    let turns = 0;
+    for (const faction of POWERS) for (let seed = 1; seed <= 10; seed++) {
+      greetingFor(faction);
+      const said = new Set<string>();
+      let last = 1;
+      playMatch(faction, seed, 'competent', { onTurn: session => {
+        const { game } = session;
+        const events = (game.log ?? []).filter(e => e.turn === game.turn - 1);
+        const line = lineFor(session, events, last);
+        turns++;
+        if (!line) return;
+        last = game.turn;
+        spoken++;
+        const { message, leaderId } = line;
+        expect(said.has(message), message).toBe(false);
+        said.add(message);
+        expect(words(message), message).toBeLessThanOrEqual(25);
+        const about = aboutLine(message)!;
+        const point = game.flashpoints?.find(f => f.title === about);
+        const thing = plain(point ? ZONES[point.zoneId].name : about);
+        expect(plain(message), about).toContain(thing);
+        // That thing is in an event of this very turn which is about the player, or public.
+        expect(namesIn(session, events, faction).some(name => plain(name).includes(thing)), `${about}: ${message}`).toBe(true);
+        for (const mind of Object.values(game.rivalMinds ?? {})) {
+          expect(message).not.toContain(mind!.hiddenAgenda.name);
+          expect(message).not.toContain(mind!.hiddenAgenda.text);
+        }
+        expect(leaderId in LEADER_NAMES).toBe(true);
+      } });
+    }
+    expect(spoken).toBeGreaterThan(200);
+    // In peace about every second turn; wars push it up a little.
+    expect(spoken / turns).toBeLessThan(0.65);
+  });
+});
+
+describe('talking', () => {
+  it('works for every power in an old save without minds, and never says the same thing twice in a row', () => {
+    const { game } = createSession('usa', 3);
+    delete game.rivalMinds;
+    for (const faction of Object.keys(game.factions) as FactionId[]) {
+      if (faction === 'usa') continue;
+      const line = talkTo(game, faction) as Line;
+      expect(line.message.length).toBeGreaterThan(5);
+      expect(words(line.message)).toBeLessThanOrEqual(25);
+      expect(aboutLine(line.message)).toBeTruthy();
+    }
+  });
+
+  it('speaks of the public agenda and never of the hidden one', () => {
+    let session = createSession('usa', 4);
+    session = runCommand(session, { type: 'end_turn' }).session;
+    const mind = session.game.rivalMinds!.russia!;
+    const lines = Array.from({ length: 8 }, () => (talkTo(session.game, 'russia') as Line).message);
+    expect(lines.some(l => l.includes(mind.publicAgenda.name))).toBe(true);
+    expect(lines.some(l => l.includes(mind.hiddenAgenda.name))).toBe(false);
+    lines.slice(1).forEach((line, i) => expect(line).not.toBe(lines[i]));
+  });
+});
+
+describe('voices', () => {
+  it('never blip more than about twelve times a second, whoever talks', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1e12);
+    engine.playVoices.mockClear();
+    for (let ms = 0; ms < 5000; ms += 5) { voiceBlip(LEADERS[Math.floor(ms / 400) % LEADERS.length]); vi.advanceTimersByTime(5); }
+    vi.useRealTimers();
+    expect(engine.playVoices.mock.calls.length).toBeGreaterThan(15);
+    expect(engine.playVoices.mock.calls.length).toBeLessThanOrEqual(60);
+  });
+
+  it('give every leader a sound of their own', () => {
+    vi.useFakeTimers();
+    const first = LEADERS.map((id, i) => {
+      vi.setSystemTime(2e12 + i * 5000);
+      engine.playVoices.mockClear();
+      voiceBlip(id);
+      return JSON.stringify(engine.playVoices.mock.calls[0]);
+    });
+    vi.useRealTimers();
+    expect(new Set(first).size).toBe(LEADERS.length);
+  });
+});
+
+describe('portraits', () => {
+  it('look different for every leader and every mood', () => {
+    const drawn = LEADERS.flatMap(id => (['neutral', 'pleased', 'angry'] as Mood[])
+      .map(mood => JSON.stringify(portraitShapes(id, { mood, blink: false, mouth: 0 }))));
+    expect(new Set(drawn).size).toBe(LEADERS.length * 3);
+  });
+
+  it('move the eyes and the mouth', () => {
+    const face = (blink: boolean, mouth: 0 | 1 | 2) => JSON.stringify(portraitShapes('store', { mood: 'neutral', blink, mouth }));
+    expect(new Set([face(false, 0), face(true, 0), face(false, 1), face(false, 2)]).size).toBe(4);
+  });
+});

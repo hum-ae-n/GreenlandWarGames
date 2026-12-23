@@ -5,7 +5,8 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import type { Scene } from './scene';
 import { worldTransform } from './staticLayer';
-import type { ThreatMark } from './types';
+import { drawPrizeRim } from './objectiveDraw';
+import type { FlashpointMark, IntentMark, ProjectMark, ThreatMark } from './types';
 import { lerp, mix, rgba } from './util';
 
 export interface MarkState {
@@ -14,9 +15,14 @@ export interface MarkState {
   targets: string[];
   claimable: string[];
   threatened: ThreatMark[];
+  intents: IntentMark[];
+  projects: ProjectMark[];
+  flashpoints: FlashpointMark[];
 }
 
-export const NO_MARKS: MarkState = { selected: null, hovered: null, targets: [], claimable: [], threatened: [] };
+export const NO_MARKS: MarkState = {
+  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [],
+};
 
 /** Six corner brackets, which read clearly on every ownership colour. */
 const brackets = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, scale: number, len: number): void => {
@@ -33,21 +39,26 @@ const brackets = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, scale: number, le
   ctx.stroke();
 };
 
-/** A soft dashed outline that breathes: this zone is free to take. */
+/**
+ * This zone is free to take: a bright broken outline with a dark edge, and a tint that breathes.
+ * On a small map the line keeps its width in screen pixels, so it still stands out there.
+ */
 const drawClaimable = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, me: FactionId, now: number, still: boolean, px: number): void => {
   const pulse = still ? 0.6 : 0.5 + 0.5 * Math.sin(now / 520);
+  const small = px > 1.7;
   // Lighter than the faction's own borders, so that it stands out on ice and dark water.
-  const color = mix(factionColor(me), '#ffffff', 0.5);
-  hexPath(ctx, geo.c, 0.89);
-  ctx.fillStyle = rgba(color, 0.06 + pulse * 0.1);
+  const color = mix(factionColor(me), '#ffffff', 0.55);
+  hexPath(ctx, geo.c, small ? 0.86 : 0.88);
+  ctx.fillStyle = rgba(color, (small ? 0.16 : 0.1) + pulse * 0.12);
   ctx.fill();
-  ctx.setLineDash([20, 13]);
-  ctx.lineDashOffset = still ? 0 : -now / 90;
-  ctx.strokeStyle = 'rgba(3,9,18,0.75)';
-  ctx.lineWidth = Math.max(9, 5 * px);
+  ctx.strokeStyle = 'rgba(3,9,18,0.85)';
+  ctx.lineWidth = Math.max(13, 6.4 * px);
   ctx.stroke();
-  ctx.strokeStyle = rgba(color, 0.86 + pulse * 0.14);
-  ctx.lineWidth = Math.max(4.5, 2.6 * px);
+  // Even dashes: the corners stay closed, so the shape reads as a hex.
+  ctx.setLineDash([32, 11.8]);
+  ctx.lineDashOffset = still ? 16 : 16 - now / 90;
+  ctx.strokeStyle = rgba(color, 0.9 + pulse * 0.1);
+  ctx.lineWidth = Math.max(7, 3.4 * px);
   ctx.stroke();
   ctx.setLineDash([]);
 };
@@ -101,6 +112,11 @@ export const drawMarks = (
   const px = 1 / cam.z;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
+
+  m.flashpoints.forEach(f => {
+    const geo = scene.board.get(f.zoneId);
+    if (geo) drawPrizeRim(ctx, geo, f, now, still, px);
+  });
 
   m.threatened.forEach(t => {
     const geo = scene.board.get(t.zoneId);

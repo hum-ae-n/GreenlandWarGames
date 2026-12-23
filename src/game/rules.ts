@@ -6,6 +6,9 @@ export type ZoneActionId =
   | 'claim' | 'explore' | 'fortify' | 'extract' | 'toll' | 'negotiate'
   | 'invest' | 'pressure' | 'patrol' | 'intel';
 
+/** The four powers that build grand projects and contest zones. Kept here because this file imports nothing. */
+export const MAJOR_FACTIONS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
+
 export interface ActionCost {
   /** Action points. */
   ap: number;
@@ -70,6 +73,34 @@ export const RULES = {
     discoveryChance: 15,
     environmentChance: 20,
   },
+  /** Large works paid for in stages. */
+  grandProjects: {
+    /** The turns on which a wave opens, and how many projects each brings. */
+    waves: [3, 7, 12],
+    perWave: 2,
+    /** Economy added to the price of a stage for each zone the builder holds. A large realm builds dearer. */
+    perZone: 12,
+    /** Zones beyond this add nothing more. */
+    zonesCounted: 10,
+    /** Share of the money that comes back to those who lose the race. */
+    refundShare: 0.5,
+  },
+  /** Contested objectives. */
+  flashpoints: {
+    fromTurn: 5,
+    /** Shortest and longest countdown. */
+    turns: [3, 4],
+    /** Chance each turn of a new one while none is open. The first always comes. */
+    chance: 80,
+    /** What each power scores in the zone when a turn ends. */
+    score: { control: 3, unit: 1, maxUnits: 3, presence: 2, venture: 2 },
+    /** Victory points for the winner. */
+    points: 25,
+  },
+  crises: {
+    /** Influence for putting an answer off the first time. The same again is added each time after. */
+    deferCost: 10,
+  },
   /** Time-limited offers to the player. */
   opportunities: {
     fromTurn: 4,
@@ -117,6 +148,8 @@ declare module '../types/game' {
     usedThisTurn?: string[];
     /** Zones closed by weather: turns left. No operation, move or claim there. */
     blockedZones?: Record<string, number>;
+    /** The last turn on which a power has an extra action point, won in a contested zone. */
+    extraActionUntil?: Partial<Record<FactionId, number>>;
   }
 }
 
@@ -126,8 +159,14 @@ export interface Check {
   reason?: string;
 }
 
+/** Action points a power starts this turn with: three, one more with the polar research city, one more from a prize. */
+export const apAllowance = (state: GameState, faction: FactionId): number =>
+  RULES.actionPoints
+  + (state.grandProjects?.some(p => p.id === 'research_city' && p.owner === faction) ? 1 : 0)
+  + ((state.extraActionUntil?.[faction] ?? 0) >= state.turn ? 1 : 0);
+
 export const apOf = (state: GameState, faction: FactionId): number =>
-  state.actionPoints?.[faction] ?? RULES.actionPoints;
+  state.actionPoints?.[faction] ?? apAllowance(state, faction);
 
 export const refreshActionPoints = (state: GameState): void => {
   state.actionPoints = {};
