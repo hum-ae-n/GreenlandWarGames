@@ -138,3 +138,28 @@ What a full playtest and a code check found once round 1 was put together. Nothi
 No crashes, unfinished matches or illegal numbers. Against round 1, no passive or claiming player wins more than 1 point more often, and no competent player wins more often. China was run again with 800 matches: 76% in round 1, 75% now. Competent play is still too strong and a passive Russia still wins too often; both stay with round 5. A competent Russia now reaches DEFCON 2 in 91% of matches, up from 62% (ISS-154).
 
 **Not checked:** Safari, Firefox, real phones, screen readers, and how the sound comes across (ISS-152). Every browser run used headless Chromium.
+
+### Round 2 audit
+
+What a full playtest, a second look at the built game and 320 simulated matches found once round 2 was put together. Nothing in the game changed in this step.
+
+- **Holds up:** build, lint and 296 tests pass. The film, the single briefing, warnings a turn ahead, stances, honest ranges, the new HUD and the phone layout all work. No page errors in the audit runs. 120 issues are now verified.
+- **Reopened, in part or in full:** toasts cover the bottom of the open sheet on phones (ISS-087), the odds and Launch are hard to reach there (ISS-094), the teaser repeats (ISS-101), offers make broken headlines (ISS-105), and middle turns are still flat (ISS-165).
+- **New, most serious first:** money and influence have nowhere to go (ISS-188), the game can recommend a goal that cannot be reached (ISS-179), the map gives away the player's own battle (ISS-182), rival lines lose their subject (ISS-180), and the USA can invade five home waters on turn 1 at 99% (ISS-191). 17 issues were added in all, ISS-179 to ISS-195.
+- **Playtest scores out of 10:** playability 7.5, depth 6, visuals 7, fun 6, cinematic feel 6.5, wanting one more turn 5.
+- **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082).
+
+Measured on 40 seeded matches per row. Use it to see whether round 3 helps.
+
+| Faction | Player | Turns at a resource cap | Teaser same as last turn | "Quiet turn" among rival rows | Film, median | Film, shortest tenth |
+|---|---|---|---|---|---|---|
+| usa | passive | 87% | 20% | 50% | 8.7 s | 7.7 s |
+| usa | competent | 66% | 25% | 32% | 9.0 s | 8.4 s |
+| russia | passive | 94% | 21% | 48% | 8.5 s | 7.6 s |
+| russia | competent | 74% | 17% | 37% | 8.8 s | 7.8 s |
+| china | passive | 78% | 20% | 70% | 7.5 s | 4.8 s |
+| china | competent | 52% | 11% | 54% | 8.8 s | 7.7 s |
+| eu | passive | 65% | 15% | 74% | 7.8 s | 5.9 s |
+| eu | competent | 37% | 20% | 49% | 8.9 s | 7.9 s |
+
+**Round 3, "Rivals with faces":** opponents with an agenda, a memory and a visible next move; grand projects and contested objectives for the middle of the match; goals that are always within reach; leaders who react; a title, an intro and a guided start; battle scenes. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 5.

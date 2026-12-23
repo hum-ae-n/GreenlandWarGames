@@ -886,3 +886,448 @@ export const tensionStep: (change: number) => number;
 - Units built or gained during a match have ids like `usa_built_7`; starting units are `usa_unit_0` and up. Ids must never collide.
 - Rank and points come only from `src/game/victory.ts`.
 - `preloadTurnEnd()` in `src/app/slots.tsx` fetches the briefing and news once a match opens, so the first End Turn does not wait for the network.
+
+## 5. Round 3 interfaces
+
+Six streams build against these: **rivals**, **core**, **goals**, **leaders**, **title** and **battle**. The rule from the top still holds: a new file that is not in the tree yet may be created by anyone who needs it, by copying it exactly from here. After that only its owner changes it. The bodies below are placeholders that let the others compile and run; owners replace them and keep the signatures. Lint complains about the unused arguments until then; the build does not.
+
+New fields on `GameState` are optional, so matches saved in round 2 still load. Code that reads them must cope with their absence.
+
+### `src/game/difficulty.ts` (owner: rivals)
+
+The title screen imports this file, so it must not import anything but types.
+
+```ts
+import type { FactionId, GameState } from '../types/game';
+
+export type DifficultyId = 'observer' | 'diplomat' | 'commander';
+
+export interface DifficultyInfo {
+  id: DifficultyId;
+  name: string;
+  /** One plain sentence that states every bonus or penalty. Nothing may be hidden. */
+  summary: string;
+}
+
+export interface ChallengeRating {
+  /** 1 easiest, 4 hardest. From simulated matches. */
+  stars: 1 | 2 | 3 | 4;
+  /** Why, in at most 12 words. */
+  why: string;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    /** Missing in matches saved before round 3. Read it with difficultyOf. */
+    difficulty?: DifficultyId;
+    /** A first match with the guided start. */
+    guided?: boolean;
+  }
+}
+
+export const DEFAULT_DIFFICULTY: DifficultyId = 'diplomat';
+
+export const DIFFICULTIES: readonly DifficultyInfo[] = [
+  { id: 'observer', name: 'Observer', summary: 'Rivals plan loosely and crises hit softer.' },
+  { id: 'diplomat', name: 'Diplomat', summary: 'Rivals play by the same rules as you.' },
+  { id: 'commander', name: 'Commander', summary: 'Rivals plan sharply and crises hit harder.' },
+];
+
+export const CHALLENGE: Partial<Record<FactionId, ChallengeRating>> = {
+  russia: { stars: 1, why: 'Starts with the most zones and icebreakers.' },
+  usa: { stars: 2, why: 'Strong forces, few zones.' },
+  eu: { stars: 3, why: 'No zones, strong diplomacy.' },
+  china: { stars: 4, why: 'No zones and few friends.' },
+};
+
+export const difficultyOf = (state: GameState): DifficultyId => state.difficulty ?? DEFAULT_DIFFICULTY;
+
+/** Multiplies the size of what a crisis or a bad event takes. */
+export const eventSeverity = (state: GameState): number =>
+  ({ observer: 0.75, diplomat: 1, commander: 1.25 })[difficultyOf(state)];
+
+/** Changes starting resources. Called once, by createSession. */
+export const applyDifficulty = (state: GameState, id: DifficultyId): void => {
+  state.difficulty = id;
+};
+```
+
+### `src/game/rivalMind.ts` (owner: rivals)
+
+```ts
+import type { FactionId, GameState } from '../types/game';
+
+export interface Agenda {
+  id: string;
+  name: string;
+  /** One sentence in plain words, e.g. "Wants every chokepoint on the Northern Sea Route." */
+  text: string;
+}
+
+/** Something a power did to a rival, as the rival remembers it. */
+export interface Memory {
+  id: string;
+  turn: number;
+  about: FactionId;
+  kind: 'favour' | 'slight';
+  /** Names the deed, e.g. "You took Chukchi Sea". */
+  text: string;
+  /** What it does now, e.g. "Less willing to sign with you". */
+  effect: string;
+  /** 1-3. Fades with time. */
+  weight: number;
+}
+
+export type IntentKind =
+  | 'expand' | 'strike' | 'build' | 'fortify' | 'court' | 'pressure' | 'invest' | 'project' | 'contest' | 'consolidate';
+
+/** What a rival means to do in the coming End Turn. */
+export interface Intent {
+  kind: IntentKind;
+  /** The turn whose end brings it. */
+  turn: number;
+  zoneId?: string;
+  target?: FactionId;
+  /** One sentence, e.g. "Russia is about to claim Fram Strait." */
+  text: string;
+}
+
+export interface RivalMind {
+  publicAgenda: Agenda;
+  hiddenAgenda: Agenda;
+  /** The player has found out the hidden one. */
+  revealed?: boolean;
+  /** At most 5, newest first. */
+  memory: Memory[];
+  intent?: Intent;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    rivalMinds?: Partial<Record<FactionId, RivalMind>>;
+  }
+}
+
+/** What the player may know about a rival. Every screen reads this and never `rivalMinds`. */
+export interface RivalView {
+  faction: FactionId;
+  publicAgenda: Agenda | null;
+  /** Null until found out. */
+  hiddenAgenda: Agenda | null;
+  memory: Memory[];
+  intent: {
+    kind: IntentKind;
+    /** Missing while the player only knows roughly. */
+    zoneId?: string;
+    target?: FactionId;
+    text: string;
+    /** 'rough' without intelligence, 'exact' with it. */
+    detail: 'rough' | 'exact';
+  } | null;
+}
+
+/** Draws agendas for a new match, and for a saved one that has none. Safe to call again. */
+export const ensureMinds = (state: GameState): void => {
+  state.rivalMinds ??= {};
+};
+
+/** Called by resolveTurn after runRivals: turns what happened this turn into memories. */
+export const rememberTurn = (_state: GameState): void => undefined;
+
+/** Called by resolveTurn when the new turn has begun: every rival settles on its next move. */
+export const chooseIntents = (_state: GameState): void => undefined;
+
+export const rivalView = (_state: GameState, faction: FactionId): RivalView => ({
+  faction, publicAgenda: null, hiddenAgenda: null, memory: [], intent: null,
+});
+```
+
+### `src/game/grandProjects.ts` (owner: core)
+
+`Project` in `commands/projects.ts` is something else (ventures, ports, icebreakers). These are always called grand projects.
+
+```ts
+import type { FactionId, GameState } from '../types/game';
+import type { ActionCost, Check } from './rules';
+
+export interface GrandProjectInfo {
+  id: string;
+  name: string;
+  /** One sentence on what it is. */
+  text: string;
+  /** What the first power to finish it gets, with numbers. */
+  reward: string;
+  stages: number;
+  /** What one stage costs. */
+  stageCost: ActionCost;
+}
+
+/** Paid stages per power. The first to pay the last one owns the project. */
+export interface GrandProjectState {
+  id: string;
+  /** Where it stands on the map, chosen by its first builder. */
+  zoneId?: string;
+  paid: Partial<Record<FactionId, number>>;
+  /** The last turn each power paid. One stage a turn. */
+  lastPaid: Partial<Record<FactionId, number>>;
+  owner?: FactionId;
+  finishedTurn?: number;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    grandProjects?: GrandProjectState[];
+  }
+}
+
+export interface GrandProjectView {
+  info: GrandProjectInfo;
+  state: GrandProjectState;
+  yours: number;
+  /** The rival closest to finishing. Null when none has started. */
+  rival: { faction: FactionId; paid: number } | null;
+  /** Can the player pay a stage now, and if not, why. */
+  check: Check;
+}
+
+export const GRAND_PROJECTS: readonly GrandProjectInfo[] = [];
+
+/** The projects open to the player now, and the finished ones. */
+export const grandProjectViews = (_state: GameState): GrandProjectView[] => [];
+
+export const checkFunding = (_state: GameState, _faction: FactionId, _projectId: string): Check =>
+  ({ ok: false, reason: 'There is no such project.' });
+
+/** Pays one stage: cost, progress, reward and events. The player and the rivals use the same one. */
+export const fundProject = (_state: GameState, _faction: FactionId, _projectId: string): boolean => false;
+
+/** What a rival could fund now, best first. `value` is 0-100. */
+export const fundingIdeas = (_state: GameState, _faction: FactionId): { projectId: string; value: number }[] => [];
+
+/** Lasting benefits. Called by resolveTurn before income is counted. */
+export const stepGrandProjects = (_state: GameState): void => undefined;
+
+export const projectPoints = (_state: GameState, _faction: FactionId): number => 0;
+```
+
+### `src/game/flashpoints.ts` (owner: core)
+
+```ts
+import type { FactionId, GameState } from '../types/game';
+
+/** A contested objective: a place, a prize and a date. */
+export interface Flashpoint {
+  id: string;
+  zoneId: string;
+  title: string;
+  /** What decides it, in one sentence. */
+  text: string;
+  /** What the winner gets, with numbers. */
+  prize: string;
+  startedTurn: number;
+  /** The turn whose end settles it. */
+  endsTurn: number;
+  /** Points so far. The highest wins. */
+  score: Partial<Record<FactionId, number>>;
+  winner?: FactionId | null;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    flashpoints?: Flashpoint[];
+  }
+}
+
+export const openFlashpoints = (state: GameState): Flashpoint[] =>
+  (state.flashpoints ?? []).filter(f => f.winner === undefined);
+
+/** Opens, scores and settles them. Called by resolveTurn after runRivals. */
+export const stepFlashpoints = (_state: GameState): void => undefined;
+
+/** 0-100: how much a power gains by being strong in this zone now, from flashpoints and grand projects. */
+export const objectiveValue = (_state: GameState, _faction: FactionId, _zoneId: string): number => 0;
+
+export const flashpointPoints = (_state: GameState, _faction: FactionId): number => 0;
+```
+
+### `src/game/goals.ts` (owner: goals)
+
+```ts
+import type { FactionId, Resources } from '../types/game';
+import type { EndType } from './events';
+import type { GameSession } from './session';
+
+export type GoalSpan = 'turn' | 'soon' | 'match';
+
+export interface TrayGoal {
+  id: string;
+  span: GoalSpan;
+  /** An order the player can carry out, e.g. "Claim Fram Strait". */
+  title: string;
+  /** Why it is worth it, or how to do it, in one sentence. */
+  text: string;
+  have: number;
+  need: number;
+  reward?: Partial<Resources>;
+  /** Last turn on which it counts. Missing for the match goal. */
+  dueTurn?: number;
+  zoneId?: string;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    trayGoals?: TrayGoal[];
+  }
+}
+
+/** How close a power is to its nearest reachable victory. */
+export interface RaceLine {
+  faction: FactionId;
+  goal: EndType;
+  /** 0-100. */
+  percent: number;
+  detail: string;
+}
+
+/** The three goals on show, with progress as of now. */
+export const trayGoals = (_session: GameSession): TrayGoal[] => [];
+
+/** Pays rewards, emits `milestone`, and picks new goals. Called by resolveTurn once victory points are counted. */
+export const updateGoals = (_session: GameSession): void => undefined;
+
+/** The four major powers, closest to winning first. */
+export const victoryRace = (_session: GameSession): RaceLine[] => [];
+```
+
+### Events, commands and the order of a turn (owner: core)
+
+Core adds these to `events.ts`, `session.ts` and `features/feedback/kinds.ts` as its very first step. Nobody else edits those files: wait for them to appear.
+
+```ts
+// src/game/events.ts, added to EventData
+project: { projectId: string; status: 'started' | 'stage' | 'finished' | 'lost'; paid: number; stages: number };
+flashpoint: { flashpointId: string; status: 'opened' | 'lead' | 'settled'; winner?: FactionId | null };
+/** Only when a rival drops the move it had shown. The text says what changed its mind. */
+intent: { by: FactionId; status: 'changed' };
+/** A rival answers something the player did in the same turn. The text names the deed. */
+reaction: { by: FactionId; mood: 'pleased' | 'angry'; cause: string };
+milestone: { goalId: string; span: 'turn' | 'soon' | 'match'; delta?: Partial<Resources> };
+
+// src/game/session.ts, added to GameCommand
+| { type: 'fund_project'; projectId: string }
+| { type: 'defer_crisis' }
+
+// src/game/session.ts
+export interface MatchOptions { difficulty?: DifficultyId; guided?: boolean }
+export const createSession: (faction: FactionId, seed?: number, options?: MatchOptions) => GameSession;
+
+// src/types/game.ts is not touched: CrisisEventState gains fields by declare module in src/game/commands/crisis.ts
+//   interface CrisisEventState { deferred?: number; dueTurn?: number }
+```
+
+`resolveTurn` in `turns.ts` runs: world events, `runRivals`, `rememberTurn`, `stepFlashpoints`, crisis clock and roll, discovery, environment, tensions, nuclear, `stepGrandProjects`, income, research, achievements, victory points, streaks, `updateGoals`, end of match, plans, offers, history. Then the new turn begins: season, action points, closed zones and, last, `chooseIntents`. `createSession` ends with `applyDifficulty`, `ensureMinds` and `chooseIntents`.
+
+The player's points include `projectPoints` and `flashpointPoints`.
+
+### Leaders (owner: leaders)
+
+```ts
+// src/components/PixelArt.tsx: every existing export keeps working. PixelPortrait gains
+//   mood?: 'neutral' | 'pleased' | 'angry';   (default 'neutral')
+//   speaking?: boolean;                        (moves the mouth; still when motion is reduced)
+// src/audio/voice.ts
+/** One short blip in the leader's own voice. Call it while text appears. */
+export const voiceBlip: (leaderId: LeaderId) => void;
+// src/features/leaders/index.ts
+export interface RivalDossierProps extends PanelProps {
+  faction: FactionId;
+  onFaction(faction: FactionId): void;
+  onTalk(faction: FactionId): void;
+  onShowZone(zoneId: string): void;
+}
+/** One rival: agenda, memory, next move, relation, and what can be done about it. */
+export const RivalDossier: React.FC<RivalDossierProps>;
+// src/app/leaderLines.ts keeps greetingFor, talkTo, leaderMoment and automaticLine with their signatures
+```
+
+### Title, new game and intro (owner: title)
+
+Neither folder may import `src/app/store.ts`, `src/game/commands`, `src/game/victory.ts` or `src/game/rules.ts`, not even through another file.
+
+```ts
+// src/features/title/index.ts
+export interface NewMatch { faction: FactionId; difficulty: DifficultyId; seed?: number; guided: boolean }
+export interface SavedMatch { faction: FactionId; turn: number; date: string }
+export type TitlePanel = 'settings' | 'save' | 'help';
+export interface TitleScreenProps {
+  /** The match Continue goes back to. Null when there is none. */
+  saved: SavedMatch | null;
+  /** Resolves with a reason when it did not work. */
+  onContinue(): Promise<string | null>;
+  onStart(match: NewMatch): void;
+  onOpenPanel(panel: TitlePanel): void;
+  /** True on the first visit: the guided start is then ticked. */
+  firstVisit: boolean;
+}
+export const TitleScreen: React.FC<TitleScreenProps>;
+
+// src/features/intro/index.ts
+export interface IntroProps {
+  faction: FactionId;
+  /** 'full' 15-20 s, 'short' at most 5 s. */
+  length: 'full' | 'short';
+  /** Called once, at the end or when skipped. */
+  onDone(): void;
+}
+export const Intro: React.FC<IntroProps>;
+/** Null when no intro should play: the speed is instant, or it is switched off. */
+export const introLength: () => 'full' | 'short' | null;
+
+// src/features/settings/settingsStore.ts gains intro: 'auto' | 'full' | 'off' ('auto': full once, then short)
+```
+
+### Goals and guide (owner: goals)
+
+```ts
+// src/features/goals/index.ts
+export const GoalTray: React.FC<{ session: GameSession; compact?: boolean; onShowZone(zoneId: string): void; onOpenRace(): void }>;
+export const VictoryRace: React.FC<{ session: GameSession }>;
+// src/features/guide/index.ts
+export interface GuideProps {
+  session: GameSession;
+  /** The guide points at things marked data-guide="end-turn", "actions", "offers", "map" and "goals". */
+  selectedZone: string | null;
+  /** False while a film, moment or panel is on stage. */
+  visible: boolean;
+  onShowZone(zoneId: string): void;
+  onLeave(): void;
+}
+export const Guide: React.FC<GuideProps>;
+/** "Not again", kept in the browser. */
+export const guideSeen: () => boolean;
+```
+
+### Projects and objectives on screen (owner: core)
+
+```ts
+// src/features/projects/index.ts
+export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string) => void }>;
+export const FlashpointCard: React.FC<{ session: GameSession; onShowZone?: (zoneId: string) => void }>;
+```
+
+### Map (owner: battle)
+
+```ts
+// src/features/map/types.ts: LivingMapProps gains
+//   intents?: IntentMark[];  projects?: ProjectMark[];  flashpoints?: FlashpointMark[];
+export interface IntentMark { by: FactionId; kind: IntentKind; zoneId: string; exact: boolean }
+export interface ProjectMark { projectId: string; zoneId: string; faction: FactionId; paid: number; stages: number; finished: boolean }
+export interface FlashpointMark { zoneId: string; leader: FactionId | null; turnsLeft: number }
+// MapHandle gains
+//   /** Middle of a zone in page pixels, or null when it is off screen. */
+//   screenOf(zoneId: string): { x: number; y: number } | null;
+// src/features/map/objectiveMarks.ts
+export const intentMarks: (state: GameState) => IntentMark[];
+export const projectMarks: (state: GameState) => ProjectMark[];
+export const flashpointMarks: (state: GameState) => FlashpointMark[];
+```
