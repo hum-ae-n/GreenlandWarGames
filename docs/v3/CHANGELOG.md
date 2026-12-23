@@ -269,3 +269,29 @@ Against the targets for this round:
 Competent China (46%) and EU (51%) now win inside the target of 35-60%. The USA (81%) and Russia (97%) are still far above it (round 5). A Russia that only claims early wins 38%, up from 26% (target under 25%). The levels do not only make things harder: a passive Russia wins 52% on Observer, and a passive USA wins 23% on Commander against 1% on Diplomat (ISS-198). No crashes, unfinished matches or illegal numbers.
 
 **Not checked:** Safari, Firefox, real phones and screen readers. Nobody has listened to the music, voices and effects (ISS-152). Frame rates were not measured again (ISS-082). Every browser run used headless Chromium, played by scripts, so whether the round is more fun still needs people.
+
+### Round 3 audit
+
+What a full playtest, a second look at the code and 320 simulated matches found once round 3 was put together. Only checks, documents and empty first versions of the round 4 interfaces changed in this step.
+
+- **Holds up:** build and 474 tests pass. Title, New Game, intro, guide, projects, contested zones, rival files, the shorter film and a secret kept until the battle ends all work in the browser. No page errors. The teaser never repeated that of the turn before in 320 matches (it was 11-25%).
+- **Lint did not pass** on the new playtest scripts. Fixed (ISS-214).
+- **Reopened, in part or in full:** the middle of the match still stands still (ISS-165), the intelligence report contradicts the shown move (ISS-108), the battle scene is thin (ISS-111), numbers cover the goals on phones (ISS-178), a toast covers the guide (ISS-087), the treaty warning is out of sight (ISS-094), the race looks empty early (ISS-110), and leaders still use stock lines after crises and battles (ISS-195).
+- **New, most serious first:** attacking a treaty partner gives no visible warning (ISS-201), a power that is behind has no peaceful way to gain ground (ISS-210), and after a collapse the table contradicts the winner (ISS-208). 15 issues were added in all, ISS-201 to ISS-215.
+- **Playtest scores out of 10:** playability 8, depth 7.5, visuals 7.5, fun 6.5, cinematic feel 7, wanting one more turn 6.
+- **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082).
+
+Measured on 40 seeded matches per row. Use it to see whether round 4 helps.
+
+| Faction | Player | Zones T8 | Zones T20 | Points behind the leader, T20 | Readiness T20 | Turns from T8 with no change in zone count |
+|---|---|---|---|---|---|---|
+| usa | passive | 3.0 | 2.9 | 290 | 99% | 100% |
+| usa | competent | 7.7 | 8.3 | 7 | 97% | 84% |
+| russia | passive | 7.0 | 6.8 | 34 | 80% | 98% |
+| russia | competent | 10.8 | 11.2 | 0 | 96% | 81% |
+| china | passive | 0.0 | 0.0 | 477 | 57% | 100% |
+| china | competent | 4.0 | 4.6 | 62 | 63% | 83% |
+| eu | passive | 0.0 | 0.0 | 429 | 43% | 100% |
+| eu | competent | 4.2 | 4.5 | 103 | 59% | 86% |
+
+**Round 4, "Endings and come back tomorrow":** an ending for every outcome, a recap, a time-lapse and a picture to share; a career, modifiers, a ladder and a daily operation; campaigns that win ground from the leader without war; battle scenes with weight. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 6.

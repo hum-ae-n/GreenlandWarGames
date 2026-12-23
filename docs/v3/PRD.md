@@ -2,7 +2,7 @@
 
 Status: in progress. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**56 requirements: 23 P0, 26 P1, 7 P2, delivered in 5 rounds.**
+**57 requirements: 24 P0, 26 P1, 7 P2, delivered in 5 rounds.**
 
 ## 1. Vision
 
@@ -177,7 +177,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-012: Difficulty levels
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **verified** (balance of the levels stays open, ISS-198)
 
 - New game offers three named levels (working names: Observer, Diplomat, Commander) with one plain sentence each on exactly what changes.
 - Difficulty changes rival planning quality, starting resources and event severity. Any rival bonus is stated on the selection screen, never hidden.
@@ -186,7 +186,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-013: Learn by doing
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **done** (a message covers one card, ISS-203)
 
 - First-time players get a guided first three turns on the real map: claim a zone, read a rival's move, answer a small crisis, set a goal. Each step completes by doing it.
 - No step has more than 30 words. The guide can be skipped at any time and replayed from the menu.
@@ -265,7 +265,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-021: See the odds before you commit
 
-**P1** · size **M** · round 2 · status: **verified**
+**P1** · size **M** · round 2 · status: **in-progress** (the treaty warning is out of sight, ISS-201)
 
 - Before confirming, an action shows its cost, expected change, success chance and which rivals will object.
 - Operations show odds and the main factors for and against. Over 1,000 simulated battles, results match the shown odds within 5 points.
@@ -291,7 +291,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-024: Rival intent and useful intelligence
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **in-progress** (a report can contradict the shown move, ISS-202)
 
 - Each major rival shows a likely next move on the map: an icon and a target zone.
 - Gather Intelligence reveals more: exact target, forces or a hidden agenda.
@@ -299,7 +299,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-025: Crises with real clocks
 
-**P1** · size **S** · round 3 · status: **done**
+**P1** · size **S** · round 3 · status: **verified**
 
 - A crisis shows turns remaining and the number goes down each turn.
 - The player can defer. Deferring has a stated, rising cost, and running out of time has its own outcome.
@@ -388,7 +388,7 @@ One map worth staring at, one visual language.
 
 #### REQ-035: Leaders with expressions
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **done** (nobody has heard the voices yet, ISS-152; stock lines, ISS-195)
 
 - Pixel portraits have at least three expressions (neutral, pleased, angry), blink, and move their mouth while text appears.
 - One click completes the text and a second click continues. Each leader has a distinct synthesised voice blip.
@@ -400,7 +400,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-036: Juice in proportion
 
-**P1** · size **M** · round 2 · status: **verified**
+**P1** · size **M** · round 2 · status: **in-progress** (numbers cover the goals on phones, ISS-178)
 
 - Changed resources count up or down with a floating number at the counter and at the zone.
 - Buttons, panels and cards have short, consistent transitions (150-300 ms).
@@ -433,7 +433,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-040: The Arctic on air
 
-**P1** · size **M** · round 2 · status: **done**
+**P1** · size **M** · round 2 · status: **verified**
 
 - Major events appear as a broadcast: lower-third banner, fictional outlet name, headline and small animated scene. Smaller ones run in a ticker.
 - At least three fictional outlets report the same event with a different slant.
@@ -446,7 +446,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-041: Three goals and a victory race
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **in-progress** (the race looks empty early, ISS-205; danger is ignored, ISS-206)
 
 - A tray always shows one goal for this turn, one for the next 2-4 turns and one for the match, with progress and a small reward.
 - A race view compares the player with each rival's closest path to victory.
@@ -454,7 +454,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-042: Turn summary and teaser
 
-**P1** · size **S** · round 2 · status: **done**
+**P1** · size **S** · round 2 · status: **verified**
 
 - After each turn a short summary shows the player's changes in resources, zones, points and rank, and each major rival's main move.
 - It ends with one line about something true and close, such as research due next turn or a rival one zone from a goal.
@@ -462,7 +462,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-043: Career profile and achievements
 
-**P1** · size **M** · round 4 · status: **todo**
+**P1** · size **M** · round 4 · status: **in-progress**
 
 - Matches played, wins by faction and type, endings seen, best scores and achievements persist across matches and reloads.
 - At least 25 achievements exist, all reachable, each with a progress hint. The broken ones (Nuclear Brinksman, Peacemaker, Zone Conqueror, First Blood) work as described.
@@ -470,14 +470,14 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-044: Match modifiers
 
-**P1** · size **M** · round 4 · status: **todo**
+**P1** · size **M** · round 4 · status: **in-progress**
 
 - At least 12 modifiers change the rules (such as early thaw, fragile markets, no covert actions). Each has a one-line explanation.
 - New game can add up to three. Active modifiers are visible during play.
 
 #### REQ-045: Seeded daily operation
 
-**P1** · size **M** · round 4 · status: **todo**
+**P1** · size **M** · round 4 · status: **in-progress**
 
 - Everyone who plays on the same UTC date and game version gets the same seed, faction, difficulty and modifiers, with no network call.
 - The first finished attempt is recorded as today's result; later ones are marked practice.
@@ -486,7 +486,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-046: Unlocks that widen, and an opt-in ladder
 
-**P2** · size **M** · round 4 · status: **todo**
+**P2** · size **M** · round 4 · status: **in-progress**
 
 - Playing unlocks modifiers, map styles, portrait frames, music tracks and scenarios. None gives a rules advantage.
 - Locked items show how to unlock them. All factions and difficulty levels are available from the start.
@@ -510,6 +510,18 @@ Always something resolving now, something landing soon and something building. N
 - In simulation competent play has economy or influence at its cap on fewer than 20% of turns, against 37-74% before.
 - Neither makes passive play stronger: no passive win rate rises by more than 2 points.
 
+#### REQ-057: Ground that changes hands without war
+
+**P0** · size **L** · round 4 · status: **in-progress**
+
+Added after the round 3 playtest. Once the free zones are gone the map stands still: in simulation a competent player's zone count does not change on 81-86% of turns from turn 8, and a power that is behind can only watch.
+
+- A power can win the support of a zone held by a great power that is ahead of it on points. It takes several turns, and at full support the zone changes hands peacefully. The leader has nobody to use it on.
+- Every campaign is public: who runs it, where, how far it is and when it could succeed. It shows on the map, in the film and in the briefing. No zone is ever lost this way without at least two turns of warning.
+- The holder can answer. Campaigns left alone fade.
+- Rivals use it too, against each other and against a player who is ahead.
+- In simulation a competent EU or China wins at least one zone this way in an average match, the share of turns with an unchanged zone count from turn 8 is at most 65%, and no passive win rate rises by more than 2 points.
+
 ### Cinematic
 
 Stage the change, show a face, give control back. Every sequence is skippable.
@@ -526,7 +538,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-049: Title screen
 
-**P1** · size **M** · round 3 · status: **done** (modifiers, career and the daily operation join in round 4)
+**P1** · size **M** · round 3 · status: **verified** (modifiers, career and the daily operation join in round 4)
 
 - The game opens on an animated Arctic title scene with music after the first gesture.
 - The menu has Continue (first and focused, only if a save exists), New Game, Daily Operation (once available), Career, Settings and Credits.
@@ -535,7 +547,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-050: Animated intro cinematic
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **verified**
 
 - Starting a new match plays a 15-20 second scene: polar flyover, melting ice, the rivals' portraits and the chosen faction's stakes.
 - It is drawn in code, synchronised with music and differs by faction.
@@ -543,7 +555,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-051: Battle vignette
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **in-progress** (it plays, but looks thin, ISS-111)
 
 - Invasions, strikes on major powers and battles involving the player play a 4-6 second scene: forces enter, exchange, result stamp, leader reaction.
 - The scene uses the actual unit types, losses and result, including any combat surprise.
@@ -551,14 +563,14 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-052: Endings worth reaching
 
-**P1** · size **M** · round 4 · status: **todo**
+**P1** · size **M** · round 4 · status: **in-progress**
 
 - Every victory and defeat type has its own animated scene, colour mood, music and epilogue text. No end screen has unstyled elements.
 - The text matches what happened in the match and names the winner.
 
 #### REQ-053: End-of-match recap and map time-lapse
 
-**P1** · size **L** · round 4 · status: **todo**
+**P1** · size **L** · round 4 · status: **in-progress**
 
 - After the ending, a skippable 20-40 second recap shows the map changing hands, the points race, the turning point and 3-5 awards for all powers.
 - It works for wins and losses, and leads to Rematch (same seed), New Game and Share.
@@ -566,7 +578,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-054: Shareable result
 
-**P1** · size **M** · round 4 · status: **todo**
+**P1** · size **M** · round 4 · status: **in-progress**
 
 - One tap produces a 1200x630 image with faction emblem, result, points, final map, seed and difficulty, plus a compact emoji text version.
 - Native share is used where supported; otherwise copy text and download image both work.
@@ -574,7 +586,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-055: Photo and clip mode
 
-**P2** · size **M** · round 5 · status: **todo**
+**P2** · size **M** · round 5 · status: **todo** (saving the replay as a video comes in round 4, ISS-213)
 
 - The interface can be hidden, the camera moved and a PNG saved.
 - Where the browser supports recording, the last turn or time-lapse can be saved as a short video. Elsewhere the option is hidden.
@@ -606,8 +618,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5 | 8 or more |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6 | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400 | Under 5% for every faction |
@@ -627,7 +639,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 1 | Solid ground, honest rules | Nothing crashes, choices cost something, goals can be won or lost, rivals play fair, progress is saved, and the map is alive. | REQ-001 (P0), REQ-002 (P0), REQ-003 (P0), REQ-004 (P0), REQ-005 (P0), REQ-006 (P0), REQ-007 (P0), REQ-008 (P0), REQ-009 (P0), REQ-011 (P0), REQ-016 (P0), REQ-018 (P0), REQ-019 (P0), REQ-020 (P0), REQ-022 (P0), REQ-023 (P0), REQ-031 (P0), REQ-033 (P0) |
 | 2 | Show the turn | End Turn becomes the best part: rival moves, battles and news play out on the map, in a HUD that fits laptop and phone. | REQ-010 (P0), REQ-014 (P0), REQ-021 (P1), REQ-032 (P0), REQ-034 (P1), REQ-036 (P1), REQ-037 (P1), REQ-040 (P1), REQ-042 (P1), REQ-048 (P0) |
 | 3 | Rivals with faces | A title, an intro and a guided start; opponents with agendas, grudges and visible intent; battle scenes; difficulty; grand projects to race for. | REQ-012 (P1), REQ-013 (P1), REQ-024 (P1), REQ-025 (P1), REQ-035 (P1), REQ-039 (P1), REQ-041 (P1), REQ-049 (P1), REQ-050 (P1), REQ-051 (P1), REQ-056 (P0) |
-| 4 | Endings and come back tomorrow | Endings, recap, time-lapse and sharing; career, modifiers and the daily operation. | REQ-043 (P1), REQ-044 (P1), REQ-045 (P1), REQ-046 (P2), REQ-052 (P1), REQ-053 (P1), REQ-054 (P1) |
+| 4 | Endings and come back tomorrow | Endings, recap, time-lapse and sharing; career, modifiers and the daily operation; a peaceful way to take ground from the leader; battle scenes with weight. | REQ-043 (P1), REQ-044 (P1), REQ-045 (P1), REQ-046 (P2), REQ-052 (P1), REQ-053 (P1), REQ-054 (P1), REQ-057 (P0) |
 | 5 | Depth and reach | Remaining systems count, factions differ, accessibility and balance are finished. | REQ-015 (P1), REQ-017 (P2), REQ-026 (P1), REQ-027 (P1), REQ-028 (P1), REQ-029 (P2), REQ-030 (P2), REQ-038 (P2), REQ-047 (P2), REQ-055 (P2) |
 
 The first plan had eight rounds. It was cut to five by building in parallel against fixed interfaces ([CONTRACTS.md](CONTRACTS.md)), so the first round joins the old rounds 1 and 2 and brings the new map forward. No requirement was dropped.
@@ -636,7 +648,7 @@ The first plan had eight rounds. It was cut to five by building in parallel agai
 - **Round 1:** the contract files come first, then six streams build at once: shell, rules engine, player commands, military and rivals, map, and feedback. They meet in the integration step. The first simulation run is recorded as the new baseline.
 - **Round 2:** the turn director first; sound, news, summary and previews then plug into it. Design tokens before the HUD and phone layout.
 - **Round 3:** rival agendas before intent icons and reactions. Title and new-game flow before the intro. REQ-056 was added after the round 2 playtest: middle turns were still flat and money had nowhere to go.
-- **Round 4:** modifiers before the daily operation; recap before the share image.
+- **Round 4:** modifiers before the daily operation; recap before the share image. REQ-057 was added after the round 3 playtest, because the map still stood still from turn 8.
 - **Round 5:** balance last, after every rule has settled.
 
 **If time runs short:** all P0 work is done by the end of round 2, which is a complete, honest and good-looking game. Round 3 is next in value, then 4. In round 5, do balance, accessibility and factions first.

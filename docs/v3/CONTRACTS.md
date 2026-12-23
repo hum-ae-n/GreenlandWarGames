@@ -1363,3 +1363,65 @@ export const rivalView: (state: GameState, faction: FactionId) => RivalView;
 - A moment never opens while a panel is open. Close the panel first, as the Talk button in the dossier does.
 - `data-guide` also marks `"claim"`, `"projects"`, `"contest"` and `"crisis"`.
 - Every new field in `GameState` is optional. Saves from rounds 1 and 2 have none of them and must stay playable to the end.
+
+## 6. Round 4 interfaces
+
+Six streams build against these: **support**, **modifiers**, **career**, **ending**, **recap** and **battle**. First versions of the files marked *in the tree* are already there. They compile, do nothing, and let every stream start at once. Only the owner edits them; signatures stay, additions are fine. The owner also removes the lint exception on the first line.
+
+Everything in `src/app` belongs to the integrator, except `leaderLines.ts` and `music.ts` (ending) and `GameLayout.css`, `Dashboard.css` and `prompts.css` (battle). New fields on `GameState` are optional, so older saves still load.
+
+| File | Owner | What it holds |
+|---|---|---|
+| `src/game/modifiers.ts` (in the tree) | modifiers | `MODIFIERS`, `LADDER`, `modifiersOf`, `hasModifier`, `canCombine`, `applyModifiers`, `stepModifiers`, `banned` |
+| `src/game/support.ts` (in the tree) | support | `openCampaigns`, `campaignsAgainst`, `campaignOptions`, `checkCampaign`, `runCampaign`, `checkAnswer`, `answerCampaigns`, `stepCampaigns` |
+| `src/features/recap/record.ts`, `index.ts` (in the tree) | recap | `MatchRecord`, `buildRecord`, `ownersAt`, `isRecord`, `Recap`, `Replay`, `ShareCard` |
+| `src/features/career/profile.ts`, `index.ts` (in the tree) | career | `Profile`, `readProfile`, `unlockedModifiers`, `recordMatch`, `chosenFrame`, `CareerPanel`, `CareerNewsList` |
+| `src/features/ending/index.ts` (in the tree) | ending | `Ending`, `EndingProps` |
+
+### Loading limits
+
+`modifiers.ts` is read by the title. It may import types only. `career/profile.ts` may import types, `modifiers.ts` and `difficulty.ts`. None of the files the title loads may reach `store.ts`, `game/commands`, `victory.ts` or `rules.ts` (guarded by `tests/title/imports.test.ts`). `Recap`, `Replay`, `ShareCard`, `CareerPanel` and `Ending` are loaded lazily by whoever shows them.
+
+### Session (owner: support)
+
+```ts
+// src/game/session.ts
+export interface MatchOptions {
+  difficulty?: DifficultyId; guided?: boolean;
+  modifiers?: ModifierId[]; ladderRank?: number;
+  /** UTC date of a daily operation. */
+  daily?: string;
+}
+// createSession calls applyModifiers(game, options.modifiers ?? [], options.ladderRank) right after applyDifficulty.
+// GameCommand gains
+//   | { type: 'campaign'; zoneId: string }
+//   | { type: 'answer_campaign'; zoneId: string }
+```
+
+`runCommand` and the rivals ask `banned(state, actor, id)` before any policy, zone order, operation or campaign, and refuse with its text. Ids are the policy ids, `ZoneActionId`, the operation ids, `'campaign'`, `'nuclear'` and `'research'`.
+
+`resolveTurn` calls `stepModifiers(state)` right after `runWorldEvents`, and `stepCampaigns(state)` right after `rememberTurn`.
+
+### Event (owner: support)
+
+```ts
+// src/game/events.ts, EventData gains
+support: { status: 'started' | 'grew' | 'answered' | 'faded' | 'won'; by: FactionId; against: FactionId; support: number };
+```
+
+A won vote also emits the usual `capture` event with `data.peaceful: true`. It is not a conquest: it does not count for military goals, opinion or "captured by force" text. Modifiers use the kinds that exist already.
+
+### New match (owner: career)
+
+```ts
+// src/features/title/types.ts
+export interface NewMatch {
+  faction: FactionId; difficulty: DifficultyId; seed?: number; guided: boolean;
+  modifiers?: ModifierId[]; ladderRank?: number; daily?: string;
+}
+export type TitlePanel = 'settings' | 'save' | 'help' | 'career';
+```
+
+### Numbers that must not change
+
+Modifiers never change who owns a zone at the start: a `MatchRecord` takes its turn 0 from `src/data/zones.ts`.
