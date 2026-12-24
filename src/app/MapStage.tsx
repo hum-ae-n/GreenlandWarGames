@@ -1,15 +1,14 @@
-import { Suspense, forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../features/map/objectiveMarks';
 import type { MapHandle } from '../features/map/types';
-import { useBattlePending } from './usePlayback';
 import type { GameSession } from '../game/session';
 import type { Threat } from '../game/threats';
 import { Icon } from '../ui/Icon';
 import { useDragHandle } from '../ui/useDragHandle';
 import { useSideOrders } from '../ui/useMediaQuery';
 import { MapErrorBoundary } from './ErrorBoundary';
-import { ArcticMap3D, LivingMap, ZoneActionBar } from './slots';
+import { LivingMap, ZoneActionBar } from './slots';
 import { dispatch } from './store';
 import './MapStage.css';
 
@@ -40,7 +39,6 @@ export interface BarInset {
 
 const NO_INSET: BarInset = { bottom: 0, right: 0 };
 
-type ViewMode = '2d' | '3d';
 /** How much of the zone bar is showing. Only phones have the full size. */
 type BarSize = 'folded' | 'half' | 'full';
 
@@ -51,8 +49,6 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   },
   mapRef,
 ) {
-  const [view, setView] = useState<ViewMode>('2d');
-  const [failed3D, setFailed3D] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [size, setSize] = useState<BarSize>('half');
   const bar = useRef<HTMLDivElement>(null);
@@ -61,9 +57,6 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   const folded = size === 'folded';
   const beside = useSideOrders();
   const { game } = session;
-  // The 3D view plays no film. It stays as it was until the player has seen the battle.
-  const held = useRef(game);
-  if (!useBattlePending()) held.current = game;
   const objectives = useMemo(
     () => ({
       intents: intentMarks(game),
@@ -96,30 +89,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
     };
   }, [open, onBarSize]);
 
-  const flatMap = (
-    <MapErrorBoundary
-      key={attempt}
-      fallback={
-        <div className="stage__notice" role="alert">
-          <p>The map could not be drawn. The match itself is fine.</p>
-          <button className="ui-btn ui-btn--primary" onClick={() => setAttempt(n => n + 1)}>Draw it again</button>
-        </div>
-      }
-    >
-      <LivingMap
-        ref={mapRef}
-        gameState={session.game}
-        selectedZone={selectedZone}
-        onZoneSelect={onZoneSelect}
-        validTargets={validTargets}
-        claimable={claimable}
-        threatened={threatened}
-        {...objectives}
-      />
-    </MapErrorBoundary>
-  );
-
-  const find = view === '2d' && selectedZone && (
+  const find = selectedZone && (
     <button onClick={() => onFindZone(selectedZone)} title="Show this zone on the map">
       <Icon name="locate" size={16} />
       Find
@@ -141,33 +111,26 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
 
       <div className="stage__field">
         <div className="stage__map" data-guide="map">
-          {view === '2d' ? flatMap : (
-            <MapErrorBoundary
-              fallback={flatMap}
-              onFail={() => {
-                setFailed3D(true);
-                setView('2d');
-              }}
-            >
-              <Suspense fallback={<div className="stage__notice" role="status">Loading the 3D view…</div>}>
-                <ArcticMap3D gameState={held.current} selectedZone={selectedZone} onZoneSelect={onZoneSelect} />
-              </Suspense>
-            </MapErrorBoundary>
-          )}
-        </div>
-
-        <div className="stage__views" role="group" aria-label="Map view">
-          {(['2d', '3d'] as const).map(mode => (
-            <button
-              key={mode}
-              aria-pressed={view === mode}
-              onClick={() => setView(mode)}
-              disabled={mode === '3d' && failed3D}
-              title={mode === '3d' && failed3D ? 'The 3D view does not work on this device' : undefined}
-            >
-              {mode.toUpperCase()}
-            </button>
-          ))}
+          <MapErrorBoundary
+            key={attempt}
+            fallback={
+              <div className="stage__notice" role="alert">
+                <p>The map could not be drawn. The match itself is fine.</p>
+                <button className="ui-btn ui-btn--primary" onClick={() => setAttempt(n => n + 1)}>Draw it again</button>
+              </div>
+            }
+          >
+            <LivingMap
+              ref={mapRef}
+              gameState={session.game}
+              selectedZone={selectedZone}
+              onZoneSelect={onZoneSelect}
+              validTargets={validTargets}
+              claimable={claimable}
+              threatened={threatened}
+              {...objectives}
+            />
+          </MapErrorBoundary>
         </div>
 
         {(!beside || folded) && tabs}
@@ -187,7 +150,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
           )}
           {beside && !folded && tabs}
           {!folded && (
-            <div className="stage__zone-body">
+            <div className="stage__zone-body" role="group" aria-label={`Orders for ${zone.name}`} tabIndex={-1}>
               <ZoneActionBar
                 key={selectedZone}
                 session={session}

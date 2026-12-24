@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import type { ZoneActionId } from '../../game/rules';
-import { isBlocked } from '../../game/rules';
+import { apOf, isBlocked } from '../../game/rules';
 import { relationOf } from '../../game/commands/effects';
 import { ventureIn, venturePause } from '../../game/commands/projects';
 import type { PanelProps } from '../../game/session';
@@ -11,7 +11,7 @@ import { knownForces } from '../../game/visibility';
 import { relevantZoneActions, ZONE_ACTION_NAMES } from '../../game/zoneActions';
 import { factionColor } from '../../ui/factionVisuals';
 import { Burst } from '../juice';
-import { CostLine, FactionCode, SupportMeters } from './OrderBits';
+import { CostLine, FactionCode, NoActionsNote, SupportMeters, isSpent } from './OrderBits';
 import { OrderIcon } from './OrderIcon';
 import type { OrderIconName } from './OrderIcon';
 import { OutlookRow } from './OutlookBits';
@@ -85,6 +85,10 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
   return null;
 };
 
+/** Why an order cannot be given, unless the note at the top says it for all of them. */
+const Reason: React.FC<{ game: GameState; text?: string }> = ({ game, text }) =>
+  isSpent(game, text) ? null : <span className="zone-order-reason">{text}</span>;
+
 /** Results appear as toasts from the shell; only the intelligence report needs a place to be read here. */
 export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch, onClose, zoneId, onPlanOperation }) => {
   const { game } = session;
@@ -116,6 +120,8 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
   const venture = ventureIn(game, player, zoneId);
   const paused = venture ? venturePause(game, venture) : null;
 
+  const spent = apOf(game, player) <= 0;
+
   const stats: { icon: OrderIconName; label: string; value: number | string }[] = [
     { icon: 'oil', label: 'Oil', value: zone.resources.oil },
     { icon: 'gas', label: 'Gas', value: zone.resources.gas },
@@ -127,7 +133,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
 
   return (
     <section
-      className="zone-bar" aria-label={`Orders for ${zone.name}`}
+      className={`zone-bar${spent ? ' is-spent' : ''}`} aria-label={`Orders for ${zone.name}`}
       style={{ '--zone-owner': factionColor(owner) } as React.CSSProperties}
     >
       <div className="zone-bar-layout" key={zoneId}>
@@ -174,6 +180,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
         </header>
 
         <div className="zone-orders">
+          {spent && <NoActionsNote game={game} dispatch={dispatch} />}
           {report && (
             <div className="zone-report" key={report.id} tabIndex={0} role="group" aria-label="Intelligence report">
               <strong>Report, turn {report.turn}</strong>
@@ -191,7 +198,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               </span>
               {support.outlook.ok
                 ? <span className="zone-order-effect">{support.outlook.text}</span>
-                : <span className="zone-order-reason">{support.outlook.reason}</span>}
+                : <Reason game={game} text={support.outlook.reason} />}
               {support.outlook.ok && <OutlookRow game={game} outlook={support.outlook} />}
               <CostLine cost={support.outlook.cost} />
             </button>
@@ -201,7 +208,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               <span className="zone-order-name"><OrderIcon name={ACTION_ICONS[actionId]} />{ZONE_ACTION_NAMES[actionId]}</span>
               {outlook.ok
                 ? outlook.text && <span className="zone-order-effect">{outlook.text}</span>
-                : <span className="zone-order-reason">{outlook.reason}</span>}
+                : <Reason game={game} text={outlook.reason} />}
               {outlook.ok && <OutlookRow game={game} outlook={outlook} />}
               <CostLine cost={outlook.cost} />
             </button>

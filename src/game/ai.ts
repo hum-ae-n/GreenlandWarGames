@@ -1,5 +1,6 @@
 // Rival powers. They see the same board, pay the same prices and use the same functions as the player.
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../types/game';
+import { stageIsFree } from './acts';
 import { GAME_ACTIONS, checkPolicy, performPolicy } from './actions';
 import { ZONES } from '../data/zones';
 import { areAdjacent, neighborsOf, zoneDistance } from './adjacency';
@@ -31,7 +32,7 @@ import {
 import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
 import type { AttackPlan } from './threats';
 import { canSee } from './visibility';
-import { checkZoneAction, performZoneAction, relevantZoneActions, zoneYield } from './zoneActions';
+import { checkZoneAction, performZoneAction, relevantZoneActions, zoneActionCost, zoneYield } from './zoneActions';
 
 export type AIPersonality = 'aggressive' | 'diplomatic' | 'economic' | 'expansionist' | 'defensive';
 
@@ -79,7 +80,7 @@ export const AI_PROFILES: Record<FactionId, AIProfile> = {
   },
   eu: {
     personality: 'diplomatic',
-    priorities: { military: 40, economic: 75, diplomatic: 90, territorial: 55 },
+    priorities: { military: 40, economic: 75, diplomatic: 90, territorial: 78 },
     riskTolerance: 30,
     expansionTargets: ['giuk_gap', 'fram_strait', 'high_arctic_west'],
     rivals: ['russia'],
@@ -169,6 +170,8 @@ interface Idea {
   detail?: string;
   /** What it is about to do, for the player, after "Russia is about to". Missing when it stays private. */
   words?: string;
+  /** Takes no action point. */
+  free?: boolean;
   run: () => void;
 }
 
@@ -373,7 +376,9 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
       case 'negotiate':
         return [w.diplomatic * 0.12 + Math.max(0, heatWith(state, me, owner!) + 1) * 8 - grievance(state, me, owner!) * 0.4, 'diplomatic'];
       case 'invest':
-        return [res.economicOutput > 90 ? w.economic * 0.24 * Math.max(0.5, need) + prizeIn(state, me, zone.id) * 0.5 : 0, 'economic'];
+        // The price rises with every venture already running.
+        return [res.economicOutput > 50 + zoneActionCost(state, me, 'invest').eo!
+          ? w.economic * 0.24 * (RULES.zoneActionCosts.invest.eo / zoneActionCost(state, me, 'invest').eo!) * Math.max(0.5, need) + prizeIn(state, me, zone.id) * 0.5 : 0, 'economic'];
       case 'pressure':
         return [isEnemy(mood, owner!) && res.influencePoints > 50
           ? profile.riskTolerance * 0.17 + spite(state, mood, owner!) : 0, 'diplomatic'];
@@ -408,7 +413,23 @@ const POLICY_KINDS: Record<string, IntentKind> = {
   propose_treaty: 'court', arctic_council_motion: 'court', diplomatic_protest: 'pressure', naval_patrol: 'pressure',
   military_exercise: 'pressure', show_of_force: 'pressure', influence_campaign: 'pressure', resource_extraction: 'invest',
   shipping_investment: 'invest', icebreaker_construction: 'invest', base_expansion: 'fortify', intelligence_gathering: 'pressure',
+  carrier_group: 'pressure', ice_convoy: 'fortify', silk_loan: 'invest', green_standard: 'pressure',
 };
+
+/**
+ * What makes a power give the one order that only it has. The order rests for some turns after each use, so a rival waits until it
+ * helps instead of giving it whenever it can.
+ */
+const OWN_ORDER = {
+  /** USA: worth it with a contest or a target in sight, and units that can use the reach. */
+  carrier: { contest: 12, war: 12, perUnit: 2, mostUnits: 4 },
+  /** Russia: counts the support that campaigns against it have gathered. */
+  convoy: { perSupport: 0.22, from: 60 },
+  /** China: economy it does not need, influence it lacks, and a campaign that waits for money. */
+  loan: { economyFrom: 150, influenceBelow: 90, base: 9, perEconomy: 0.06, perInfluence: 0.12, campaign: 6 },
+  /** EU: for each zone that the strongest rival holds more than the EU. */
+  standard: { base: 32, perZone: 3.2, leader: 6 },
+} as const;
 
 const policyWords = (state: GameState, id: string, target: FactionId | undefined, zone: MapZone | undefined): string => {
   const them = target ? nameFor(state, target) : '';
@@ -422,6 +443,10 @@ const policyWords = (state: GameState, id: string, target: FactionId | undefined
     case 'resource_extraction': return `develop the fields in ${zone?.name}`;
     case 'shipping_investment': return 'build new ports';
     case 'icebreaker_construction': return 'order new icebreakers';
+    case 'carrier_group': return 'send out a carrier group';
+    case 'ice_convoy': return 'send an ice convoy to its troubled zones';
+    case 'silk_loan': return 'hand out cheap loans along the coast';
+    case 'green_standard': return 'set a green standard for everyone';
     default: return `expand its base in ${zone?.name}`;
   }
 };
@@ -467,6 +492,28 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
         return [enemy ? 4 : 0, 'military'];
       case 'influence_campaign':
         return [enemy && res.influencePoints > 70 ? profile.riskTolerance * 0.2 : 0, 'diplomatic'];
+      case 'carrier_group': {
+        const { contest, war, perUnit, mostUnits } = OWN_ORDER.carrier;
+        const reason = (openFlashpoints(state).some(f => objectiveValue(state, me, f.zoneId) > 0) ? contest : 0) + (mood.belligerent ? war : 0);
+        const units = unitsOf(state, me).filter(u => !u.acted && !['ground_forces', 'missile_battery'].includes(u.type)).length;
+        return [reason > 0 && units > 0 ? reason + Math.min(mostUnits, units) * perUnit : 0, 'military'];
+      }
+      case 'ice_convoy': {
+        const support = campaignsAgainst(state, me).reduce((sum, c) => sum + c.support, 0);
+        return [support >= OWN_ORDER.convoy.from ? support * OWN_ORDER.convoy.perSupport : 0, 'military'];
+      }
+      case 'silk_loan': {
+        const { economyFrom, influenceBelow, base, perEconomy, perInfluence, campaign } = OWN_ORDER.loan;
+        if (res.economicOutput < economyFrom || res.influencePoints >= influenceBelow) return [0, 'economic'];
+        return [base + (res.economicOutput - economyFrom) * perEconomy + (influenceBelow - res.influencePoints) * perInfluence
+          + (openCampaigns(state).some(c => c.by === me) ? campaign : 0), 'economic'];
+      }
+      case 'green_standard': {
+        const { base, perZone, leader } = OWN_ORDER.standard;
+        const most = Math.max(...MAJORS.filter(f => f !== me).map(f => ownZones(state, f).length));
+        const ahead = most - homes.length;
+        return [ahead > 0 ? base + ahead * perZone + (leaderOf(state) !== me ? leader : 0) : 0, 'diplomatic'];
+      }
       default:
         return [0, 'economic'];
     }
@@ -725,11 +772,15 @@ const settlePlan = (state: GameState, me: FactionId): void => {
 
 // ---------------------------------------------------------------- choosing
 
+/** A stage that takes no action point needs less of a reason. It still has to be a good use of the money. */
+const FREE_STAGE = 5;
+
 const projectIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
+  const free = stageIsFree(state, me);
   return fundingIdeas(state, me).slice(0, 2).map(({ projectId, value }): Idea => ({
-    key: 'grand_project', detail: projectId, kind: 'project', focus: 'economic',
-    score: 6 + value * (0.12 + profile.priorities.economic / 400),
+    key: 'grand_project', detail: projectId, kind: 'project', focus: 'economic', free,
+    score: 6 + (free ? FREE_STAGE : 0) + value * (0.12 + profile.priorities.economic / 400),
     words: `pay for the next stage of the ${GRAND_PROJECTS.find(p => p.id === projectId)?.name ?? 'grand project'}`,
     run: () => { fundProject(state, me, projectId); },
   }));
@@ -741,11 +792,11 @@ const VOTES = {
   /** Several campaigns at once stay unfinished, and two powers in one zone spoil it for each other. */
   spread: 6, crowded: 6,
   /** Pulling down whoever is first. */
-  leader: 9,
+  leader: 26,
   /** Nobody starts without the means for the second order. */
   reserve: 30, unprepared: 10,
   /** A first order worries nobody much. A zone about to vote does. */
-  answer: -29, answerValue: 0.3, answerSupport: 0.24, lastChance: 15,
+  answer: -36, answerValue: 0.3, answerSupport: 0.24, lastChance: 15,
 };
 
 const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
@@ -805,7 +856,7 @@ const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target
 /** The player will hear of it: it is aimed at them, it happens before their eyes, or the whole Arctic talks about it. */
 const makesNews = (state: GameState, idea: Idea): boolean =>
   !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim'
-    || idea.key === 'campaign' || idea.key === 'answer_campaign'
+    || idea.key === 'campaign' || idea.key === 'answer_campaign' || idea.key === 'green_standard'
     || idea.key.startsWith('war_') || idea.key === 'propose_treaty'
     || (!!idea.zoneId && canSee(state, state.playerFaction, idea.zoneId)));
 
@@ -890,6 +941,12 @@ const whyNot = (state: GameState, mood: Mood, intent: Intent, answered: boolean)
   if (intent.target && ['negotiate', 'invest', 'pressure', 'patrol'].includes(key)) return same('Relations have changed since.');
   if (key === 'campaign') {
     if (zone?.controller === me) return same('It already has what it wanted.');
+    if (zone?.controller && campaignOf(state, me, zone.id)?.heldTurn === state.turn) {
+      const you = zone.controller === state.playerFaction;
+      return { exact: `${you ? 'You' : state.factions[zone.controller].shortName} answered its campaign in ${zone.name}.`, rough: 'Somebody answered it first.' };
+    }
+    if (zone && state.turnedDown?.[`${me}:${zone.id}`] === state.turn)
+      return { exact: `Its campaign in ${zone.name} is over.`, rough: 'Its campaign has come to nothing.' };
     if (zone?.controller && !campaignOf(state, me, zone.id) && state.factions[me].victoryPoints >= state.factions[zone.controller].victoryPoints)
       return same('It has caught up on points, and only a power that is behind can start to win a zone over.');
   }
@@ -944,8 +1001,11 @@ const runFaction = (state: GameState, me: FactionId, maxActions: number, notice?
     else announceChange(state, me, intent, whyNot(state, mood, intent, !!notice && acts > 0));
   }
 
-  while (ready()) {
-    const best = bestOf(state, mood, ideasFor(state, mood), idea => (!seen && makesNews(state, idea) ? SHOWS_THE_FLAG : 0));
+  for (;;) {
+    const open = ready();
+    // With its points spent, a power can still pay for a stage that takes none.
+    if (!open && (maxActions !== Infinity || !stageIsFree(state, me))) return;
+    const best = bestOf(state, mood, open ? ideasFor(state, mood) : projectIdeas(state, mood).filter(i => i.free), idea => (!seen && makesNews(state, idea) ? SHOWS_THE_FLAG : 0));
     if (!best) return;
     give(best);
   }

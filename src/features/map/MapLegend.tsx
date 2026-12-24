@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
-import { FACTION_VISUALS, UNCLAIMED_COLOR, factionColor } from '../../ui/factionVisuals';
+import { UNCLAIMED_COLOR, factionColor } from '../../ui/factionVisuals';
+import { emblemUrl } from './emblems';
 import { spriteUrl } from './sprites';
 import type { SpriteName } from './sprites';
 
@@ -59,7 +60,7 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
           <ul className="map-legend__owners">
             {owners.map(([id, n]) => (
               <li key={id} className={id === gameState.playerFaction ? 'is-you' : undefined}>
-                <i style={{ background: FACTION_VISUALS[id].color }} />
+                <img src={emblemUrl(id)} alt="" />
                 <span>{gameState.factions[id]?.shortName ?? id}{id === gameState.playerFaction ? ' (you)' : ''}</span>
                 <b>{n}</b>
               </li>

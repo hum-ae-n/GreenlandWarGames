@@ -12,7 +12,7 @@ import { dateOf, difficultyName, headlineOf, howOf, nameOf, plural } from './wor
 
 interface Layout {
   tall: boolean;
-  /** Where the zones go. */
+  /** Where the zones go. Nothing lies over it: no words, no dark ground, no buttons. */
   board: Rect;
   /** Where words and the race go. */
   side: Rect;
@@ -26,13 +26,15 @@ const layoutOf = (w: number, h: number, foot: number): Layout => {
   if (tall) {
     const u = clamp(Math.min(w * 0.04, h * 0.02), 13, 34);
     const bh = Math.min(h * 0.5, w * 1.02);
-    return { tall, u, board: { x: 0, y: u * 0.5, w, h: bh }, side: { x: u * 1.2, y: bh + u * 1.2, w: w - u * 2.4, h: h - bh - foot - u * 1.8 } };
+    // The dark ground of the words starts two lines above the end of this room.
+    return { tall, u, board: { x: 0, y: u * 0.5, w, h: bh - u * 2 }, side: { x: u * 1.2, y: bh + u * 1.2, w: w - u * 2.4, h: h - bh - foot - u * 1.8 } };
   }
   const u = clamp(6 + h * 0.0165, 12, 34);
   const bw = Math.min(w * 0.62, h * 1.16);
   const x = Math.max(bw + u, w * 0.62);
   return {
-    tall, u, board: { x: 0, y: 0, w: bw, h },
+    // The dark ground begins five lines left of the words; the bar and the buttons lie in the foot.
+    tall, u, board: { x: 0, y: 0, w: Math.min(bw, x - u * 5), h: h - foot },
     side: { x, y: h * 0.07, w: Math.min(w - x - u * 1.6, u * 30), h: h * 0.93 - foot },
   };
 };
@@ -74,6 +76,16 @@ export class Film {
     this.painter = new BoardPainter(record);
   }
 
+  /** The part of the picture the zones keep to. */
+  get safe(): Rect {
+    return this.layout.board;
+  }
+
+  /** The corners of a zone as the film shows it, at any moment: the picture of the board never moves. */
+  corners(zoneId: string): { x: number; y: number }[] {
+    return this.painter.corners(zoneId);
+  }
+
   resize(w: number, h: number, scale: number, foot = 0): void {
     this.w = w;
     this.h = h;
@@ -101,15 +113,20 @@ export class Film {
     ctx.fillRect(0, 0, w, h);
     switch (beat.kind) {
       case 'title':
-        this.painter.draw(ctx, { index: 0, zoom: still ? 1 : 1.14 - 0.14 * easeInOut(k) });
+        this.painter.draw(ctx, { index: 0 });
         this.title(ctx, s, still);
         break;
       case 'turn':
       case 'turning': {
         const slow = beat.kind === 'turning';
         const t = slow ? span(k, 0.16, 0.66) : span(k, 0, 0.86);
-        const push = slow && !still ? easeInOut(span(k, 0, 0.3)) * (1 - easeInOut(span(k, 0.86, 1))) : 0;
-        this.painter.draw(ctx, { index: beat.index, t, zoom: 1 + push * 0.2, focus: this.painter.focusOf(beat.index) });
+        this.painter.draw(ctx, { index: beat.index, t });
+        // The turning point is shown by light, so that no zone ever leaves the picture.
+        if (slow) {
+          const power = still ? 1 : easeInOut(span(k, 0, 0.2)) * (1 - easeInOut(span(k, 0.86, 1)));
+          const breath = still ? 0.5 : 0.5 + 0.5 * Math.sin(s * 5);
+          this.painter.light(ctx, this.painter.changed(beat.index), power, still ? 1 : span(k, 0.14, 0.5), breath);
+        }
         this.panel(ctx);
         this.turn(ctx, beat.index, beat.index - 1 + easeInOut(t), slow, slow ? easeOut(span(s, 0.1, 0.6)) : 1);
         break;
@@ -139,7 +156,7 @@ export class Film {
   private panel(ctx: CanvasRenderingContext2D): void {
     const { w, h, layout: { tall, board, side, u } } = this;
     if (tall) {
-      const y = board.y + board.h - u * 2;
+      const y = board.y + board.h;
       shade(ctx, { x: 0, y, w, h: h - y }, [0, y], [0, side.y + u], 0.96);
     } else {
       const x = side.x - u * 5;

@@ -6,6 +6,8 @@ import './Fold.css';
 
 export interface FoldProps {
   icon: IconName;
+  /** Stands in for the icon, such as the emblem of a power. */
+  mark?: ReactNode;
   title: string;
   /** The state of things in a few words, numbers first. */
   note: ReactNode;
@@ -23,13 +25,13 @@ export interface FoldProps {
 }
 
 /** One line that says how something stands. The whole card is one press away. */
-export const Fold: React.FC<FoldProps> = ({ icon, title, note, badge, accent, urgent, open: first = false, guide, children }) => {
+export const Fold: React.FC<FoldProps> = ({ icon, mark, title, note, badge, accent, urgent, open: first = false, guide, children }) => {
   const [open, setOpen] = useState(first);
   const id = useId();
   return (
     <div className={`fold${open ? ' is-open' : ''}${urgent ? ' is-urgent' : ''}`} data-guide={guide} style={accent ? { '--fold': accent } as CSSProperties : undefined}>
       <button type="button" className="fold__head" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <Icon name={icon} size={20} />
+        {mark ?? <Icon name={icon} size={20} />}
         <span className="fold__copy">
           <strong>{title}</strong>
           <small>{note}</small>

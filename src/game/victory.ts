@@ -10,7 +10,8 @@ import { READINESS_NAMES } from './drama';
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
-import { actionsPerTurn, unitPrice } from './modifiers';
+import { actionsPerTurn } from './modifiers';
+import { buildPrice } from './operations';
 import { treatyOdds } from './reputation';
 import { RULES } from './rules';
 import type { GameSession } from './session';
@@ -340,10 +341,10 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
       const own = forceStrength(game, faction);
       const top = strongestRivals(faction, f => forceStrength(game, f))[0].force;
       const units = Math.ceil(Math.max(1, top / END.militaryRivalShare - own) / 100);
-      const { costEO, costIP } = UNIT_SPECS.ground_forces;
+      const { costIP } = UNIT_SPECS.ground_forces;
       return Math.max(
         Math.ceil((units * RULES.buildAp) / actions),
-        turnsToSave(res.economicOutput, units * unitPrice(game, costEO), income),
+        turnsToSave(res.economicOutput, units * buildPrice(game, faction, 'ground_forces'), income),
         turnsToSave(res.influencePoints, units * costIP, PACE.influence),
       );
     }

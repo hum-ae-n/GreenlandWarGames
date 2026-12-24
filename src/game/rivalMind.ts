@@ -364,7 +364,7 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
     case 'battle': {
       if (target !== me || evt.data.captured) return null;
       if ((state.brokenTreaties ?? []).some(b => b.turn === evt.turn && b.by === about && b.with === me))
-        return deed('slight', 3, `broke a treaty and attacked it at ${zone}`);
+        return deed('slight', 3, `broke a treaty to attack ${zone}`);
       const provoked = [...(state.log ?? []), ...(state.eventQueue ?? [])]
         .some(e => e.kind === 'battle' && e.actor === me && e.target === about && e.turn >= state.turn - 3);
       return provoked ? deed('slight', 1, `fought it at ${zone}`) : deed('slight', 2, `struck first, at ${zone}`);

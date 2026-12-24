@@ -1,4 +1,4 @@
-// What the browser downloads, gzip: the title, the first turn of a match, and everything short of 3D.
+// What the browser downloads, gzip: the title, the first turn of a match, and everything.
 // Run after "npm run build": URL=... node docs/v3/qa/weight.cjs [dist folder]
 const { gzipSync } = require('node:zlib');
 const { readFileSync, readdirSync } = require('node:fs');
@@ -17,9 +17,9 @@ const kb = bytes => `${(bytes / 1024).toFixed(0)} KB`;
   await clearDialogs(page, problems);
   await page.waitForTimeout(4000);
   const match = loaded();
-  const all = readdirSync(`${dist}/assets`).filter(f => /\.(js|css)$/.test(f) && !/ArcticMap3D/.test(f)).map(f => `assets/${f}`);
+  const all = readdirSync(`${dist}/assets`).filter(f => /\.(js|css)$/.test(f)).map(f => `assets/${f}`);
   const sum = list => kb(list.reduce((total, name) => total + size(name), 0));
-  console.log(`title ${sum(first)}; first turn of a match ${sum(match)}; everything without 3D ${sum(all)}`);
+  console.log(`title ${sum(first)}; first turn of a match ${sum(match)}; everything ${sum(all)}`);
   console.log(match.map(name => `${kb(size(name)).padStart(8)} ${name}`).sort().reverse().join('\n'));
   await browser.close();
 })();

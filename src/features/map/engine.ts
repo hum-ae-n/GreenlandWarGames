@@ -10,7 +10,7 @@ import { createFx } from './effects';
 import type { Fx, RichEffect } from './effects';
 import { FlashLimit } from './fxKit';
 import { Board } from './geometry';
-import { attachInput } from './input';
+import { attachInput, moveByKey } from './input';
 import { drawLabels } from './labels';
 import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
@@ -20,6 +20,8 @@ import { Scene } from './scene';
 import { drawStatic, worldTransform } from './staticLayer';
 import { GLIDE_MS } from './timing';
 import type { PlayTurnOptions } from './types';
+import { SHOW_ALL } from './types';
+import type { Shown } from './types';
 import { clamp, makeCanvas } from './util';
 
 interface Running {
@@ -31,6 +33,19 @@ interface Running {
   zoneIds: string[];
   flipped: boolean;
   end: () => void;
+}
+
+export interface PictureParts {
+  scene: Scene;
+  camera: Camera;
+  backdrop: Backdrop;
+  ambient: Ambient;
+  marks: MarkState;
+  /** Time of the scenery on screen. */
+  now: number;
+  still: boolean;
+  /** The effect canvas while something plays on it. */
+  effects: HTMLCanvasElement | null;
 }
 
 export interface EngineCallbacks {
@@ -74,6 +89,10 @@ export class MapEngine {
   /** Time since the camera last moved. A long frame counts only a little, or it would pass for a rest. */
   private rested = 1000;
   private fxBox = '';
+  /** What photo mode shows. Null outside it. */
+  private photo: Shown | null = null;
+  /** The camera to go back to after photo mode. The zoom is a share of the one that fits the map. */
+  private beforePhoto: View | null = null;
   private marks: MarkState = NO_MARKS;
   private running = new Set<Running>();
   private timers = new Set<{ at: number; done: () => void }>();
@@ -135,7 +154,9 @@ export class MapEngine {
         camera: this.camera,
         locked: () => this.director.busy,
         moved: () => this.wake(),
-        tap: (x, y) => cb.onTap(this.zoneAt(x, y)),
+        tap: (x, y) => {
+          if (!this.photo) cb.onTap(this.zoneAt(x, y));
+        },
         doubleTap: (x, y) => {
           this.camera.smoothZoom(1.9, x, y);
           this.wake();
@@ -181,7 +202,7 @@ export class MapEngine {
   }
 
   hover(id: string | null): void {
-    if (id === this.marks.hovered) return;
+    if (id === this.marks.hovered || (id && this.photo)) return;
     this.setMarks({ hovered: id });
     this.cb.onHover(id);
   }
@@ -257,7 +278,9 @@ export class MapEngine {
     this.flat.setTransform(scale, 0, 0, scale, 0, 0);
     this.flat.fillStyle = '#060d18';
     this.flat.fillRect(0, 0, w, h);
-    this.backdrop.drawInto(this.flat, cam, -m.x, -m.y);
+    const corner = { x: -m.x, y: -m.y };
+    this.backdrop.drawGround(this.flat, cam, corner);
+    this.backdrop.drawSky(this.flat, cam, corner);
     const { x, y, k } = this.follow(this.drawn);
     [this.base, this.live, this.names].forEach(l => {
       this.flat.imageSmoothingEnabled = l !== this.live;
@@ -366,6 +389,49 @@ export class MapEngine {
     void this.glide({ ...geo.c, z: this.camera.z }, 260);
   }
 
+  // ---- photo mode ----
+
+  get photoReady(): boolean {
+    return !this.dead && !this.director.busy && !this.scene.veiled;
+  }
+
+  /** Starts photo mode or changes what it shows. Null ends it and puts the camera back. */
+  setPhoto(show: Shown | null): void {
+    const { camera: cam } = this;
+    if (show && !this.photo) {
+      this.hover(null);
+      this.beforePhoto = { x: cam.x, y: cam.y, z: cam.z / cam.fitZoom };
+      this.resize();
+      // The whole map, clear of the line at the bottom of the picture.
+      if (cam.isFitted) cam.set({ x: 0, y: 14 / cam.z, z: cam.fitZoom * 0.94 });
+    }
+    this.photo = show;
+    if (!show && this.beforePhoto) {
+      const { x, y, z } = this.beforePhoto;
+      this.beforePhoto = null;
+      cam.stop();
+      // The map has its old size again.
+      this.resize();
+      cam.set({ x, y, z: z * cam.fitZoom });
+    }
+    this.touch();
+  }
+
+  moveByKey(key: string): boolean {
+    if (!moveByKey(this.camera, key)) return false;
+    this.wake();
+    return true;
+  }
+
+  /** Everything a picture of the map is made of, as it stands now. */
+  get parts(): PictureParts {
+    const { scene, camera, backdrop, ambient } = this;
+    return {
+      scene, camera, backdrop, ambient, marks: this.shownMarks, now: this.lastLive, still: this.still,
+      effects: this.running.size > 0 ? this.fx.canvas : null,
+    };
+  }
+
   // ---- effects ----
 
   /** Runs one effect. In a turn the caller decides when the zone is released. */
@@ -449,6 +515,8 @@ export class MapEngine {
 
   /** Nothing is marked while a film plays or a result is still to come. */
   private get shownMarks(): MarkState {
+    // A picture shows the board. What answers the pointer or invites an order belongs to the interface.
+    if (this.photo) return this.photo.marks ? { ...this.marks, selected: null, hovered: null, targets: [], claimable: [] } : NO_MARKS;
     return this.director.busy || this.scene.veiled ? NO_MARKS : this.marks;
   }
 
@@ -511,7 +579,7 @@ export class MapEngine {
       this.staticDirty = false;
       this.namesDirty = false;
       this.drawn = { x: cam.x, y: cam.y, z: cam.z };
-      drawStatic(this.base, this.scene, cam, this.dpr);
+      drawStatic(this.base, this.scene, cam, this.dpr, this.photo ?? SHOW_ALL);
       this.drawNames();
       this.drawnAt = performance.now();
     } else if (this.namesDirty && !stale) {
@@ -544,7 +612,7 @@ export class MapEngine {
   }
 
   private drawNames(): void {
-    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks);
+    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL);
   }
 
   /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */

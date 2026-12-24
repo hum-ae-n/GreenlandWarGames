@@ -9,7 +9,7 @@ import { emit } from '../../src/game/events';
 import { RULES } from '../../src/game/rules';
 import type { GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
-import { campaignOptions } from '../../src/game/support';
+import { campaignOptions, checkAnswer } from '../../src/game/support';
 import { claimableZones } from '../../src/game/threats';
 import { calculateVictoryPoints } from '../../src/game/state';
 import { MAJOR_POWERS, finalTable, forceStrength, goalProgress, leadingGoal, standings } from '../../src/game/victory';
@@ -45,6 +45,7 @@ const canStart = (s: GameSession, { task, need, have, dueTurn }: TrayGoal): bool
     case 'intel': return checkZoneAction(game, me, 'intel', task.zoneId).ok;
     case 'capture': return game.zones[task.zoneId].controller === task.from;
     case 'campaign': case 'vote': return campaignOptions(game, me).some(o => o.zoneId === task.zoneId);
+    case 'answer': return checkAnswer(game, me, task.zoneId).ok && game.zones[task.zoneId].controller === me;
     default: return turns >= 1;
   }
 };
@@ -276,7 +277,7 @@ describe('staying in the match', () => {
       x.game.nuclearReadiness = 'defcon1';
       x.game.track!.lastReadiness = 'defcon1';
     });
-    expect(trayGoals(s)[0].text).toMatch(/It reaches 0 when this turn ends.*DEFCON 1 costs you 4 a turn/);
+    expect(trayGoals(s)[0].text).toMatch(/It reaches 0 when this turn ends.*DEFCON 1 takes \d+ when this turn ends/);
   });
 
   it('comes first near a nuclear war, a lost foothold and the end of the ice', () => {

@@ -7,7 +7,7 @@ const shots = process.argv[4];
 const phone = width < 768 || height < 500;
 
 (async () => {
-  const { browser, page, problems, requests } = await open({ width, height });
+  const { browser, page, problems } = await open({ width, height });
   const results = [];
   const shot = name => (shots ? page.screenshot({ path: `${shots}/${width}-${name}.png` }) : undefined);
   const check = (name, ok, extra = '') => {
@@ -287,20 +287,6 @@ const phone = width < 768 || height < 500;
     await page.getByRole('checkbox', { name: /motion/i }).or(page.getByRole('switch', { name: /motion/i })).first().click();
     await page.keyboard.press('Escape');
     return calm;
-  });
-
-  await step('3D view', async () => {
-    const early = requests.some(url => /ArcticMap3D/.test(url));
-    await closeSheet();
-    await page.locator('.stage__views button', { hasText: '3D' }).click();
-    await page.locator('.stage__map canvas').first().waitFor();
-    await page.waitForTimeout(4000);
-    await shot('3d');
-    await endTurn(page, problems);
-    await clear();
-    await page.locator('.stage__views button', { hasText: '2D' }).click();
-    await page.locator('.living-map').waitFor();
-    return [!early, early ? '3D code loaded early' : ''];
   });
 
   await resumeWith(`${RICH} session.game.turn = 20; session.game.factions[me].resources.influencePoints = 200;

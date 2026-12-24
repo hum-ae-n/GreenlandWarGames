@@ -98,6 +98,16 @@ export const lineUp = (battle: BattleReport, side: SideId): Fighter[] => {
   });
 };
 
+/** Which rows of a side's list to show in the room there is: the worst first, and the rest as a number. */
+export const shortenLosses = (units: Fighter[], garrison: boolean, rows: number): { shown: Fighter[]; more: number } => {
+  const weight = (u: Fighter): number => (u.loss?.destroyed ? 2 : u.loss ? 1 : 0);
+  const ranked = [...units].sort((a, b) => weight(b) - weight(a));
+  if (units.length + (garrison ? 1 : 0) <= rows) return { shown: ranked, more: 0 };
+  // The garrison keeps its row, and "+3 more" needs one.
+  const shown = ranked.slice(0, Math.max(0, rows - 1 - (garrison ? 1 : 0)));
+  return { shown, more: units.length - shown.length };
+};
+
 /** The real zone in the real season. A sea zone freezes over when its own ice, the match's ice and the winter add up. */
 export const terrainOf = (zoneId: string, { season, iceExtent }: Climate): Terrain => {
   const zone = ZONES[zoneId];

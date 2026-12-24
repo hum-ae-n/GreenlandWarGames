@@ -5,7 +5,9 @@ import {
   blockadeAt, eligibleUnits, hasTreaty, knownTargets, optionsFor, previewOperation, unitProblem, unitsAt, unitsOf,
 } from '../game/operations';
 import type { OperationOption, OperationOrder, OperationOutlook } from '../game/operations';
+import { tensionReasons } from '../game/reputation';
 import { apOf, isBlocked } from '../game/rules';
+import { invadesSlowly } from '../game/signatures';
 import { getTensionBetween } from '../game/state';
 import { knownForces } from '../game/visibility';
 import { checkZoneAction } from '../game/zoneActions';
@@ -167,6 +169,8 @@ const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onSc
   const staffed = preview.battle && order.unitIds.length > 0;
   const scout = checkZoneAction(game, me, 'intel', zoneId);
   const guarded = knownForces(game, me, zoneId).seen.some(u => u.owner === preview.target);
+  /** Why the tension is not the usual one. */
+  const why = preview.tension.length > 0 ? tensionReasons(game, me, true) : [];
   return (
     <div className="mil-preview">
       {staffed && (
@@ -200,6 +204,12 @@ const OrderPreview = ({ game, me, zoneId, order, preview, stance, onStance, onSc
         <CostTags cost={preview.cost} />
         <RelationChips game={game} relations={shiftsFrom(game, preview.tension)} />
       </div>
+      {why.length > 0 && (
+        <p className="mil-what">Tension: {why.map(r => `${r.label} ${r.percent > 0 ? '+' : ''}${r.percent}%`).join('. ')}.</p>
+      )}
+      {order.operation === 'invasion' && invadesSlowly(me) && (
+        <p className="mil-what">{game.factions[me].shortName} is slow to agree: an invasion takes all action points of a full turn.</p>
+      )}
       {!preview.known && (
         <button className="mil-scout" disabled={!scout.ok} onClick={onScout}>
           <span>Send intelligence to know more</span>

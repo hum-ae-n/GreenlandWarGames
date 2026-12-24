@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { ActionCategory, FactionId } from '../types/game';
-import { GAME_ACTIONS, nextTreaty } from '../game/actions';
+import { describePolicy, nextTreaty, policiesOf, policyInForce } from '../game/actions';
 import type { PolicyAction } from '../game/actions';
-import { relationOf } from '../game/commands/effects';
+import { relationOf, signed } from '../game/commands/effects';
+import { diplomacyPrice, tensionReasons, treatyOdds } from '../game/reputation';
 import type { PanelProps } from '../game/session';
 import { ProjectCards } from '../features/projects';
-import { ActionPips, CostTags, FactionPicker, OrderNoteBox } from '../features/zone/OrderBits';
+import { ActionPips, CostTags, FactionPicker, OrderNoteBox, isSpent } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
 import { OutlookRow } from '../features/zone/OutlookBits';
 import { policyOutlook } from '../features/zone/outlook';
@@ -25,6 +26,10 @@ const CATEGORIES: { id: ActionCategory; name: string }[] = [
   { id: 'covert', name: 'Covert' },
 ];
 
+/** "Seen as warlike +8%. Technology -12%." */
+const listed = (reasons: { label: string; percent: number }[]): string =>
+  reasons.map(({ label, percent }) => `${label} ${signed(percent)}%`).join('. ');
+
 export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onClose, selectedZone, onShowZone }) => {
   const { game } = session;
   const player = game.playerFaction;
@@ -33,11 +38,13 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
   const { note, send, clear } = useOrder(dispatch);
 
   const factions = (Object.keys(game.factions) as FactionId[]).filter(id => id !== player && relationOf(game, player, id));
-  const actions = GAME_ACTIONS.filter(action => action.category === category);
+  const all = policiesOf(player);
+  const own = all.find(action => action.only);
+  const actions = all.filter(action => action.category === category);
   const zone = selectedZone ? game.zones[selectedZone] : null;
 
   const orders = useMemo(
-    () => GAME_ACTIONS.filter(action => action.category === category).map(action => {
+    () => policiesOf(player).filter(action => action.category === category).map(action => {
       const command = {
         type: 'policy', actionId: action.id,
         target: action.needsTarget ? target ?? undefined : undefined,
@@ -45,7 +52,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       } as const;
       return { action, command, outlook: policyOutlook(session, command) };
     }),
-    [session, category, target, selectedZone],
+    [session, player, category, target, selectedZone],
   );
 
   /** What this order is aimed at. */
@@ -57,6 +64,17 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
     const treaty = nextTreaty(game, player, target);
     return treaty && `${name}: ${treaty}`;
   };
+
+  /** Why the numbers below are not the usual ones. */
+  const price = category === 'diplomatic' ? diplomacyPrice(game, player) : 0;
+  const tense = category === 'economic' ? [] : tensionReasons(game, player, category === 'military');
+  const why = [
+    price ? `Your name for diplomacy changes the influence price of orders to others by ${signed(price)}%.` : '',
+    tense.length > 0 ? `Tension from these orders: ${listed(tense)}.` : '',
+  ].filter(Boolean);
+
+  /** What moves the chance of a treaty besides relations. */
+  const treatyParts = target && category === 'diplomatic' ? treatyOdds(game, player, target).parts : [];
 
   return (
     <>
@@ -79,6 +97,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
             className={`act-tab ${category === id ? 'act-tab-on' : ''}`}
           >
             <OrderIcon name={id} />{name}
+            {own?.category === id && <i className="act-star" title={`Only you: ${own.name}`}><span>Your own order is here</span></i>}
           </button>
         ))}
       </div>
@@ -91,19 +110,28 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       )}
 
       <OrderNoteBox note={note} onDismiss={clear} />
+      {why.map(line => <p key={line} className="act-why">{line}</p>)}
 
       <ul className="act-list" key={category}>
         {orders.map(({ action, command, outlook }) => {
           const subject = aim(action);
+          const until = policyInForce(game, player, action);
           return (
             <li key={action.id}>
-              <button type="button" className="act-order" disabled={!outlook.ok} onClick={() => send(command)}>
+              <button type="button" className={`act-order ${action.only ? 'act-own' : ''}`} disabled={!outlook.ok} onClick={() => send(command)}>
+                {action.only && <span className="act-only">Only {game.factions[player].shortName} has this order</span>}
                 <span className="act-name">{action.name}</span>
                 <CostTags cost={outlook.cost} />
                 {subject && <span className="act-aim">{subject}</span>}
                 <OutlookRow game={game} outlook={outlook} />
-                <span className="act-effect">{outlook.text}</span>
-                {!outlook.ok && <span className="act-reason">{outlook.reason}</span>}
+                {action.id === 'propose_treaty' && outlook.ok && treatyParts.length > 0 && (
+                  <span className="act-parts">
+                    In that chance: {treatyParts.map(({ label, points }) => `${label} ${signed(Math.round(points))}`).join('. ')}.
+                  </span>
+                )}
+                <span className="act-effect">{describePolicy(game, player, action)}</span>
+                {until !== null && <span className="act-force">In force until the end of turn {until}.</span>}
+                {!outlook.ok && !isSpent(game, outlook.reason) && <span className="act-reason">{outlook.reason}</span>}
               </button>
             </li>
           );

@@ -5,11 +5,14 @@ import { ZONES } from '../../data/zones';
 import { previewCommand } from '../../game/commands';
 import { describeCost } from '../../game/commands/effects';
 import type { Opportunity } from '../../game/opportunities';
-import { openOpportunities, turnsLeft } from '../../game/opportunities';
+import { openOffers, turnsLeft } from '../../game/opportunities';
 import type { ActionCost } from '../../game/rules';
 import type { GameCommand, GameSession, PanelProps } from '../../game/session';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
+import type { IconName } from '../../ui/Icon';
+import { Emblem } from '../acts/Emblem';
+import { isSpent } from '../zone/OrderBits';
 import { Fold } from './Fold';
 import './OpportunityCards.css';
 
@@ -21,7 +24,20 @@ interface Result {
 }
 
 const priceOf = (cost: ActionCost): string =>
-  [`${cost.ap} ${cost.ap === 1 ? 'action point' : 'action points'}`, describeCost(cost)].filter(Boolean).join(', ');
+  [cost.ap > 0 && `${cost.ap} ${cost.ap === 1 ? 'action point' : 'action points'}`, describeCost(cost)].filter(Boolean).join(', ') || 'Free';
+
+/** Chapters of a story, one step each: told, open, still to come. */
+const Chapters: React.FC<{ offer: Opportunity }> = ({ offer: { story } }) => (story ? (
+  <span className="offer-chapter">
+    <span className="offer-steps" aria-hidden="true">
+      {Array.from({ length: story.chapters }, (_, i) => <i key={i} className={i + 1 < story.chapter ? 'is-told' : i + 1 === story.chapter ? 'is-open' : ''} />)}
+    </span>
+    {story.name}, chapter {story.chapter} of {story.chapters}
+  </span>
+) : null);
+
+const iconFor = (offer: Opportunity): IconName =>
+  (offer.kind === 'story' ? 'log' : offer.kind === 'treaty' ? 'handshake' : offer.kind === 'pact' ? 'swords' : 'opportunity');
 
 interface CardProps {
   session: GameSession;
@@ -41,11 +57,12 @@ const OfferCard: React.FC<CardProps> = ({ session, offer, onTake, onShowZone }) 
       style={{ '--offer-accent': accent } as CSSProperties}
     >
       <header className="offer-head">
-        <span className="offer-badge" aria-hidden="true"><Icon name="opportunity" size={20} /></span>
+        <span className="offer-badge" aria-hidden="true"><Icon name={iconFor(offer)} size={20} /></span>
         <h3 id={titleId}>{offer.title}</h3>
         <span className="offer-clock">{left <= 1 ? 'Last turn' : `${left} turns left`}</span>
       </header>
-      <p className="offer-text">{offer.text}</p>
+      <Chapters offer={offer} />
+      <p className={`offer-text${offer.kind ? ' offer-text-whole' : ''}`}>{offer.text}</p>
       <div className="offer-options">
         {offer.options.map(option => {
           const command: GameCommand = { type: 'take_opportunity', opportunityId: offer.id, optionId: option.id };
@@ -58,7 +75,7 @@ const OfferCard: React.FC<CardProps> = ({ session, offer, onTake, onShowZone }) 
               <span className="offer-option-label">{option.label}</span>
               <span className="offer-option-cost">{priceOf(option.cost)}</span>
               <span className="offer-option-detail">{option.detail}</span>
-              {!check.ok && <span className="offer-option-reason"><Icon name="lock" size={14} />{check.reason}</span>}
+              {!check.ok && !isSpent(game, check.reason) && <span className="offer-option-reason"><Icon name="lock" size={14} />{check.reason}</span>}
             </button>
           );
         })}
@@ -78,7 +95,7 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
   const [result, setResult] = useState<Result | null>(null);
   const { game } = session;
   // The one that closes first comes first, and is open on its last turn.
-  const offers = game.outcome ? [] : openOpportunities(game).sort((a, b) => a.expiresTurn - b.expiresTurn);
+  const offers = game.outcome ? [] : openOffers(game).sort((a, b) => a.expiresTurn - b.expiresTurn);
   const shown = result && result.turn === game.turn ? result : null;
   if (offers.length === 0 && !shown) return null;
 
@@ -111,9 +128,10 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
         const open = offer.options.filter(o => previewCommand(session, { type: 'take_opportunity', opportunityId: offer.id, optionId: o.id }).ok).length;
         return (
           <Fold
-            key={`${offer.id}|${last}`} icon="opportunity" title={offer.title} urgent={last} open={last && i === 0}
+            key={`${offer.id}|${last}`} icon={iconFor(offer)} title={offer.title} urgent={last} open={last && i === 0}
             accent={offer.partner ? factionColor(offer.partner) : undefined} badge={last ? 'Last turn' : `${left} turns`}
-            note={open === 0 ? 'No answer you can pay' : `${open} of ${offer.options.length} open`}
+            mark={offer.kind === 'treaty' && offer.partner ? <Emblem faction={offer.partner} size={24} /> : undefined}
+            note={offer.story ? `${offer.story.name}, chapter ${offer.story.chapter} of ${offer.story.chapters}` : open === 0 ? 'No answer you can pay' : `${open} of ${offer.options.length} open`}
           >
             <OfferCard session={session} offer={offer} onTake={take} onShowZone={onShowZone} />
           </Fold>

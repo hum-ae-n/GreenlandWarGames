@@ -68,7 +68,7 @@ const ground = (game: GameState, by: FactionId): Told[] => {
     const what = `${zoneName(zoneId)}${more.length > 0 ? ` and ${several(more.length, 'more zone')}` : ''}`;
     return [{
       topic: 'ground', at: turn, weight: mine ? 34 : 22,
-      text: `By the end of turn ${turn} ${what} ${more.length > 0 ? 'were' : 'was'} ${mine ? 'yours' : `in the hands of ${nameOf(by)}`}, the first new ground ${mine ? 'you' : 'it'} kept.`,
+      text: `By the end of turn ${turn} ${what} ${more.length > 0 ? 'were' : 'was'} ${mine ? 'yours' : `in the hands of ${nameOf(by)}`}, ${mine ? 'your' : 'its'} first new ground.`,
       claim: { kind: 'ground', by, zoneId, turn, more: more.length },
     }];
   }
@@ -129,10 +129,15 @@ const lead = (game: GameState): Told[] => {
   const from = leaderOf(history[i].points);
   const { turn } = history[i + 1];
   if (!from) return [];
+  const passed = `${who(game, by)} overtook ${who(game, from)} on points`;
+  // A lead taken on the last turn or the one before was never there to be given back.
+  const left = game.outcome!.turn - turn;
+  const text = left <= 0 ? `Only on turn ${turn}, the very last one, ${passed}.`
+    : left === 1 ? `${upper(passed)} as late as turn ${turn}, with one turn left to answer it.`
+      : `On turn ${turn} ${passed} and never gave the lead back.`;
   return [{
     topic: 'lead', at: turn, weight: mine || from === game.playerFaction ? 52 : 44,
-    text: `On turn ${turn} ${who(game, by)} overtook ${who(game, from)} on points and never gave the lead back.`,
-    claim: { kind: 'lead', by, from, turn },
+    text, claim: { kind: 'lead', by, from, turn },
   }];
 };
 
@@ -268,7 +273,7 @@ const OPENERS: Record<EndType, { mine: Opener; theirs: Opener }> = {
     theirs: x => `${upper(x.them)} won on turn ${x.turn} with ${several(x.value, 'zone')}, held for ${several(x.held, 'turn')}${x.quick ? ', before the match had found its feet' : ''}.`,
   },
   economic: {
-    mine: x => `You won the match for ${x.you} on turn ${x.turn} without a last battle: ${x.value} economy a turn, more than any other major power for ${several(x.held, 'turn')}.`,
+    mine: x => `You won the match for ${x.you} on turn ${x.turn} with money: ${x.value} economy a turn, more than any other major power for ${several(x.held, 'turn')}.`,
     theirs: x => `${upper(x.them)} bought the Arctic on turn ${x.turn}, earning ${x.value} economy a turn, more than any other major power for ${several(x.held, 'turn')}.`,
   },
   diplomatic: {

@@ -7,7 +7,7 @@ import { buildEdition, editionFor, placesFor } from '../../src/features/news/edi
 import type { Edition, Story } from '../../src/features/news/edition';
 import { isOfferTitle } from '../../src/features/news/offers';
 import { OUTLET_ORDER } from '../../src/features/news/outlets';
-import { HEADLINES, SECOND_LOOK } from '../../src/features/news/templates';
+import { EVENT_HEADLINES, HEADLINES, SECOND_LOOK } from '../../src/features/news/templates';
 import type { NewsKind } from '../../src/features/news/templates';
 import { play, POWERS } from './play';
 
@@ -92,6 +92,19 @@ describe('what gets printed', () => {
     expect(kindOf(evt('reaction', { by: 'russia', mood: 'pleased', cause: 'x' }, { target: 'usa' }))).toBe('praise');
   });
 
+  it('has headlines of its own for a new act and the pact, which name nobody', () => {
+    for (const eventId of ['act_2', 'act_3', 'pact_formed', 'pact_broken'] as const) {
+      const page = edition([evt('world', { eventId }, { actor: 'world', title: 'Raw title' })]);
+      expect(page.lead!.templateId.startsWith(`${eventId}:`)).toBe(true);
+      expect(EVENT_HEADLINES[eventId].flat()).toContain(page.lead!.headline);
+      page.echoes.forEach(echo => expect(echo.headline).not.toMatch(/top story|[{}]/i));
+      const all = EVENT_HEADLINES[eventId].flat();
+      expect(new Set(all).size).toBe(all.length);
+      all.forEach(line => expect(line).not.toMatch(/[{}]/));
+    }
+    expect(edition([evt('world', { eventId: 'something_else' }, { actor: 'world', title: 'Raw title' })]).lead!.headline).toContain('Raw title');
+  });
+
   it('tells a battle and the capture that follows as one story', () => {
     const captured = { attacker: 'russia', defender: 'usa', success: true, captured: true } as EventData['battle'];
     const page = edition([
@@ -133,7 +146,8 @@ describe.each(POWERS)('a full match as %s', faction => {
       expect(pages.size).toBe(session.game.turnHistory!.length);
       const first = session.game.log![0].turn;
       pages.forEach((page, turn) => {
-        if (first === 1 || turn > first) expect(editionFor(session, turn)).toEqual(page);
+        // A full log may have let go of the start of its oldest turn, so that turn is read from the record.
+        if (session.game.log!.length < 500 || turn > first) expect(editionFor(session, turn)).toEqual(page);
         expect(told(page).length).toBeGreaterThan(0);
         told(page).forEach(s => expect(s.headline).not.toMatch(/[{}]|undefined|null/));
       });
@@ -146,7 +160,8 @@ describe.each(POWERS)('a full match as %s', faction => {
     const cut: GameSession = { ...session, game: { ...session.game, log: session.game.log!.filter(e => e.turn > 3) } };
     const filled = { ...cut, game: { ...cut.game, log: Array.from({ length: 500 }, (_, i) => cut.game.log![i % cut.game.log!.length]) } };
     const record = filled.game.turnHistory!.find(r => r.turn === 2)!;
-    const { notable } = record;
+    // A rival's treaty question is on the record too, and is for the desk only.
+    const notable = record.notable.filter(title => !isOfferTitle(title));
     expect(told(editionFor(filled, 2)).map(s => s.headline)).toEqual(notable);
     // An offer the player took is on the record too, and stays off the page.
     const withOffer = { ...filled, game: { ...filled.game, turnHistory: [{ ...record, notable: [...notable, 'Miners want Kara Sea: sell the licence'] }] } };

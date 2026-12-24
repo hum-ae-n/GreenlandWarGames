@@ -214,7 +214,7 @@ const compact = width < 768 || height < 500;
       if (!warned && (game.attackPlans ?? []).some(p => !p.calledOff && p.turn >= game.turn)) {
         warned = true;
         await shot(page, 'warned');
-        if (!compact) check('the World column names the threat', (await page.locator('.world__threat.is-danger').count()) === 1);
+        if (!compact) check('the World column names the threat', (await page.locator('.alert.is-attack').count()) === 1);
       }
       await pressEndTurn(page);
       await page.locator('.dlg, .ending').first().waitFor();

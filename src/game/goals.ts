@@ -4,7 +4,7 @@ import type { FactionId, GameState, Resources, TradeDealType } from '../types/ga
 import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyById, policyCost } from './actions';
 import { checkDeal, checkLiftSanction, dealOdds } from './commands/deals';
 import { deltaParts, garrisonOf, joinList, refuse, relationOf } from './commands/effects';
-import { readinessCost } from './commands/nuclear';
+import { nuclearToll } from './commands/nuclear';
 import { READINESS_NAMES, nuclearHeat } from './drama';
 import { TRADE_DEAL_TEMPLATES } from './economics';
 import { emit } from './events';
@@ -14,8 +14,8 @@ import type { Flashpoint } from './flashpoints';
 import { legitimacyForecast } from './forecast';
 import { GRAND_PROJECTS, checkFunding, grandProjectCost, grandProjectViews } from './grandProjects';
 import { UNIT_SPECS } from './military';
-import { banned, movePrice, unitPrice } from './modifiers';
-import { checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
+import { banned, movePrice } from './modifiers';
+import { buildPrice, checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
 import { checkOpportunity, dropOvertaken, openOpportunities } from './opportunities';
 import { treatyOdds } from './reputation';
 import { RULES, apOf, canPay } from './rules';
@@ -23,7 +23,7 @@ import type { ActionCost } from './rules';
 import type { CommandPreview, GameSession } from './session';
 import { createSession } from './session';
 import { addResources, newTreaties } from './state';
-import { SUPPORT, campaignOf, campaignOptions, checkCampaign } from './support';
+import { SUPPORT, answerCost, campaignOf, campaignOptions, campaignsAgainst, checkAnswer, checkCampaign, earliestVote } from './support';
 import { TECH_TREE, getAvailableTechs, turnsLeft, turnsToResearch } from './technology';
 import type { Technology } from './technology';
 import { claimableZones, threatsTo } from './threats';
@@ -61,6 +61,7 @@ export type GoalTask =
   | { kind: 'reports' }
   | { kind: 'campaign'; zoneId: string }
   | { kind: 'vote'; zoneId: string; against: FactionId }
+  | { kind: 'answer'; zoneId: string; by: FactionId }
   /** Stands in for the goal of this turn while the match is about to be lost. */
   | { kind: 'survive'; threat: DefeatType }
   | { kind: 'match'; goal: VictoryType };
@@ -85,6 +86,10 @@ export interface TrayGoal {
   place?: 'actions' | 'economy';
   /** Set by trayGoals on a goal that is out of reach: what made it so, in a sentence about the player's own orders. */
   reason?: string;
+  /** Set by trayGoals on a goal that is out of reach with nothing to take its place: when a new one comes. */
+  next?: string;
+  /** On a warning: what it is about. While this stays the same, nothing has changed since it was first shown. */
+  mark?: string;
   /** Set by trayGoals when this one stands in for a goal that went out of reach this turn. It pays no reward. */
   insteadOf?: { title: string; reason: string };
   /**
@@ -140,7 +145,7 @@ export const grandProjectName = (id: string): string => {
 /** What a goal is about. Two goals with the same key are the same goal. */
 const keyOf = (task: GoalTask): string => {
   switch (task.kind) {
-    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': case 'vote': return `${task.kind}:${task.zoneId}`;
+    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': case 'vote': case 'answer': return `${task.kind}:${task.zoneId}`;
     case 'offer': return `offer:${task.offerId}`;
     case 'fund': case 'finish': return `${task.kind}:${task.projectId}`;
     case 'treaty': case 'calm': return `${task.kind}:${task.target}`;
@@ -157,7 +162,7 @@ const keyOf = (task: GoalTask): string => {
 /** The place, project or power it turns on. The two short goals never share one. */
 const subjectOf = (task: GoalTask): string => {
   switch (task.kind) {
-    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': return task.zoneId;
+    case 'claim': case 'guard': case 'fortify': case 'yield': case 'intel': case 'capture': case 'show': case 'campaign': case 'answer': return task.zoneId;
     case 'fund': case 'finish': return task.projectId;
     case 'research': case 'learn': return 'laboratory';
     case 'treaty': case 'treaties': return 'treaty';
@@ -272,6 +277,7 @@ const progressOf = (session: GameSession, goal: TrayGoal): Progress => {
     case 'yield': return once(usedZoneAction(deeds, ['extract', 'toll'], task.zoneId) > 0);
     case 'intel': return once(deeds.some(e => e.kind === 'intel' && e.zoneId === task.zoneId));
     case 'campaign': return once(deeds.some(e => e.kind === 'support' && e.zoneId === task.zoneId && ['started', 'grew'].includes(e.data.status)));
+    case 'answer': return once(deeds.some(e => e.kind === 'support' && e.zoneId === task.zoneId && e.data.status === 'answered'));
     case 'vote': {
       const won = deeds.some(e => e.kind === 'support' && e.zoneId === task.zoneId && e.data.status === 'won');
       return { have: won ? need : Math.min(need, Math.round(campaignOf(game, me(game), task.zoneId)?.support ?? 0)), need, done: won };
@@ -337,6 +343,7 @@ const possible = (session: GameSession, goal: TrayGoal): boolean => {
     case 'harvest': return ownZones(game).length > 0;
     case 'reports': return !banned(game, me(game), 'intel');
     case 'campaign': return checkCampaign(game, me(game), task.zoneId).ok;
+    case 'answer': return checkAnswer(game, me(game), task.zoneId).ok;
     case 'vote': {
       const option = campaignOptions(game, me(game)).find(o => o.zoneId === task.zoneId);
       return !!option && option.against === task.against && option.voteTurn <= due
@@ -434,6 +441,19 @@ const turnIdeas = (session: GameSession): Idea[] => {
         text: `${nameOf(game, by)} has forces in reach, and the garrison is only ${garrisonOf(game.zones[zoneId], player)}.`,
       });
     }
+  }
+
+  for (const campaign of campaignsAgainst(game, player)) {
+    const { zoneId, by } = campaign;
+    const vote = earliestVote(game, campaign);
+    if (vote > RULES.maxTurns || !checkAnswer(game, player, zoneId).ok || ideas.some(i => i.task.kind === 'answer' && i.zoneId === zoneId)) continue;
+    const near = vote - game.turn;
+    ideas.push({
+      task: { kind: 'answer', zoneId, by }, value: near <= 0 ? 112 : near === 1 ? 96 : 76, zoneId,
+      title: `Answer the campaign in ${zoneName(game, zoneId)}`,
+      text: `${nameOf(game, by)} has ${Math.round(campaign.support)}% support, and at ${SUPPORT.needed} the zone is lost. It ${
+        near <= 0 ? 'votes when this turn ends' : `votes on turn ${vote} at the earliest`}.`,
+    });
   }
 
   for (const offer of openOpportunities(game)) {
@@ -768,7 +788,7 @@ const choose = (session: GameSession, span: 'turn' | 'soon', other: TrayGoal | u
     if (past.some(p => p.key === key && game.turn - p.turn <= rest)) return -1000;
     if (other && subjectOf(other.task) === subjectOf(idea.task)) return -500;
     // The same sort of goal again is less fun than something new.
-    if (idea.task.kind === 'guard') return idea.value;
+    if (idea.task.kind === 'guard' || idea.task.kind === 'answer') return idea.value;
     const { task } = idea;
     const same = task.kind === 'show' && other?.task.kind === 'contest' && other.zoneId === task.zoneId && idea.value < 90 ? 12 : 0;
     const last = past.filter(p => p.kind === idea.task.kind).map(p => game.turn - p.turn);
@@ -837,8 +857,18 @@ const textNow = (session: GameSession, goal: TrayGoal): string => {
 /** The three goals on show, with progress as of now. Staying in the match comes before anything else. */
 export const trayGoals = (session: GameSession): TrayGoal[] => {
   const { goals: [turn, soon], spares } = shortGoals(session);
-  return [survivalGoal(session) ?? shown(session, turn, spares), shown(session, soon, []), matchGoal(session)];
+  const now = shown(session, turn, spares);
+  // With actions left there is still something to aim at. What the other goal has taken is not offered twice.
+  const free = apOf(session.game, me(session.game)) > 0
+    ? spares.filter(s => s.id !== now.id && subjectOf(s.task) !== subjectOf(now.task)) : [];
+  return [survivalGoal(session) ?? now, shown(session, soon, free), matchGoal(session)];
 };
+
+/** The truth about what follows a goal that nothing can replace. updateGoals picks new ones when a turn ends, and not on the last one. */
+const whatNext = (state: GameState): string =>
+  state.turn >= RULES.maxTurns ? 'This is the last turn, so no new goal comes.'
+    : apOf(state, me(state)) <= 0 ? 'You have no action points left. End the turn to get a new goal.'
+      : 'You get a new goal when you end the turn.';
 
 const shown = (session: GameSession, goal: TrayGoal, spares: TrayGoal[]): TrayGoal => {
   const { have, need, done } = progressOf(session, goal);
@@ -849,8 +879,8 @@ const shown = (session: GameSession, goal: TrayGoal, spares: TrayGoal[]): TrayGo
   // One that is still open, or else one that has been done in the meantime.
   const rows = spares.map(spare => ({ spare, ...progressOf(session, spare) }));
   const next = rows.find(r => !r.done && possible(session, r.spare)) ?? rows.find(r => r.done);
-  if (!next) return { ...now, status: 'missed', reason };
-  return { ...next.spare, have: next.have, need: next.need, status: next.done ? 'done' : 'open', insteadOf: { title: goal.title, reason } };
+  if (!next) return { ...now, status: 'missed', reason, next: whatNext(session.game) };
+  return { ...next.spare, span: goal.span, have: next.have, need: next.need, status: next.done ? 'done' : 'open', insteadOf: { title: goal.title, reason } };
 };
 
 /** Orders of this turn may have used up what the goal needs. Goals that run on have next turn as well. */
@@ -873,18 +903,18 @@ const orderOf = (state: GameState, e: GameEvt): { name: string; cost: ActionCost
       name: `the ${grandProjectName(e.data.projectId)}`, cost: grandProjectCost(state, me(state), e.data.projectId),
     };
     case 'build': {
-      const { costEO, costIP, name } = UNIT_SPECS[e.data.unitType];
-      return { name: `new ${lower(name)} in ${place}`, cost: { ap: RULES.buildAp, eo: unitPrice(state, costEO), ip: costIP } };
+      const { costIP, name } = UNIT_SPECS[e.data.unitType];
+      return { name: `new ${lower(name)} in ${place}`, cost: { ap: RULES.buildAp, eo: buildPrice(state, me(state), e.data.unitType), ip: costIP } };
     }
     case 'move': return { name: `the move to ${place}`, cost: { ap: movePrice(state, RULES.moveAp) } };
     case 'battle': return { name: `the attack on ${place}`, cost: { ap: RULES.operationAp, legitimacy: e.data.legitimacyCost } };
     case 'support': return ['started', 'grew'].includes(e.data.status) ? { name: `the campaign in ${place}`, cost: SUPPORT.cost }
-      : e.data.status === 'answered' ? { name: `the answer in ${place}`, cost: SUPPORT.answerCost } : null;
+      : e.data.status === 'answered' ? { name: `the answer in ${place}`, cost: answerCost(state, me(state)) } : null;
     case 'policy': {
       const policy = policyById(e.data.actionId);
       return policy ? {
         name: policy.id === 'propose_treaty' ? `the treaty proposal to ${rival}` : `the order "${policy.name}"${rival ? ` on ${rival}` : ''}`,
-        cost: e.data.accepted ? policyCost(policy) : { ap: RULES.policyAp },
+        cost: e.data.accepted ? policyCost(policy, state, me(state)) : { ap: RULES.policyAp },
       } : null;
     }
     case 'zone_action': {
@@ -930,6 +960,7 @@ const verdictOn = ({ game, economy, tech }: GameSession, task: GoalTask): Comman
     case 'deal': return checkDeal(game, economy, player, task.dealType, task.partner);
     case 'port': return checkPolicy(game, player, 'shipping_investment');
     case 'campaign': return checkCampaign(game, player, task.zoneId);
+    case 'answer': return checkAnswer(game, player, task.zoneId);
     case 'offer': {
       const offer = openOpportunities(game).find(o => o.id === task.offerId);
       if (!offer) return refuse({ ap: 0 }, 'The offer no longer stands.');
@@ -1061,8 +1092,10 @@ const survivalGoal = (session: GameSession): TrayGoal | null => {
   const noActions = apOf(game, me(game)) <= 0;
   const advise = (help: Help | undefined, none: string): string =>
     help ? `Best now: ${help.text}.` : noActions ? 'You have no actions left this turn.' : none;
+  const { rival } = nuclearHeat(game);
+  const mark = [worst.type, worst.type === 'nuclear_apocalypse' ? `${game.nuclearReadiness}:${rival}` : '', after <= 0 ? 'last' : ''].join(':');
   const goal = (title: string, text: string, help?: Help, have = 0, need = 1): TrayGoal => ({
-    id: `t${game.turn}:survive:${worst.type}`, span: 'turn', title, text, have, need, dueTurn: game.turn, fromTurn: game.turn,
+    id: `t${game.turn}:survive:${worst.type}`, span: 'turn', title, text, have, need, dueTurn: game.turn, fromTurn: game.turn, mark,
     task: { kind: 'survive', threat: worst.type }, status: 'open',
     ...(help?.zoneId ? { zoneId: help.zoneId } : {}), ...(help?.place ? { place: help.place } : {}),
   });
@@ -1073,16 +1106,15 @@ const survivalGoal = (session: GameSession): TrayGoal | null => {
       const now = Math.floor(legitimacy);
       const outlook = after <= 0 ? `Legitimacy is ${now}%. It reaches 0 when this turn ends, and your government falls.`
         : `Legitimacy is ${now}%, and at 0 your government falls.`;
-      const upkeep = readinessCost(game.nuclearReadiness);
+      const upkeep = nuclearToll(game);
       return goal('Save your government', [
         outlook,
-        upkeep > 0 ? `${READINESS_NAMES[game.nuclearReadiness]} costs you ${upkeep} a turn.` : '',
+        upkeep > 0 ? `${READINESS_NAMES[game.nuclearReadiness]} takes ${upkeep} when this turn ends.` : '',
         advise(help, after > legitimacy ? 'No order raises it now, but it recovers a little by itself. Avoid anything that costs legitimacy.'
           : 'No order you can pay for raises it now. Avoid anything that costs legitimacy.'),
       ].filter(Boolean).join(' '), help, now, Math.max(now + 1, SAFE_LEGITIMACY));
     }
     case 'nuclear_apocalypse': {
-      const { rival } = nuclearHeat(game);
       const help = rival ? bestOf(calmingHelps(session, rival)) : undefined;
       return goal('Step back from nuclear war', `${READINESS_NAMES[game.nuclearReadiness]}${rival ? `, because of ${nameOf(game, rival)}` : ''}. ${
         game.nuclearReadiness === 'defcon1' ? 'Waiting here can end the match for everyone.' : 'One step more and any turn can end the match for everyone.'} ${

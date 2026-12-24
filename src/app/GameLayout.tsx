@@ -5,15 +5,20 @@ import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
 import { OpportunityCards } from '../features/opportunities';
 import { knownLog } from '../features/feedback/knownLog';
+import { TurnVoice, focusInto, stepZone, useShortcuts, zonesOfInterest } from '../features/shortcuts';
+import type { ShortcutSection } from '../features/shortcuts';
+import { NoActionsNote } from '../features/zone/OrderBits';
+import { ACT_STARTS } from '../game/acts';
 import type { GameEvt } from '../game/events';
-import { openOpportunities } from '../game/opportunities';
+import { openOffers } from '../game/opportunities';
+import { apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { claimableZones, threatsTo } from '../game/threats';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { useDragHandle } from '../ui/useDragHandle';
 import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
-import { CommandBar, MoreMenu, OfferBadge, TabBar } from './CommandBar';
+import { CommandBar, MoreMenu, OfferBadge, TabBar, requestEndTurn } from './CommandBar';
 import type { SectionId } from './CommandBar';
 import { endIsNear, onShowZone } from './hud';
 import { MapStage } from './MapStage';
@@ -23,7 +28,7 @@ import { getsDialog } from './moments';
 import { Playback } from './Playback';
 import {
   ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadMatchEnd,
-  preloadDialogs,
+  preloadBattle, preloadCards, preloadDialogs,
 } from './slots';
 import { dispatch, openDossier, openFrontPage, openPanel, useApp } from './store';
 import { TopBar } from './TopBar';
@@ -49,6 +54,8 @@ const SECTION_TITLES: Record<SectionId, string> = {
 const NO_TARGETS: string[] = [];
 const NO_EVENTS: GameEvt[] = [];
 const FOLLOW_MS = 500;
+/** Two turns before the first act that has a card. */
+const CARDS_FROM = ACT_STARTS[2] - 2;
 
 const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -84,7 +91,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const sheetRef = useRef<HTMLElement>(null);
 
   const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
-  const offers = useMemo(() => openOpportunities(game), [game]);
+  const offers = useMemo(() => openOffers(game), [game]);
   const log = useMemo(
     () => knownLog(game.log ?? NO_EVENTS, game.playerFaction, Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller]))),
     [game],
@@ -92,6 +99,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const threats = useMemo(() => threatsTo(game, game.playerFaction), [game]);
 
   useEffect(preloadDialogs, []);
+  const cardsNear = game.turn >= CARDS_FROM;
+  useEffect(() => {
+    if (cardsNear) preloadCards();
+  }, [cardsNear]);
   useEffect(() => {
     if (endIsNear(session)) preloadMatchEnd();
   }, [session]);
@@ -105,6 +116,11 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const tabs = narrow ? NARROW_TABS : DOCK_TABS;
   const tab = tabs.some(t => t.id === dockTab) ? dockTab : 'actions';
   const planning = (compact ? sheet : tab) === 'military';
+
+  const mayFight = planning || game.turn > 1;
+  useEffect(() => {
+    if (mayFight) preloadBattle();
+  }, [mayFight]);
 
   // While targets are marked the planner is what a target opens; any other zone still shows its orders.
   const zoneBar = compact ? !sheet : !selectedZone || !validTargets.includes(selectedZone);
@@ -156,13 +172,35 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     setPlanTarget(zoneId);
   };
 
+  const openByKey = (id: ShortcutSection): void => {
+    if (id !== 'actions' && id !== 'military' && id !== 'log') return openPanel(id);
+    showSection(id);
+    focusInto('.shell__section');
+  };
+
+  useShortcuts({
+    endTurn: () => requestEndTurn(apOf(game, game.playerFaction)),
+    zone: step => {
+      const zoneId = stepZone(zonesOfInterest(game, threats, claimable), selectedZone, step);
+      if (!zoneId) return;
+      goToZone(zoneId);
+      focusInto('.stage__zone-body');
+    },
+    section: openByKey,
+    photo: () => mapRef.current?.openPhoto(),
+    list: () => openPanel('shortcuts'),
+    close: () => {
+      if (sheet) showSection(null);
+      else selectZone(null);
+      focusInto('.living-map');
+    },
+  }, free);
+
   const world = (
     <>
       {(compact || narrow) && <MatchRulesList game={game} />}
       <Dashboard
         session={told.current}
-        threats={threats}
-        offers={offers}
         onRival={openDossier}
         onShowZone={goToZone}
         onOpenOffers={() => showSection('actions')}
@@ -177,6 +215,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       case 'actions':
         return (
           <>
+            <NoActionsNote game={game} dispatch={dispatch} />
             <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
             <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} onShowZone={goToZone} />
@@ -284,6 +323,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         ? <TabBar session={session} offers={offers.length} open={sheet} onOpen={showSection} />
         : <CommandBar session={session} />}
 
+      <TurnVoice session={session} hold={presenting !== null} />
       {presenting && <Playback game={game} what={presenting} controls={playback} />}
       <div className={`shell__toasts${presenting ? ' is-away' : ''}`}>
         {/* A new turn starts clean: what the last orders did is old news by then. */}

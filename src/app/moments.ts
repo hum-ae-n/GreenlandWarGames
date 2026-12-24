@@ -2,6 +2,7 @@ import type {
   CrisisEventState, EnvironmentalEventState, FactionId, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
+import { hasCard } from '../game/acts';
 import { crisisPending } from '../game/commands/crisis';
 import type { BattleReport, GameEvt } from '../game/events';
 import type { GameSession } from '../game/session';
@@ -18,6 +19,9 @@ export interface LeaderLine {
 
 /** What a moment shows. Everything it needs is captured here when it is queued. */
 export type MomentBody =
+  /** A new act, or a pact against whoever leads. Fills the screen before the briefing of that turn. */
+  | { kind: 'act' }
+  | { kind: 'pact' }
   | {
     kind: 'briefing';
     events: GameEvt[];
@@ -39,9 +43,16 @@ export type MomentBody =
 
 export type Moment = { key: string } & MomentBody;
 
+declare module '../types/game' {
+  interface GameState {
+    /** Full-screen cards the player has closed, by their key, so that each is shown once, also after a reload. */
+    cardsSeen?: string[];
+  }
+}
+
 /** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
+  act: -3, pact: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
 };
 
 /** Decisions must be answered; they cannot be dismissed. */
@@ -57,7 +68,20 @@ export const enqueue = (queue: Moment[], added: Moment[]): Moment[] =>
         .sort((a, b) => ORDER[a.moment.kind] - ORDER[b.moment.kind] || a.index - b.index)
         .map(entry => entry.moment);
 
-/** The one dialog that follows a finished turn. Null before the first End Turn and after the match. */
+/** The act or the pact that the last finished turn has brought, unless the player has seen its card. The rules never bring both at once. */
+export const cardOf = (session: GameSession): Moment | null => {
+  const { game } = session;
+  if (game.outcome) return null;
+  const news = lastTurnEvents(session).find((evt): evt is GameEvt<'world'> => evt.kind === 'world' && hasCard(evt.data.eventId));
+  if (!news) return null;
+  const isPact = news.data.eventId === 'pact_formed';
+  const key = `card:${news.data.eventId}:${news.turn}`;
+  // A pact that is over again by the time the match is resumed has nothing left to say.
+  if (game.cardsSeen?.includes(key) || (isPact && !game.pact)) return null;
+  return { key, kind: isPact ? 'pact' : 'act' };
+};
+
+/** The dialog that follows a finished turn. Null before the first End Turn and after the match. */
 export const briefingOf = (session: GameSession, extra: { resumed?: boolean; leaderLine?: LeaderLine } = {}): Moment | null => {
   const { game } = session;
   const turn = lastFinishedTurn(game);

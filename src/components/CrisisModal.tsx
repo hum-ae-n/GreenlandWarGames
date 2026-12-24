@@ -8,6 +8,8 @@ import { FACTIONS } from '../data/factions';
 import { useShake } from '../features/juice';
 import { ZONES } from '../data/zones';
 import { canWait, crisisTurnsLeft, deferralCost, isRisky } from '../game/commands/crisis';
+import { standoffView } from '../game/commands/nuclear';
+import type { StandoffView } from '../game/commands/nuclear';
 import { tensionStep } from '../game/drama';
 import type { Achievement, CrisisChoice } from '../game/drama';
 import type { Dispatch, GameSession } from '../game/session';
@@ -232,6 +234,8 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
 
 export interface NuclearModalProps {
   prompt: { level: NuclearReadinessLevel; cause: string };
+  /** Lets the card show the turn of the standoff, every price and every chance. */
+  session?: GameSession;
   dispatch: Dispatch;
   onClose: () => void;
 }
@@ -252,7 +256,32 @@ const LEVEL_TEXT: Record<NuclearReadinessLevel, string> = {
   defcon1: 'Strategic forces are at maximum readiness. One mistake is enough.',
 };
 
-export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, onClose }) => {
+/** One light for each turn a standoff can last. */
+const StandoffClock: React.FC<{ view: StandoffView }> = ({ view }) => (
+  <p className={`standoff-clock ${view.last ? 'standoff-clock-last' : ''}`}>
+    <span className="standoff-lights" aria-hidden="true">
+      {Array.from({ length: view.maxTurns }, (_, i) => <i key={i} className={i < view.turn ? 'standoff-lit' : ''} />)}
+    </span>
+    <span>
+      <strong>You and {view.rivalName}</strong>, turn {view.turn} of {view.maxTurns}. {view.last ? 'It ends when this turn ends.' : 'It gets dearer every turn.'}
+    </span>
+  </p>
+);
+
+const Row: React.FC<{ label: string; chips: Chip[] }> = ({ label, chips }) => (
+  <span className="crisis-effects"><span className="crisis-effects-label">{label}</span><Chips chips={chips} /></span>
+);
+
+const pay = (price: { influence: number; legitimacy: number }, sign: 1 | -1): Chip[] =>
+  [...chip(sign * price.influence, 'influence'), ...chip(sign * price.legitimacy, 'legitimacy')];
+
+const holdWords = (view: StandoffView | null): string =>
+  !view ? 'They may step back first. Staying here costs more legitimacy every turn.'
+    : `${view.hold.blink}% chance that ${view.rivalName} steps back first when this turn ends.`;
+
+export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dispatch, onClose }) => {
+  // As it was when the card opened. The answer ends the standoff while the card still shows its result.
+  const [view] = useState(() => (session ? standoffView(session.game) : null));
   const { ref, shake } = useShake();
   useEffect(() => shake('heavy'), [shake]);
 
@@ -274,8 +303,8 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, on
     }
     const outcome = result.events.find(evt => evt.kind === 'nuclear' && evt.scope === 'you') ?? result.events[0];
     setAnswer({
-      tone: 'plain',
-      stamp: choice === 'maintain' ? 'Holding' : 'Their answer',
+      tone: choice === 'maintain' ? 'plain' : 'good',
+      stamp: choice === 'maintain' ? 'Holding' : 'It is over',
       title: outcome?.title ?? 'Your order has gone out',
       details: outcome?.text ? [outcome.text] : [],
     });
@@ -303,15 +332,22 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, dispatch, on
         </div>
       ) : (
         <div className="crisis-body">
+          {view && <StandoffClock view={view} />}
           <p className="crisis-cause"><strong>Why now:</strong> {prompt.cause.replace(/\.$/, '')}.</p>
           <div className="crisis-choices">
             <button type="button" className="crisis-choice crisis-choice-calm" onClick={() => decide('deescalate')}>
-              <strong>Open a back channel</strong>
-              <span className="crisis-choice-text">Try to lower tension with your most dangerous rival. It can fail.</span>
+              <span className="crisis-choice-head"><strong>Step back</strong><span className="crisis-odds crisis-odds-sure">Always works</span></span>
+              <span className="crisis-choice-text">Both sides stand down now, tension falls and the hotline stays open for a while.</span>
+              {view && <Row label="It costs" chips={pay(view.stepBack, -1)} />}
             </button>
             <button type="button" className="crisis-choice" onClick={() => decide('maintain')}>
-              <strong>Hold this level</strong>
-              <span className="crisis-choice-text">Do not blink, do not escalate. Staying here costs legitimacy.</span>
+              <span className="crisis-choice-head">
+                <strong>Hold for a turn</strong>
+                {view && view.hold.war > 0 && <span className="crisis-odds standoff-war">{view.hold.war}% nuclear war</span>}
+              </span>
+              <span className="crisis-choice-text">{holdWords(view)}</span>
+              {view && <Row label="If they do" chips={pay(view.hold.prize, 1)} />}
+              {view && <Row label={view.last ? 'If not, the Arctic Council ends it' : 'If not, it goes on'} chips={pay(view.hold.price, -1)} />}
             </button>
             <button type="button" className="crisis-choice crisis-choice-strike" onClick={() => setArming(true)}>
               <strong>First strike</strong>

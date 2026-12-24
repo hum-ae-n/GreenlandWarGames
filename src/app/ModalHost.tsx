@@ -12,8 +12,8 @@ import { EndTurnPrompt, LeavePrompt } from './prompts';
 import { isDecision, pendingDecisions } from './moments';
 import type { Moment } from './moments';
 import {
-  AchievementPopup, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
-  NuclearModal, ObjectivesPanel, ProjectDone, ReputationPanel, RivalDossier, SavePanel, SettingsPanel, TechPanel,
+  ActCard, AchievementPopup, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
   TurnBriefing, Tutorial, replayGuide,
 } from './slots';
 import {
@@ -122,13 +122,17 @@ const PANELS: Record<PanelId, PanelSpec> = {
     ),
   },
   rules: { label: 'Rules of this match', width: 560, render: inMatch(({ game }) => <MatchRulesPanel game={game} />) },
+  shortcuts: { label: 'Keyboard shortcuts', width: 560, render: () => <ShortcutList onClose={closePanel} /> },
   leave: { label: 'Leave match', width: 440, render: () => <LeavePrompt /> },
   dossier: { label: 'Rival powers', width: 980, render: inMatch(session => <DossierPanel session={session} />) },
   news: { label: 'Front page', width: 860, render: inMatch(session => <NewsPanel session={session} />) },
   endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />), leavesAtOnce: true },
 };
 
-const MOMENT_LABELS: Record<Moment['kind'], string> = {
+/** Everything that stands in a dialog. An act or a pact brings a screen of its own. */
+type Framed = Exclude<Moment, { kind: 'act' | 'pact' }>;
+
+const MOMENT_LABELS: Record<Framed['kind'], string> = {
   briefing: 'Turn briefing',
   nuclear: 'Nuclear decision',
   crisis: 'Crisis',
@@ -140,7 +144,7 @@ const MOMENT_LABELS: Record<Moment['kind'], string> = {
   leader: 'Message from a leader',
 };
 
-const renderMoment = (moment: Moment, session: GameSession): ReactNode => {
+const renderMoment = (moment: Framed, session: GameSession): ReactNode => {
   switch (moment.kind) {
     case 'briefing':
       return (
@@ -157,7 +161,7 @@ const renderMoment = (moment: Moment, session: GameSession): ReactNode => {
         />
       );
     case 'nuclear':
-      return <NuclearModal prompt={moment.prompt} dispatch={dispatch} onClose={closeMoment} />;
+      return <NuclearModal prompt={moment.prompt} session={session} dispatch={dispatch} onClose={closeMoment} />;
     case 'crisis':
       return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} />;
     case 'battle':
@@ -197,6 +201,10 @@ export const ModalHost: React.FC = () => {
   const loading = <p className="dlg__loading">Loading…</p>;
 
   if (moment && session) {
+    if (moment.kind === 'act' || moment.kind === 'pact') {
+      const Show = moment.kind === 'act' ? ActCard : PactCard;
+      return <Suspense fallback={null}><Show key={moment.key} session={session} onDone={closeMoment} /></Suspense>;
+    }
     // Once answered, a decision only shows its result and closes like anything else.
     const open = isDecision(moment) && pendingDecisions(session).some(m => m.key === moment.key);
     return (

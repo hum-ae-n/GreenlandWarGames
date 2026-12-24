@@ -67,6 +67,7 @@
 .gp-pay-last:not(:disabled) { box-shadow: 0 0 22px color-mix(in srgb, var(--warn) 40%, transparent); }
 .gp-pay:disabled { cursor: not-allowed; background: transparent; border: 1px dashed var(--line); }
 .gp-pay:disabled .gp-pay-label { color: var(--text-dim); }
+.gp-free { font-weight: 600; color: var(--good); }
 .gp-reason { display: flex; align-items: center; gap: 6px; color: var(--warn); }
 .gp-reason svg { flex: none; }
 

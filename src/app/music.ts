@@ -1,6 +1,6 @@
 import type { FactionId, GameState, TensionLevel } from '../types/game';
 import { getChiptuneEngine } from '../audio/ChiptuneEngine';
-import type { Voice } from '../audio/ChiptuneEngine';
+import type { Intensity, Voice } from '../audio/ChiptuneEngine';
 
 const ORDER: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
 
@@ -25,6 +25,7 @@ export const worstTension = (game: GameState): TensionLevel =>
 export const menuMusic = (): void =>
   safely(() => {
     const engine = getChiptuneEngine();
+    engine.setIntensity(0);
     engine.setMood('menu');
     engine.start();
   });
@@ -77,10 +78,16 @@ export const stampSound = (won: boolean): void =>
     ]);
   });
 
-export const followTension = (game: GameState): void =>
+/**
+ * The match song follows the game: its mood and tempo from the worst tension, and its layers of strength from `level`.
+ * The caller works the level out with audio/intensity.ts, which reads the rules, and this file is part of the title.
+ */
+export const followTension = (game: GameState, level: Intensity): void =>
   safely(() => {
     const worst = worstTension(game);
-    getChiptuneEngine().setMood(
+    const engine = getChiptuneEngine();
+    engine.setMood(
       worst === 'conflict' ? 'combat' : worst === 'crisis' ? 'crisis' : worst === 'confrontation' ? 'tense' : 'peaceful',
     );
+    engine.setIntensity(level);
   });

@@ -6,6 +6,8 @@ import { drawIntentMark, drawPrizeClock, drawProjectMark, drawSupportPlate } fro
 import type { Scene, UnitGroup, ZoneView } from './scene';
 import { drawSprite } from './sprites';
 import type { ResourceKey } from './sprites';
+import { SHOW_ALL } from './types';
+import type { Shown } from './types';
 import { TAU, clamp, mix } from './util';
 import type { Vec } from './util';
 
@@ -134,19 +136,10 @@ const drawBadge = (ctx: CanvasRenderingContext2D, name: 'storm' | 'strike', colo
 /** Zones on a small map have no room for more than a name, a unit and the garrison. */
 const ICON_FROM = 58;
 
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean, courted: boolean): void => {
-  const { zone } = v;
+/** Shrinks until the longest line fits the hex at that height. */
+const drawName = (ctx: CanvasRenderingContext2D, { zone, owner }: ZoneView, at: Vec, r: number): void => {
   const low = r < 50;
-  const high = r > 105;
   const names = NAMES[zone.id];
-
-  // The clock of a contested objective takes the place of the chokepoint sign.
-  if (zone.type === 'chokepoint' && !prize) drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
-  // Upper corners: weather on the right, an announced attack on the left.
-  if (v.blocked) drawBadge(ctx, 'storm', '#cfe6f2', at.x + r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
-  if (attacked) drawBadge(ctx, 'strike', '#ff564a', at.x - r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
-
-  // Name: shrinks until the longest line fits the hex at that height.
   const lines = low ? [names?.short ?? splitName(zone.name)[0]] : (names?.lines ?? splitName(zone.name));
   let size = low ? clamp(r * 0.29, 8.5, 11) : clamp(r * 0.158, 9.5, 19);
   const room = r * (low ? 1.66 : 1.46);
@@ -159,8 +152,27 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number
   const mid = at.y - r * (low ? 0.38 : 0.44);
   lines.forEach((l, i) => {
     const y = mid + (i - (lines.length - 1) / 2) * size * 1.12;
-    outlined(ctx, l, at.x, y, v.owner ? '#ffffff' : '#e3f3fb', Math.max(2.5, size * 0.28));
+    outlined(ctx, l, at.x, y, owner ? '#ffffff' : '#e3f3fb', Math.max(2.5, size * 0.28));
   });
+};
+
+/** What stands on the upper rim of a zone. */
+const drawBadges = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, attacked: boolean, prize: boolean): void => {
+  // The clock of a contested objective takes the place of the chokepoint sign.
+  if (v.zone.type === 'chokepoint' && !prize) drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
+  // Upper corners: weather on the right, an announced attack on the left.
+  if (v.blocked) drawBadge(ctx, 'storm', '#cfe6f2', at.x + r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
+  if (attacked) drawBadge(ctx, 'strike', '#ff564a', at.x - r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
+};
+
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean, courted: boolean, show: Shown): void => {
+  const { zone } = v;
+  const low = r < 50;
+  const high = r > 105;
+
+  if (show.marks) drawBadges(ctx, v, at, r, attacked, prize);
+  if (show.names) drawName(ctx, v, at, r);
+  if (!show.marks) return;
 
   // Units. In the fog there is nothing to see, and nothing to say so on every zone.
   const groups = v.groups;
@@ -211,7 +223,7 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number
 };
 
 /** Names, units and icons, in screen pixels so that they stay crisp and readable at every zoom. */
-export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, marks: MarkState): void => {
+export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, marks: MarkState, show: Shown = SHOW_ALL): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -224,7 +236,7 @@ export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
       v.geo.id === marks.hovered || v.geo.id === marks.selected,
       marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'),
       marks.flashpoints.some(m => m.zoneId === v.geo.id),
-      marks.supports.some(m => m.zoneId === v.geo.id));
+      marks.supports.some(m => m.zoneId === v.geo.id), show);
   });
   drawObjectives(ctx, scene, cam, r, marks);
 };

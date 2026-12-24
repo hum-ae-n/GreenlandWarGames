@@ -14,6 +14,8 @@ export interface Settings {
   confirmEndTurn: boolean;
   /** The scene before a new match. 'auto': in full once, then the short cut. */
   intro: 'auto' | 'full' | 'off';
+  /** Single keys for End turn, zones and sections. See features/shortcuts. */
+  shortcuts: boolean;
 }
 
 const KEY = 'arctic_dominion_settings';
@@ -28,6 +30,7 @@ const defaults = (): Settings => ({
   muted: false,
   confirmEndTurn: true,
   intro: 'auto',
+  shortcuts: true,
 });
 
 const load = (): Settings => {

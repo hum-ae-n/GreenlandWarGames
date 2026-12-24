@@ -53,15 +53,10 @@ const loadSave = async file => {
 };
 
 /** Ends a turn where no film can play and expects the briefing all the same. */
-const noFilm = async (name, use3D) => {
-  const { browser, page, problems } = await open({ width, height, instant: !use3D });
+const noFilm = async name => {
+  const { browser, page, problems } = await open({ width, height, instant: true });
   await start(page, 'usa');
   await clearDialogs(page, problems);
-  if (use3D) {
-    await page.getByRole('button', { name: '3D', exact: true }).click();
-    await page.locator('.shell canvas').first().waitFor();
-    await page.waitForTimeout(4000);
-  }
   await pressEndTurn(page);
   await page.locator('.briefing__continue').waitFor({ timeout: 15000 }).catch(() => undefined);
   say(await page.locator('.briefing__continue').count() === 1, `${name}: the briefing comes without the film`);
@@ -76,8 +71,7 @@ const noFilm = async (name, use3D) => {
 };
 
 (async () => {
-  await noFilm('instant speed', false);
-  await noFilm('3D view', true);
+  await noFilm('instant speed');
   if (saves) for (const file of fs.readdirSync(saves).filter(f => /^save-.*\.json$/.test(f))) await loadSave(file);
   process.exit(bad ? 1 : 0);
 })();

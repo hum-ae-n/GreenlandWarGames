@@ -18,9 +18,9 @@ const clamp = (value: number, max: number): number => Math.max(EDGE, Math.min(va
 
 const centre = ({ left, top, width, height }: Box): [number, number] => [left + width / 2, top + height / 2];
 
-/** The free spot with the least in its way. `avoid` lists controls that should stay in reach as well. */
+/** The free spot with the least in its way. `avoid` lists controls that should stay in reach as well, and `never` what must not be covered. */
 export const placeCard = (
-  card: { width: number; height: number }, view: { width: number; height: number }, target: Box | null, avoid: Box[],
+  card: { width: number; height: number }, view: { width: number; height: number }, target: Box | null, avoid: Box[], never: Box[] = [],
 ): Box => {
   const right = view.width - card.width - EDGE;
   const bottom = view.height - card.height - EDGE;
@@ -41,6 +41,7 @@ export const placeCard = (
     const box = { left: clamp(x, right), top: clamp(y, bottom), width: card.width, height: card.height };
     const [cx, cy] = centre(box);
     const cost = (target ? overlap(box, target) * 1000 : 0)
+      + never.reduce((sum, other) => sum + overlap(box, other), 0) * 3000
       + avoid.reduce((sum, other) => sum + overlap(box, other), 0) * 20
       + Math.hypot(cx - aimX, cy - aimY);
     if (!best || cost < best.cost) best = { box, cost };

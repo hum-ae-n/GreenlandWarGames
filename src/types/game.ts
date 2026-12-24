@@ -28,7 +28,6 @@ export interface Faction {
   resources: Resources;
   isPlayable: boolean;
   description: string;
-  specialMechanic: string;
   controlledZones: string[];    // Zone IDs
   victoryPoints: number;
 }

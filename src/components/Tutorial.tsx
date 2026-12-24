@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { RULES } from '../game/rules';
 import { DIFFICULTIES } from '../game/difficulty';
 import { VICTORY_GOALS } from '../game/victory';
+import { ACTS, ACT_STARTS, PACT } from '../game/acts';
+import { SUPPORT } from '../game/support';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import './Tutorial.css';
@@ -77,6 +79,26 @@ const STEPS: Step[] = [
     ],
   },
   {
+    title: 'Won by vote',
+    icon: 'flag',
+    text: 'A great power that is behind can campaign for a zone of one that is ahead. It takes several turns, and everybody can see it on the map.',
+    points: [
+      [`At ${SUPPORT.needed} support`, 'the people vote, and the zone changes hands without a fight.'],
+      ['An answer', `from the holder takes ${SUPPORT.answer} support away and stops the campaign for a turn. The main screen says how many it takes.`],
+      ['Homelands', 'never vote to leave, and neither do the zones of smaller powers.'],
+    ],
+  },
+  {
+    title: 'Three acts',
+    icon: 'clock',
+    text: 'A match changes its rules twice, for you and your rivals alike.',
+    points: [
+      [ACTS[2].label, `from turn ${ACT_STARTS[2]}. ${ACTS[2].rule}`],
+      [ACTS[3].label, `from turn ${ACT_STARTS[3]}. ${ACTS[3].rule}`],
+      ['A pact', `can form against whoever is far ahead. Each campaign order of its members then wins ${PACT.bonus} more support. If it is aimed at you, look for a way out under Actions.`],
+    ],
+  },
+  {
     title: 'Grand projects',
     icon: 'project',
     text: `Two of them open on turns ${waves}. Everybody can build, but only the first power to pay every stage owns the project.`,
@@ -119,6 +141,7 @@ const STEPS: Step[] = [
     points: [
       ['A crisis', 'asks for a decision. Every answer shows its odds and its price.'],
       ['You can wait', `with most of them. That costs ${crises.deferCost} influence, and more each time.`],
+      ['A nuclear standoff', `lasts ${RULES.nuclear.maxTurns} turns at most. You can always step back, for a price that is shown.`],
     ],
   },
   {
@@ -129,6 +152,7 @@ const STEPS: Step[] = [
       ['Click, tap or Space', 'goes to the next move. Hold it to play fast. Escape skips everything.'],
       ['The briefing', 'shows what changed, where you rank and what to watch out for next.'],
       ['The Log', 'keeps every turn and its front page.'],
+      ['On a keyboard', 'press ? to see every shortcut.'],
     ],
   },
   {

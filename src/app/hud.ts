@@ -1,11 +1,12 @@
 import type { FactionId, GameState, NuclearReadinessLevel, TensionLevel } from '../types/game';
 import { FACTIONS } from '../data/factions';
+import { actOf } from '../game/acts';
 import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
-import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
+import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../game/victory';
 import type { GoalProgress } from '../game/victory';
 
 const ALARM = 75;
@@ -78,6 +79,50 @@ export const relationsOf = (game: GameState): RelationView[] =>
 export const rivalsOf = (game: GameState): RelationView[] => {
   const all = relationsOf(game);
   return MAJOR_POWERS.flatMap(id => all.filter(r => r.faction === id));
+};
+
+export interface PowerRow {
+  faction: FactionId;
+  /** 1 for the leader. */
+  place: number;
+  points: number;
+  zones: number;
+  /** Points won or lost in the last turn. Null before there is a turn to compare with. */
+  trend: number | null;
+}
+
+/** The four powers that can win, leader first. */
+export const powerTable = (game: GameState): PowerRow[] => {
+  const before = game.turnHistory?.[game.turnHistory.length - 2]?.points;
+  return standings(game).map(({ faction, points, zones }, i) => ({
+    faction, place: i + 1, points: Math.round(points), zones,
+    trend: before?.[faction] === undefined ? null : Math.round(points - before[faction]!),
+  }));
+};
+
+const ACT_NAMES = { 1: 'Act I', 2: 'Act II', 3: 'Act III' } as const;
+
+/** "Act II" */
+export const actName = (turn: number): string => ACT_NAMES[actOf(turn)];
+
+export interface PactLine {
+  text: string;
+  full: string;
+  onYou: boolean;
+}
+
+const together = (names: string[]): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** "Pact against you: China and EU". Null while there is none. */
+export const pactLine = (game: GameState): PactLine | null => {
+  const { pact, playerFaction: me } = game;
+  if (!pact || pact.members.length === 0) return null;
+  const name = (id: FactionId): string => (id === me ? 'you' : FACTIONS[id].shortName);
+  const members = [...pact.members].sort((a, b) => Number(b === me) - Number(a === me));
+  const onYou = pact.against === me;
+  const text = `Pact against ${name(pact.against)}: ${together(members.map(name))}`;
+  return { text, onYou, full: `${text}. They work together against the leader.` };
 };
 
 /** Why a goal cannot be counted yet, such as "Counts from turn 8". */

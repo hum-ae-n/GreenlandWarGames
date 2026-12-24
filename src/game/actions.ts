@@ -1,15 +1,21 @@
-import type { ActionCategory, FactionId, GameState, Resources } from '../types/game';
+import type { ActionCategory, FactionId, GameState, MapZone, Resources } from '../types/game';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { banned } from './modifiers';
 import { chance } from './rng';
-import { treatyOdds } from './reputation';
+import { diplomacyPrice, orderTension, treatyOdds } from './reputation';
 import { markUsed, onceKey, pay, RULES, wasUsed } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
-import { updateTension } from './state';
 import {
-  addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, mergeDelta,
+  inForceUntil, noteSignature, readyOn, SIGNATURE_NUMBERS, SIGNATURES, extraReach,
+} from './signatures';
+import { campaignsAgainst, easeCampaigns, openCampaigns, SUPPORT } from './support';
+import { updateTension } from './state';
+import { ridesAlong } from './operations';
+import { neighborsOf } from './adjacency';
+import {
+  addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
   refuse, relationOf, sentence, shortName, signed,
 } from './commands/effects';
 import { factionIntel } from './commands/intel';
@@ -27,7 +33,11 @@ export interface PolicyAction {
   /** The order needs one of the actor's own zones. */
   needsOwnZone?: boolean;
   minLegitimacy?: number;
-  /** One line that says what it does, with the numbers. */
+  /** Only this power may give the order. */
+  only?: FactionId;
+  /** Its tension counts as that of a military order. */
+  military?: boolean;
+  /** One line that says what it does, with the usual numbers. describePolicy has the numbers of one power. */
   description: string;
 }
 
@@ -43,75 +53,145 @@ const EXPOSURE_CHANCE = 35;
 const BASE_GARRISON = 6;
 const GARRISON_CAP = 30;
 
-/** Tension changes, on the 0 to 100 scale the player reads. */
-const step = (change: number): string => signed(tensionStep(change));
+/** What military orders add to readiness, and what a show of force takes from the rival. */
+export const READINESS_GAIN = { naval_patrol: 6, military_exercise: 10, base_expansion: 15 } as const;
+export const SHOW_OF_FORCE_LOSS = 10;
 
-export const GAME_ACTIONS: PolicyAction[] = [
+/** A tension change, on the 0 to 100 scale the player reads. */
+type Step = (change: number) => string;
+
+const usual: Step = change => signed(tensionStep(change));
+
+const { carrier, convoy, loan, standard } = SIGNATURE_NUMBERS;
+
+/** An order as it is written down here. `text` gets the tension from outside, because it depends on who gives the order. */
+type PolicyDraft = Omit<PolicyAction, 'description'> & { text: (step: Step) => string };
+
+const DRAFTS: PolicyDraft[] = [
   {
     id: 'propose_treaty', name: 'Propose treaty', category: 'diplomatic',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 50,
-    description: `If signed: ${step(TREATY_TENSION)} tension and a treaty on record. If refused, you keep the influence.`,
+    text: step => `If signed: ${step(TREATY_TENSION)} tension and a treaty on record. If refused, you keep the influence.`,
   },
   {
     id: 'arctic_council_motion', name: 'Arctic Council motion', category: 'diplomatic',
     cost: { ip: 25 }, needsTarget: true, minLegitimacy: 60,
-    description: `Settle a question in the open: +${STANDING.arctic_council_motion} legitimacy and ${step(COUNCIL_TENSION)} tension.`,
+    text: step => `Settle a question in the open: +${STANDING.arctic_council_motion} legitimacy and ${step(COUNCIL_TENSION)} tension.`,
   },
   {
     id: 'diplomatic_protest', name: 'Diplomatic protest', category: 'diplomatic',
     cost: { ip: 10 }, needsTarget: true,
-    description: `They lose 5 legitimacy, you gain ${STANDING.diplomatic_protest}. ${step(5)} tension.`,
+    text: step => `They lose 5 legitimacy, you gain ${STANDING.diplomatic_protest}. ${step(5)} tension.`,
   },
   {
     id: 'resource_extraction', name: 'Develop oil and gas field', category: 'economic',
     cost: { eo: 40, ip: 5 }, needsOwnZone: true,
-    description: 'Up to +2 oil and +2 gas in your zone for good. -2 legitimacy.',
+    text: () => 'Up to +2 oil and +2 gas in your zone for good. -2 legitimacy.',
   },
   {
     id: 'shipping_investment', name: 'Build port facilities', category: 'economic',
     cost: { eo: 30 },
-    description: `Pays ${PORT.perTurn} economy a turn for ${PORT.turns} turns. At most ${PORT.limit} at once.`,
+    text: () => `Pays ${PORT.perTurn} economy a turn for ${PORT.turns} turns. At most ${PORT.limit} at once.`,
   },
   {
     id: 'icebreaker_construction', name: 'Build icebreakers', category: 'economic',
     cost: { eo: 50, ip: 10 },
-    description: `+${ICEBREAKER.capacity} icebreakers in ${ICEBREAKER.turns} turns. Each adds 2% to extraction and tolls, up to 20%.`,
+    text: () => `+${ICEBREAKER.capacity} icebreakers in ${ICEBREAKER.turns} turns. Each adds 2% to extraction and tolls, up to 20%.`,
   },
   {
-    id: 'naval_patrol', name: 'Naval patrol', category: 'military',
+    id: 'naval_patrol', name: 'Naval patrol', category: 'military', military: true,
     cost: { eo: 15, ip: 5 }, needsTarget: true,
-    description: `+6 readiness. ${step(8)} tension with the rival you shadow.`,
+    text: step => `+${READINESS_GAIN.naval_patrol} readiness. ${step(8)} tension with the rival you shadow.`,
   },
   {
-    id: 'military_exercise', name: 'Military exercise', category: 'military',
+    id: 'military_exercise', name: 'Military exercise', category: 'military', military: true,
     cost: { eo: 25, ip: 15 }, needsTarget: true, minLegitimacy: 40,
-    description: `+10 readiness and +5 experience for every unit. ${step(15)} tension with the rival it is aimed at.`,
+    text: step => `+${READINESS_GAIN.military_exercise} readiness and +5 experience for every unit. ${step(15)} tension with the rival it is aimed at.`,
   },
   {
     id: 'base_expansion', name: 'Expand base', category: 'military',
     cost: { eo: 60, ip: 20 }, needsOwnZone: true,
-    description: `+${BASE_GARRISON} garrison in your zone and +15 readiness.`,
+    text: () => `+${BASE_GARRISON} garrison in your zone and +${READINESS_GAIN.base_expansion} readiness.`,
   },
   {
-    id: 'show_of_force', name: 'Show of force', category: 'military',
+    id: 'show_of_force', name: 'Show of force', category: 'military', military: true,
     cost: { eo: 20, ip: 25 }, needsTarget: true,
-    description: `They lose 15 influence and 10 readiness. ${step(25)} tension and -5 legitimacy for you.`,
+    text: step => `They lose 15 influence and ${SHOW_OF_FORCE_LOSS} readiness. ${step(25)} tension and -5 legitimacy for you.`,
   },
   {
     id: 'intelligence_gathering', name: 'Intelligence operation', category: 'covert',
     cost: { ip: 20 }, needsTarget: true,
-    description: 'Reveals their resources, forces, enemies and likely next step.',
+    text: () => 'Reveals their resources, forces, enemies and likely next step.',
   },
   {
     id: 'influence_campaign', name: 'Influence campaign', category: 'covert',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 30,
-    description: `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
+    text: step => `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
+  },
+  // One order that only one power has. Names and numbers are in signatures.ts.
+  {
+    id: 'carrier_group', name: SIGNATURES.usa!.orderName, category: 'military', only: 'usa', cost: carrier.cost,
+    text: () => `Your ships and aircraft reach ${carrier.reach} zone further, this turn and next. +${carrier.readiness} readiness.`,
+  },
+  {
+    id: 'ice_convoy', name: SIGNATURES.russia!.orderName, category: 'military', only: 'russia', cost: convoy.cost,
+    text: () => `Every campaign against you loses ${convoy.support} support. +${convoy.garrison} garrison in each zone with a campaign or a hostile unit near.`,
+  },
+  {
+    id: 'silk_loan', name: SIGNATURES.china!.orderName, category: 'economic', only: 'china', cost: loan.cost,
+    text: () => `+${loan.influence} influence, and +${loan.support} support in each of your running campaigns.`,
+  },
+  {
+    id: 'green_standard', name: SIGNATURES.eu!.orderName, category: 'diplomatic', only: 'eu', cost: standard.cost,
+    text: () => `The other great powers earn ${standard.cut}% less from zones for ${standard.turns} turns. +${standard.legitimacy} legitimacy.`,
   },
 ];
 
+const textOf = new Map(DRAFTS.map(({ id, text }) => [id, text]));
+
+export const GAME_ACTIONS: PolicyAction[] = DRAFTS.map(({ text, ...action }) => ({ ...action, description: text(usual) }));
+
+/** The same line as `description`, with the tension this power would really cause. */
+export const describePolicy = (state: GameState, actor: FactionId, action: PolicyAction): string =>
+  textOf.get(action.id)?.(change => signed(tensionStep(orderTension(state, actor, change, action.military)))) ?? action.description;
+
+/** What this power can order, its own special order first in its category. */
+export const policiesOf = (faction: FactionId): PolicyAction[] => {
+  const open = GAME_ACTIONS.filter(action => !action.only || action.only === faction);
+  return [...open.filter(action => action.only), ...open.filter(action => !action.only)];
+};
+
 export const policyById = (actionId: string): PolicyAction | undefined => GAME_ACTIONS.find(a => a.id === actionId);
 
-export const policyCost = (action: PolicyAction): ActionCost => ({ ap: RULES.policyAp, ...action.cost });
+/** The price of a policy. With a state and a power it is what that power pays: a name for diplomacy makes talks cheaper. */
+export const policyCost = (action: PolicyAction, state?: GameState, actor?: FactionId): ActionCost => {
+  const cost: ActionCost = { ap: RULES.policyAp, ...action.cost };
+  if (state && actor && cost.ip && action.category === 'diplomatic' && !action.only)
+    cost.ip = Math.round(cost.ip * (1 + diplomacyPrice(state, actor) / 100));
+  return cost;
+};
+
+/** Zones of this power with a campaign against it, or with a unit of a hostile power in or next to them. */
+const zonesInDanger = (state: GameState, actor: FactionId): MapZone[] => {
+  const asked = new Set(campaignsAgainst(state, actor).map(c => c.zoneId));
+  return Object.values(state.zones).filter(zone => zone.controller === actor && (asked.has(zone.id)
+    || state.militaryUnits.some(u => u.owner !== actor && u.status !== 'destroyed'
+      && (u.location === zone.id || neighborsOf(zone.id).includes(u.location)) && isHostile(relationOf(state, actor, u.owner)))));
+};
+
+/** Why a power's own order makes no sense or is not ready now, or null. */
+const signatureProblem = (state: GameState, actor: FactionId, action: PolicyAction): string | null => {
+  if (!action.only) return null;
+  if (action.only !== actor) return `Only ${shortName(state, action.only)} can give this order.`;
+  const ready = readyOn(state, actor);
+  if (state.turn < ready) return `Ready again on turn ${ready}.`;
+  if (action.id === 'ice_convoy' && zonesInDanger(state, actor).length === 0)
+    return 'No campaign and no hostile unit is near your zones now.';
+  if (action.id === 'silk_loan' && state.factions[actor].resources.influencePoints >= RULES.influenceCap
+    && !openCampaigns(state).some(c => c.by === actor && c.support < SUPPORT.needed))
+    return 'Your influence is full, and you have no campaign to pay for.';
+  return null;
+};
 
 /** The treaty this pair would sign next, or null when all are signed. */
 export const nextTreaty = (state: GameState, a: FactionId, b: FactionId): string | null => {
@@ -127,10 +207,10 @@ export const checkPolicy = (
 ): CommandPreview => {
   const action = policyById(actionId);
   if (!action) return refuse({ ap: 0 }, 'Unknown policy.');
-  const cost = policyCost(action);
+  const cost = policyCost(action, state, actor);
   const legitimacy = state.factions[actor].resources.legitimacy;
 
-  const rule = banned(state, actor, actionId);
+  const rule = signatureProblem(state, actor, action) ?? banned(state, actor, actionId);
   if (rule) return refuse(cost, rule);
   if (action.minLegitimacy && legitimacy < action.minLegitimacy)
     return refuse(cost, `Needs ${action.minLegitimacy} legitimacy, you have ${Math.floor(legitimacy)}.`);
@@ -165,7 +245,7 @@ export const performPolicy = (
 ): void => {
   const action = policyById(actionId);
   if (!action) return;
-  const cost = policyCost(action);
+  const cost = policyCost(action, state, actor);
   const name = shortName(state, actor);
   const rival = target ? shortName(state, target) : '';
   const importance = actor === state.playerFaction || target === state.playerFaction ? 2 : 1;
@@ -187,7 +267,8 @@ export const performPolicy = (
       data: { actionId, accepted: outcome, delta: mergeDelta(costDelta(paid), gained) },
     });
   };
-  const shift = (change: number): string => {
+  const shift = (usualChange: number): string => {
+    const change = orderTension(state, actor, usualChange, action.military);
     updateTension(state, actor, target!, change);
     return describeTension(state, actor, target!, change);
   };
@@ -238,13 +319,13 @@ export const performPolicy = (
       report(`${name} orders new icebreakers`, `+${ICEBREAKER.capacity} icebreakers in ${ICEBREAKER.turns} turns.`);
       break;
     case 'naval_patrol': {
-      const gained = adjust(state, actor, { militaryReadiness: 6 });
+      const gained = adjust(state, actor, { militaryReadiness: READINESS_GAIN.naval_patrol });
       const effect = shift(8);
       report(`${name} shadows the fleet of ${rival}`, sentence(describeDelta(gained), effect), gained);
       break;
     }
     case 'military_exercise': {
-      const gained = adjust(state, actor, { militaryReadiness: 10 });
+      const gained = adjust(state, actor, { militaryReadiness: READINESS_GAIN.military_exercise });
       state.militaryUnits.forEach(unit => {
         if (unit.owner === actor && unit.status !== 'destroyed') unit.experience = Math.min(100, unit.experience + 5);
       });
@@ -257,13 +338,13 @@ export const performPolicy = (
       const zone = state.zones[zoneId!];
       const added = Math.min(BASE_GARRISON, GARRISON_CAP - garrisonOf(zone, actor));
       addGarrison(zone, actor, added);
-      const gained = adjust(state, actor, { militaryReadiness: 15 });
+      const gained = adjust(state, actor, { militaryReadiness: READINESS_GAIN.base_expansion });
       report(`${name} expands its base in ${zone.name}`,
         sentence(`+${added} garrison, now ${garrisonOf(zone, actor)}`, describeDelta(gained)), gained);
       break;
     }
     case 'show_of_force': {
-      const lost = adjust(state, target!, { influencePoints: -15, militaryReadiness: -10 });
+      const lost = adjust(state, target!, { influencePoints: -15, militaryReadiness: -SHOW_OF_FORCE_LOSS });
       const gained = adjust(state, actor, { legitimacy: -5 });
       const effect = shift(25);
       report(`${name} makes a show of force against ${rival}`,
@@ -293,5 +374,71 @@ export const performPolicy = (
       }
       break;
     }
+    case 'carrier_group': {
+      noteSignature(state, actor, carrier.turns);
+      const reach = extraReach(state, actor);
+      state.militaryUnits.forEach(unit => {
+        if (unit.owner === actor && unit.status !== 'destroyed' && ridesAlong(unit)) unit.extraReach = reach;
+      });
+      const gained = adjust(state, actor, { militaryReadiness: carrier.readiness });
+      report(`${name} sends out a carrier group`,
+        sentence(`Its ships and aircraft reach ${reach} zone further until the end of turn ${state.turn + carrier.turns - 1}`,
+          describeDelta(gained)), gained);
+      break;
+    }
+    case 'ice_convoy': {
+      noteSignature(state, actor, 1);
+      const met = campaignsAgainst(state, actor).map(c => ({ ...c }));
+      const zones = zonesInDanger(state, actor);
+      const grown = zones.filter(zone => garrisonOf(zone, actor) < GARRISON_CAP);
+      grown.forEach(zone => addGarrison(zone, actor, Math.min(convoy.garrison, GARRISON_CAP - garrisonOf(zone, actor))));
+      easeCampaigns(state, actor, convoy.support);
+      report(`${name} sends an ice convoy`, sentence(
+        met.length ? `${met.length === 1 ? 'One campaign loses' : `${met.length} campaigns lose`} up to ${convoy.support} support` : '',
+        grown.length ? `up to +${convoy.garrison} garrison in ${joinList(grown.map(zone => zone.name))}` : ''));
+      met.forEach(before => {
+        const now = openCampaigns(state).find(c => c.zoneId === before.zoneId && c.by === before.by)?.support ?? 0;
+        emit(state, {
+          kind: 'support', actor, target: before.by, zoneId: before.zoneId,
+          importance: [actor, before.by].includes(state.playerFaction) ? 2 : 1,
+          title: `The convoy wins back trust in ${state.zones[before.zoneId].name}`,
+          text: now > 0 ? `Support for ${shortName(state, before.by)} falls from ${Math.round(before.support)} to ${Math.round(now)}.`
+            : `The campaign of ${shortName(state, before.by)} is over.`,
+          data: { status: 'answered', by: before.by, against: actor, support: now, before: before.support },
+        });
+      });
+      break;
+    }
+    case 'silk_loan': {
+      noteSignature(state, actor, 1);
+      const helped = openCampaigns(state).filter(c => c.by === actor && c.support < SUPPORT.needed);
+      const gained = adjust(state, actor, { influencePoints: loan.influence });
+      report(`${name} hands out silk loans`, sentence(describeDelta(gained),
+        helped.length ? `up to +${loan.support} support in ${joinList(helped.map(c => state.zones[c.zoneId].name))}` : ''), gained);
+      helped.forEach(campaign => {
+        const before = campaign.support;
+        campaign.support = Math.min(SUPPORT.needed, before + loan.support);
+        emit(state, {
+          kind: 'support', actor, target: campaign.against, zoneId: campaign.zoneId,
+          importance: [actor, campaign.against].includes(state.playerFaction) ? 2 : 1,
+          title: `Loans win friends in ${state.zones[campaign.zoneId].name}`,
+          text: `Support for ${name} rises from ${Math.round(before)} to ${Math.round(campaign.support)}.`,
+          data: { status: 'grew', by: actor, against: campaign.against, support: campaign.support, before },
+        });
+      });
+      break;
+    }
+    case 'green_standard': {
+      noteSignature(state, actor, standard.turns);
+      const gained = adjust(state, actor, { legitimacy: standard.legitimacy });
+      report(`${name} sets a green standard`, sentence(
+        `The other great powers earn ${standard.cut}% less from zones until the end of turn ${state.turn + standard.turns - 1}`,
+        describeDelta(gained)), gained);
+      break;
+    }
   }
 };
+
+/** The last turn on which an order that lasts still works, or null when it is not in force. */
+export const policyInForce = (state: GameState, actor: FactionId, action: PolicyAction): number | null =>
+  action.only === actor && ['carrier_group', 'green_standard'].includes(action.id) ? inForceUntil(state, actor) : null;

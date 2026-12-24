@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { unitSpec } from '../game/military';
 import type { OperationType, UnitType } from '../game/military';
+import { tensionStep } from '../game/drama';
 import { hasTreaty, homeDefence } from '../game/operations';
 import type { OperationPreview } from '../game/operations';
 import type { ActionCost } from '../game/rules';
@@ -90,7 +91,7 @@ export const breachOf = (
       `Free passage through ${partner}'s zones`,
       ...(helps ? [`${partner}'s help in defending your home`] : []),
       ...(preview.cost.legitimacy ? [`${preview.cost.legitimacy} legitimacy`] : []),
-      ...(anger > 0 ? [`Calm: tension rises by ${anger}`] : []),
+      ...(anger > 0 ? [`Calm: tension rises by ${tensionStep(anger)}`] : []),
       'Trust: new treaties get harder to sign',
     ],
   };

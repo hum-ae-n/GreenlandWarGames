@@ -1,5 +1,7 @@
 // What an offer can do. Every effect is plain data, so the card, the save file and the result all read the same thing.
 import type { FactionId, GameState, MilitaryUnitState, Resources } from '../../types/game';
+import { endPact, joinPact, leavePact, nameInText, PACT } from '../acts';
+import { TREATY_TENSION } from '../actions';
 import { tensionPercent, tensionStep } from '../drama';
 import { emit } from '../events';
 import { garrisonOf, isAlive, setStrength, UNIT_SPECS } from '../military';
@@ -7,7 +9,8 @@ import type { UnitType } from '../military';
 import { applyDecision } from '../reputation';
 import type { DecisionType } from '../reputation';
 import { chance, nextId } from '../rng';
-import { addResources, getTensionBetween, updateTension } from '../state';
+import { RULES } from '../rules';
+import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { callOff, planOf } from '../threats';
 import { addGarrison, deltaParts, joinList, shortName, signed } from './effects';
 import { zoneIntel } from './intel';
@@ -29,10 +32,21 @@ export type OfferEffect =
   | { kind: 'intel'; zoneId: string }
   | { kind: 'standing'; decision: DecisionType; scale: number; text: string }
   | { kind: 'stand_down'; by: FactionId }
+  /** The answer to a treaty that a rival has proposed and paid for. A refusal gives its influence back. */
+  | { kind: 'sign'; with: FactionId; name: string }
+  | { kind: 'decline'; with: FactionId; name: string; refund: number }
+  /** The pact against the leader: one member walks out, it breaks up, or the player joins it. */
+  | { kind: 'leave_pact'; who: FactionId }
+  | { kind: 'end_pact' }
+  | { kind: 'join_pact' }
+  /** The player leaves zones to the people who live there. */
+  | { kind: 'withdraw'; zoneIds: string[] }
   | { kind: 'gamble'; chance: number; win: OfferEffect[]; lose: OfferEffect[] };
 
 const RICHNESS_CAP = 10;
 const GARRISON_CAP = 30;
+/** Garrison of a zone that has just got its own government back. */
+const HOME_GUARD = 8;
 
 const unitById = (state: GameState, id: string): MilitaryUnitState | undefined =>
   state.militaryUnits.find(u => u.id === id && isAlive(u));
@@ -70,7 +84,7 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
     case 'unit':
       return `a new ${UNIT_SPECS[effect.unitType].name} at ${effect.strength}% strength in ${state.zones[effect.zoneId].name}`;
     case 'treaty':
-      return `${shortName(state, effect.with)} signs the ${effect.name}`;
+      return `${shortName(state, effect.with)} signs the ${effect.name} (${RULES.treatyPoints} points)`;
     case 'income':
       return `+${PORT.perTurn} economy a turn for ${effect.turns} turns`;
     case 'intel':
@@ -79,6 +93,19 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
       return effect.text;
     case 'stand_down':
       return `${shortName(state, effect.by)} calls off its attack`;
+    case 'sign':
+      return `${shortName(state, effect.with)} signs the ${effect.name}: ${RULES.treatyPoints} points for each of you, ${signed(tensionStep(TREATY_TENSION))} tension`;
+    case 'decline':
+      return `no treaty, and ${nameInText(state, effect.with)} keeps its ${effect.refund} influence`;
+    case 'leave_pact':
+      return `${shortName(state, effect.who)} leaves the pact${
+        (state.pact?.members.length ?? 0) <= PACT.members ? ', which breaks it' : ''}`;
+    case 'end_pact':
+      return 'the pact breaks up';
+    case 'join_pact':
+      return `you join the pact: +${PACT.bonus} support for each of your campaign orders against ${state.pact ? nameInText(state, state.pact.against) : 'its target'}`;
+    case 'withdraw':
+      return `you hand back ${joinList(effect.zoneIds.map(id => state.zones[id].name))}`;
     case 'gamble':
       return `${effect.chance}% chance: ${describeEffects(state, effect.win)}. If not: ${describeEffects(state, effect.lose)}`;
   }
@@ -92,6 +119,7 @@ export const hurts = (effect: OfferEffect): boolean => {
   switch (effect.kind) {
     case 'gain': return !effect.who && Object.values(effect.delta).some(n => n < 0);
     case 'tension': return effect.change > 0;
+    case 'withdraw': return true;
     case 'gamble': return effect.lose.some(hurts);
     default: return false;
   }
@@ -123,6 +151,20 @@ export const effectProblem = (state: GameState, effect: OfferEffect): string | n
     }
     case 'stand_down':
       return planOf(state, effect.by) ? null : `${shortName(state, effect.by)} has no attack to call off.`;
+    case 'sign':
+      return getTensionBetween(state, me, effect.with)?.treaties.includes(effect.name) ? 'That treaty is already signed.' : null;
+    case 'leave_pact':
+      return state.pact?.against === me && state.pact.members.includes(effect.who) ? null
+        : `${shortName(state, effect.who)} is in no pact against you.`;
+    case 'end_pact':
+      return state.pact?.against === me ? null : 'There is no pact against you.';
+    case 'join_pact':
+      return state.pact && state.pact.against !== me && !state.pact.members.includes(me) ? null : 'There is no pact to join.';
+    case 'withdraw': {
+      const lost = effect.zoneIds.find(id => state.zones[id].controller !== me);
+      if (lost) return `You no longer hold ${state.zones[lost].name}.`;
+      return Object.values(state.zones).some(z => z.controller === me && !effect.zoneIds.includes(z.id)) ? null : 'It is the only land you hold.';
+    }
     case 'gamble':
       return [...effect.win, ...effect.lose].map(e => effectProblem(state, e)).find(p => p !== null) ?? null;
     default:
@@ -136,6 +178,19 @@ const gain = (state: GameState, faction: FactionId, delta: Partial<Resources>): 
   const after = state.factions[faction].resources;
   const real = Object.fromEntries((Object.keys(delta) as (keyof Resources)[]).map(k => [k, after[k] - before[k]]));
   return deltaParts(real).join(', ');
+};
+
+/** Tells everyone that the pact is over. */
+export const announceEnd = (state: GameState): void => {
+  const ended = state.pactEnded;
+  if (!ended) return;
+  ended.told = true;
+  emit(state, {
+    kind: 'world', actor: 'world', importance: 3, target: ended.against,
+    title: `The pact against ${nameInText(state, ended.against)} breaks up`,
+    text: `${ended.why} Campaigns against ${nameInText(state, ended.against)} win no extra support any more.`,
+    data: { eventId: 'pact_broken' },
+  });
 };
 
 /** Mutates. Carries one effect out and says what really changed, which can be less than promised at a limit. */
@@ -208,6 +263,52 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       const plan = planOf(state, effect.by);
       if (plan) callOff(state, plan, `${shortName(state, effect.by)} takes the way out you offered.`);
       return `${shortName(state, effect.by)} calls off its attack`;
+    }
+    case 'sign': {
+      const them = shortName(state, effect.with);
+      getTensionBetween(state, me, effect.with)!.treaties.push(effect.name);
+      updateTension(state, me, effect.with, TREATY_TENSION);
+      const { tensionLevel, tensionValue } = getTensionBetween(state, me, effect.with)!;
+      const now = tensionPercent(tensionLevel, tensionValue);
+      // The player signs, so goals and reputation count it like a treaty of the player's own.
+      emit(state, {
+        kind: 'policy', actor: me, target: effect.with, importance: 2,
+        title: `${shortName(state, me)} and ${them} sign the ${effect.name}`,
+        text: `Tension with ${them} is now ${now} of 100.`,
+        data: { actionId: 'propose_treaty', accepted: true },
+      });
+      return `the ${effect.name} is signed, and tension with ${them} is now ${now} of 100`;
+    }
+    case 'decline':
+      addResources(state, effect.with, { influencePoints: effect.refund });
+      return `no treaty with ${shortName(state, effect.with)}`;
+    case 'leave_pact': {
+      const over = leavePact(state, effect.who);
+      if (over) announceEnd(state);
+      return `${shortName(state, effect.who)} leaves the pact${over ? ', and that is the end of it' : ''}`;
+    }
+    case 'end_pact':
+      endPact(state, 'The influence was worth more to them than the pact.', true);
+      announceEnd(state);
+      return 'the pact breaks up';
+    case 'join_pact':
+      joinPact(state, me);
+      return `you are now in the pact, with +${PACT.bonus} support for each campaign order against its target`;
+    case 'withdraw': {
+      const names = joinList(effect.zoneIds.map(id => state.zones[id].name));
+      effect.zoneIds.forEach(id => {
+        const zone = state.zones[id];
+        setZoneController(state, id, 'denmark');
+        zone.militaryPresence[me] = 0;
+        zone.militaryPresence.denmark = Math.max(HOME_GUARD, zone.militaryPresence.denmark ?? 0);
+        emit(state, {
+          kind: 'capture', actor: 'denmark', target: me, zoneId: id, importance: 2,
+          title: `${zone.name} is its own again`,
+          text: `Your soldiers leave ${zone.name}, and its own people take over. Nobody fired a shot.`,
+          data: { previousOwner: me, peaceful: true },
+        });
+      });
+      return `you hand back ${names}`;
     }
     case 'gamble': {
       const won = chance(state, effect.chance);

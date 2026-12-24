@@ -52,7 +52,19 @@ export interface MapHandle {
   nextBeat(): void;
   /** Runs the film about four times as fast until it is called with false. */
   setFast(fast: boolean): void;
+  /** Opens photo mode. Does nothing while a film plays or a battle's result is still secret. */
+  openPhoto(): void;
 }
+
+/** What photo mode leaves on the map. */
+export interface Shown {
+  /** Names of zones and countries. */
+  names: boolean;
+  /** Emblems, units, resources, garrisons and every sign of the long game. */
+  marks: boolean;
+}
+
+export const SHOW_ALL: Shown = { names: true, marks: true };
 
 export interface ThreatMark {
   zoneId: string;

@@ -51,7 +51,10 @@ const boxOf = (element: Element): Box => {
 };
 
 /** Controls a card should leave free besides the one it points at. */
-const KEEP_FREE = '.topbar, .shell__dock, .shell__left, .tabbar, .cmdbar, .endturn__btn, .stage__zone, .stage__views, [data-guide="goals"]';
+const KEEP_FREE = '.topbar, .shell__dock, .shell__left, .endturn__btn, .living-map__zoom, [data-guide="goals"]';
+
+/** The orders of a zone the player has opened, whether or not the guide asked for that zone. */
+const NEVER_COVER = '.stage__zone, .tabbar, .cmdbar';
 
 interface Spot {
   card: Box;
@@ -83,9 +86,10 @@ const useSpot = (card: GuideCard | null, cardRef: React.RefObject<HTMLElement>):
         Math.min(view.width - 1, Math.max(0, target.left + target.width / 2)), Math.min(view.height - 1, Math.max(0, target.top + target.height / 2)));
       const reachable = !element || !at || element.contains(at) || own.contains(at);
       const busy = !!document.querySelector('.dlg') || !reachable;
-      const avoid = [...document.querySelectorAll(KEEP_FREE)].filter(e => e !== element && !element?.contains(e) && isShown(e)).map(boxOf);
+      const around = (selector: string): Box[] =>
+        [...document.querySelectorAll(selector)].filter(e => e !== element && !element?.contains(e) && isShown(e)).map(boxOf);
       const next: Spot = {
-        card: placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target, avoid),
+        card: placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target, around(KEEP_FREE), around(NEVER_COVER)),
         ring: isMap ? null : whole, busy,
       };
       setSpot(last => (JSON.stringify(last) === JSON.stringify(next) ? last : next));

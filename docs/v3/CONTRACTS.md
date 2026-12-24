@@ -845,7 +845,7 @@ export const useShake: () => { ref: RefObject<HTMLDivElement>; shake(strength: '
 
 ```ts
 // src/app/store.ts
-/** Resolves true when a film was shown, false when it was left out (3D, instant speed, nothing to show). */
+/** Resolves true when a film was shown, false when it was left out (instant speed, nothing to show). */
 export type Presenter = (events: GameEvt[], what: Presentation) => Promise<boolean>;
 /** Both put an open briefing aside and bring it back when they close. */
 export const openFrontPage: (turn: number) => void;
@@ -1487,3 +1487,28 @@ Ordinary entries of `GAME_ACTIONS` with one more optional field, `only: FactionI
 ### Loading limits
 
 `acts.ts` may import types and `rules.ts` only. `signatures.ts` may import types only, because New Game reads it. The guard is `tests/title/imports.test.ts`.
+
+### As built (round 5)
+
+Everything above holds, with these changes and additions.
+
+**Cards.** `hasCard(eventId)` in `acts.ts` says which world events open a full-screen card: `act_2`, `act_3` and `pact_formed`. The card replaces the line in the turn film and the entry in the briefing. The queue in `src/app/moments.ts` has the kinds `act` and `pact`, both before the briefing. Closing one writes its key to `GameState.cardsSeen`, so it is not shown again after a reload. A new match that is not guided starts with the card of Act I. The cards are drawn by `ModalHost` outside `Dialog`.
+
+**Campaigns** (`support.ts`). `voteOutlook(state, campaign)` tells how many answers end a campaign, and whether they still can. `gainOf` adds the bonus of an underdog and of a pact to each order; forecasts and order texts use it too. Support stops at `SUPPORT.before` until the vote can come. `turnedDown` keeps a beaten campaign away for `SUPPORT.rest` turns.
+
+**Standoffs** (`RULES.nuclear`). DEFCON 2 or worse lasts `maxTurns` at most, then `settlement`. `hotlineTurns` keeps readiness lower after it. The command `resolve_nuclear` still answers the question; the price, the chance and the clock come from the rules.
+
+**Large realms.** `RULES.realm` has the free zones and the upkeep, `realmUpkeep(state, faction)` the sum. Prices that depend on the buyer come from one place each: `buildPrice(state, faction, unitType)`, `answerCost(state, faction)`, `policyCost(action, state?, faction?)`.
+
+**Powers.** `SIGNATURE_NUMBERS` and `WEAKNESS_NUMBERS` hold every number, and the texts are built from them. `specialMechanic` is gone from `Faction`.
+
+**Pact and stories.** `stories.ts` turns treaty questions, pact offers and chapters into ordinary opportunities. The stories are greenland, crew, cable, cod, leak and whales; `GameState.stories` remembers the answers.
+
+**Main screen.** `alertsFor(session)` in `features/goals` gives the warnings, most urgent first. `MessageSlot` is the one place for messages, `isSpent` and `NoActionsNote` say once that no action points are left.
+
+**Keys.** `useShortcuts(handlers, enabled)` handles them, `SHORTCUTS` lists them, `TurnVoice` speaks one sentence after each turn, and `MapHandle.openPhoto()` opens photo mode.
+
+**Music.** `followTension(game, level)` takes the level from `intensityOf(game)` in `src/audio/intensity.ts`. The store imports that file, the title does not.
+
+**Loading.** Fetched when first needed: the cards (two turns ahead), the list of shortcuts, photo mode, and the battle scene (from turn 2, or when the planner opens). The 3D view and its three packages are removed.
+

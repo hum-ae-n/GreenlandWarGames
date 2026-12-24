@@ -80,7 +80,7 @@
 
 .pick-art {
   position: relative;
-  height: clamp(120px, 21vh, 190px);
+  height: clamp(110px, 18vh, 190px);
   overflow: hidden;
 }
 
@@ -196,10 +196,28 @@
   color: var(--power);
 }
 
-.pick-way {
-  color: #c3d3e5;
+.pick-own {
+  display: grid;
+  gap: 7px;
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.35;
+}
+
+.pick-own dt,
+.pick-own dd {
+  display: inline;
+}
+
+.pick-own dt {
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.pick-own .is-order dt { color: var(--good); }
+.pick-own .is-weak dt { color: var(--warn); }
+
+.pick-own dd {
+  color: #c3d3e5;
 }
 
 .pick-start {
@@ -407,10 +425,11 @@
 
 /* Low screens keep all four powers and the levels in view. */
 @media (max-height: 820px) and (min-width: 1101px) {
-  .pick-art { height: clamp(96px, 16vh, 130px); }
+  .pick-art { height: clamp(70px, 10vh, 96px); }
   .pick-body { gap: 7px; padding: 8px 12px; }
   .pick-stats { padding: 6px 0; }
   .pick-start { min-height: 46px; }
+  .pick-own { gap: 4px; }
   .pick-rules { margin-top: 12px; }
 }
 

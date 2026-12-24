@@ -44,9 +44,6 @@
   flex: 1;
   min-height: 0;
   padding: 0 4px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
 }
 
 .shell__dock {
@@ -119,16 +116,6 @@
   color: var(--text-dim);
 }
 
-/* Messages stay over the map, clear of its zoom buttons and of every other control. */
-.shell__toasts {
-  --fb-toast-bottom: calc(var(--bar-bottom) + 12px);
-  grid-area: stage;
-  contain: layout;
-  margin-right: calc(var(--bar-right) + 48px);
-  z-index: var(--z-toast);
-  pointer-events: none;
-}
-
 /* While something plays, the map has the whole width and nothing beside it gives the result away. */
 .is-presenting .shell__left,
 .is-presenting .shell__dock,
@@ -139,18 +126,8 @@
 
 .is-presenting:not(.shell--compact) > .stage { grid-column: 1 / -1; }
 
-/* The captions of the turn on screen need this space. */
-.shell__toasts.is-away {
-  visibility: hidden;
-}
-
-.shell--compact .shell__toasts {
-  /* Below the line with the goals. With a sheet open that line is gone, and the sheet starts lower down. */
-  --fb-toast-top: 64px;
-  margin-right: var(--bar-right);
-}
-
-.shell--compact:has(> .shell__sheet) .shell__toasts { --fb-toast-top: 8px; }
+/* Messages have a place of their own beside End turn (MessageSlot). This is only where they are mounted. */
+.shell__toasts { display: contents; }
 
 /* Phones: the map fills the screen, sections slide up over its lower part. */
 .shell--compact {
@@ -236,7 +213,7 @@
 @property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
 
 @supports (animation-timeline: scroll(self)) {
-  .shell__left > .world,
+  .shell__left .world__rest,
   .shell__section {
     mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
     animation: edge-fade linear both;
@@ -251,4 +228,13 @@
   12% { --fade-top: 28px; }
   88% { --fade-bottom: 44px; }
   100% { --fade-top: 28px; --fade-bottom: 0px; }
+}
+
+/*
+ * In a low window and on phones a decision fills the height, and its note would lie on End turn or the bar below.
+ * That it is required is said only when the player tries to leave it, and then at the top.
+ */
+@media (max-height: 820px), (max-width: 767px) {
+  .dlg__note:not(.dlg__note--loud) { display: none; }
+  .dlg__note--loud { position: absolute; top: 2px; margin: 0; z-index: var(--z-raised); }
 }

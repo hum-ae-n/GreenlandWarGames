@@ -1,7 +1,7 @@
 // Ground that changes hands: campaigns and votes, an attack on a treaty partner, a capture, and saves from older rounds.
 // Run: node docs/v3/qa/ground.cjs [width] [height] [folder for screenshots] [save file ...]
 const { readFileSync } = require('node:fs');
-const { open, start, turnOf, clearDialogs, pressEndTurn, saved, resume, selectZone } = require('./helpers.cjs');
+const { open, start, turnOf, passCard, clearDialogs, pressEndTurn, saved, resume, selectZone } = require('./helpers.cjs');
 
 const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
@@ -45,8 +45,10 @@ const compact = width < 768 || height < 500;
   };
   const nameOf = async id => (await saved(page)).game.zones[id].name;
   const filmed = async label => {
-    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending').count()); i++) {
-      if (/vote/i.test(await page.locator('.playback').innerText().catch(() => ''))) await shot(`${label}-${i}`);
+    // The question whether to end the turn may still be fading out.
+    await page.locator('.playback').waitFor({ timeout: 4000 }).catch(() => undefined);
+    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending, .act-card, .act-pact').count()); i++) {
+      if (/vote/i.test(await page.locator('.playback').innerText({ timeout: 500 }).catch(() => ''))) await shot(`${label}-${i}`);
       await page.waitForTimeout(500);
     }
   };
@@ -56,13 +58,15 @@ const compact = width < 768 || height < 500;
 
   await step('campaign, threat, plan, project and contest on one map', async () => {
     await change(`game.turn = 9; game.season = 'summer'; give('fram_strait', me); give('high_arctic_east', 'russia');
+      // Without influence Russia cannot answer, so the vote below is certain.
+      game.factions.russia.resources.influencePoints = 0;
       game.campaigns = [
         { zoneId: 'kara', by: me, against: 'russia', support: 65, startedTurn: 7, lastTurn: 8 },
         { zoneId: 'fram_strait', by: 'russia', against: me, support: 70, startedTurn: 7, lastTurn: 8 },
         { zoneId: 'fram_strait', by: 'usa', against: me, support: 35, startedTurn: 8, lastTurn: 8 }];
       game.attackPlans = [{ by: 'russia', target: me, zoneId: 'fram_strait', turn: 9, announcedTurn: 8 }];
       const contest = (game.flashpoints || [])[0]; if (contest) contest.zoneId = 'fram_strait';
-      game.grandProjects = [{ id: 'polar_city', zoneId: 'fram_strait', owner: null, paid: { [me]: 2 }, openedTurn: 3 }];`);
+      game.grandProjects = [{ id: 'polar_city', zoneId: 'fram_strait', paid: { [me]: 2 }, lastPaid: { [me]: 8 } }];`);
     await page.waitForTimeout(1500);
     await selectZone(page, await nameOf('fram_strait'));
     await page.waitForTimeout(1200);
@@ -76,7 +80,7 @@ const compact = width < 768 || height < 500;
     await shot('answered');
     const after = (await saved(page)).game.campaigns;
     const at = (list, by) => list.find(c => c.by === by && c.zoneId === 'fram_strait')?.support ?? 0;
-    return [at(after, 'russia') === at(before, 'russia') - 15, `${at(before, 'russia')} to ${at(after, 'russia')}`];
+    return [at(after, 'russia') === at(before, 'russia') - 25, `${at(before, 'russia')} to ${at(after, 'russia')}`];
   });
   await step('winning support, then the vote', async () => {
     if (compact && await page.locator('.stage__handle button[aria-label="Close zone"]').count()) await page.locator('.stage__handle button[aria-label="Close zone"]').click();
@@ -90,10 +94,11 @@ const compact = width < 768 || height < 500;
     await pressEndTurn(page);
     await filmed('vote');
     await page.waitForTimeout(800);
+    if (await passCard(page)) await page.waitForTimeout(1500);
     await shot('vote-briefing');
     const { game } = await saved(page);
     const told = game.log.find(e => e.kind === 'capture' && e.data.peaceful && e.zoneId === 'kara');
-    return [game.zones.kara.controller === 'eu' && !!told && !game.track.captured.includes('kara'), told?.title];
+    return [game.zones.kara.controller === 'eu' && !!told && !game.track.captured.includes('kara'), told?.title ?? `turn ${game.turn}, Kara Sea: ${game.zones.kara.controller}`];
   });
   await clearDialogs(page, problems);
 
@@ -165,7 +170,7 @@ const compact = width < 768 || height < 500;
     const first = await turnOf(page);
     for (let i = 0; i < 3 && !(await page.locator('.ending').count()); i++) {
       await pressEndTurn(page);
-      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending').count()); k++) {
+      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending, .act-card, .act-pact').count()); k++) {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(250);
       }

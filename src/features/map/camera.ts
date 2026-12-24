@@ -42,8 +42,14 @@ export class Camera implements View {
     return this.tween !== null || this.zoomTo !== null || Math.abs(this.vx) + Math.abs(this.vy) > 0.02;
   }
 
+  /** The whole map is in view, as at the start. */
+  get isFitted(): boolean {
+    return this.fitted;
+  }
+
   get minZoom(): number {
-    return this.fitZoom * 0.9;
+    // Never so far out that the edge of the drawn world comes into view.
+    return Math.min(this.fitZoom, Math.max(this.fitZoom * 0.9, this.w / 2 / WORLD_X, this.h / 2 / WORLD_Y));
   }
 
   get maxZoom(): number {

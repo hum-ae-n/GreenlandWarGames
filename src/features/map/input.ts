@@ -20,6 +20,19 @@ interface Finger {
 const TAP_SLOP = 7;
 const DOUBLE_MS = 320;
 
+const PAN: Record<string, [number, number]> = {
+  ArrowLeft: [0.7, 0], ArrowRight: [-0.7, 0], ArrowUp: [0, 0.7], ArrowDown: [0, -0.7],
+};
+const ZOOM: Record<string, number> = { '+': 1.35, '=': 1.35, '-': 1 / 1.35, _: 1 / 1.35 };
+
+/** Arrow keys move the camera, plus and minus zoom. False for any other key. */
+export const moveByKey = (cam: Camera, key: string): boolean => {
+  if (PAN[key]) cam.fling(...PAN[key]);
+  else if (ZOOM[key]) cam.smoothZoom(ZOOM[key], cam.w / 2, cam.h / 2);
+  else return false;
+  return true;
+};
+
 /** Pointer, wheel and keyboard control. Returns a function that removes every listener. */
 export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
   const cam = host.camera;
@@ -127,13 +140,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
 
   const keys = (e: KeyboardEvent): void => {
     if (e.target !== el || e.ctrlKey || e.metaKey || e.altKey || host.locked()) return;
-    const pan: Record<string, [number, number]> = {
-      ArrowLeft: [0.7, 0], ArrowRight: [-0.7, 0], ArrowUp: [0, 0.7], ArrowDown: [0, -0.7],
-    };
-    const zoom: Record<string, number> = { '+': 1.35, '=': 1.35, '-': 1 / 1.35, _: 1 / 1.35 };
-    if (pan[e.key]) cam.fling(...pan[e.key]);
-    else if (zoom[e.key]) cam.smoothZoom(zoom[e.key], cam.w / 2, cam.h / 2);
-    else return;
+    if (!moveByKey(cam, e.key)) return;
     e.preventDefault();
     host.moved();
   };

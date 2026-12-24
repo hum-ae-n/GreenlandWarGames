@@ -26,7 +26,9 @@ export const RULES = {
   influenceCap: 200,
   economyCap: 300,
   /** Every faction receives this each turn, before zones, deals and technology. */
-  baseIncome: { influence: 15, economy: 10 },
+  baseIncome: { influence: 20, economy: 10 },
+  /** Running a large realm costs a great power this much economy a turn for each zone beyond the free ones. */
+  realm: { freeZones: 3, upkeep: 16 },
   zoneActionCosts: {
     claim: { ap: 1, ip: 25 },
     explore: { ap: 1, eo: 20 },
@@ -47,13 +49,13 @@ export const RULES = {
   operationAp: 1,
   invasionAp: 2,
   end: {
-    hegemonicZones: 13,
+    hegemonicZones: 12,
     hegemonicTurns: 2,
-    economicIncome: 230,
+    economicIncome: 180,
     economicTurns: 3,
-    diplomaticTreaties: 10,
+    diplomaticTreaties: 9,
     diplomaticTurns: 3,
-    militaryRivalShare: 0.35,
+    militaryRivalShare: 0.4,
     militaryTurns: 2,
     scientificLegitimacy: 80,
     peaceTurns: 5,
@@ -80,9 +82,9 @@ export const RULES = {
     waves: [3, 7, 12],
     perWave: 2,
     /** Economy added to the price of a stage for each zone the builder holds. A large realm builds dearer. */
-    perZone: 12,
+    perZone: 16,
     /** Zones beyond this add nothing more. */
-    zonesCounted: 10,
+    zonesCounted: 9,
     /** Share of the money that comes back to those who lose the race. */
     refundShare: 0.5,
   },
@@ -122,23 +124,36 @@ export const RULES = {
     oddsSlack: 3,
   },
   /** Points for each treaty signed during the match and still in good standing. */
-  treatyPoints: 6,
+  treatyPoints: 10,
   /** Extra points for each zone held that the faction did not start with. */
-  expansionPoints: 15,
+  expansionPoints: 26,
   /** Support drifts back for a government under pressure: this much a turn while legitimacy is below the line. */
   legitimacyRecovery: { below: 40, perTurn: 1.5 },
   /** How much relations cool each turn. The closer to war, the harder both sides work to step back. */
-  tensionCooling: { cooperation: 0, competition: 0, confrontation: 3, crisis: 7, conflict: 11 },
+  tensionCooling: { cooperation: 0, competition: 0, confrontation: 4, crisis: 10, conflict: 14 },
   nuclear: {
     /** Heat (see tensionHeat) at which each readiness level begins. */
     enter: { elevated: 90, defcon3: 150, defcon2: 195, defcon1: 230 },
     hysteresis: 10,
-    /** Legitimacy lost every turn at each level: the stated price of brinkmanship. */
-    legitimacyPerTurn: { defcon2: 2, defcon1: 4 },
-    deescalateChance: 65,
-    deescalateRelief: 50,
-    /** At DEFCON 1, each turn in a row without trying to back down after the first adds this chance of war. */
-    warChancePerTurn: 25,
+    /** A standoff is DEFCON 2 or worse. The first turn whose end may bring one, and its longest life in turns. */
+    fromTurn: 3,
+    maxTurns: 3,
+    /** Turns after a standoff in which readiness stays below DEFCON 2, unless somebody orders a nuclear alert. */
+    hotlineTurns: 6,
+    /** Heat between the two sides when a standoff ends. */
+    calmTo: 110,
+    /** Legitimacy lost as each turn of it ends: this much on the first, twice that on the second, and so on. More at DEFCON 1. */
+    toll: { perTurn: 2, atDefcon1: 2 },
+    /** What it costs the player to step back. It always works. */
+    stepBack: { influence: 20, legitimacy: 3 },
+    /** What both sides lose when the Arctic Council has to end it after the last turn. */
+    settlement: { influence: 30, legitimacy: 6 },
+    /** Chance that the rival steps back first, for each turn that the player holds. It grows with every turn and under a shaky government. */
+    blink: { usa: 25, russia: 20, china: 35, perTurn: 10, shaky: 15, shakyBelow: 40 },
+    /** What the rival loses and the player wins then. */
+    blinkPrize: { influence: 10, legitimacy: 5 },
+    /** Chance of war for each turn in a row held at DEFCON 1. */
+    warChancePerTurn: 10,
   },
 } as const;
 
@@ -204,6 +219,14 @@ export const wasUsed = (state: GameState, key: string): boolean => (state.usedTh
 export const markUsed = (state: GameState, key: string): void => {
   (state.usedThisTurn ??= []).push(key);
 };
+
+/** Zones beyond those a great power runs for free. */
+export const zonesTooMany = (state: GameState, faction: FactionId): number =>
+  (MAJOR_FACTIONS.includes(faction)
+    ? Math.max(0, Object.values(state.zones).filter(z => z.controller === faction).length - RULES.realm.freeZones) : 0);
+
+/** Economy a power pays each turn to run its zones. */
+export const realmUpkeep = (state: GameState, faction: FactionId): number => zonesTooMany(state, faction) * RULES.realm.upkeep;
 
 export const isBlocked = (state: GameState, zoneId: string): boolean =>
   (state.blockedZones?.[zoneId] ?? 0) > 0;

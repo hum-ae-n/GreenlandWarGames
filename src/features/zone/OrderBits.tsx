@@ -1,8 +1,11 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { ActionCost } from '../../game/rules';
 import { apAllowance, apOf } from '../../game/rules';
+import type { Dispatch } from '../../game/session';
 import { describeCost, relationOf } from '../../game/commands/effects';
 import { SUPPORT, campaignsIn, describeVote } from '../../game/support';
+import type { Campaign } from '../../game/support';
+import { inText } from '../goals/alerts';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { OrderIcon } from './OrderIcon';
 import type { OrderNote } from './useOrder';
@@ -22,6 +25,20 @@ export const ActionPips: React.FC<{ game: GameState }> = ({ game }) => {
     </span>
   );
 };
+
+/** True when an order fails only because every action point of this turn is spent. NoActionsNote says so once for all of them. */
+export const isSpent = (game: GameState, reason: string | undefined): boolean =>
+  !!reason && apOf(game, game.playerFaction) <= 0 && /^No action points left/.test(reason);
+
+/** Said once above the orders when no action point is left. Nothing while there is one. */
+export const NoActionsNote: React.FC<{ game: GameState; dispatch: Dispatch }> = ({ game, dispatch }) =>
+  game.outcome || apOf(game, game.playerFaction) > 0 ? null : (
+    <div className="zone-spent" role="status">
+      <OrderIcon name="answer" size={16} />
+      <span>No action points left</span>
+      <button type="button" onClick={() => dispatch({ type: 'end_turn' })}>End turn</button>
+    </div>
+  );
 
 export const CostTags: React.FC<{ cost: ActionCost }> = ({ cost }) => (
   <span className="zone-costs">
@@ -66,6 +83,15 @@ export const FactionCode: React.FC<{ faction: FactionId }> = ({ faction }) => (
   </span>
 );
 
+/** What a full bar means, in words. */
+const ruleOf = (game: GameState, campaigns: Campaign[], zoneId: string): string => {
+  const { name } = game.zones[zoneId];
+  const [first] = campaigns;
+  if (campaigns.length > 1) return `The first to reach ${SUPPORT.needed} takes ${name}, without a fight.`;
+  return first.by === game.playerFaction ? `At ${SUPPORT.needed} its people vote, and ${name} is yours.`
+    : `At ${SUPPORT.needed} its people vote, and ${name} goes to ${inText(game, first.by)}.`;
+};
+
 /** Who is winning over the people of a zone, how far they are and when the vote could come. Nothing without a campaign. */
 export const SupportMeters: React.FC<{ game: GameState; zoneId: string }> = ({ game, zoneId }) => {
   const campaigns = campaignsIn(game, zoneId);
@@ -86,6 +112,7 @@ export const SupportMeters: React.FC<{ game: GameState; zoneId: string }> = ({ g
           </li>
         );
       })}
+      <li className="zone-support-rule">{ruleOf(game, campaigns, zoneId)}</li>
     </ul>
   );
 };

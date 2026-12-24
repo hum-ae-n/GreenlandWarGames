@@ -127,9 +127,19 @@ const WEIGHT: Record<NewsKind, number> = {
   monument: 88, vote: 86, prize: 76, campaign: 47, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
 };
 
+/** What the other newsrooms call the world events that have headlines of their own. */
+const WORLD_TOPICS: Record<string, string> = {
+  act_2: 'the second act of the race',
+  act_3: 'the final act of the race',
+  pact_formed: 'the pact against the leader',
+  pact_broken: 'the end of the pact',
+};
+
 /** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
   WEIGHT[kind]
+  // A new act or the pact happens a few times in a match at most.
+  + (evt.kind === 'world' && evt.data.eventId in WORLD_TOPICS ? 30 : 0)
   + (evt.importance - 1) * 4
   + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
   + (evt.actor === player || evt.target === player ? 6 : 0);
@@ -180,7 +190,7 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'crisis_resolved': return { ...base, what: evt.title.split(': ')[0], topic: `the way ${who} handled the crisis` };
     case 'discovery': return { ...base, topic: `the find in ${zone}` };
     case 'environment': return { ...base, what: evt.data.name, topic: `the weather up north` };
-    case 'world': return { ...base, topic: `today's top story` };
+    case 'world': return { ...base, topic: WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
     case 'tension': return { ...base, what: evt.data.to, topic: `the mood between ${who} and ${target}` };
     case 'nuclear': {
       const level = READINESS_NAMES[evt.data.to];

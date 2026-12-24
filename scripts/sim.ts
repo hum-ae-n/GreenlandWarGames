@@ -75,6 +75,17 @@ interface Tally {
   /** Turns from turn 8 on, and those that left the player with as many zones as before. */
   lateTurns: number;
   stillTurns: number;
+  /** Standoffs begun, and the longest run of turns that began at DEFCON 2 or worse. */
+  standoffs: number;
+  longestAlarm: number;
+  /** Turns begun at DEFCON 2 or worse. */
+  alarmTurns: number;
+  /** How often each power gave the order that only it has. */
+  ownOrders: Partial<Record<FactionId, number>>;
+  /** Joint ventures begun by the player. */
+  ventures: number;
+  /** Answers given by the player. */
+  answers: number;
   /** Keyed by "rival agenda". */
   agendas: Record<string, AgendaTally>;
   problems: Record<string, number>;
@@ -83,6 +94,9 @@ interface Tally {
 const bump = <K extends string>(map: Partial<Record<K, number>>, key: K, by = 1): void => {
   map[key] = (map[key] ?? 0) + by;
 };
+
+/** Ids of the orders that belong to one power, see signatures.ts. */
+const OWN_ORDERS = ['carrier_group', 'ice_convoy', 'silk_loan', 'green_standard'];
 
 const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'defcon1';
 
@@ -100,6 +114,9 @@ const deedOf = (e: GameEvt): Deeds | null => {
 
 /** True when an event of the turn is the move the rival had shown. */
 const isMove = (e: GameEvt, by: FactionId, intent: Intent): boolean => {
+  // A treaty for the player waits as a question among the offers, which belong to nobody.
+  if (intent.move?.startsWith('propose_treaty') && e.kind === 'opportunity')
+    return e.data.status === 'offered' && e.title.endsWith('offers you a treaty');
   if (e.actor !== by || (intent.zoneId && e.kind !== 'project' && e.zoneId !== intent.zoneId)) return false;
   if (!intent.move) return e.kind === 'battle' && e.data.operation === 'invasion';
   const [key] = intent.move.split('|');
@@ -117,6 +134,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0,
     margin: 0, capped: 0, intents: 0, kept: 0, reactions: 0, rivalTurns: 0, unseenTurns: 0, projects: {}, flashpoints: {}, agendas: {},
     campaigns: 0, ownCampaigns: 0, votes: {}, votesLost: 0, rushedVotes: 0, lateTurns: 0, stillTurns: 0,
+    standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0,
     problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
@@ -126,6 +144,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
   };
   for (let seed = 1; seed <= matches; seed++) {
     let early = false;
+    let alarm = 0;
     let run: MatchRun;
     const shown: { turn: number; by: FactionId; intent: Intent }[] = [];
     try {
@@ -134,6 +153,10 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
         onTurn: ({ game }) => {
           // The state at the start of turns 2 and 3 is what turns 1 and 2 produced.
           if (game.turn <= 3 && isAlarm(game.nuclearReadiness)) early = true;
+          alarm = isAlarm(game.nuclearReadiness) ? alarm + 1 : 0;
+          if (alarm === 1) t.standoffs++;
+          if (alarm > 0) t.alarmTurns++;
+          t.longestAlarm = Math.max(t.longestAlarm, alarm);
           const res = game.factions[faction].resources;
           if (res.economicOutput >= RULES.economyCap || res.influencePoints >= RULES.influenceCap) t.capped++;
           rivals.forEach(by => {
@@ -180,7 +203,12 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       } else if (e.kind === 'world') {
         if (e.data.eventId === 'attack_called_off') t.averted++;
         else if (e.data.eventId !== 'nuclear_cost') t.events++;
+      } else if (e.kind === 'policy' && OWN_ORDERS.includes(e.data.actionId)) {
+        bump(t.ownOrders, e.actor as FactionId);
+      } else if (e.kind === 'zone_action' && e.data.actionId === 'invest' && e.actor === faction) {
+        t.ventures++;
       } else if (e.kind === 'support') {
+        if (e.data.status === 'answered' && e.actor === faction) t.answers++;
         const key = `${e.data.by}:${e.zoneId}`;
         if (e.data.status === 'started') {
           t.campaigns++;
@@ -288,6 +316,11 @@ const supportRow = (t: Tally): (string | number)[] => [
   percent(t.stillTurns, t.lateTurns),
 ];
 
+const roundRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, percent(matches - (t.endings.points ?? 0)), each(t.standoffs), t.longestAlarm, percent(t.alarmTurns, t.turns),
+  perMatch(t.ownOrders), each(t.ventures), each(t.answers),
+];
+
 /** Adds up what each rival did under each agenda, over every kind of player. */
 const agendaRows = (tallies: Tally[]): (string | number)[][] => {
   const all: Record<string, AgendaTally> = {};
@@ -344,6 +377,9 @@ const main = async (): Promise<void> => {
   console.log('Campaigns for local support, per match.\n');
   table(['Faction', 'Player', 'Campaigns started', 'By the player', 'Votes won', 'Won by the player', 'Lost by the player', 'Lost with under two turns of warning',
     'Turns from T8 with no change in zone count'], tallies.map(supportRow));
+  console.log('Standoffs, own orders and ventures, per match.\n');
+  table(['Faction', 'Player', 'Not decided on points', 'Standoffs', 'Longest, in turns', 'Turns at DEFCON 2 or worse', 'Own orders given', 'Joint ventures of the player',
+    'Answers of the player'], tallies.map(roundRow));
   console.log('What a rival does in one turn, by hidden agenda.\n');
   table(['Rival, agenda', 'Turns', ...DEED_NAMES], agendaRows(tallies));
 

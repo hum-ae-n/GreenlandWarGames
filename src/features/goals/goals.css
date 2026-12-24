@@ -40,6 +40,11 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-when b { font-family: var(--font-mono); color: var(--text); }
 .gt-reward { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font-weight: 700; color: var(--good); }
 .gt-text { display: block; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
+
+/* One line: a warning that is not new, and in a short column the goals that can wait. */
+.gt-goal.is-folded { align-items: center; min-height: 30px; padding: 3px 8px; }
+.gt-goal.is-folded .gt-text, .gt-goal.is-folded .gt-when { display: none; }
+.gt-goal.is-folded strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gt-bar { display: block; height: 5px; margin: 3px 0; overflow: hidden; background: var(--bg-track); border-radius: 3px; }
 .gt-bar i { display: block; height: 100%; background: var(--tone); transform-origin: left; transition: transform var(--dur-slow) var(--ease); }
 
@@ -68,6 +73,13 @@ button.gt-goal:active { transform: translateY(1px); }
 
 .gt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* In a column the reward takes the place of the heading, so nothing below it moves. */
+.gt-head { position: relative; }
+.gt-head .gt-paid.is-on { position: absolute; inset: -4px 0 0; margin: 0; padding: 0 8px; background: color-mix(in srgb, var(--warn) 24%, var(--bg-panel)); }
+.gt-head .gt-paid.is-on > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.gt-head .gt-paid strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-head .gt-gain { flex: none; margin: 0; font-size: var(--text-s); }
+
 /* Phones: one line over the top of the map. GameLayout puts it into the same grid cell as the map. */
 .gt--compact {
   grid-area: stage;
@@ -75,8 +87,8 @@ button.gt-goal:active { transform: translateY(1px); }
   justify-self: start;
   position: relative;
   z-index: var(--z-hud);
-  /* Clear of the 2D and 3D buttons, and of the zone orders where they stand beside the map. */
-  width: min(calc(100% - 112px - var(--bar-right, 0px)), 420px);
+  /* Clear of the zone orders where they stand beside the map. */
+  width: min(calc(100% - 16px - var(--bar-right, 0px)), 420px);
   margin: 8px;
 }
 .gt--compact.is-open { width: min(calc(100% - 16px - var(--bar-right, 0px)), 420px); }
@@ -101,11 +113,16 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt--compact.is-danger .gt-strip > svg:first-child, .gt--compact.is-danger .gt-strip small { color: var(--bad); }
 .gt-strip small { display: block; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.25; }
 .gt-strip strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-s); line-height: 1.2; }
+.gt-alerts { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--warn) 22%, var(--bg-panel)); border-radius: 9px; color: var(--warn); font: 700 var(--text-xs)/1.2 var(--font-ui); }
+.gt-alerts.is-last { background: var(--bad); color: var(--bg-deep); }
 .gt-ticks { display: flex; gap: 3px; }
 .gt-ticks i { width: 7px; height: 7px; background: var(--bg-track); border: 1px solid var(--text-dim); border-radius: 50%; }
 .gt-ticks .on { background: var(--good); border-color: var(--good); }
-.gt--compact .gt-list { margin-top: 5px; max-height: 60vh; overflow-y: auto; animation: gt-open var(--dur) var(--ease); }
+/* Alerts first, then the goals. Never lower than the End turn row. */
+.gt-drop { display: grid; gap: 6px; margin-top: 5px; max-height: calc(100dvh - 268px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); animation: gt-open var(--dur) var(--ease); }
 .gt--compact .gt-paid.is-on { margin: 5px 0 0; }
+
+@media (max-height: 500px) { .gt-drop { max-height: calc(100dvh - 190px); } }
 
 @keyframes gt-open { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes gt-pop { 40% { transform: scale(1.5); } }
@@ -188,3 +205,5 @@ button.gt-goal:active { transform: translateY(1px); }
   .gt *, .race * { animation: none !important; transition: none !important; }
 }
 .calm .gt *, .calm .race * { animation: none !important; transition: none !important; }
+
+@media (max-width: 767px), (max-height: 500px) { .gt-goal.is-folded { min-height: var(--touch); } }

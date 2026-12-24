@@ -4,6 +4,8 @@ import { getSettings, subscribeSettings } from '../features/settings/settingsSto
 import type { Settings } from '../features/settings/settingsStore';
 
 export type TensionMood = 'peaceful' | 'tense' | 'crisis' | 'combat' | 'menu' | 'victory' | 'defeat';
+/** How many layers of strength lie on the match song: none, a pulse, a drive on top, and the last turns. */
+export type Intensity = 0 | 1 | 2 | 3;
 type FactionStyle = 'usa' | 'russia' | 'china' | 'eu' | 'canada' | 'norway' | 'denmark' | 'neutral';
 
 // Musical notes (A4 = 440Hz)
@@ -764,6 +766,7 @@ const SFX: Record<SfxName, Voice[]> = {
 const LOOKAHEAD = 1.2;
 const TICK_MS = 100;
 const BEATS_PER_SECTION = 64;
+const BEATS_PER_BAR = 16;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'touchend'] as const;
 
 const clamp01 = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
@@ -798,6 +801,9 @@ export class ChiptuneEngine {
   private scheduleInterval: ReturnType<typeof setInterval> | null = null;
   private currentSection = 0;
   private currentSectionBeat = 0;
+  /** The level that sounds now, and the one that takes over at the next bar line. */
+  private intensity: Intensity = 0;
+  private nextIntensity: Intensity = 0;
   private volumeOverride: number | null = null;
   private lastSettings: Settings | null = null;
   private listeners = new Set<(playing: boolean) => void>();
@@ -1146,6 +1152,44 @@ export class ChiptuneEngine {
     }
   }
 
+  /**
+   * The layers of strength, on top of whatever the match song plays. Each level keeps the ones below it, and all of
+   * them follow the chords of the bar, so they can come and go without the song noticing.
+   */
+  private playLayers(out: AudioNode, time: number, step: number, level: Intensity, beat: number): void {
+    const song = this.getSongData();
+    const key = song.sections[this.currentSection % song.sections.length];
+    const bars = (song.chords as Record<string, string[][]>)[key];
+    const chord = bars?.[Math.floor(beat / BEATS_PER_BAR) % bars.length];
+    if (!chord) return;
+    const inBar = beat % BEATS_PER_BAR;
+    const root = NOTES[chord[0]];
+
+    // One: a pulse under the song.
+    if (inBar % 4 === 0) this.playNote(out, root / 2, time, step * 2, 0.07, 'triangle');
+    if (inBar % 4 === 2) this.playDrum(out, time, 'hihat', true);
+    if (level < 2) return;
+
+    // Two: chord tones running above it, and a drum that leans forward.
+    if (inBar % 2 === 0) {
+      const run = [0, 1, 2, 1];
+      this.playNote(out, NOTES[chord[run[(inBar / 2) % 4]]] * 2, time, step * 1.6, 0.03, 'square');
+    }
+    if (inBar === 0 || inBar === 8 || inBar === 11) this.playDrum(out, time, 'kick', true);
+    if (inBar === 12) this.playDrum(out, time, 'snare', true);
+    if (level < 3) return;
+
+    // Three, the last turns only: a clock, a bell on every bar and a heart that beats twice.
+    if (inBar % 4 === 0) this.playNote(out, inBar % 8 === 0 ? 1318.51 : 987.77, time, step * 0.6, 0.045, 'square', undefined, true);
+    if (inBar === 0) {
+      this.playNote(out, root * 2, time, step * 12, 0.075, 'sine', undefined, true);
+      this.playNote(out, root * 3, time, step * 9, 0.035, 'sine', undefined, true);
+    }
+    if (inBar === 0 || inBar === 3) this.playNote(out, 73, time, step * 1.8, 0.2, 'sine', 41, true);
+    // Every fourth bar climbs into the next.
+    if (beat % (BEATS_PER_BAR * 4) >= BEATS_PER_BAR * 4 - 4) this.playNote(out, root * (1 + (inBar - 12) * 0.25), time, step * 0.9, 0.07, 'sawtooth');
+  }
+
   private advance(beats: number): void {
     const total = this.currentSectionBeat + beats;
     this.currentSection += Math.floor(total / BEATS_PER_SECTION);
@@ -1165,11 +1209,18 @@ export class ChiptuneEngine {
         const missed = Math.ceil((now - this.scheduledTime) / beatDuration);
         this.advance(missed);
         this.scheduledTime += missed * beatDuration;
+        // Nobody heard the bar lines that went by.
+        this.intensity = this.nextIntensity;
       }
 
       const silent = this.musicLevel() === 0;
       while (this.scheduledTime < now + LOOKAHEAD) {
-        if (!silent) this.playBeat(this.musicBus, this.scheduledTime, beatDuration);
+        if (this.currentSectionBeat % BEATS_PER_BAR === 0) this.intensity = this.nextIntensity;
+        if (!silent) {
+          this.playBeat(this.musicBus, this.scheduledTime, beatDuration);
+          const inMatch = this.currentMood !== 'menu' && this.currentMood !== 'victory' && this.currentMood !== 'defeat';
+          if (inMatch && this.intensity > 0) this.playLayers(this.musicBus, this.scheduledTime, beatDuration, this.intensity, this.currentSectionBeat);
+        }
         this.scheduledTime += beatDuration;
         this.advance(1);
       }
@@ -1189,6 +1240,7 @@ export class ChiptuneEngine {
       this.scheduledTime = Math.max(0, this.audioContext.currentTime);
       this.currentSection = 0;
       this.currentSectionBeat = 0;
+      this.intensity = this.nextIntensity;
       this.scheduleInterval = setInterval(() => this.scheduleAhead(), TICK_MS);
       this.scheduleAhead();
       this.notify();
@@ -1297,6 +1349,11 @@ export class ChiptuneEngine {
       case 'victory': this.bpm = 110; break;
       case 'defeat': this.bpm = 60; break;
     }
+  }
+
+  /** How strong the match song is. It changes at the next bar line; the song itself goes on where it was. */
+  public setIntensity(level: Intensity): void {
+    this.nextIntensity = level === 1 || level === 2 || level === 3 ? level : 0;
   }
 
   public setFaction(faction: string): void {

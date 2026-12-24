@@ -9,7 +9,7 @@ import type { FactionId, GameState } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { Burst, CountUp } from '../juice';
-import { CostTags } from '../zone/OrderBits';
+import { CostTags, isSpent } from '../zone/OrderBits';
 import { Fold } from '../opportunities/Fold';
 import { iconOf } from './icons';
 import './projects.css';
@@ -98,7 +98,8 @@ const ProjectCard: React.FC<CardProps> = ({ session, view, paidRun, onPay, onSho
         <button type="button" className={`gp-pay${last ? ' gp-pay-last' : ''}`} disabled={!check.ok} onClick={() => onPay(info.id)}>
           <span className="gp-pay-label">{last ? 'Finish it: ' : `Stage ${yours + 1}: `}{steps[yours].toLowerCase()}</span>
           <CostTags cost={cost} />
-          {!check.ok && <span className="gp-reason"><Icon name="lock" size={14} />{check.reason}</span>}
+          {cost.ap === 0 && <span className="gp-free">The first stage this turn takes no action point</span>}
+          {!check.ok && !isSpent(game, check.reason) && <span className="gp-reason"><Icon name="lock" size={14} />{check.reason}</span>}
         </button>
         <Burst run={paidRun} size={last ? 'large' : 'medium'} tone="gold" />
       </div>

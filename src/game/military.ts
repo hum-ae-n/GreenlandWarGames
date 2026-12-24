@@ -253,6 +253,8 @@ export interface BattleSide {
   garrison?: number;
   /** Set when a power defends ground it has held from the start against an invasion. */
   homeland?: HomeDefence;
+  /** % more power from finished technologies. */
+  tech?: number;
 }
 
 /** What stands behind a zone a power has held from the start. The reserves and the pledges count like garrison points. */
@@ -277,7 +279,7 @@ export interface BattleSetup {
 }
 
 /** Switches a single influence off, to measure what it is worth. */
-type Without = 'reserves' | 'partners' | 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders';
+type Without = 'reserves' | 'partners' | 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders' | 'tech';
 
 const condition = (unit: MilitaryUnitState, without?: Without): number =>
   without === 'condition'
@@ -286,6 +288,18 @@ const condition = (unit: MilitaryUnitState, without?: Without): number =>
 
 const readinessFactor = (side: BattleSide, without?: Without): number =>
   without === 'readiness' ? 1 : 0.9 + clampPercent(side.readiness) / 500;
+
+const techFactor = (side: BattleSide, without?: Without): number => (without === 'tech' ? 1 : 1 + (side.tech ?? 0) / 100);
+
+/** At how much of their strength a power's units fight at this readiness, in percent. */
+export const readinessPercent = (readiness: number): number => Math.round(readinessFactor({ units: [], readiness }) * 100);
+
+/** "Readiness 40%: your units fight at 98% strength." */
+export const readinessNote = (state: GameState, faction: FactionId): string => {
+  const readiness = clampPercent(state.factions[faction].resources.militaryReadiness);
+  const whose = faction === state.playerFaction ? 'your' : 'its';
+  return `Readiness ${readiness}%: ${whose} units fight at ${readinessPercent(readiness)}% strength.`;
+};
 
 /** Three or more different unit types work better together. */
 const isCombined = (units: MilitaryUnitState[]): boolean => new Set(units.map(u => u.type)).size >= 3;
@@ -303,7 +317,7 @@ const attackPower = (setup: BattleSetup, without?: Without): number => {
     return total + power;
   }, 0);
   const mix = isCombined(attacker.units) && without !== 'mix' ? 1.15 : 1;
-  return sum * mix * readinessFactor(attacker, without) * stanceOf(setup).attack;
+  return sum * mix * readinessFactor(attacker, without) * techFactor(attacker, without) * stanceOf(setup).attack;
 };
 
 /** Everything that resists the attack, as one number on the attackers' scale. */
@@ -317,7 +331,8 @@ export const defensePower = ({ defender, zone }: BattleSetup, without?: Without)
   );
   const garrison = without === 'garrison' ? 0 : (defender.garrison ?? 0) * GARRISON_POWER;
   const terrain = without === 'terrain' ? 1 : terrainFactor(zone) * (defender.homeland ? HOMELAND_BONUS : 1);
-  return (sum + garrison + homelandPoints(defender, without) * GARRISON_POWER) * terrain * readinessFactor(defender, without);
+  return (sum + garrison + homelandPoints(defender, without) * GARRISON_POWER)
+    * terrain * readinessFactor(defender, without) * techFactor(defender, without);
 };
 
 const homelandPoints = ({ homeland }: BattleSide, without?: Without): number =>
@@ -407,6 +422,10 @@ const chanceOf = (attack: number, defense: number): number =>
     ? 0
     : 100 * surprises().reduce((sum, s) => sum + s.share * winChance(attack * s.attack, defense * s.defense), 0);
 
+/** The chance of an attack on an equal force, when each side has this much more power, in percent. */
+export const evenOdds = (attackPercent: number, defencePercent = 0): number =>
+  Math.round(chanceOf(100 + attackPercent, 100 + defencePercent));
+
 const chanceToWin = (setup: BattleSetup, without?: Without): number =>
   chanceOf(attackPower(setup, without), defensePower(setup, without));
 
@@ -422,19 +441,22 @@ export interface BattleReason {
 export interface Odds {
   /** Attacker's win chance, a whole number from 0 to 100. */
   odds: number;
-  /** Two to four plain reasons, biggest first, e.g. "Defenders dug in: -15". */
+  /** Two to five plain reasons, biggest first, e.g. "Defenders dug in: -15". */
   factors: string[];
-  /** The same reasons without the comparison of power, for a panel to lay out. At most three. */
+  /** The same reasons without the comparison of power, for a panel to lay out. At most three, and technology when it counts. */
   reasons: BattleReason[];
 }
 
-/** Keeps the three reasons that weigh most. */
+export const ATTACK_TECH = 'Your technology';
+export const DEFENCE_TECH = 'Technology of the defenders';
+
+/** Keeps the three reasons that weigh most. Technology always stays: the player paid for it and wants to see it work. */
 const weigh = (found: { name: string; change: number }[]): BattleReason[] =>
   found
     .map(({ name, change }) => ({ label: name, change: Math.round(change), helps: change > 0 }))
     .filter(r => r.change !== 0)
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-    .slice(0, 3);
+    .filter((r, i) => i < 3 || r.label === ATTACK_TECH || r.label === DEFENCE_TECH);
 
 /** The odds alone, for rivals and planners that compare many forces. */
 export const battleOdds = (setup: BattleSetup): number => clampPercent(chanceToWin(setup));
@@ -460,9 +482,14 @@ export const estimateBattle = (setup: BattleSetup): Odds => {
     ['Undetected submarine', 'stealth', attacker.units.some(u => u.stealthed)],
     ['Fleet slowed by heavy ice', 'ice', inHeavyIce(zone) && attacker.units.some(u => u.type === 'surface_fleet')],
   ];
-  const reasons = weigh(candidates
+  // Two entries for one switch: each side is measured alone.
+  const technology = [
+    { name: ATTACK_TECH, change: attacker.tech ? exact - chanceToWin({ ...setup, attacker: { ...attacker, tech: 0 } }) : 0 },
+    { name: DEFENCE_TECH, change: defender.tech ? exact - chanceToWin({ ...setup, defender: { ...defender, tech: 0 } }) : 0 },
+  ];
+  const reasons = weigh([...technology, ...candidates
     .filter(([, , present]) => present)
-    .map(([name, without]) => ({ name, change: exact - chanceToWin(setup, without) })));
+    .map(([name, without]) => ({ name, change: exact - chanceToWin(setup, without) }))]);
   const strength = Math.round(attackPower(setup));
   const resistance = Math.round(defensePower(setup));
   const factors = [
@@ -484,6 +511,7 @@ export const attackerReasons = (setup: BattleSetup, resistance: number): BattleR
     ['Condition of your units', 'condition', units.length > 0],
     ['Your national readiness', 'readiness', units.length > 0],
     ['Combined arms', 'mix', isCombined(units)],
+    [ATTACK_TECH, 'tech', !!setup.attacker.tech],
     ['Undetected submarine', 'stealth', units.some(u => u.stealthed)],
     ['Fleet slowed by heavy ice', 'ice', inHeavyIce(setup.zone) && units.some(u => u.type === 'surface_fleet')],
   ];

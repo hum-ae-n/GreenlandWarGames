@@ -48,6 +48,7 @@
 .zone-order:disabled { cursor: not-allowed; background: transparent; border-style: dashed; }
 .zone-order:disabled .zone-order-name { color: var(--text-dim); }
 .zone-order:disabled .zone-cost-line { opacity: .65; }
+.is-spent .zone-order:disabled { min-height: 0; opacity: .7; }
 .zone-order-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; line-height: 1.25; }
 .zone-order-name .zone-icon { color: var(--accent); }
 .zone-order:disabled .zone-icon { color: inherit; }

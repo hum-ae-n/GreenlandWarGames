@@ -24,6 +24,23 @@ const OFFERS: readonly (readonly [RegExp, string])[] = [
   [/^A repair ship passes (.+)$/, 'the repair ship at $1'],
   [/^Two bidders for your winter fuel$/, 'the winter fuel sale'],
   [/^A clerk from (.+) wants to talk$/, 'the leak from $1'],
+  // The chapters of the three-act stories, the pact and a rival's treaty.
+  [/^A visitor from Nuuk$/, 'the visitor from Nuuk'],
+  [/^Aviaja comes back with a draft$/, "Greenland's draft constitution"],
+  [/^Greenland votes$/, 'the vote in Greenland'],
+  [/^A station stops answering$/, 'the silent research station'],
+  [/^The station doctor has something for you$/, 'the silent research station'],
+  [/^Svalbard goes offline$/, 'the cut cable at Svalbard'],
+  [/^(?:The divers bring up a bolt|The report blames an iceberg|The cable is dead again)$/, 'the cut cable at Svalbard'],
+  [/^Two fleets and one net$/, 'the quarrel over the cod'],
+  [/^The cod quarrel comes back$/, 'the quarrel over the cod'],
+  [/^A reporter has your plan$/, 'the leaked plan'],
+  [/^(?:The source wants to meet you|You have found the leak|There is a second page)$/, 'the leaked plan'],
+  [/^Sixty whales and one hole$/, 'the trapped whales'],
+  [/^The whales are news again$/, 'the trapped whales'],
+  [/^A chair in the pact against (.+)$/, 'the pact against $1'],
+  [/^A way out of the pact$/, 'the pact of the rivals'],
+  [/^(.+) offers you a treaty$/, 'the treaty from $1'],
 ];
 
 /** Used for an offer this list does not know. */

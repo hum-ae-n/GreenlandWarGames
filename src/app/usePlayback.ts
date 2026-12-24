@@ -34,8 +34,8 @@ export const usePlayback = (mapRef: RefObject<MapHandle>): PlaybackControls => {
   useEffect(() => {
     setPresenter(async (events, what) => {
       const map = mapRef.current;
-      // The film needs the flat map. With the 3D view open, or after the map failed, there is no handle:
-      // playback then ends at once and the briefing tells what happened. The same goes for speed 'instant'.
+      // Without the map, as after it failed, playback ends at once and the briefing tells what happened.
+      // The same goes for speed 'instant'.
       // How an attack ended is heard in its scene either way, so it counts as told.
       if (!map) return what === 'order';
       const state = getAppState().session?.game;

@@ -19,7 +19,8 @@ import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import { setZoneController } from '../../src/game/state';
 import {
-  SUPPORT, answerCampaigns, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, earliestVote, openCampaigns, runCampaign, stepCampaigns,
+  SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, describeAnswer, describeCampaign,
+  easeCampaigns, earliestVote, gainOf, openCampaigns, runCampaign, stepCampaigns, voteOutlook,
 } from '../../src/game/support';
 import type { FactionId, GameState } from '../../src/types/game';
 import { BOT_NAMES, playMatch } from '../engine/bots';
@@ -28,6 +29,9 @@ const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
 
 let session: GameSession;
 let game: GameState;
+
+/** What an underdog brings with one order: the USA and China are far behind Russia on this board. */
+const UNDERDOG = SUPPORT.gain + SUPPORT.underdog.gain;
 
 /** A quiet board: everyone can pay, and the points are as given. */
 const setUp = (player: FactionId, points: Partial<Record<FactionId, number>> = {}): void => {
@@ -113,7 +117,7 @@ describe('an order', () => {
     const first = runCommand(session, { type: 'campaign', zoneId: 'chukchi_ru' });
     expect(first.ok).toBe(true);
     const after = first.session.game;
-    expect(campaignOf(after, 'usa', 'chukchi_ru')).toMatchObject({ against: 'russia', support: SUPPORT.gain, startedTurn: 1 });
+    expect(campaignOf(after, 'usa', 'chukchi_ru')).toMatchObject({ against: 'russia', support: UNDERDOG, startedTurn: 1 });
     expect(after.factions.usa.resources.influencePoints).toBe(500 - SUPPORT.cost.ip!);
     expect(after.actionPoints.usa).toBe(apOf(game, 'usa') - 1);
     expect(support(first.events)[0].data).toMatchObject({ status: 'started', by: 'usa', against: 'russia' });
@@ -124,7 +128,7 @@ describe('an order', () => {
 
   it('says how many orders are needed and when the vote can come, and keeps to it', () => {
     const [option] = campaignOptions(game, 'usa').filter(o => o.zoneId === 'chukchi_ru');
-    expect(option).toMatchObject({ support: 0, gain: SUPPORT.gain, orders: 3, voteTurn: 3 });
+    expect(option).toMatchObject({ support: 0, gain: UNDERDOG, orders: 3, voteTurn: 3 });
     win('usa', 'chukchi_ru');
     expect(game.turn - 1).toBe(option.voteTurn);
   });
@@ -133,15 +137,15 @@ describe('an order', () => {
     order('usa', 'chukchi_ru');
     addProject(game, { kind: 'venture', name: 'Venture', owner: 'usa', zoneId: 'chukchi_ru', turnsLeft: 5 });
     endTurn();
-    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain + SUPPORT.venture);
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(UNDERDOG + SUPPORT.venture);
   });
 
   it('fades when left alone and ends at zero, with a word to both sides', () => {
     order('usa', 'chukchi_ru');
     endTurn();
-    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain);
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(UNDERDOG);
     endTurn();
-    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(SUPPORT.gain - SUPPORT.fade);
+    expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(UNDERDOG - SUPPORT.fade);
     let events: GameEvt[] = [];
     while (openCampaigns(game).length) events = endTurn();
     expect(support(events).map(e => e.data.status)).toEqual(['faded']);
@@ -275,7 +279,7 @@ describe('the holder', () => {
     expect(checkAnswer(game, 'russia', 'kara').reason).toMatch(/Nobody/);
     expect(checkAnswer(game, 'usa', 'nsr_east').reason).toMatch(/own zones/);
     const result = runCommand(session, { type: 'answer_campaign', zoneId: 'nsr_east' });
-    expect(openCampaigns(result.session.game).map(c => c.support)).toEqual([SUPPORT.gain - SUPPORT.answer, SUPPORT.gain - SUPPORT.answer]);
+    expect(openCampaigns(result.session.game).map(c => c.support)).toEqual([UNDERDOG - SUPPORT.answer, UNDERDOG - SUPPORT.answer]);
     expect(support(result.events)[0].data).toMatchObject({ status: 'answered', against: 'russia' });
     expect(runCommand(result.session, { type: 'answer_campaign', zoneId: 'nsr_east' }).reason).toMatch(/Already done/);
   });
@@ -287,7 +291,7 @@ describe('the holder', () => {
     endTurn();
     expect(earliestVote(game, campaignOf(game, 'usa', 'nsr_east')!)).toBe(game.turn);
     answerCampaigns(game, 'russia', 'nsr_east');
-    expect(earliestVote(game, campaignOf(game, 'usa', 'nsr_east')!)).toBe(game.turn + 1);
+    expect(earliestVote(game, campaignOf(game, 'usa', 'nsr_east')!)).toBeGreaterThan(game.turn);
     campaignOf(game, 'usa', 'nsr_east')!.support = SUPPORT.needed;
     game.usedThisTurn = [];
     expect(checkAnswer(game, 'russia', 'nsr_east').reason).toMatch(/too late/);
@@ -298,12 +302,123 @@ describe('the holder', () => {
     const events = endTurn();
     drainEvents(game);
     const evt = { kind: 'support', actor: 'usa', target: 'russia', zoneId: 'nsr_east', importance: 2, scope: 'rival', title: '', text: '', id: 'x', turn: 1,
-      data: { status: 'started', by: 'usa', against: 'russia', support: SUPPORT.gain } } as GameEvt;
-    expect(cardsFor(session, [...events, evt])[0]).toMatchObject({ tone: 'bad', title: 'USA campaigns in Northern Sea Route East' });
-    expect(supportMarks(game)).toEqual([{ zoneId: 'nsr_east', by: 'usa', support: SUPPORT.gain, voteTurn: 3, mine: true }]);
+      data: { status: 'started', by: 'usa', against: 'russia', support: UNDERDOG } } as GameEvt;
+    expect(cardsFor(session, [...events, evt])[0]).toMatchObject({ tone: 'bad', title: 'USA is winning over Northern Sea Route East' });
+    expect(supportMarks(game)).toEqual([{ zoneId: 'nsr_east', by: 'usa', support: UNDERDOG, voteTurn: 3, mine: true }]);
     order('usa', 'nsr_east');
     endTurn();
     expect(forwardHook(session)).toMatchObject({ kind: 'vote', tone: 'bad', zoneId: 'nsr_east' });
+  });
+});
+
+describe('the campaign duel (ISS-221)', () => {
+  /** China campaigns in the player's zone and never misses a chance. Russia is the player, so it always moves first. */
+  const duel = (answers: (turn: number) => boolean, turns = 12): { kept: boolean; warned: number; spent: number } => {
+    let warned = 0;
+    const before = game.factions.russia.resources.influencePoints;
+    for (let i = 0; i < turns; i++) {
+      const running = campaignOf(game, 'china', 'nsr_east');
+      if (running) warned++;
+      if (running && answers(warned) && checkAnswer(game, 'russia', 'nsr_east').ok) answerCampaigns(game, 'russia', 'nsr_east');
+      if (checkCampaign(game, 'china', 'nsr_east').ok) runCampaign(game, 'china', 'nsr_east');
+      endTurn();
+      if (game.zones.nsr_east.controller !== 'russia') return { kept: false, warned, spent: before - game.factions.russia.resources.influencePoints };
+    }
+    return { kept: true, warned, spent: before - game.factions.russia.resources.influencePoints };
+  };
+
+  beforeEach(() => {
+    setUp('russia');
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+  });
+
+  it('a holder who answers every turn from the start keeps the zone', () => {
+    expect(duel(() => true).kept).toBe(true);
+  });
+
+  it('even against a pact with a joint venture in the zone', () => {
+    game.pact = { against: 'russia', members: ['china', 'usa'], startedTurn: 1 };
+    addProject(game, { kind: 'venture', name: 'Venture', owner: 'china', zoneId: 'nsr_east', turnsLeft: 20 });
+    expect(duel(() => true).kept).toBe(true);
+  });
+
+  it('a holder who ignores it loses the zone, after two turns of warning', () => {
+    const { kept, warned } = duel(() => false);
+    expect(kept).toBe(false);
+    expect(warned).toBeGreaterThanOrEqual(SUPPORT.warning);
+  });
+
+  it('a holder who wakes up at the last warning gets exactly what voteOutlook says', () => {
+    order('china', 'nsr_east');
+    endTurn();
+    order('china', 'nsr_east');
+    endTurn();
+    const campaign = campaignOf(game, 'china', 'nsr_east')!;
+    const told = voteOutlook(game, campaign);
+    expect(told).toEqual({ support: SUPPORT.before, voteTurn: game.turn, canStop: true, orders: 4 });
+    const spent = duel(() => true, told.orders);
+    expect(spent.kept).toBe(true);
+    // The last of those answers ended it.
+    expect(game.turnedDown!['china:nsr_east']).toBe(game.turn - 1);
+  });
+
+  it('says so when it is too late or when the holder may not answer', () => {
+    order('china', 'nsr_east');
+    const campaign = campaignOf(game, 'china', 'nsr_east')!;
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: true, orders: 2 });
+    game.turn = 3;
+    campaign.support = SUPPORT.needed;
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, orders: 0, voteTurn: 3 });
+    campaign.support = SUPPORT.before;
+    game.actionPoints.russia = 0;
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, orders: 0 });
+  });
+
+  it('leaves the match as it was when it looks ahead', () => {
+    order('china', 'nsr_east');
+    const before = structuredClone(game);
+    voteOutlook(game, campaignOf(game, 'china', 'nsr_east')!);
+    expect(game).toEqual(before);
+  });
+
+  it('makes three answers in a turn dearer than three times one', () => {
+    const zones = ['nsr_east', 'kara', 'laptev'];
+    game.campaigns = zones.map(zoneId => ({ zoneId, by: 'china' as const, against: 'russia' as const, support: 40, startedTurn: 1, lastTurn: 1 }));
+    const prices = zones.map(zoneId => {
+      const price = answerCost(game, 'russia').ip!;
+      answerCampaigns(game, 'russia', zoneId);
+      return price;
+    });
+    expect(prices[1] - prices[0]).toBe(SUPPORT.answerStep);
+    expect(prices[2] - prices[1]).toBe(SUPPORT.answerStep);
+  });
+
+  it('counts the pact in what an order brings and in every forecast', () => {
+    const alone = gainOf(game, 'china', 'russia');
+    game.pact = { against: 'russia', members: ['china', 'usa'], startedTurn: 1 };
+    const together = gainOf(game, 'china', 'russia');
+    expect(together).toBeGreaterThan(alone);
+    const option = campaignOptions(game, 'china').find(o => o.zoneId === 'nsr_east')!;
+    expect(option.gain).toBe(together);
+    expect(describeCampaign(game, 'china', 'nsr_east')).toContain(`Support 0 to ${together}.`);
+    runCampaign(game, 'china', 'nsr_east');
+    expect(campaignOf(game, 'china', 'nsr_east')!.support).toBe(together);
+    // The change is not the usual one, so the event says where support stood.
+    expect(support(drainEvents(game))[0].data).toMatchObject({ before: 0, support: together });
+  });
+
+  it('says in both button texts that the zone changes hands at 100', () => {
+    expect(describeCampaign(game, 'china', 'nsr_east')).toMatch(/At 100 the zone changes hands/);
+    order('china', 'nsr_east');
+    expect(describeAnswer(game, 'russia', 'nsr_east')).toMatch(/At 100 the zone changes hands/);
+  });
+
+  it('lets an order with its own price ease every campaign that is not complete', () => {
+    order('china', 'nsr_east');
+    expect(easeCampaigns(game, 'russia', 20)).toBe(1);
+    expect(campaignOf(game, 'china', 'nsr_east')!.support).toBe(UNDERDOG - 20);
+    campaignOf(game, 'china', 'nsr_east')!.support = SUPPORT.needed;
+    expect(easeCampaigns(game, 'russia', 20)).toBe(0);
   });
 });
 

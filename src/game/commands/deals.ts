@@ -2,11 +2,14 @@ import type { FactionId, GameState } from '../../types/game';
 import type { EconomicState, Sanction, SanctionType, TradeDeal, TradeDealType } from '../economics';
 import { emit } from '../events';
 import { banned, signingShift } from '../modifiers';
+import { BROKEN_WORD } from '../reputation';
+import type { OddsPart } from '../reputation';
 import { chance, nextId } from '../rng';
 import { markUsed, onceKey, pay, RULES, wasUsed } from '../rules';
 import type { ActionCost } from '../rules';
 import type { CommandPreview } from '../session';
 import { updateTension } from '../state';
+import { techBonuses } from '../technology';
 import { calculateDealEffects, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES } from './economyData';
 import { affordable, describeTension, isHostile, refuse, relationOf, sentence, shortName } from './effects';
 
@@ -38,20 +41,26 @@ const isBetween = (deal: TradeDeal, a: FactionId, b: FactionId): boolean =>
 /** Chance that the partner signs, and what holds it back. */
 export const dealOdds = (
   state: GameState, actor: FactionId, type: TradeDealType, partner: FactionId,
-): { chance: number; reason: string } => {
+): { chance: number; reason: string; parts: OddsPart[] } => {
   const relation = relationOf(state, actor, partner);
-  if (!relation) return { chance: 0, reason: 'There are no diplomatic relations.' };
+  if (!relation) return { chance: 0, reason: 'There are no diplomatic relations.', parts: [] };
   const name = shortName(state, partner);
   let odds = { cooperation: 80, competition: 50, confrontation: 20, crisis: 5, conflict: 0 }[relation.tensionLevel];
   if (type === 'resource_exchange' || type === 'energy_contract') odds += 15;
   const rep = actor === state.playerFaction ? state.playerReputation : null;
-  if (rep) odds += Math.round((rep.economicFairness - 50) * 0.3) - rep.treatiesBroken * 5;
-  odds += signingShift(state, actor, 'deal');
+  const parts: OddsPart[] = [
+    { label: 'Your fair trade', points: rep ? Math.round((rep.economicFairness - 50) * 0.3) : 0 },
+    { label: 'Broken agreements', points: rep ? -rep.treatiesBroken * BROKEN_WORD.deal : 0 },
+    { label: 'Technology', points: techBonuses(state, actor).treaties },
+    { label: 'Rules of this match', points: signingShift(state, actor, 'deal') },
+  ].filter(part => part.points !== 0);
+  odds = parts.reduce((sum, part) => sum + part.points, odds);
   return {
     chance: Math.max(0, Math.min(95, odds)),
     reason: isHostile(relation) ? `Relations with ${name} are too hostile.`
       : rep && rep.treatiesBroken > 1 ? `${name} remembers the agreements you broke.`
       : `${name} says the terms do not suit it now.`,
+    parts,
   };
 };
 

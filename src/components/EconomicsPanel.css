@@ -64,6 +64,7 @@
 .eco-offer-head strong { font-size: 15px; color: var(--text); }
 .eco-offer:disabled .eco-offer-head strong { color: var(--text-dim); }
 .eco-offer .zone-costs { margin-top: auto; padding-top: 3px; }
+.eco-offer .eco-parts { font-size: 13px; color: var(--text-dim); }
 .eco-odds { flex: none; font-weight: 700; color: var(--accent); }
 .eco-price-paid { color: var(--bad); }
 

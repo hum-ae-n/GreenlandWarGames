@@ -9,7 +9,7 @@ import type { Facts, Owners } from './newsworthy';
 import { isOfferTitle } from './offers';
 import { OUTLET_ORDER } from './outlets';
 import type { OutletId } from './outlets';
-import { HEADLINES, SECOND_LOOK } from './templates';
+import { EVENT_HEADLINES, HEADLINES, SECOND_LOOK } from './templates';
 import type { HeadlineSet, NewsKind } from './templates';
 
 export interface Story {
@@ -80,8 +80,11 @@ const fill = (text: string, facts: Facts): string =>
   capital(text.replace(/\{(\w+)\}/g, (_, key: string) => facts[key as keyof Facts] ?? ''));
 
 /** The headline for a place in the paper. Turn and place walk through a shuffled list, so repeats stay far apart. */
-const templateFor = (kind: NewsKind, seed: number, turn: number, place: number): Template => {
-  const list = shuffled(flatten(kind, HEADLINES[kind]), seed, kind);
+const templateFor = (kind: NewsKind, seed: number, turn: number, place: number, evt: GameEvt): Template => {
+  const own = evt.kind === 'world' && Object.prototype.hasOwnProperty.call(EVENT_HEADLINES, evt.data.eventId)
+    ? evt.data.eventId as keyof typeof EVENT_HEADLINES : null;
+  const key = own ?? kind;
+  const list = shuffled(flatten(key, own ? EVENT_HEADLINES[own] : HEADLINES[kind]), seed, key);
   return list[((turn - 1) * placesFor(kind) + place) % list.length];
 };
 
@@ -125,7 +128,7 @@ export const buildEdition = ({ seed, turn, events, player, owners, zoneName }: E
     const place = used.get(kind) ?? 0;
     if (place >= placesFor(kind) || stories.length >= MAX_STORIES) continue;
     used.set(kind, place + 1);
-    const template = templateFor(kind, seed, turn, place);
+    const template = templateFor(kind, seed, turn, place, evt);
     const facts = factsOf(evt, kind, evt.zoneId ? zoneName(evt.zoneId) : undefined, player);
     stories.push({
       facts,

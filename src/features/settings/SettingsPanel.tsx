@@ -4,7 +4,7 @@ import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
 import './SettingsPanel.css';
 
-type ToggleKey = 'reducedMotion' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn';
+type ToggleKey = 'reducedMotion' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn' | 'shortcuts';
 type VolumeKey = 'musicVolume' | 'sfxVolume';
 
 function Toggle({ field, title, help, settings }: { field: ToggleKey; title: string; help: string; settings: Settings }) {
@@ -132,6 +132,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <legend>Turns</legend>
         <Toggle field="confirmEndTurn" title="Ask before ending a turn with unspent points" settings={settings}
           help="Warns you if you still have action points when you press End Turn." />
+      </fieldset>
+
+      <fieldset className="set-group">
+        <legend>Keyboard</legend>
+        <Toggle field="shortcuts" title="Keyboard shortcuts" settings={settings}
+          help="Lets single keys end the turn, pick zones and open sections. Press ? in a match for the list." />
       </fieldset>
 
       <button type="button" className="set-done" onClick={onClose}>Done</button>

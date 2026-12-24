@@ -61,16 +61,13 @@
 }
 .ending-skip:hover { color: var(--text); border-color: var(--line); }
 
-/* --- The stamp --- */
+/* --- The stamp. It has its own line at the head of the sheet and covers nothing. --- */
 .ending-stamp {
   --ink: var(--bad);
-  position: absolute;
-  left: 0;
-  right: var(--sheet);
-  bottom: 11%;
-  margin: 0;
   display: flex;
-  justify-content: center;
+  margin: 0 0 22px;
+  /* Room for the tilt and the outer line */
+  padding: 8px 6px 4px;
   pointer-events: none;
 }
 .ending[data-tone='mine'] .ending-stamp { --ink: var(--warn); }
@@ -79,18 +76,18 @@
 .ending-stamp > span {
   position: relative;
   display: block;
-  padding: 10px 26px 12px;
-  border: 4px solid var(--ink);
+  padding: 6px 20px 8px;
+  border: 3px solid var(--ink);
   outline: 1px solid var(--ink);
-  outline-offset: 4px;
+  outline-offset: 3px;
   background: rgba(3, 6, 13, 0.78);
   color: var(--ink);
   text-align: center;
-  transform: rotate(-4deg);
-  animation: ending-stamp 0.34s 0.12s cubic-bezier(0.5, 0, 0.9, 0.5) both;
+  transform: rotate(-3deg);
+  animation: ending-stamp 0.34s 0.55s cubic-bezier(0.5, 0, 0.9, 0.5) both;
 }
-.ending-stamp b { display: block; font: 800 clamp(32px, 4.6vw, 64px) / 1.05 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
-.ending-stamp small { display: block; margin-top: 4px; font: 600 clamp(13px, 1.2vw, 16px) / 1.3 var(--font-ui); }
+.ending-stamp b { display: block; font: 800 clamp(28px, 3vw, 44px) / 1.05 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.ending-stamp small { display: block; margin-top: 2px; font: 600 var(--text-s) / 1.3 var(--font-ui); }
 
 /* --- The result --- */
 .ending-sheet {
@@ -108,7 +105,8 @@
 .ending-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  /* The stamp comes in large. It must not open a bar to scroll sideways. */
+  overflow: hidden auto;
   overscroll-behavior: contain;
   padding: calc(28px + var(--safe-top)) calc(28px + var(--safe-right)) 28px 28px;
 }
@@ -200,9 +198,9 @@
 @keyframes ending-bar { from { height: 50%; } }
 @keyframes ending-caption { from { opacity: 0; transform: translateY(8px); } }
 @keyframes ending-stamp {
-  from { opacity: 0; transform: rotate(-10deg) scale(2.6); }
+  from { opacity: 0; transform: rotate(-9deg) scale(2.2); }
   60% { opacity: 1; }
-  to { transform: rotate(-4deg) scale(1); }
+  to { transform: rotate(-3deg) scale(1); }
 }
 @keyframes ending-sheet { from { transform: translateX(100%); } }
 @keyframes ending-up { from { transform: translateY(100%); } }
@@ -216,24 +214,24 @@
   .ending-actions { padding: 8px calc(18px + var(--safe-right)) calc(8px + var(--safe-bottom)) 18px; }
   .ending-actions button { min-height: var(--touch); padding: 0 8px; }
   .ending h1 { font-size: 24px; margin-bottom: 10px; }
-  .ending-stamp { bottom: 5%; }
-  .ending-stamp > span { padding: 4px 14px 6px; border-width: 3px; }
-  .ending-stamp b { font-size: 26px; }
+  .ending-stamp { margin-bottom: 10px; padding-top: 6px; }
+  .ending-stamp > span { padding: 2px 12px 4px; }
+  .ending-stamp b { font-size: 22px; }
   .ending-stamp small { margin-top: 0; }
 }
 
 /* --- Taller than wide: the sheet comes from below --- */
 @media (max-aspect-ratio: 1/1) {
   .ending { --sheet-top: 40%; }
-  /* How far the picture rises so that its subject stands free above the stamp. It differs from scene to scene. */
+  /* How far the picture rises so that its subject stands free above the sheet. It differs from scene to scene. */
   .ending { --rise: -38%; }
   .ending[data-type='points'] { --rise: -20%; }
   .ending[data-type='diplomatic'], .ending[data-type='nobel_peace'] { --rise: -28%; }
   .ending[data-type='military'], .ending[data-type='climate_catastrophe'] { --rise: -43%; }
   .ending[data-phase='result'] .ending-picture { transform: translateY(var(--rise)); }
-  .ending-stamp { right: 0; bottom: auto; top: calc(var(--sheet-top) - 78px); }
-  .ending-stamp > span { padding: 4px 16px 6px; border-width: 3px; outline-offset: 3px; }
-  .ending-stamp b { font-size: 28px; }
+  .ending-stamp { margin-bottom: 14px; }
+  .ending-stamp > span { padding: 4px 16px 6px; }
+  .ending-stamp b { font-size: 26px; }
   .ending-stamp small { margin-top: 0; }
   .ending-sheet { top: var(--sheet-top); left: 0; width: auto; border-left: 0; border-top: 3px solid var(--lead); animation-name: ending-up; }
   .ending-scroll { padding: 20px 20px 24px; }
@@ -242,6 +240,17 @@
   .ending-bar { height: 5%; }
   .ending-caption { bottom: 13%; }
   .ending-setup > div { grid-template-columns: 104px 1fr; }
+}
+
+/* A tall phone: a little higher, so that the flag under the score board is seen as well. */
+@media (max-aspect-ratio: 1/2) {
+  .ending[data-type='points'] { --rise: -23%; }
+}
+
+/* The narrowest phones: the three buttons still share one row. */
+@media (max-width: 380px) {
+  .ending-actions { gap: 6px; padding-inline: 10px; }
+  .ending-actions button { padding: 0 6px; font-size: 14px; }
 }
 
 .ending-calm *, .calm .ending * { animation: none !important; transition: none !important; }

@@ -11,7 +11,8 @@ import { openOpportunities } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
-import { SUPPORT, campaignOptions, campaignsAgainst, earliestVote } from '../../src/game/support';
+import { campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
+import { RULES } from '../../src/game/rules';
 import { TECH_TREE } from '../../src/game/technology';
 
 export type BotName = 'passive' | 'claimer' | 'competent';
@@ -124,14 +125,15 @@ const bestClaim = (session: GameSession): GameCommand | null => {
 const zoneOf = (c: GameCommand): string => ('zoneId' in c && c.zoneId ? c.zoneId : '');
 
 const RESEARCH_PATH = [
-  'arctic_council_influence', 'indigenous_partnerships', 'diplomatic_corps', 'offshore_drilling',
-  'soft_power_projection', 'intelligence_network', 'arctic_treaty_system', 'deep_sea_mining', 'rare_earth_processing',
+  // The shortest way to two final technologies: seven steps.
+  'arctic_council_influence', 'indigenous_partnerships', 'offshore_drilling', 'diplomatic_corps',
+  'soft_power_projection', 'deep_sea_mining', 'rare_earth_processing', 'intelligence_network', 'arctic_treaty_system',
 ];
 
 /** Pays the next stage of the grand project that promises most, unless a rival is about to win the race. */
 const bestFunding = (session: GameSession): GameCommand | null => {
   const [best] = fundingIdeas(session.game, session.game.playerFaction);
-  if (!best || best.value < 40) return null;
+  if (!best || best.value < (session.game.factions[session.game.playerFaction].resources.economicOutput > SPEND_FROM ? 25 : 40)) return null;
   const order: GameCommand = { type: 'fund_project', projectId: best.projectId };
   return legal(session, order) ? order : null;
 };
@@ -160,13 +162,35 @@ const bestContest = (session: GameSession): GameCommand | null => {
   return null;
 };
 
-/** Answers when that puts off a vote due next turn, keeps its own going, and starts another when few are running. */
-const bestAnswer = (session: GameSession): GameCommand | null => {
+/**
+ * Fights for a zone it can still keep: at once when the vote is close, and to finish off a campaign it has already answered.
+ * It does not answer the first order of each campaign, because everything has a price.
+ */
+const bestAnswer = (session: GameSession, urgent: boolean): GameCommand | null => {
   const { game } = session;
   const pressing = campaignsAgainst(game, game.playerFaction)
-    .filter(c => earliestVote(game, c) === game.turn && c.support - SUPPORT.answer + SUPPORT.gain < SUPPORT.needed)
-    .map((c): GameCommand => ({ type: 'answer_campaign', zoneId: c.zoneId }));
+    .map(c => ({ c, look: voteOutlook(game, c) }))
+    .filter(({ c, look }) => look.canStop && (look.voteTurn <= game.turn || (!urgent && (c.support >= 60 || c.heldTurn !== undefined))))
+    .sort((a, b) => a.look.voteTurn - b.look.voteTurn || zoneValue(session, b.c.zoneId) - zoneValue(session, a.c.zoneId))
+    .map(({ c }): GameCommand => ({ type: 'answer_campaign', zoneId: c.zoneId }));
   return pressing.find(c => legal(session, c)) ?? null;
+};
+
+/** The one order that only this power has, when it helps. */
+const ownOrder = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const { economicOutput, influencePoints } = game.factions[me].resources;
+  const zonesOf = (f: string): number => Object.values(game.zones).filter(z => z.controller === f).length;
+  const [actionId, helps] = {
+    usa: ['carrier_group', openFlashpoints(game).some(f => objectiveValue(game, me, f.zoneId) > 0)] as const,
+    russia: ['ice_convoy', campaignsAgainst(game, me).reduce((sum, c) => sum + c.support, 0) >= 60] as const,
+    china: ['silk_loan', economicOutput > 140 && influencePoints < 80] as const,
+    // Ground first: only with influence left for a campaign order as well.
+    eu: ['green_standard', influencePoints >= 45 && ['usa', 'russia', 'china'].some(f => zonesOf(f) > zonesOf(me) + 1)] as const,
+  }[me as 'usa'];
+  const order: GameCommand = { type: 'policy', actionId };
+  return helps && legal(session, order) ? order : null;
 };
 
 const bestCampaign = (session: GameSession, start: boolean): GameCommand | null => {
@@ -174,19 +198,22 @@ const bestCampaign = (session: GameSession, start: boolean): GameCommand | null 
   const options = campaignOptions(game, game.playerFaction).filter(o => o.check.ok);
   const running = options.find(o => o.support > 0);
   if (running) return { type: 'campaign', zoneId: running.zoneId };
-  // One at a time, or two with money to spare.
+  // One at a time, or more with influence to spare.
   const open = (game.campaigns ?? []).filter(c => c.by === game.playerFaction).length;
-  if (!start || open >= 2 || (open === 1 && game.factions[game.playerFaction].resources.influencePoints < 45)) return null;
+  if (!start || open >= 3 || game.factions[game.playerFaction].resources.influencePoints < open * 40) return null;
   const [best] = options.sort((a, b) => zoneValue(session, b.zoneId) - zoneValue(session, a.zoneId));
   return best ? { type: 'campaign', zoneId: best.zoneId } : null;
 };
+
+/** With this much economy it stops earning and starts spending. */
+const SPEND_FROM = 190;
 
 const competentOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
   const res = game.factions[me].resources;
 
-  const vote = bestCampaign(session, false) ?? bestAnswer(session);
+  const vote = bestAnswer(session, true) ?? bestCampaign(session, false) ?? ownOrder(session) ?? bestAnswer(session, false);
   if (vote) return vote;
   const claim = bestClaim(session);
   if (claim) return claim;
@@ -215,16 +242,29 @@ const competentOrder = (session: GameSession): GameCommand | null => {
     .filter(f => game.relations.some(r => r.factions.includes(f) && r.factions.includes(me) && r.tensionLevel === 'cooperation'))
     .map((target): GameCommand => ({ type: 'policy', actionId: 'propose_treaty', target }));
   const treaty = treaties.find(c => legal(session, c));
-  if (treaty && res.influencePoints > 60) return treaty;
+  if (treaty && res.influencePoints >= 38) return treaty;
 
   const mine = Object.keys(game.zones).filter(id => game.zones[id].controller === me);
+  // The first ventures pay well. After that the price is better spent elsewhere.
+  const ventures = Object.keys(game.zones)
+    .map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'invest', zoneId }))
+    .filter(c => (previewCommand(session, c).cost.eo ?? 0) <= RULES.zoneActionCosts.invest.eo + 15 && game.turn <= 13);
+  const byWorth = [...mine].sort((a, b) => zoneValue(session, b) - zoneValue(session, a));
   const others: GameCommand[] = [
+    ...(res.economicOutput > 90 ? ventures : []),
     ...(res.economicOutput > 160
       ? mine.map((zoneId): GameCommand => ({ type: 'build_unit', unitType: 'ground_forces', zoneId }))
       : []),
-    { type: 'policy', actionId: 'shipping_investment' },
-    ...[...mine].sort((a, b) => zoneValue(session, b) - zoneValue(session, a))
-      .map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })),
+    ...(res.economicOutput > SPEND_FROM ? [
+      { type: 'policy', actionId: 'icebreaker_construction' } as GameCommand,
+      ...byWorth.flatMap((zoneId): GameCommand[] => [
+        { type: 'policy', actionId: 'resource_extraction', zoneId }, { type: 'policy', actionId: 'base_expansion', zoneId },
+      ]),
+      ...byWorth.map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'fortify', zoneId })),
+    ] : [
+      { type: 'policy', actionId: 'shipping_investment' } as GameCommand,
+      ...byWorth.map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })),
+    ]),
   ];
   return others.find(c => legal(session, c)) ?? null;
 };
@@ -245,7 +285,7 @@ const takeTurn = (table: Table, bot: BotName): void => {
       const next = RESEARCH_PATH.find(techId => TECH_TREE[techId] && legal(table.session, { type: 'start_research', techId }));
       if (next && game.turn > 2) play(table, { type: 'start_research', techId: next });
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       const order = competentOrder(table.session);
       if (!order || !play(table, order)) break;
     }

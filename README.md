@@ -80,6 +80,10 @@ military brinkmanship.
 ### Things to play for
 - **7 grand projects**, paid in stages. The first power to finish one owns it
 - **Contested zones** with a date and a prize
+- **Three acts**: the rules change on turns 7 and 15, for you and your rivals alike
+- **Campaigns and votes**: win over the people of a stronger power's zone, or answer a campaign against yours
+- **Pacts**: rivals can join against whoever is far ahead, and there are three ways out
+- **Stories in chapters**, the future of Greenland among them, that remember what you chose
 - **Three goals** always open, and a race view that compares every power's way to win
 
 ### The turn
@@ -92,19 +96,20 @@ military brinkmanship.
 
 ### The map
 - **Animated polar map** of 26 zones with moving sea ice, winter aurora and summer light
-- Marks for zones you can claim, rivals in reach, attacks to expect and zones closed by weather
-- Optional 3D view
+- Marks for zones you can claim, rivals in reach, attacks to expect, votes under way and zones closed by weather
+- **Photo mode**: frame the map without the interface and save it as a picture
 
 ### Diplomacy and politics
-- **4 playable powers**: USA, Russia, China and the EU. Five smaller powers act too
+- **4 playable powers**: USA, Russia, China and the EU, each with an order of its own and a weakness. Five smaller powers act too
+- **Treaties** you propose, and treaties that rivals offer to you
 - **Tension** from cooperation to open conflict, on one scale of 0 to 100
 - **Crises** with the odds and known effects shown before you choose
 - **Legitimacy and reputation**: how you act decides who will deal with you
-- **Nuclear readiness** that always names its cause
+- **Nuclear readiness** that always names its cause. A standoff lasts three turns at most, and you can always step back for a price
 
 ### Economy and technology
 - **Trade deals, sanctions and joint ventures**, with a forecast of next turn's income
-- **26 technologies** in 4 categories and 3 tiers
+- **26 technologies** in 4 categories and 3 tiers, each with its gain for your position today
 
 ### Operations
 - Invade, strike, blockade, intercept and more, on land, at sea and in the air
@@ -117,7 +122,8 @@ military brinkmanship.
 - Works on phones, tablets and desktops
 - Autosave after every order, 3 save slots, and resuming tells you where you left off
 - Settings for reduced motion, shake, flashes, speed, music and effects
-- Procedural chiptune soundtrack and synthesised effects
+- Playable by keyboard: press ? in a match for the list
+- Procedural chiptune soundtrack in layers that follow the tension, a theme for each power, and synthesised effects
 
 ---
 
@@ -163,10 +169,10 @@ military brinkmanship.
 
 ### Victory Conditions
 
-1. **Arctic Hegemony** - Control 13 zones for 2 turns in a row
-2. **Economic Leadership** - Earn at least 230 economy a turn, more than any other major power, for 3 turns in a row
-3. **Grand Alliance** - Sign 10 treaties during the match and hold them for 3 turns
-4. **Military Supremacy** - Keep both of your strongest rivals below 35% of your forces for 2 turns
+1. **Arctic Hegemony** - Control 12 zones for 2 turns in a row
+2. **Economic Leadership** - Earn at least 180 economy a turn, more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 9 treaties during the match and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 40% of your forces for 2 turns
 5. **Climate Science Leadership** - Complete 2 final-tier technologies with legitimacy at 80 or more
 6. **Arctic Peace** - Stay at cooperation with every major power for 5 turns, counted from turn 8
 7. **Arctic Leadership** - Have the most points of the major powers after turn 20
@@ -299,11 +305,12 @@ npm run lint
 GreenlandWarGames/
 │
 ├── src/
-│   ├── app/            # Screens, layout, store, dialogs, turn playback, 3D parts
+│   ├── app/            # Screens, layout, store, dialogs, turn playback
 │   ├── audio/          # Procedural music and sound effects
 │   ├── components/     # Panels, dialogs, portraits, end screen
 │   ├── data/           # Factions and zones
 │   ├── features/
+│   │   ├── acts/          # Title cards of the acts and of a pact
 │   │   ├── briefing/      # The account of a finished turn
 │   │   ├── feedback/      # Toasts and the turn log
 │   │   ├── goals/         # Goal tray and victory race
@@ -317,6 +324,7 @@ GreenlandWarGames/
 │   │   ├── projects/      # Grand projects and contested zones
 │   │   ├── save/          # Autosave and save slots
 │   │   ├── settings/      # Comfort and sound settings
+│   │   ├── shortcuts/     # Keys and their list
 │   │   ├── title/         # Title screen and new game
 │   │   └── zone/          # Zone orders, previews and the battle stage
 │   ├── game/           # Rules only: no React, no browser. Commands, turns, rivals, victory

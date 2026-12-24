@@ -416,3 +416,181 @@ What a full playtest and a second look at the code found once round 4 was put to
 - **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082). This audit read the playtest's pictures and the code; it did not play another match.
 
 **Round 5, "Depth and reach", the last:** votes that can be fought off, technologies and reputation that count, one order and one weakness for each power, three acts with a pact against the leader, a Greenland story in chapters, a main screen that keeps the score in view, keyboard shortcuts, photo mode, and balance. Undo, ice that gates movement and treaties as contracts are left for after v3. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 7.
+
+### Round 5: depth and reach
+
+**Tell the owner: the 3D view is gone.** It was optional, had no zone names, land or turn film, and cost three packages and 242 KB. The flat map does everything it did. It can be taken back from git: `git show 74d09f7:src/components/ArcticMap3D.tsx` and `src/app/map3d/` at the same commit.
+
+**A vote can be fought off**
+- An answer takes 25 support off a campaign, up from 15, and keeps it from growing for a turn. A holder who answers every turn keeps the zone. One who does not loses it, after at least two full turns of warning.
+- The main screen names the zone that is about to vote, says how many answers end it, and has the button to answer.
+- Answers get dearer in the same turn and with the size of your realm. Homelands never vote to leave.
+- A power that is far behind wins more support with each order.
+
+**Three acts and a pact**
+- Turns 1, 7 and 15 open with a title card. A guided first match skips the first one, because it has the long intro. In Act II the first project stage you pay each turn takes no action point. In Act III new contests are worth double. Your rivals get the same.
+- Whoever is far ahead can face a pact of the others, with 10 more support for each of their campaign orders. A leading player has three ways out, among the offers. When a rival leads, you are asked to join.
+- Five short stories and one about the future of Greenland, in chapters that remember what you chose. Each match has Greenland and two others.
+- Rivals now ask you before a treaty is signed. You can sign, refuse, or ask for something first.
+
+**Four powers that play differently**
+- Each has an order of its own: Carrier group (USA), Ice convoy (Russia), Silk loan (China), Green standard (EU). Rivals use theirs too.
+- Each has a weakness the rules enforce, and New Game says both in a sentence.
+- All 26 technologies now do what they say, and the panel shows what each is worth to you today. Promises that nothing kept are gone.
+- Your reputation changes prices, tension and the odds of a treaty. Readiness changes how units fight. The screens say by how much.
+
+**Rules that changed**
+- A great power pays 16 economy a turn for each zone beyond its third.
+- Each running joint venture makes the next one 15 economy dearer. The fourth no longer pays.
+- A nuclear standoff lasts three turns at most. You can always step back for a price, hold with the chance on the screen, or wait for the other side to blink. After a standoff the hotline keeps readiness below DEFCON 2 for six turns.
+
+**The screen**
+- The table of great powers is always in full view at 1440x900 and 1366x768, and one tap away on phones. Warnings share one place, most urgent first.
+- Messages have their own place beside End turn and cover nothing.
+- With no action points left the panel says so once instead of on every order.
+- Keyboard shortcuts for sections, zones, photo mode and End turn. Press ? for the list. Each finished turn is also told in one sentence to screen readers. Zones carry their owner's sign besides the colour.
+- Photo mode: move the map, switch names and marks off, save a picture.
+- Music in layers that follow the act and the tension.
+- The film of a match shows the whole map all the time. The result stamp covers nothing. Long lists of losses are shortened, not cut.
+
+**Left out**
+- Two exclusive upgrades per technology branch (part of REQ-026). They would have changed the science victory, and with it the balance.
+- Fewer stories than REQ-030 asks for: six, not eight.
+
+**For developers**
+- New files: `game/acts.ts`, `game/stories.ts`, `game/signatures.ts`, `features/acts`, `features/shortcuts`, `features/map/PhotoMode.tsx`, `audio/intensity.ts`. As built: [CONTRACTS.md](CONTRACTS.md), section 7.
+- Removed: `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three`, `ArcticMap3D`, `app/map3d`, `title/notes.ts`, `specialMechanic` and the unused reputation functions.
+- 799 tests, up from 641.
+- New browser checks: `qa/round5-play.cjs` (acts, pact, votes, standoff, Greenland, photo), `qa/round5-hud.cjs` (what covers what at six sizes) and `qa/round5-keys.cjs` (a turn by keyboard). The older scripts know the new cards.
+- Saves from rounds 1 to 4 load and go on.
+- Sizes, gzip: 74 KB for the title with styles (limit 150). The first turn of a match fetches 399 KB (limit 410, was 393). Everything together is 552 KB, and was about 750 with the 3D view. The old limit of 300 KB for a match is still missed (ISS-196).
+
+**Balance** (`npm run sim`, 200 seeded matches per row, Diplomat). The competent bot has also learned to answer campaigns and to use its own order, so part of the change from round 4 comes from the bot.
+
+| Faction | Player | Wins | Endings | Winners | Avg turns | Battles | Captures | Unclaimed T10 | Rival openings | DEFCON 2 on T1-2 | DEFCON 2 ever | Attack warnings | Called off | Unwarned invasions | Offers | Taken | World events |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| usa | passive | 4% | points 98%, collapse 2%, nuclear 1% | russia 43%, china 30%, eu 23%, usa 4%, nobody 1% | 19.9 | 5.9 | 14.4 | 0.0 | 194 | 0 | 12% | 0.0 | 0.0 | 0 | 26.0 | 0.0 | 27.5 |
+| russia | passive | 0% | points 83%, collapse 11%, diplomatic 6% | usa 42%, china 33%, eu 26% | 19.3 | 4.3 | 13.7 | 0.6 | 177 | 0 | 15% | 0.0 | 0.0 | 0 | 17.8 | 0.0 | 26.9 |
+| china | passive | 0% | points 87%, diplomatic 10%, military 4%, collapse 1% | russia 37%, usa 36%, eu 28% | 19.6 | 9.3 | 13.5 | 0.1 | 195 | 0 | 0% | 0.0 | 0.0 | 0 | 17.3 | 0.0 | 27.1 |
+| eu | passive | 0% | points 96%, diplomatic 3%, military 1%, peace 1% | russia 39%, china 31%, usa 30% | 19.9 | 9.1 | 15.5 | 0.0 | 191 | 0 | 0% | 0.0 | 0.0 | 0 | 25.1 | 0.0 | 28.2 |
+| usa | claimer | 1% | points 97%, collapse 2%, military 1%, nuclear 1% | china 39%, russia 37%, eu 24%, nobody 1%, usa 1% | 19.8 | 5.7 | 16.4 | 0.0 | 179 | 0 | 30% | 0.4 | 0.4 | 0 | 25.6 | 0.0 | 27.5 |
+| russia | claimer | 0% | points 80%, collapse 14%, diplomatic 5%, nuclear 2% | usa 45%, china 31%, eu 23%, nobody 2% | 18.9 | 4.3 | 15.7 | 0.4 | 152 | 0 | 38% | 0.4 | 0.4 | 0 | 17.0 | 0.0 | 26.4 |
+| china | claimer | 0% | points 82%, collapse 16%, diplomatic 3%, military 1% | russia 38%, usa 33%, eu 30% | 19.2 | 9.5 | 13.1 | 0.0 | 184 | 0 | 6% | 0.6 | 0.6 | 0 | 17.3 | 0.0 | 26.5 |
+| eu | claimer | 1% | points 98%, diplomatic 2%, military 1% | china 36%, usa 34%, russia 31%, eu 1% | 19.9 | 8.6 | 15.6 | 0.0 | 198 | 0 | 8% | 0.4 | 0.4 | 0 | 25.2 | 0.0 | 27.6 |
+| usa | competent | 47% | points 93%, military 4%, scientific 2%, diplomatic 1% | usa 47%, russia 28%, china 16%, eu 10% | 19.6 | 10.4 | 18.8 | 0.0 | 179 | 0 | 100% | 1.2 | 1.1 | 0 | 29.1 | 8.2 | 27.2 |
+| russia | competent | 60% | points 82%, scientific 16%, diplomatic 3% | russia 60%, usa 22%, eu 13%, china 6% | 20.0 | 8.1 | 17.0 | 0.3 | 152 | 0 | 83% | 0.7 | 0.7 | 0 | 21.5 | 8.2 | 27.7 |
+| china | competent | 44% | points 68%, scientific 27%, diplomatic 5%, military 1% | china 44%, usa 21%, russia 19%, eu 17% | 19.9 | 10.2 | 13.5 | 0.0 | 186 | 0 | 55% | 1.5 | 1.4 | 0 | 21.1 | 8.1 | 27.5 |
+| eu | competent | 36% | points 92%, scientific 7%, diplomatic 2% | eu 36%, russia 24%, china 21%, usa 20% | 20.0 | 9.2 | 15.3 | 0.0 | 197 | 0 | 43% | 0.8 | 0.7 | 0 | 28.4 | 8.3 | 27.7 |
+
+"Lead" is the player's points less those of the best rival.
+
+| Faction | Player | Lead | Shown intents that came true | Rival turns with nothing visible | Reactions | Turns at a cap | Projects finished | Contested zones won |
+|---|---|---|---|---|---|---|---|---|
+| usa | passive | -112 | 98% | 2% | 0.5 | 84% | china 0.4, russia 0.4, eu 0.1 | usa 1.6, eu 1.1, russia 0.9, china 0.3, nobody 0.2 |
+| russia | passive | -227 | 99% | 1% | 1.0 | 81% | china 0.6, usa 0.2, eu 0.2 | eu 1.5, usa 1.0, china 0.6, russia 0.5, nobody 0.3 |
+| china | passive | -381 | 98% | 4% | 0.7 | 79% | russia 0.2, usa 0.1, eu 0.1 | eu 1.8, russia 1.3, usa 0.7, nobody 0.2 |
+| eu | passive | -366 | 98% | 6% | 0.0 | 69% | china 0.8, russia 0.3, usa 0.2 | china 1.4, usa 1.3, russia 1.0, nobody 0.3, eu 0.1 |
+| usa | claimer | -222 | 97% | 1% | 2.5 | 71% | china 0.5, russia 0.3, eu 0.1 | eu 1.5, russia 1.1, usa 0.7, china 0.6, nobody 0.2 |
+| russia | claimer | -234 | 99% | 1% | 3.9 | 78% | china 0.4, eu 0.2, usa 0.1 | eu 1.4, usa 1.1, china 0.6, russia 0.4, nobody 0.2 |
+| china | claimer | -220 | 95% | 1% | 3.7 | 88% | russia 0.3, eu 0.1, usa 0.1 | eu 1.8, russia 0.7, usa 0.7, china 0.5, nobody 0.3 |
+| eu | claimer | -254 | 96% | 1% | 3.4 | 59% | china 0.8, russia 0.4, usa 0.2 | china 1.4, usa 1.2, russia 0.7, eu 0.5, nobody 0.2 |
+| usa | competent | -5 | 86% | 0% | 15.4 | 7% | china 0.5, usa 0.3, russia 0.3, eu 0.1 | usa 1.4, eu 1.2, russia 0.7, china 0.5, nobody 0.2 |
+| russia | competent | 21 | 86% | 0% | 13.8 | 17% | russia 0.8, china 0.4, usa 0.1, eu 0.1 | russia 1.3, eu 1.1, usa 1.1, china 0.4, nobody 0.3 |
+| china | competent | -61 | 83% | 0% | 17.5 | 8% | china 0.6, russia 0.3, usa 0.2, eu 0.1 | eu 1.4, china 1.2, usa 0.7, russia 0.6, nobody 0.2 |
+| eu | competent | -54 | 89% | 0% | 14.5 | 8% | eu 0.9, china 0.8, russia 0.3, usa 0.3 | eu 1.6, usa 0.9, china 0.7, russia 0.5, nobody 0.3 |
+
+Campaigns for local support, per match.
+
+| Faction | Player | Campaigns started | By the player | Votes won | Won by the player | Lost by the player | Lost with under two turns of warning | Turns from T8 with no change in zone count |
+|---|---|---|---|---|---|---|---|---|
+| usa | passive | 18.2 | 0.0 | china 5.9, eu 4.7, russia 2.9 | 0.0 | 0.2 | 0 | 99% |
+| russia | passive | 17.8 | 0.0 | china 4.5, eu 4.4, usa 3.3 | 0.0 | 4.5 | 0 | 98% |
+| china | passive | 16.0 | 0.0 | eu 5.0, usa 3.9, russia 2.6 | 0.0 | 0.0 | 0 | 100% |
+| eu | passive | 17.6 | 0.0 | china 5.7, usa 4.1, russia 3.7 | 0.0 | 0.0 | 0 | 100% |
+| usa | claimer | 21.1 | 0.0 | china 6.4, eu 5.0, russia 4.1 | 0.0 | 4.7 | 0 | 92% |
+| russia | claimer | 19.5 | 0.0 | china 6.0, eu 4.6, usa 3.8 | 0.0 | 8.1 | 0 | 91% |
+| china | claimer | 16.9 | 0.0 | eu 4.8, usa 3.5, russia 2.9 | 0.0 | 1.8 | 0 | 92% |
+| eu | claimer | 19.3 | 0.0 | china 5.9, usa 4.0, russia 3.9 | 0.0 | 2.6 | 0 | 92% |
+| usa | competent | 23.7 | 2.6 | china 5.9, eu 4.2, russia 3.5, usa 0.8 | 0.8 | 6.2 | 0 | 68% |
+| russia | competent | 23.0 | 2.0 | china 5.4, eu 4.1, usa 3.0, russia 0.8 | 0.8 | 8.4 | 0 | 67% |
+| china | competent | 22.0 | 4.4 | eu 3.9, usa 3.0, russia 2.2, china 1.9 | 1.9 | 1.7 | 0 | 73% |
+| eu | competent | 21.4 | 3.1 | china 4.8, usa 3.5, russia 3.4, eu 1.4 | 1.4 | 1.6 | 0 | 78% |
+
+Standoffs, own orders and ventures, per match.
+
+| Faction | Player | Not decided on points | Standoffs | Longest, in turns | Turns at DEFCON 2 or worse | Own orders given | Joint ventures of the player | Answers of the player |
+|---|---|---|---|---|---|---|---|---|
+| usa | passive | 2% | 0.1 | 3 | 1% | china 3.0, russia 2.9, eu 1.0 | 0.0 | 0.0 |
+| russia | passive | 17% | 0.2 | 3 | 2% | china 2.4, eu 1.1, usa 1.1 | 0.0 | 0.0 |
+| china | passive | 14% | 0.0 | 0 | 0% | russia 2.5, eu 1.0, usa 0.6 | 0.0 | 0.0 |
+| eu | passive | 5% | 0.0 | 0 | 0% | china 2.6, russia 2.1, usa 0.4 | 0.0 | 0.0 |
+| usa | claimer | 3% | 0.3 | 3 | 3% | china 3.0, russia 2.6, eu 0.7 | 0.0 | 0.0 |
+| russia | claimer | 20% | 0.4 | 3 | 5% | china 2.7, usa 0.9, eu 0.8 | 0.0 | 0.0 |
+| china | claimer | 19% | 0.1 | 3 | 0% | russia 2.0, eu 1.0, usa 0.6 | 0.0 | 0.0 |
+| eu | claimer | 3% | 0.1 | 3 | 1% | china 2.5, russia 2.0, usa 0.6 | 0.0 | 0.0 |
+| usa | competent | 7% | 1.9 | 1 | 10% | usa 3.2, china 2.9, russia 2.3, eu 0.7 | 2.9 | 4.9 |
+| russia | competent | 18% | 1.1 | 1 | 6% | russia 3.3, china 2.9, usa 0.9, eu 0.8 | 2.8 | 20.4 |
+| china | competent | 33% | 0.6 | 1 | 3% | china 4.8, russia 2.1, eu 0.9, usa 0.8 | 2.4 | 8.5 |
+| eu | competent | 9% | 0.4 | 1 | 2% | china 2.7, russia 2.0, eu 1.8, usa 0.6 | 3.5 | 4.7 |
+
+**Observer**, 200 matches per row.
+
+| Faction | Player | Wins | Not on points | Endings | Turns at a cap | Turns from T8 with no change in zone count | DEFCON 2 ever |
+|---|---|---|---|---|---|---|---|
+| usa | passive | 7% | 1% | points 99%, nuclear 1%, diplomatic 1% | 90% | 98% | 11% |
+| russia | passive | 1% | 4% | points 97%, collapse 3%, diplomatic 1%, nuclear 1% | 87% | 95% | 14% |
+| china | passive | 0% | 3% | points 97%, military 2%, diplomatic 1% | 90% | 100% | 0% |
+| eu | passive | 0% | 2% | points 98%, military 2%, diplomatic 1% | 80% | 100% | 1% |
+| usa | claimer | 1% | 2% | points 98%, nuclear 2%, collapse 1% | 81% | 90% | 32% |
+| russia | claimer | 2% | 8% | points 93%, nuclear 4%, collapse 3%, peace 1%, hegemonic 1% | 84% | 84% | 39% |
+| china | claimer | 0% | 7% | points 94%, collapse 4%, military 3%, diplomatic 1% | 94% | 91% | 5% |
+| eu | claimer | 0% | 1% | points 99%, military 1% | 75% | 90% | 8% |
+| usa | competent | 60% | 12% | points 88%, military 7%, scientific 6% | 11% | 64% | 99% |
+| russia | competent | 84% | 25% | points 75%, scientific 21%, military 5% | 14% | 64% | 92% |
+| china | competent | 57% | 28% | points 73%, scientific 26%, military 1%, diplomatic 1% | 17% | 76% | 42% |
+| eu | competent | 39% | 5% | points 96%, scientific 4%, peace 1% | 8% | 81% | 50% |
+
+**Commander**, 200 matches per row.
+
+| Faction | Player | Wins | Not on points | Endings | Turns at a cap | Turns from T8 with no change in zone count | DEFCON 2 ever |
+|---|---|---|---|---|---|---|---|
+| usa | passive | 3% | 16% | points 85%, collapse 14%, nuclear 1%, diplomatic 1% | 83% | 99% | 11% |
+| russia | passive | 0% | 64% | diplomatic 42%, points 37%, collapse 22%, nuclear 1% | 78% | 99% | 14% |
+| china | passive | 0% | 62% | diplomatic 54%, points 39%, collapse 8% | 78% | 100% | 0% |
+| eu | passive | 0% | 29% | points 71%, diplomatic 28%, military 1% | 68% | 100% | 0% |
+| usa | claimer | 0% | 14% | points 86%, collapse 14%, nuclear 1% | 61% | 95% | 30% |
+| russia | claimer | 0% | 64% | diplomatic 40%, points 37%, collapse 21%, nuclear 3% | 75% | 96% | 27% |
+| china | claimer | 2% | 48% | points 52%, collapse 28%, diplomatic 20% | 87% | 96% | 1% |
+| eu | claimer | 0% | 34% | points 66%, diplomatic 31%, collapse 2%, military 1%, peace 1% | 61% | 93% | 3% |
+| usa | competent | 45% | 9% | points 92%, military 5%, scientific 4% | 5% | 72% | 99% |
+| russia | competent | 50% | 36% | points 64%, diplomatic 21%, scientific 14%, economic 1%, peace 1% | 15% | 66% | 87% |
+| china | competent | 38% | 43% | points 57%, scientific 22%, diplomatic 21% | 7% | 76% | 49% |
+| eu | competent | 24% | 39% | points 61%, diplomatic 26%, scientific 11%, military 3%, peace 1% | 9% | 80% | 40% |
+
+Against the targets, on Diplomat unless it says otherwise. A rate from 200 matches can be off by about 3.5 points.
+
+| Target | Result |
+|---|---|
+| A competent player wins 35-60% with each power | Met: USA 47%, Russia 60%, China 44%, EU 36%. Russia and the EU sit at the edges. **Missed on the other levels for Russia on Observer (84%) and the EU on Commander (24%)** |
+| Passive under 5%, claimer under 25% | Met on Diplomat (4% and 1% at most) and Commander (3% and 2%). **Missed for a passive USA on Observer: 7%** |
+| At a cap on under 20% of turns | Met on every level: 17% at most |
+| 15% of competent matches not decided on points | Met for Russia (18%) and China (33%). **Missed for the USA (7%) and the EU (9%)**. Two changes would have met it and were not kept. Eight treaties instead of nine lift the EU to 21% but cut its wins to 29%. Military Supremacy at 42% instead of 40% lifts the USA to 21%, but in the matches looked at every one of the extra endings was Russia beating the player, some on turn 6 |
+| Zone count unchanged on at most 65% of turns from T8 | **Missed**: USA 68%, Russia 67%, China 73%, EU 78%. Cheaper, stronger or quicker campaigns moved it by a few points at most. More votes are lost and won than in round 4, but now that answers work a held zone stays held, and China and the EU hold about three zones each |
+| No zone lost by vote with less than two turns of warning | Met: 0 in 7,200 matches |
+| No invasion without a warning | Met: 0 in 7,200 matches |
+
+What else moved:
+- Competent Russia wins 60%, was 94%, and the USA 47%, was 78%.
+- A competent player finishes 0.3 to 0.9 grand projects a match, was 0.9 to 2.0: stages cost a large realm more.
+- On Commander many matches of a passive or claiming player end when a rival signs its ninth treaty.
+- In 8 of 200 matches of a competent USA, Russia wins by Military Supremacy between turns 7 and 15 (ISS-237).
+- As rivals the USA and the EU use their own order about once a match or less.
+
+**Left for after v3**
+- For the owner to decide: whether real leaders appear in shared pictures (ISS-120), and the AI model named in the credits and the README (ISS-215).
+- Needs people or devices: frame rates on real hardware (ISS-082), Safari, Firefox, real phones, screen readers and the sound (ISS-152).
+- Features: unlocks for map styles, music and scenarios (ISS-124, ISS-220), ice that gates movement (ISS-127), treaties and deals as contracts (ISS-128), undo (ISS-134), exclusive technology upgrades (ISS-234).
+- Technical: `vitest` needs its next major version (ISS-174), size of a match (ISS-196), the "quiet arsenal" agenda (ISS-199).
+- Balance: the zone count that stands still (ISS-216), endings of the USA and the EU (ISS-217), early military defeats (ISS-237), Russia on Observer and the EU on Commander (ISS-198).
+
+**Not checked:** nobody has listened to the new music. Safari, Firefox, real phones and a real screen reader. Frame rates. Every browser run used headless Chromium, played by scripts, so whether the round is more fun still needs people.

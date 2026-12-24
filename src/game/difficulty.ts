@@ -65,10 +65,10 @@ const LEVELS: Record<DifficultyId, Level> = {
   },
   commander: {
     id: 'commander', name: 'Commander',
-    summary: 'Each rival great power starts with 60 extra economy and 40 extra influence, seldom misses its best move, plans a turn further ahead and works against whoever leads, and crises and disasters cost you 25% more.',
+    summary: 'Each rival great power starts with 90 extra economy and 60 extra influence, seldom misses its best move, plans a turn further ahead and works against whoever leads, and crises and disasters cost you 25% more.',
     planning: { slip: 0, noise: 5, looksAhead: true },
     severity: 1.25,
-    gift: { to: 'rivals', economy: 60, influence: 40 },
+    gift: { to: 'rivals', economy: 90, influence: 60 },
   },
 };
 
@@ -77,10 +77,10 @@ export const DIFFICULTIES: readonly DifficultyInfo[] =
 
 /** From 200 simulated matches per power against rivals of the default level, played by the competent bot of tests/engine/bots.ts. */
 export const CHALLENGE: Partial<Record<FactionId, ChallengeRating>> = {
-  russia: { stars: 1, why: 'Seven zones from the start, and the biggest icebreaker fleet.' },
+  russia: { stars: 1, why: 'Seven zones from the start, but rivals keep campaigning in them.' },
   usa: { stars: 2, why: 'Three zones and strong friends, but tension rises fast.' },
-  eu: { stars: 3, why: 'No zones to start with, but three friendly governments.' },
-  china: { stars: 4, why: 'No zones, two units and only one friendly government.' },
+  china: { stars: 3, why: 'No zones to start with, but cheap loans bring influence.' },
+  eu: { stars: 4, why: 'No zones and no ground forces. You must win people over.' },
 };
 
 const GREAT_POWERS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];

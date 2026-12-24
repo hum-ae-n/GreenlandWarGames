@@ -6,13 +6,17 @@ import { neighborsOf, pathBetween, zoneDistance, zonesWithin } from './adjacency
 import { emit } from './events';
 import type { BattleLoss, BattleReport, Importance } from './events';
 import {
-  OPERATION_SPECS, STANCES, UNIT_SPECS, attackerReasons, battleOdds, battleOutlook, defensePower, estimateBattle, fightBattle,
+  ATTACK_TECH, OPERATION_SPECS, STANCES, UNIT_SPECS, attackerReasons, battleOdds, battleOutlook, defensePower, estimateBattle, fightBattle,
   garrisonOf, isAlive, openResistance, setStrength, unitSpec,
 } from './military';
+import { extraReach, invadesSlowly, unitPriceFactor } from './signatures';
+import { techBonuses } from './technology';
+import type { TechBonuses } from './technology';
 import type { BattleReason, BattleSetup, HomeDefence, OperationStance, OperationType, UnitType } from './military';
 import { movePrice, operationPrice, unitPrice } from './modifiers';
 import { nextId } from './rng';
-import { RULES, canPay, isBlocked, pay } from './rules';
+import { orderTension } from './reputation';
+import { RULES, apAllowance, apOf, canPay, isBlocked, pay } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { getTensionBetween, setZoneController, updateTension } from './state';
@@ -77,7 +81,7 @@ export interface OperationPreview extends CommandPreview {
 export interface OperationOutlook extends OperationPreview {
   /** False when the forces in the zone are an estimate. */
   known: boolean;
-  /** Up to three, biggest first. */
+  /** Up to three, biggest first, and technology when it counts. */
   reasons: BattleReason[];
   /** Share of its strength each side can expect to lose, in percent, lowest and highest. Null without a battle. */
   losses: { own: [number, number]; enemy: [number, number] } | null;
@@ -89,6 +93,9 @@ export interface OperationOutlook extends OperationPreview {
 export const BLOCKADE_TURNS = 2;
 /** Garrison a zone grows back to by itself, one point a turn. */
 export const GARRISON_BASE = 10;
+/** The same with this power's technologies. */
+export const garrisonGoal = (state: GameState, faction: FactionId, tech: TechBonuses = techBonuses(state, faction)): number =>
+  GARRISON_BASE + tech.garrison;
 const GARRISON_AFTER_CAPTURE = 4;
 /** Reserves a power can call up in a zone it has held from the start, in garrison points. They come back 2 a turn. */
 const RESERVES = { great: 23, small: 26 } as const;
@@ -201,12 +208,15 @@ const defaultTarget = (state: GameState, actor: FactionId, operation: OperationT
 };
 
 /** Steps this unit can cover for an operation. Missile batteries fire from where they stand. */
-export const rangeFor = (unit: { type: string }, operation?: OperationType): number => {
+export const rangeFor = (unit: { type: string; extraReach?: number }, operation?: OperationType): number => {
   const spec = unitSpec(unit);
   if (operation === 'nuclear_alert' || operation === 'evacuation') return Infinity;
   if (spec.strikeRange !== undefined && (operation === 'strike' || operation === 'invasion')) return spec.strikeRange;
-  return spec.mobility;
+  return spec.mobility + (unit.extraReach ?? 0);
 };
+
+/** Units a carrier group sends further: everything that sails or flies. */
+export const ridesAlong = (unit: { type: string }): boolean => unitSpec(unit).naval || unit.type === 'aircraft';
 
 /** Why this unit cannot join the operation, or null when it can. */
 export const unitProblem = (
@@ -236,28 +246,30 @@ export const eligibleUnits = (
 
 // ---------------------------------------------------------------- operations
 
-const operationCost = (state: GameState, operation: OperationType): ActionCost => {
+const operationCost = (state: GameState, actor: FactionId, operation: OperationType): ActionCost => {
   const legitimacyCost = operationPrice(state, OPERATION_SPECS[operation].legitimacyCost);
   return {
-    ap: operation === 'invasion' ? RULES.invasionAp : RULES.operationAp,
+    ap: operation !== 'invasion' ? RULES.operationAp
+      : invadesSlowly(actor) ? Math.max(RULES.invasionAp, apAllowance(state, actor)) : RULES.invasionAp,
     ...(legitimacyCost > 0 ? { legitimacy: legitimacyCost } : {}),
   };
 };
 
-const battleSetup = (
+export const battleSetup = (
   state: GameState, actor: FactionId, operation: OperationType,
   units: MilitaryUnitState[], zone: MapZone, target: FactionId, stance?: OperationStance,
 ): BattleSetup => {
   const defenders = unitsAt(state, zone.id, target);
   const holdsGround = zone.controller === target && (operation === 'invasion' || operation === 'strike');
   return {
-    attacker: { units, readiness: state.factions[actor].resources.militaryReadiness },
+    attacker: { units, readiness: state.factions[actor].resources.militaryReadiness, tech: techBonuses(state, actor).attack },
     defender: {
       // Only warships can contest a blockade at sea.
       units: operation === 'blockade' ? defenders.filter(u => unitSpec(u).naval) : defenders,
       readiness: state.factions[target].resources.militaryReadiness,
       garrison: holdsGround ? garrisonOf(zone, target) : 0,
       homeland: operation === 'invasion' ? homeDefence(state, zone.id, actor) ?? undefined : undefined,
+      tech: techBonuses(state, target).defence,
     },
     zone,
     stance,
@@ -279,8 +291,8 @@ const tensionFor = (
   if (!target || spec.tensionCost === 0) return [];
   const partners = spec.partnerTension > 0 ? partnersOf(state, target, actor) : [];
   return [
-    { faction: target, amount: spec.tensionCost },
-    ...partners.map(faction => ({ faction, amount: spec.partnerTension })),
+    { faction: target, amount: orderTension(state, actor, spec.tensionCost, true) },
+    ...partners.map(faction => ({ faction, amount: orderTension(state, actor, spec.partnerTension, true) })),
   ];
 };
 
@@ -351,13 +363,22 @@ const forceProblem = (
   return null;
 };
 
+/** Why the price cannot be paid. An invasion says how many action points it needs, since it needs more than one. */
+const priceProblem = (state: GameState, actor: FactionId, cost: ActionCost): string | undefined => {
+  const left = apOf(state, actor);
+  if (cost.ap < 2 || left < 1 || left >= cost.ap) return canPay(state, actor, cost).reason;
+  return invadesSlowly(actor)
+    ? `An invasion takes all ${cost.ap} action points of a turn, and you have ${left} left. Give this order first next turn.`
+    : `An invasion takes ${cost.ap} action points, and you have ${left} left.`;
+};
+
 /**
  * Pure. What an order costs, how likely it is to work and whether it is allowed.
  * Uses the true values: show the player `previewOperation` instead.
  */
 export const checkOperation = (state: GameState, actor: FactionId, order: OperationOrder): OperationPreview => {
   const zone = state.zones[order.zoneId];
-  const cost = operationCost(state, order.operation);
+  const cost = operationCost(state, actor, order.operation);
   if (!zone) {
     return {
       ok: false, reason: 'Unknown zone.', cost, odds: 0, factors: [], target: null, battle: false, tension: [], warnings: [],
@@ -387,7 +408,7 @@ export const checkOperation = (state: GameState, actor: FactionId, order: Operat
   }
   if (operation === 'evacuation' && zone.controller !== actor) warnings.push(`${zone.name} belongs to a treaty partner.`);
 
-  const reason = wrongTarget ?? forceProblem(state, actor, order, units, zone) ?? canPay(state, actor, cost).reason;
+  const reason = wrongTarget ?? forceProblem(state, actor, order, units, zone) ?? priceProblem(state, actor, cost);
   return {
     ok: !reason,
     reason: reason ?? undefined,
@@ -452,11 +473,21 @@ const outcomeWords = (
   }
 };
 
-/** The lowest and highest resistance the viewer has to reckon with. What is public counts in full. */
-const estimateResistance = (state: GameState, setup: BattleSetup, operation: OperationType): [number, number] => {
+/** Intelligence narrows an estimate by at most this much, in percent: some doubt always stays. */
+export const INTELLIGENCE_MOST = 80;
+
+/**
+ * The lowest and highest resistance the viewer has to reckon with. What is public counts in full.
+ * Better intelligence moves both ends towards the truth, which always stays between them.
+ */
+const estimateResistance = (
+  state: GameState, viewer: FactionId, setup: BattleSetup, operation: OperationType, tech: TechBonuses = techBonuses(state, viewer),
+): [number, number] => {
   const open = openResistance(setup);
-  const [low, high] = estimatePower(state, setup.zone.id, operation, defensePower(setup) - open);
-  return [open + low, open + high];
+  const truth = defensePower(setup) - open;
+  const share = Math.min(INTELLIGENCE_MOST, tech.intelligence) / 100;
+  const [low, high] = estimatePower(state, setup.zone.id, operation, truth);
+  return [open + low + (truth - low) * share, open + high - (high - truth) * share];
 };
 
 /** What a battle against forces the viewer cannot see may look like. */
@@ -464,7 +495,7 @@ const guessBattle = (
   state: GameState, viewer: FactionId, setup: BattleSetup, operation: OperationType,
 ): Pick<OperationOutlook, 'odds' | 'oddsRange' | 'factors' | 'reasons' | 'losses'> => {
   const { zone } = setup;
-  const [weakest, strongest] = estimateResistance(state, setup, operation);
+  const [weakest, strongest] = estimateResistance(state, viewer, setup, operation);
   const best = battleOutlook(setup, weakest);
   const worst = battleOutlook(setup, strongest);
   const forces = knownForces(state, viewer, zone.id);
@@ -478,7 +509,7 @@ const guessBattle = (
   const { homeland } = setup.defender;
   if (homeland) unseen.unshift({ label: `Homeland, reserves of ${homeland.reserves}`, change: null, helps: false });
   const own = attackerReasons(setup, (weakest + strongest) / 2);
-  const reasons = [...unseen, ...own].slice(0, 3);
+  const reasons = [...unseen, ...own].filter((r, i) => i < 3 || r.label === ATTACK_TECH);
   const oddsRange = percentRange(worst.odds, best.odds);
   return {
     odds: Math.round((oddsRange[0] + oddsRange[1]) / 2),
@@ -532,7 +563,7 @@ export const previewOperation = (state: GameState, viewer: FactionId, order: Ope
         : null;
   if (unseen || !target) {
     return {
-      ok: false, reason: unseen ?? undefined, cost: operationCost(state, order.operation), odds: 0, factors: [], reasons: [],
+      ok: false, reason: unseen ?? undefined, cost: operationCost(state, viewer, order.operation), odds: 0, factors: [], reasons: [],
       target, battle: false, tension: [], warnings: [], known, losses: null, ...words,
     };
   }
@@ -871,9 +902,13 @@ const performNuclearAlert = (state: GameState, actor: FactionId, target: Faction
 
 // ---------------------------------------------------------------- build and move
 
+/** What a new unit costs this power in economy: the usual price, match rules, its technologies and its weakness. */
+export const buildPrice = (state: GameState, faction: FactionId, unitType: UnitType, tech: TechBonuses = techBonuses(state, faction)): number =>
+  Math.round(unitPrice(state, UNIT_SPECS[unitType].costEO) * (1 - tech.unitDiscount / 100) * unitPriceFactor(faction));
+
 export const checkBuild = (state: GameState, actor: FactionId, unitType: UnitType, zoneId: string): CommandPreview => {
   const spec = UNIT_SPECS[unitType];
-  const cost: ActionCost = { ap: RULES.buildAp, eo: unitPrice(state, spec.costEO), ip: spec.costIP };
+  const cost: ActionCost = { ap: RULES.buildAp, eo: buildPrice(state, actor, unitType), ip: spec.costIP };
   const zone = state.zones[zoneId];
   let reason: string | undefined;
   if (!zone) reason = 'Unknown zone.';
@@ -895,6 +930,8 @@ export const performBuild = (state: GameState, actor: FactionId, unitType: UnitT
     status: 'deployed', acted: true,
     stealthed: unitType === 'submarine',
   };
+  const reach = extraReach(state, actor);
+  if (reach > 0 && ridesAlong(unit)) unit.extraReach = reach;
   state.militaryUnits.push(unit);
   const { name } = UNIT_SPECS[unitType];
   emit(state, {
@@ -930,7 +967,7 @@ export const checkMove = (state: GameState, actor: FactionId, unitIds: string[],
       if (unit.acted) return `${spec.name} has already acted this turn.`;
       if (steps === 0) return `${spec.name} is already in ${state.zones[toZoneId].name}.`;
       if (spec.mobility === 0) return `${spec.name} cannot move.`;
-      if (steps > spec.mobility) return `${spec.name} is ${steps} zones away and moves ${spec.mobility}.`;
+      if (steps > rangeFor(unit)) return `${spec.name} is ${steps} zones away and moves ${rangeFor(unit)}.`;
     }
     return canPay(state, actor, cost).reason;
   };
@@ -969,6 +1006,8 @@ export const tickMilitary = (state: GameState): void => {
 
   for (const unit of state.militaryUnits) {
     if (!isAlive(unit)) continue;
+    // The turn is over: a carrier group stays out only if it lasts into the next one.
+    if (unit.extraReach && (state.signatureUse?.[unit.owner]?.until ?? 0) <= state.turn) delete unit.extraReach;
     if (!unit.acted) {
       const gain = isFriendlyZone(state, unit.owner, unit.location) ? RECOVERY_HOME : RECOVERY_AWAY;
       setStrength(unit, unit.strength + gain);
@@ -984,7 +1023,7 @@ export const tickMilitary = (state: GameState): void => {
   for (const zone of Object.values(state.zones)) {
     if (!zone.controller || blockadeAt(state, zone.id)) continue;
     const garrison = garrisonOf(zone);
-    if (garrison < GARRISON_BASE) zone.militaryPresence[zone.controller] = garrison + 1;
+    if (garrison < garrisonGoal(state, zone.controller)) zone.militaryPresence[zone.controller] = garrison + 1;
     const home = state.homeReserves?.[zone.id] === undefined ? null : homeDefence(state, zone.id);
     if (home && home.reserves < home.full)
       state.homeReserves = { ...state.homeReserves, [zone.id]: Math.min(home.full, home.reserves + RESERVES_BACK) };
@@ -1045,7 +1084,7 @@ const suggestKnownForce = (
   if (!owner || owner === viewer || operation === 'intercept') return [];
   return pickForce(state, viewer, operation, zoneId, 75, units => {
     const setup = battleSetup(state, viewer, operation, units, zone, owner);
-    const [weakest, strongest] = estimateResistance(state, setup, operation);
+    const [weakest, strongest] = estimateResistance(state, viewer, setup, operation);
     return battleOutlook(setup, (weakest + strongest) / 2).odds;
   });
 };

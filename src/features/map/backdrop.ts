@@ -4,6 +4,7 @@ import type { Camera } from './camera';
 import { WORLD_X, WORLD_Y } from './geometry';
 import type { Scene } from './scene';
 import { CELL, iceRadius, terrainPainter } from './terrain';
+import type { Vec } from './util';
 
 const FADE_MS = 900;
 
@@ -62,17 +63,22 @@ export class Backdrop {
     return this.painter !== null || this.fading.size > 0;
   }
 
-  /** Copies terrain and sky as the camera sees them into another picture, whose corner lies at x, y on screen. */
-  drawInto(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number): void {
-    const copy = (c: HTMLCanvasElement, wx: number, wy: number, width: number): void => {
-      const p = cam.toScreen({ x: wx, y: wy });
-      ctx.drawImage(c, p.x - x, p.y - y, width * cam.z, ((width * c.height) / c.width) * cam.z);
-    };
+  /** Copies a picture of the world as the camera sees it into another one, whose corner lies at x, y on screen. */
+  private copy(ctx: CanvasRenderingContext2D, cam: Camera, c: HTMLCanvasElement, at: Vec, width: number, corner: Vec): void {
+    const p = cam.toScreen(at);
+    ctx.drawImage(c, p.x - corner.x, p.y - corner.y, width * cam.z, ((width * c.height) / c.width) * cam.z);
+  }
+
+  drawGround(ctx: CanvasRenderingContext2D, cam: Camera, corner: Vec = { x: 0, y: 0 }): void {
+    if (!this.terrain) return;
     ctx.imageSmoothingEnabled = false;
-    if (this.terrain) copy(this.terrain, -WORLD_X, -WORLD_Y, this.terrain.width * CELL);
+    this.copy(ctx, cam, this.terrain, { x: -WORLD_X, y: -WORLD_Y }, this.terrain.width * CELL, corner);
+  }
+
+  drawSky(ctx: CanvasRenderingContext2D, cam: Camera, corner: Vec = { x: 0, y: 0 }): void {
     ctx.imageSmoothingEnabled = true;
-    const { x: sx, y: sy, w } = this.ambient.skyBox;
-    copy(this.ambient.sky, sx, sy, w);
+    const { w, ...at } = this.ambient.skyBox;
+    this.copy(ctx, cam, this.ambient.sky, at, w, corner);
   }
 
   place(cam: Camera): void {

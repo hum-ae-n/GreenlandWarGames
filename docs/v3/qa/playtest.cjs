@@ -7,7 +7,7 @@ const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const factions = process.argv.length > 4 ? process.argv.slice(4) : ['usa', 'russia', 'china', 'eu'];
 
 const play = async faction => {
-  const { browser, page, problems, requests } = await open({ width, height, speed: process.env.SPEED || 'instant' });
+  const { browser, page, problems } = await open({ width, height, speed: process.env.SPEED || 'instant' });
   await start(page, faction);
   const seen = {};
   const orders = {};
@@ -47,7 +47,6 @@ const play = async faction => {
   await page.waitForTimeout(500);
   const ending = (await isOver(page)) ? (await page.locator('.ending h1, .ending h2').first().innerText()) : 'NO ENDING';
   if (ending === 'NO ENDING') problems.push('the match never ended');
-  if (requests.some(url => /three|ArcticMap3D/i.test(url))) problems.push('3D code was downloaded without opening 3D');
   console.log(`${faction} ${width}x${height}: ${ending}`);
   console.log('  dialogs', JSON.stringify(seen));
   console.log('  orders ', JSON.stringify(orders));

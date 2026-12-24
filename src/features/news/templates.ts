@@ -81,7 +81,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
     ],
     [
       'BOOM! {who} {result} at {zone}',
-      'Guns over {zone}: {who} hits {target}, {how}',
+      'Guns over {zone}: {who} goes after {target}, {how}',
       '{who} against {target} at {zone}. Traders, buckle up',
       'Defence stocks fly as {zone} lights up',
       'Risk is back: {who} {result} in {zone}',
@@ -101,6 +101,33 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
 };
 
 export const HEADLINES: Record<NewsKind, HeadlineSet> = { ...MAJOR_HEADLINES, ...MINOR_HEADLINES };
+
+/**
+ * World events that have words of their own: the two new acts of a match and the pact against the leader. The words
+ * name nobody, so they are true whoever leads.
+ */
+export const EVENT_HEADLINES: Record<'act_2' | 'act_3' | 'pact_formed' | 'pact_broken', HeadlineSet> = {
+  act_2: [
+    ['The race for the north enters its second act', 'Easy days are over in the Arctic, observers say', 'What changes now that the race has grown up'],
+    ['ACT TWO! The stakes go up in the north', 'Round two: fasten your wallets', 'The warm-up is over. Traders cheer'],
+    ['A new and even better chapter opens', 'Phase two begins exactly on schedule', 'The plan moves to its next glorious stage'],
+  ],
+  act_3: [
+    ['The final act begins in the Arctic', 'Last stretch: every zone now counts', 'Capitals brace as the race nears its end'],
+    ['FINAL ROUND! Everything is on the table', 'Last call in the north. All bets are open', 'Endgame! Buy popcorn, sell calm'],
+    ['The last chapter of our success begins', 'Final stage opens. The outcome is well in hand', 'Citizens stay calm as the decisive days begin'],
+  ],
+  pact_formed: [
+    ['Rivals join forces against the leader', 'A new pact takes aim at the power in front', 'Old quarrels paused: the others team up'],
+    ['GANG UP! The chasing pack closes ranks', 'Everyone against number one. Place your bets', 'Merger of the runners-up announced'],
+    ['Partners agree to restore a proper balance', 'A friendly circle forms around the leader', 'Peaceful nations unite, for balance only'],
+  ],
+  pact_broken: [
+    ['The pact against the leader falls apart', 'Allies of convenience go their own ways', 'No more united front, diplomats confirm'],
+    ['BUST-UP! The team against number one splits', 'Pact trade over: every power for itself', 'That partnership did not last. Markets yawn'],
+    ['The circle is closed after complete success', 'Partners part as warmly as they met', 'Pact ends exactly when it was meant to'],
+  ],
+};
 
 /** How the lead story sounds one channel further. {topic} names the event, e.g. "the claim on Fram Strait". */
 export const SECOND_LOOK: HeadlineSet = [

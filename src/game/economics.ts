@@ -1,5 +1,5 @@
 // Economics System - Trade deals, sanctions, and supply chains
-import type { FactionId, GameState, Resources } from '../types/game';
+import type { FactionId, GameState, MapZone, Resources } from '../types/game';
 import { adjust } from './commands/effects';
 import { createStartingSupplyChains, createStartingTradeDeals } from './commands/economyData';
 import { tickProjects } from './commands/projects';
@@ -7,7 +7,10 @@ import { emit } from './events';
 import { priceFactors } from './modifiers';
 import { random } from './rng';
 import { RULES } from './rules';
+import { standardFactor } from './signatures';
 import { getTensionBetween, updateTension } from './state';
+import { techBonuses } from './technology';
+import type { TechBonuses } from './technology';
 
 export { SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES } from './commands/economyData';
 
@@ -139,13 +142,52 @@ const loseShare = (state: GameState, faction: FactionId, share: number): void =>
   state.factions[faction].resources.economicOutput = Math.max(10, stock - Math.round(stock * share));
 };
 
-/** Income from one zone at today's market prices, on top of its base income. */
-const zoneMarketIncome = (state: GameState, economics: EconomicState, zoneId: string): number => {
-  const { oil, gas, minerals, shipping } = state.zones[zoneId].resources;
-  const prices = economics.marketPrices;
-  return oil * prices.oil * 0.5 + gas * prices.gas * 0.5 + minerals * prices.minerals * 0.3 +
-    shipping * prices.shipping * 0.4;
+/** What a power's income from its zones is multiplied by: its technologies, and a green standard set by someone else. */
+interface ZoneFactors { extraction: number; shipping: number }
+
+const zoneFactors = (state: GameState, faction: FactionId, tech: TechBonuses = techBonuses(state, faction)): ZoneFactors => {
+  const standard = standardFactor(state, faction);
+  return { extraction: (1 + tech.extraction / 100) * standard, shipping: (1 + tech.shipping / 100) * standard };
 };
+
+/** Income from one zone at fixed prices. */
+const zoneBase = (zone: MapZone, by: ZoneFactors): number =>
+  (zone.resources.oil + zone.resources.gas) * 0.5 * by.extraction + zone.resources.shipping * 0.3 * by.shipping;
+
+/** Income from one zone at today's market prices, on top of its base income. */
+const zoneMarket = (zone: MapZone, prices: EconomicState['marketPrices'], by: ZoneFactors): number => {
+  const { oil, gas, minerals, shipping } = zone.resources;
+  return (oil * prices.oil * 0.5 + gas * prices.gas * 0.5 + minerals * prices.minerals * 0.3) * by.extraction +
+    shipping * prices.shipping * 0.4 * by.shipping;
+};
+
+const zonesOf = (state: GameState, faction: FactionId): MapZone[] =>
+  Object.values(state.zones).filter(zone => zone.controller === faction);
+
+/** The part of the zones' income that does not follow the market. The turn pays it first. */
+export const zoneBaseIncome = (state: GameState, faction: FactionId): number => {
+  const by = zoneFactors(state, faction);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, by), 0);
+};
+
+const zoneMarketIncome = (state: GameState, prices: EconomicState['marketPrices'], faction: FactionId): number => {
+  const by = zoneFactors(state, faction);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneMarket(zone, prices, by), 0);
+};
+
+/** All that a power's zones pay in a turn at these prices. Give `tech` to ask what other technologies would bring. */
+export const zoneIncome = (
+  state: GameState, prices: EconomicState['marketPrices'], faction: FactionId, tech?: TechBonuses,
+): number => {
+  const by = zoneFactors(state, faction, tech);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, by) + zoneMarket(zone, prices, by), 0);
+};
+
+/** Share of its economy that a power loses each turn while this chain is broken, 0 to 1. */
+export const chainLoss = (
+  state: GameState, chain: SupplyChainDependency, tech: TechBonuses = techBonuses(state, chain.faction),
+): number =>
+  (chain.economicImpact / 100) * (chain.vulnerabilityLevel / 100) * (1 - Math.min(90, tech.resilience) / 100);
 
 /** Deals, projects, sanctions, supply chains and market income. Once per turn; the engine applies caps after it. */
 export const applyEconomicEffects = (state: GameState, economics: EconomicState): void => {
@@ -197,16 +239,13 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
       );
     });
     if (chain.disrupted)
-      loseShare(state, chain.faction, (chain.economicImpact / 100) * (chain.vulnerabilityLevel / 100));
+      loseShare(state, chain.faction, chainLoss(state, chain));
   });
 
   updateMarketPrices(state, economics);
 
   (Object.keys(state.factions) as FactionId[]).forEach(id => {
-    const income = Object.values(state.zones)
-      .filter(zone => zone.controller === id)
-      .reduce((sum, zone) => sum + zoneMarketIncome(state, economics, zone.id), 0);
-    state.factions[id].resources.economicOutput += Math.round(income);
+    state.factions[id].resources.economicOutput += Math.round(zoneMarketIncome(state, economics.marketPrices, id));
   });
 };
 

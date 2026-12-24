@@ -51,23 +51,7 @@
   15%, 70% { opacity: 1; }
 }
 
-/*
- * On the figures of the top bar the change is a tag inside the figure itself. Below the bar run the news, the goals and
- * the map, and there several changes at once would print over each other. It covers the name, or on small screens the
- * forecast, and never the figure.
- */
-.stat-chip .juice-delta.juice-delta {
-  top: -4px;
-  left: 25px;
-  translate: none;
-  padding: 1px 5px;
-  font-size: 12px;
-  animation-name: juice-tag;
-}
-.stat-chip .juice-delta.is-still { animation-name: juice-fade; }
-@media (max-width: 1219px), (max-height: 500px) {
-  .stat-chip .juice-delta.juice-delta { top: auto; bottom: -3px; left: auto; right: -4px; padding: 1px 3px; font-size: 12px; }
-}
+/* A tag that lands and fades where it stands. The top bar uses it: see TopBar.css. */
 @keyframes juice-tag {
   0% { opacity: 0; transform: scale(0.6); }
   12% { opacity: 1; transform: scale(1.18); }

@@ -18,6 +18,24 @@ export interface OpportunityOption {
   cost: ActionCost;
   /** The same as data. What `detail` says is what these do. */
   effects: OfferEffect[];
+  /** Set on an answer that ends a story. */
+  end?: StoryEnd;
+}
+
+/** How a story ends, told to the whole world. */
+export interface StoryEnd {
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** Where an offer belongs in a story. */
+export interface StoryMark {
+  id: string;
+  /** Short name of the story, e.g. "Greenland". */
+  name: string;
+  chapter: number;
+  chapters: number;
 }
 
 export interface Opportunity {
@@ -32,7 +50,29 @@ export interface Opportunity {
   options: OpportunityOption[];
   /** Who held the zone when the offer was made. It lapses when that changes. */
   holder?: FactionId | null;
+  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty, or business with a pact. */
+  kind?: OfferKind;
+  story?: StoryMark;
+  /** What silence brings. Without it nothing happens. */
+  silence?: { text: string; effects: OfferEffect[]; end?: StoryEnd };
 }
+
+export type OfferKind = 'story' | 'treaty' | 'pact';
+
+/** What the match remembers of its stories. */
+export interface StoryMemory {
+  /** The stories of this match and the turn on which each chapter is due. */
+  plan: { id: string; due: number[] }[];
+  /** The answer to each chapter so far, or SILENT. */
+  told: Record<string, string[]>;
+  /** The other power in a story, once it has one. */
+  partner: Record<string, FactionId>;
+  /** The end each finished story came to. */
+  ended: Record<string, string>;
+}
+
+/** Stands for a chapter that was left without an answer. */
+export const SILENT = 'silent';
 
 declare module '../types/game' {
   interface GameState {
@@ -40,13 +80,18 @@ declare module '../types/game' {
     opportunities?: Opportunity[];
     /** Templates already used in this match. */
     opportunitiesUsed?: string[];
+    stories?: StoryMemory;
   }
 }
 
 export const OPPORTUNITY_TEMPLATE_IDS: readonly string[] = OFFER_TEMPLATES.map(t => t.id);
 
-export const openOpportunities = (state: GameState): Opportunity[] =>
+/** Everything that waits for an answer: ordinary offers, story chapters, treaty questions and business with a pact. */
+export const openOffers = (state: GameState): Opportunity[] =>
   (state.opportunities ?? []).filter(o => o.expiresTurn >= state.turn);
+
+/** Only the ordinary offers. Goals and advice are built on these. */
+export const openOpportunities = (state: GameState): Opportunity[] => openOffers(state).filter(o => !o.kind);
 
 /** How many more turns it can be taken, this one included. */
 export const turnsLeft = (state: GameState, offer: Opportunity): number => offer.expiresTurn - state.turn + 1;
@@ -69,17 +114,32 @@ const overtaken = (state: GameState, offer: Opportunity): string | null => {
   if (zoneChanged(state, offer)) return `${state.zones[offer.zoneId!].name} has changed hands.`;
   const reason = OFFER_TEMPLATES.find(t => t.id === offer.templateId)?.over?.(state, offer);
   if (reason) return reason;
+  // A story goes on with whatever answers are left.
+  if (offer.kind === 'story') return null;
   const problems = offer.options.map(option => optionProblem(state, offer, option)).filter(p => p !== null);
   return offer.options.length - problems.length < Math.min(MIN_ANSWERS, offer.options.length) ? problems[0] : null;
 };
 
 export const checkOpportunity = (state: GameState, opportunityId: string, optionId: string): CommandPreview => {
-  const offer = openOpportunities(state).find(o => o.id === opportunityId);
+  const offer = openOffers(state).find(o => o.id === opportunityId);
   const option = offer?.options.find(o => o.id === optionId);
   if (!offer || !option) return refuse({ ap: 0 }, 'That offer is no longer open.');
   const problem = optionProblem(state, offer, option);
   if (problem) return refuse(option.cost, problem);
   return { cost: option.cost, ...canPay(state, state.playerFaction, option.cost) };
+};
+
+const remember = (state: GameState, offer: Opportunity, answer: string): void => {
+  if (offer.story && state.stories) (state.stories.told[offer.story.id] ??= []).push(answer);
+};
+
+const finishStory = (state: GameState, offer: Opportunity, end: StoryEnd | undefined): void => {
+  if (!end || !offer.story) return;
+  if (state.stories) state.stories.ended[offer.story.id] = end.id;
+  emit(state, {
+    kind: 'world', actor: 'world', importance: 2, zoneId: offer.zoneId, target: offer.partner,
+    title: end.title, text: end.text, data: { eventId: `story_${offer.story.id}_${end.id}` },
+  });
 };
 
 /** Mutates. Assumes checkOpportunity passed. */
@@ -95,6 +155,7 @@ export const takeOpportunity = (state: GameState, opportunityId: string, optionI
   const consequences = state.eventQueue;
   state.eventQueue = queue;
   const price = describeCost(option.cost);
+  remember(state, offer, option.id);
   emit(state, {
     kind: 'opportunity', actor: state.playerFaction, importance: 2,
     zoneId: offer.zoneId, target: offer.partner,
@@ -103,7 +164,10 @@ export const takeOpportunity = (state: GameState, opportunityId: string, optionI
     data: { opportunityId: offer.id, status: 'taken' },
   });
   state.eventQueue = [...state.eventQueue, ...consequences];
+  finishStory(state, offer, option.end);
 };
+
+const EXPIRED = 'Nobody waits for ever.';
 
 const lapse = (state: GameState, reasonFor: (offer: Opportunity) => string | null): void => {
   const open = state.opportunities ?? [];
@@ -115,11 +179,22 @@ const lapse = (state: GameState, reasonFor: (offer: Opportunity) => string | nul
   state.opportunities = open.filter(o => !over.some(row => row.offer === o));
   if (state.outcome) return;
   over.forEach(({ offer, reason }) => {
+    const { silence } = offer;
+    const queue = state.eventQueue ?? [];
+    state.eventQueue = [];
+    const result = silence ? sentence(applyEffects(state, silence.effects)) : '';
+    const consequences = state.eventQueue;
+    state.eventQueue = queue;
     emit(state, {
       kind: 'opportunity', actor: 'world', zoneId: offer.zoneId, target: state.playerFaction,
-      title: `Offer lapsed: ${offer.title}`, text: reason,
+      ...(offer.kind === 'story' ? { importance: 2 as const } : {}),
+      title: `Offer lapsed: ${offer.title}`,
+      text: silence ? [reason === EXPIRED ? silence.text : reason, result].filter(Boolean).join(' ') : reason,
       data: { opportunityId: offer.id, status: 'expired' },
     });
+    state.eventQueue = [...state.eventQueue, ...consequences];
+    remember(state, offer, SILENT);
+    finishStory(state, offer, silence?.end);
   });
 };
 
@@ -128,7 +203,7 @@ export const dropOvertaken = (state: GameState): void => lapse(state, offer => o
 
 /** Ends offers whose time is up, and those the world has overtaken. Runs before the turn number moves on. */
 export const closeOpportunities = (state: GameState): void =>
-  lapse(state, offer => overtaken(state, offer) ?? (offer.expiresTurn <= state.turn ? 'Nobody waits for ever.' : null));
+  lapse(state, offer => overtaken(state, offer) ?? (offer.expiresTurn <= state.turn ? EXPIRED : null));
 
 const build = (state: GameState, template: (typeof OFFER_TEMPLATES)[number]): Opportunity | null => {
   const offer = template.make(state);
@@ -156,7 +231,7 @@ const build = (state: GameState, template: (typeof OFFER_TEMPLATES)[number]): Op
 /** Tries templates in a random order, likelier ones first, until one fits the match as it stands. */
 const drawOffer = (state: GameState): Opportunity | null => {
   const used = state.opportunitiesUsed ?? [];
-  const open = new Set((state.opportunities ?? []).map(o => o.templateId));
+  const open = new Set(openOpportunities(state).map(o => o.templateId));
   // Nothing comes back until everything has been seen.
   if (used.length >= OFFER_TEMPLATES.length) state.opportunitiesUsed = [];
   const pool = OFFER_TEMPLATES.filter(t => !open.has(t.id) && !(state.opportunitiesUsed ?? []).includes(t.id))
@@ -174,13 +249,14 @@ export const offerOpportunities = (state: GameState): void => {
   const { fromTurn, maxOpen, chanceWhenNone, chanceWhenOne } = RULES.opportunities;
   const next = state.turn + 1;
   if (next < fromTurn || next > RULES.maxTurns) return;
-  const open = state.opportunities ?? [];
+  // Stories and treaty questions wait beside these and never take their place.
+  const open = openOpportunities(state);
   if (open.length >= maxOpen) return;
   const first = (state.opportunitiesUsed ?? []).length === 0;
   if (!first && !chance(state, open.length === 0 ? chanceWhenNone : chanceWhenOne)) return;
   const offer = drawOffer(state);
   if (!offer) return;
-  state.opportunities = [...open, offer];
+  state.opportunities = [...(state.opportunities ?? []), offer];
   (state.opportunitiesUsed ??= []).push(offer.templateId);
   emit(state, {
     kind: 'opportunity', actor: 'world', importance: 2, zoneId: offer.zoneId, target: state.playerFaction,
@@ -188,4 +264,42 @@ export const offerOpportunities = (state: GameState): void => {
     text: `${offer.text} The offer stands for ${RULES.opportunities.turns} turns.`,
     data: { opportunityId: offer.id, status: 'offered' },
   });
+};
+
+/** What a special offer is made of. The words for each answer come from its effects. */
+export interface OfferDraft {
+  kind: OfferKind;
+  templateId: string;
+  title: string;
+  text: string;
+  zoneId?: string;
+  partner?: FactionId;
+  /** Turns it can be taken, the coming one included. */
+  turns: number;
+  story?: StoryMark;
+  options: { id: string; label: string; cost: ActionCost; effects: OfferEffect[]; end?: StoryEnd }[];
+  silence?: Opportunity['silence'];
+}
+
+/** Puts a special offer on the desk for the coming turn. Runs while a turn is being resolved. */
+export const addOffer = (state: GameState, draft: OfferDraft): void => {
+  const { turns, options, ...rest } = draft;
+  const offer: Opportunity = {
+    ...rest,
+    id: nextId(state, 'offer'),
+    expiresTurn: state.turn + turns,
+    options: options.map(o => ({ ...o, detail: capitalised(describeEffects(state, o.effects)) })),
+  };
+  state.opportunities = [...(state.opportunities ?? []), offer];
+  emit(state, {
+    kind: 'opportunity', actor: 'world', importance: 2, zoneId: offer.zoneId, target: state.playerFaction,
+    title: offer.title,
+    text: `${offer.text} ${turns === 1 ? 'It needs an answer next turn.' : `The offer stands for ${turns} turns.`}`,
+    data: { opportunityId: offer.id, status: 'offered' },
+  });
+};
+
+/** Takes an offer off the desk without a word. For one that is about to be made again. */
+export const withdrawOffer = (state: GameState, offer: Opportunity): void => {
+  state.opportunities = (state.opportunities ?? []).filter(o => o !== offer);
 };

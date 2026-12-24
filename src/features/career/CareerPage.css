@@ -473,6 +473,12 @@
   .career-dailies li { grid-template-columns: 1fr 1fr; }
 }
 
+/* A narrow phone: the five tabs share one row. Each stays 44 px tall and at least as wide. */
+@media (max-width: 480px) {
+  .career-tabs { flex-wrap: nowrap; gap: 0; }
+  .career-tabs button { flex: 1 1 auto; min-width: 44px; padding: 0 2px; font-size: 13px; white-space: nowrap; }
+}
+
 /* A phone held sideways: the tabs scroll away so that the page keeps its height. */
 @media (max-height: 500px) {
   .career-tabs { position: static; }

@@ -8,7 +8,9 @@ import { knownLog } from '../../src/features/feedback/knownLog';
 import type { GameEvt } from '../../src/game/events';
 
 vi.mock('../../src/audio/eventSounds', () => ({ playSound: vi.fn(), playEventSound: vi.fn() }));
-vi.mock('../../src/app/music', () => ({ followTension: vi.fn(), matchMusic: vi.fn(), menuMusic: vi.fn() }));
+vi.mock('../../src/app/music', () => ({
+  followTension: vi.fn(), matchMusic: vi.fn(), menuMusic: vi.fn(), worstTension: () => 'cooperation',
+}));
 const storage = new FakeStorage();
 vi.stubGlobal('localStorage', storage);
 vi.stubGlobal('window', { localStorage: storage });
@@ -38,12 +40,20 @@ const begin = (change: (session: GameSession) => void = () => undefined, seed = 
 beforeEach(() => setPresenter(null));
 
 describe('after End Turn (ISS-173)', () => {
-  it('opens one briefing, and nothing but decisions behind it', () => {
+  it('opens one briefing, after the card of an act or a pact, and nothing but decisions behind it', () => {
     begin();
+    const cards: string[] = [];
     for (let i = 0; i < 25 && getAppState().screen === 'playing'; i++) {
       dispatch({ type: 'end_turn' });
       if (getAppState().session!.game.outcome) break;
-      const kinds = queued();
+      let kinds = queued();
+      if (kinds[0] === 'act' || kinds[0] === 'pact') {
+        cards.push(`${kinds[0]} ${getAppState().session!.game.turn}`);
+        // The leaders keep quiet on such a turn, and the card does not come twice.
+        expect(getAppState().queue[0]).not.toHaveProperty('leaderLine');
+        closeMoment();
+        kinds = queued();
+      }
       expect(kinds[0]).toBe('briefing');
       expect(kinds.slice(1).every(kind => kind === 'crisis' || kind === 'nuclear')).toBe(true);
       closeMoment();
@@ -53,6 +63,24 @@ describe('after End Turn (ISS-173)', () => {
       while (getAppState().moment) closeMoment();
     }
     expect(getAppState().screen).toBe('over');
+    expect(cards).toEqual(expect.arrayContaining(['act 7', 'act 15']));
+  });
+
+  it('shows the card of an act once, also after a reload', () => {
+    begin(({ game }) => { game.turn = 6; });
+    while (getAppState().moment) closeMoment();
+    dispatch({ type: 'end_turn' });
+    expect(queued().slice(0, 2)).toEqual(['act', 'briefing']);
+    // Closed the tab before looking at it: it comes back. After it has been closed it does not.
+    loadSession(structuredClone(getAppState().session!));
+    closePanel();
+    expect(queued()[0]).toBe('act');
+    closeMoment();
+    loadSession(structuredClone(getAppState().session!));
+    closePanel();
+    expect(queued()[0]).toBe('briefing');
+    const kept = [...storage.data.values()].some(text => text.includes('card:act_2'));
+    expect(kept).toBe(true);
   });
 
   it('waits for the film, then shows the briefing', async () => {
@@ -181,7 +209,7 @@ describe('a new match', () => {
     startMatch('usa', 5);
     expect(getAppState().panel).toBe('help');
     closePanel();
-    expect(queued()).toEqual(['leader']);
+    expect(queued()).toEqual(['act', 'leader']);
   });
 
   it('starts at the chosen level', () => {

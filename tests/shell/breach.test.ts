@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { breachOf } from '../../src/components/MilitaryPanelParts';
+import { tensionStep } from '../../src/game/drama';
 import { getTensionBetween } from '../../src/game/state';
 import type { OperationType } from '../../src/game/military';
 import { createSession } from '../../src/game/session';
@@ -22,7 +23,7 @@ describe('an attack on a treaty partner', () => {
       const losses = breach.losses.join(' ');
       treatiesWith(partner).forEach(name => expect(losses).toContain(name));
       expect(losses).toContain('9 legitimacy');
-      expect(losses).toContain('tension rises by 30');
+      expect(losses).toContain(`tension rises by ${tensionStep(30)}`);
     });
   });
 

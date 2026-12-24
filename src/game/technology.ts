@@ -1,6 +1,53 @@
-// Technology Tree System - Unlockable capabilities and progression
-import { GameState } from '../types/game';
+// The technology tree. Only the player researches. Every effect listed here is read by a rule, and
+// tests/rules/technology.test.ts proves it for each one.
+import type { FactionId, GameState } from '../types/game';
 import { researchTime } from './modifiers';
+
+/** What a technology can do. Each key is read in exactly the place its comment names. */
+export interface TechEffects {
+  /** % more power in every battle you start (operations.ts). */
+  attack?: number;
+  /** % more power when you are attacked (operations.ts). */
+  defence?: number;
+  /** Garrisons of your zones grow back by themselves this much further (operations.ts). */
+  garrison?: number;
+  /** % closer the shown odds are to the truth against forces you cannot see (operations.ts). */
+  intelligence?: number;
+  /** Readiness each turn. */
+  readiness?: number;
+  /** % off the economy price of new units (operations.ts). */
+  unitDiscount?: number;
+  /** Economy each turn. */
+  economy?: number;
+  /** % more from the oil, gas and minerals of your zones (economics.ts, forecast.ts). */
+  extraction?: number;
+  /** % more from the shipping of your zones (economics.ts, forecast.ts). */
+  shipping?: number;
+  /** % less lost to broken supply chains (economics.ts). */
+  resilience?: number;
+  /** Icebreakers, once, on completion. Each adds 2% to extraction orders and tolls. */
+  icebreakers?: number;
+  /** Influence each turn. */
+  influence?: number;
+  /** Legitimacy each turn. */
+  legitimacy?: number;
+  /** Points on the odds of treaties (reputation.ts) and trade deals (deals.ts). */
+  treaties?: number;
+  /** % less tension from your policies and military operations (reputation.ts). */
+  calm?: number;
+}
+
+export type TechBonuses = Required<TechEffects>;
+
+declare module '../types/game' {
+  interface GameState {
+    /**
+     * Finished technologies of the player, copied from the session so that battles, odds and prices can read them.
+     * Missing in older matches: the next end of turn fills it in.
+     */
+    techs?: string[];
+  }
+}
 
 // Technology categories
 export type TechCategory = 'military' | 'economic' | 'diplomatic' | 'infrastructure';
@@ -21,28 +68,7 @@ export interface Technology {
     turnsToResearch: number;
   };
   prerequisites: string[];  // Tech IDs that must be researched first
-  effects: {
-    // Direct stat bonuses
-    militaryBonus?: number;         // +% military effectiveness
-    economicBonus?: number;         // +% economic output
-    influenceBonus?: number;        // +% influence gain
-    legitimacyBonus?: number;       // + legitimacy per turn
-
-    // Special unlocks
-    unitUnlock?: string;            // New unit type available
-    actionUnlock?: string;          // New action available
-    buildingUnlock?: string;        // New building type
-
-    // Modifier effects
-    icebreakerBonus?: number;       // +icebreaker capacity
-    resourceExtraction?: number;    // +% zone resource yield
-    tensionReduction?: number;      // Reduces tension increase amounts
-    combatBonus?: number;           // +% combat effectiveness
-    supplyChainResilience?: number; // Reduce supply chain vulnerability
-    treatyBonus?: number;           // +% treaty acceptance chance
-    stealthBonus?: number;          // +% stealth detection/evasion
-    defenseBonus?: number;          // +% defense effectiveness
-  };
+  effects: TechEffects;
   flavor: string;  // Flavor text for immersion
 }
 
@@ -67,10 +93,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 20, economicOutput: 30, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      militaryBonus: 10,
-      combatBonus: 15,
-    },
+    effects: { attack: 5, readiness: 1 },
     flavor: 'Cold weather training and polar combat protocols for all branches.',
   },
 
@@ -82,10 +105,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 25, economicOutput: 40, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      combatBonus: 10,
-      icebreakerBonus: 1,
-    },
+    effects: { attack: 3, icebreakers: 2 },
     flavor: 'New hull designs and propulsion systems for ice-capable vessels.',
   },
 
@@ -98,10 +118,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 15, economicOutput: 35, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      resourceExtraction: 20,
-      economicBonus: 10,
-    },
+    effects: { extraction: 10, economy: 4 },
     flavor: 'Floating platforms and subsea systems designed for Arctic conditions.',
   },
 
@@ -113,10 +130,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 20, economicOutput: 25, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      economicBonus: 15,
-      icebreakerBonus: 1,
-    },
+    effects: { shipping: 20, economy: 3, icebreakers: 1 },
     flavor: 'Navigation charts, ice forecasting, and convoy management systems.',
   },
 
@@ -129,11 +143,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 30, economicOutput: 15, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      influenceBonus: 20,
-      legitimacyBonus: 2,
-      treatyBonus: 15,
-    },
+    effects: { influence: 3, legitimacy: 1, treaties: 4 },
     flavor: 'Diplomatic corps specialized in Arctic multilateral institutions.',
   },
 
@@ -145,10 +155,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 25, economicOutput: 20, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      legitimacyBonus: 5,
-      tensionReduction: 10,
-    },
+    effects: { legitimacy: 2, calm: 8 },
     flavor: 'Respect traditional knowledge and land rights for mutual benefit.',
   },
 
@@ -161,10 +168,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 20, economicOutput: 30, turnsToResearch: 2 },
     prerequisites: [],
-    effects: {
-      legitimacyBonus: 3,
-      influenceBonus: 10,
-    },
+    effects: { legitimacy: 2, influence: 2 },
     flavor: 'Multi-purpose facilities supporting science and sovereignty claims.',
   },
 
@@ -176,10 +180,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 1,
     cost: { influencePoints: 15, economicOutput: 45, turnsToResearch: 3 },
     prerequisites: [],
-    effects: {
-      economicBonus: 20,
-      supplyChainResilience: 15,
-    },
+    effects: { economy: 6, resilience: 15 },
     flavor: 'Year-round operational ports with ice-resistant infrastructure.',
   },
 
@@ -194,11 +195,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 40, economicOutput: 60, turnsToResearch: 3 },
     prerequisites: ['naval_modernization'],
-    effects: {
-      unitUnlock: 'advanced_submarine',
-      combatBonus: 20,
-      stealthBonus: 25,
-    },
+    effects: { attack: 5, intelligence: 15 },
     flavor: 'Silent running under the ice cap with extended deployment capability.',
   },
 
@@ -210,26 +207,19 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 35, economicOutput: 55, turnsToResearch: 3 },
     prerequisites: ['arctic_warfare_doctrine'],
-    effects: {
-      defenseBonus: 30,
-      militaryBonus: 15,
-    },
+    effects: { defence: 12, readiness: 2 },
     flavor: 'Early warning radars and interceptor systems guarding polar approaches.',
   },
 
   special_operations: {
     id: 'special_operations',
     name: 'Arctic Special Operations',
-    description: 'Elite forces for Arctic covert missions',
+    description: 'Elite scouts and raiders for the ice',
     category: 'military',
     tier: 2,
     cost: { influencePoints: 30, economicOutput: 40, turnsToResearch: 2 },
     prerequisites: ['arctic_warfare_doctrine'],
-    effects: {
-      actionUnlock: 'covert_insertion',
-      stealthBonus: 20,
-      combatBonus: 15,
-    },
+    effects: { attack: 4, intelligence: 15 },
     flavor: 'Ski troops, cold weather SEALS, and Arctic recon specialists.',
   },
 
@@ -242,10 +232,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 25, economicOutput: 50, turnsToResearch: 3 },
     prerequisites: ['offshore_drilling'],
-    effects: {
-      resourceExtraction: 30,
-      economicBonus: 25,
-    },
+    effects: { extraction: 12, economy: 6 },
     flavor: 'Remotely operated vehicles harvesting nodules from the ocean floor.',
   },
 
@@ -257,10 +244,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 20, economicOutput: 55, turnsToResearch: 3 },
     prerequisites: ['offshore_drilling', 'arctic_ports'],
-    effects: {
-      economicBonus: 35,
-      supplyChainResilience: 20,
-    },
+    effects: { economy: 10, resilience: 20 },
     flavor: 'Turn Arctic gas reserves into exportable global commodity.',
   },
 
@@ -272,11 +256,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 35, economicOutput: 70, turnsToResearch: 4 },
     prerequisites: ['arctic_shipping_routes', 'naval_modernization'],
-    effects: {
-      icebreakerBonus: 5,
-      economicBonus: 15,
-      militaryBonus: 10,
-    },
+    effects: { icebreakers: 3, shipping: 25, economy: 4 },
     flavor: 'Unsurpassed ice-breaking capability for year-round Arctic access.',
   },
 
@@ -289,11 +269,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 45, economicOutput: 35, turnsToResearch: 3 },
     prerequisites: ['arctic_council_influence'],
-    effects: {
-      stealthBonus: 15,
-      actionUnlock: 'deep_intelligence',
-      influenceBonus: 15,
-    },
+    effects: { intelligence: 25, influence: 3 },
     flavor: 'SIGINT, HUMINT, and OSINT networks tracking Arctic activities.',
   },
 
@@ -305,11 +281,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 40, economicOutput: 25, turnsToResearch: 2 },
     prerequisites: ['arctic_council_influence', 'indigenous_partnerships'],
-    effects: {
-      treatyBonus: 30,
-      tensionReduction: 20,
-      legitimacyBonus: 3,
-    },
+    effects: { treaties: 8, calm: 12, legitimacy: 1 },
     flavor: 'Expert negotiators who understand Arctic geopolitics.',
   },
 
@@ -322,11 +294,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 30, economicOutput: 60, turnsToResearch: 3 },
     prerequisites: ['polar_research_stations'],
-    effects: {
-      buildingUnlock: 'arctic_base',
-      militaryBonus: 20,
-      defenseBonus: 25,
-    },
+    effects: { garrison: 4, defence: 10 },
     flavor: 'Permanent military presence projecting power into the High Arctic.',
   },
 
@@ -338,11 +306,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 2,
     cost: { influencePoints: 35, economicOutput: 50, turnsToResearch: 3 },
     prerequisites: ['polar_research_stations'],
-    effects: {
-      stealthBonus: 10,
-      influenceBonus: 10,
-      combatBonus: 10,
-    },
+    effects: { intelligence: 20, influence: 2 },
     flavor: 'Real-time coverage of the entire Arctic region.',
   },
 
@@ -357,26 +321,19 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 60, economicOutput: 80, turnsToResearch: 4 },
     prerequisites: ['missile_defense', 'submarine_fleet'],
-    effects: {
-      combatBonus: 40,
-      militaryBonus: 25,
-    },
+    effects: { attack: 10, readiness: 2 },
     flavor: 'Unstoppable projectiles that change the Arctic strategic balance.',
   },
 
   autonomous_drones: {
     id: 'autonomous_drones',
     name: 'Autonomous Drone Swarms',
-    description: 'AI-controlled unmanned systems for Arctic operations',
+    description: 'Unmanned systems for Arctic operations',
     category: 'military',
     tier: 3,
     cost: { influencePoints: 50, economicOutput: 70, turnsToResearch: 4 },
     prerequisites: ['special_operations', 'satellite_network'],
-    effects: {
-      unitUnlock: 'drone_swarm',
-      combatBonus: 30,
-      stealthBonus: 20,
-    },
+    effects: { attack: 7, unitDiscount: 15, intelligence: 15 },
     flavor: 'Expendable, intelligent systems operating in hostile environments.',
   },
 
@@ -389,11 +346,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 35, economicOutput: 65, turnsToResearch: 4 },
     prerequisites: ['deep_sea_mining', 'lng_infrastructure'],
-    effects: {
-      economicBonus: 30,
-      legitimacyBonus: 5,
-      supplyChainResilience: 25,
-    },
+    effects: { economy: 8, legitimacy: 3, resilience: 25 },
     flavor: 'Clean energy independence in the world\'s harshest environment.',
   },
 
@@ -405,11 +358,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 40, economicOutput: 75, turnsToResearch: 4 },
     prerequisites: ['deep_sea_mining'],
-    effects: {
-      economicBonus: 40,
-      supplyChainResilience: 35,
-      resourceExtraction: 25,
-    },
+    effects: { economy: 8, extraction: 15, resilience: 30 },
     flavor: 'Break dependence on foreign rare earth supply chains.',
   },
 
@@ -422,12 +371,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 70, economicOutput: 40, turnsToResearch: 4 },
     prerequisites: ['diplomatic_corps', 'intelligence_network'],
-    effects: {
-      treatyBonus: 50,
-      legitimacyBonus: 10,
-      tensionReduction: 30,
-      influenceBonus: 25,
-    },
+    effects: { treaties: 12, influence: 4, calm: 15, legitimacy: 3 },
     flavor: 'Shape the rules of the Arctic game itself.',
   },
 
@@ -439,11 +383,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 55, economicOutput: 45, turnsToResearch: 3 },
     prerequisites: ['diplomatic_corps'],
-    effects: {
-      legitimacyBonus: 8,
-      influenceBonus: 35,
-      tensionReduction: 15,
-    },
+    effects: { influence: 6, legitimacy: 3, calm: 10 },
     flavor: 'Win hearts and minds in the contest for Arctic narrative.',
   },
 
@@ -456,12 +396,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 45, economicOutput: 90, turnsToResearch: 5 },
     prerequisites: ['arctic_bases', 'nuclear_icebreakers'],
-    effects: {
-      buildingUnlock: 'floating_platform',
-      economicBonus: 30,
-      militaryBonus: 20,
-      defenseBonus: 20,
-    },
+    effects: { economy: 8, defence: 10, garrison: 2 },
     flavor: 'Mobile cities on ice - the ultimate Arctic sovereignty statement.',
   },
 
@@ -473,11 +408,7 @@ export const TECH_TREE: Record<string, Technology> = {
     tier: 3,
     cost: { influencePoints: 50, economicOutput: 60, turnsToResearch: 4 },
     prerequisites: ['satellite_network', 'intelligence_network'],
-    effects: {
-      stealthBonus: 30,
-      defenseBonus: 15,
-      influenceBonus: 20,
-    },
+    effects: { defence: 6, intelligence: 25, influence: 3 },
     flavor: 'Command and control that adversaries cannot intercept.',
   },
 };
@@ -504,15 +435,7 @@ export const getAvailableTechs = (techState: TechState): Technology[] => {
   });
 };
 
-// Get technologies by category
-export const getTechsByCategory = (category: TechCategory): Technology[] => {
-  return Object.values(TECH_TREE).filter(tech => tech.category === category);
-};
-
-// Get technologies by tier
-export const getTechsByTier = (tier: TechTier): Technology[] => {
-  return Object.values(TECH_TREE).filter(tech => tech.tier === tier);
-};
+export const getTechsByTier = (tier: TechTier): Technology[] => Object.values(TECH_TREE).filter(tech => tech.tier === tier);
 
 /** Turns a project takes in this match. */
 export const turnsToResearch = (state: GameState, tech: Technology): number => researchTime(state, tech.cost.turnsToResearch, tech.tier === 3);
@@ -571,7 +494,7 @@ export const startResearch = (
 
 // Process research progress each turn
 export const processResearch = (
-  _state: GameState,
+  state: GameState,
   techState: TechState
 ): { completed: boolean; tech?: Technology } => {
   if (!techState.currentResearch) {
@@ -590,6 +513,7 @@ export const processResearch = (
   // Check if complete
   if (techState.researchProgress >= tech.cost.turnsToResearch) {
     techState.researched.push(tech.id);
+    syncTechs(state, techState);
     techState.currentResearch = null;
     techState.researchProgress = 0;
     return { completed: true, tech };
@@ -598,92 +522,49 @@ export const processResearch = (
   return { completed: false };
 };
 
-// Apply technology effects to game state
-export const applyTechEffects = (
-  state: GameState,
-  techState: TechState
-): void => {
-  const playerFaction = state.factions[state.playerFaction];
+const EFFECTS: readonly (keyof TechBonuses)[] = [
+  'attack', 'defence', 'garrison', 'intelligence', 'readiness', 'unitDiscount', 'economy', 'extraction', 'shipping',
+  'resilience', 'icebreakers', 'influence', 'legitimacy', 'treaties', 'calm',
+];
 
-  // Calculate cumulative bonuses
-  let militaryBonus = 0;
-  let economicBonus = 0;
-  let influenceBonus = 0;
-  let legitimacyBonus = 0;
-
-  techState.researched.forEach(techId => {
-    const tech = TECH_TREE[techId];
-    if (!tech) return;
-
-    if (tech.effects.militaryBonus) militaryBonus += tech.effects.militaryBonus;
-    if (tech.effects.economicBonus) economicBonus += tech.effects.economicBonus;
-    if (tech.effects.influenceBonus) influenceBonus += tech.effects.influenceBonus;
-    if (tech.effects.legitimacyBonus) legitimacyBonus += tech.effects.legitimacyBonus;
+/** What these technologies add up to. */
+export const sumBonuses = (techIds: readonly string[]): TechBonuses => {
+  const total = Object.fromEntries(EFFECTS.map(key => [key, 0])) as unknown as TechBonuses;
+  techIds.forEach(id => {
+    const effects = TECH_TREE[id]?.effects;
+    if (effects) EFFECTS.forEach(key => { total[key] += effects[key] ?? 0; });
   });
-
-  // Apply periodic bonuses
-  const ecoGain = Math.round(10 * (1 + economicBonus / 100));
-  const infGain = Math.round(15 * (1 + influenceBonus / 100));
-
-  playerFaction.resources.economicOutput += ecoGain - 10; // Net bonus
-  playerFaction.resources.influencePoints += infGain - 15; // Net bonus
-  playerFaction.resources.legitimacy = Math.min(100,
-    playerFaction.resources.legitimacy + legitimacyBonus
-  );
-  playerFaction.resources.militaryReadiness = Math.min(100,
-    playerFaction.resources.militaryReadiness + Math.round(militaryBonus * 0.1)
-  );
+  return total;
 };
 
-// Get total bonuses from researched technologies
-export const getTechBonuses = (techState: TechState): {
-  militaryBonus: number;
-  economicBonus: number;
-  influenceBonus: number;
-  legitimacyBonus: number;
-  combatBonus: number;
-  defenseBonus: number;
-  stealthBonus: number;
-  treatyBonus: number;
-  tensionReduction: number;
-  resourceExtraction: number;
-  icebreakerBonus: number;
-  supplyChainResilience: number;
-} => {
-  const bonuses = {
-    militaryBonus: 0,
-    economicBonus: 0,
-    influenceBonus: 0,
-    legitimacyBonus: 0,
-    combatBonus: 0,
-    defenseBonus: 0,
-    stealthBonus: 0,
-    treatyBonus: 0,
-    tensionReduction: 0,
-    resourceExtraction: 0,
-    icebreakerBonus: 0,
-    supplyChainResilience: 0,
-  };
+const NONE: TechBonuses = Object.freeze(sumBonuses([]));
 
-  techState.researched.forEach(techId => {
-    const tech = TECH_TREE[techId];
-    if (!tech) return;
+/** The bonuses of one power. Only the player researches, so a rival has none. */
+export const techBonuses = (state: GameState, faction: FactionId): TechBonuses =>
+  faction === state.playerFaction && state.techs?.length ? sumBonuses(state.techs) : NONE;
 
-    if (tech.effects.militaryBonus) bonuses.militaryBonus += tech.effects.militaryBonus;
-    if (tech.effects.economicBonus) bonuses.economicBonus += tech.effects.economicBonus;
-    if (tech.effects.influenceBonus) bonuses.influenceBonus += tech.effects.influenceBonus;
-    if (tech.effects.legitimacyBonus) bonuses.legitimacyBonus += tech.effects.legitimacyBonus;
-    if (tech.effects.combatBonus) bonuses.combatBonus += tech.effects.combatBonus;
-    if (tech.effects.defenseBonus) bonuses.defenseBonus += tech.effects.defenseBonus;
-    if (tech.effects.stealthBonus) bonuses.stealthBonus += tech.effects.stealthBonus;
-    if (tech.effects.treatyBonus) bonuses.treatyBonus += tech.effects.treatyBonus;
-    if (tech.effects.tensionReduction) bonuses.tensionReduction += tech.effects.tensionReduction;
-    if (tech.effects.resourceExtraction) bonuses.resourceExtraction += tech.effects.resourceExtraction;
-    if (tech.effects.icebreakerBonus) bonuses.icebreakerBonus += tech.effects.icebreakerBonus;
-    if (tech.effects.supplyChainResilience) bonuses.supplyChainResilience += tech.effects.supplyChainResilience;
-  });
+/**
+ * Copies finished technologies into the match and hands out what comes once, on completion.
+ * An older match without the copy gets everything it had already researched.
+ */
+export const syncTechs = (state: GameState, techState: TechState): void => {
+  const known = state.techs ?? [];
+  const fresh = techState.researched.filter(id => !known.includes(id));
+  if (fresh.length === 0) return;
+  state.techs = [...known, ...fresh];
+  state.factions[state.playerFaction].resources.icebreakerCapacity += sumBonuses(fresh).icebreakers;
+};
 
-  return bonuses;
+/** What finished technologies pay each turn. The caller applies the limits. */
+export const applyTechEffects = (state: GameState, techState: TechState): void => {
+  syncTechs(state, techState);
+  const { economy, influence, legitimacy, readiness } = techBonuses(state, state.playerFaction);
+  const { resources } = state.factions[state.playerFaction];
+  resources.economicOutput += economy;
+  resources.influencePoints += influence;
+  // Never pulls a value down that something else has pushed past the limit.
+  resources.legitimacy = Math.max(resources.legitimacy, Math.min(100, resources.legitimacy + legitimacy));
+  resources.militaryReadiness = Math.max(resources.militaryReadiness, Math.min(100, resources.militaryReadiness + readiness));
 };
 
 /** Turns until the project under way is ready, the coming one included. 0 when the laboratories are idle. */

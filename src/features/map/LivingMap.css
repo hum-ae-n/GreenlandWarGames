@@ -121,6 +121,7 @@
 .living-map__zoom button:focus-visible,
 .map-legend__toggle:focus-visible { outline: 2px solid var(--accent, #6cc6ff); outline-offset: -2px; }
 .living-map__zoom svg { width: 16px; height: 16px; fill: currentColor; }
+.living-map__zoom svg[fill='none'] { width: 20px; height: 20px; fill: none; }
 
 /* Legend */
 .map-legend {
@@ -172,7 +173,8 @@
 .map-legend li { display: flex; align-items: center; gap: 7px; }
 .map-legend__owners li span { flex: 1; }
 .map-legend__owners b { font-variant-numeric: tabular-nums; }
-.map-legend__owners i { width: 12px; height: 12px; flex: none; }
+.map-legend__owners img { width: 20px; height: 20px; flex: none; margin: -1px 0; }
+.map-legend__owners i { width: 14px; height: 14px; margin: 0 3px; flex: none; }
 .map-legend__owners i.is-free { border: 2px dashed; background: none; }
 .map-legend__owners .is-you { font-weight: 700; }
 .map-legend__symbols { padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); color: var(--text-dim, #9fb3cc); }
@@ -187,6 +189,11 @@
 /* The turn film has the map to itself. Its bars and captions are in app/Playback. */
 .living-map.is-playing .map-legend,
 .living-map.is-playing .living-map__zoom { opacity: 0; visibility: hidden; }
+/* A picture has no buttons on it. No fade, or the camera button could not take the focus back at once. */
+.living-map.is-photo > .map-legend,
+.living-map.is-photo > .living-map__zoom,
+.living-map.is-photo > .living-map__zones { display: none; }
+.living-map.is-photo:focus-visible::after { content: none; }
 .map-legend, .living-map__zoom { transition: opacity 200ms, visibility 200ms; }
 
 /* Zone buttons for keyboard and screen reader users; the map itself shows the focus. */
@@ -206,5 +213,6 @@
 @media (pointer: coarse), (max-width: 767px), (max-height: 500px) {
   .living-map__zoom button { width: 44px; height: 44px; }
   .living-map__zoom svg { width: 20px; height: 20px; }
+  .living-map__zoom svg[fill='none'] { width: 24px; height: 24px; }
   .map-legend__toggle { min-width: 44px; min-height: 44px; }
 }

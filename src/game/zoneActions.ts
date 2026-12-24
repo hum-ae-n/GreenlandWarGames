@@ -14,7 +14,7 @@ import {
   mergeDelta, refuse, relationOf, sentence, shortName, signed,
 } from './commands/effects';
 import { zoneIntel } from './commands/intel';
-import { addProject, VENTURE, ventureIn } from './commands/projects';
+import { addProject, VENTURE, ventureIn, venturePrice } from './commands/projects';
 
 declare module '../types/game' {
   interface GameState {
@@ -49,7 +49,11 @@ const CLAIM_CONTESTED_TENSION = 12;
 /** Share of the full yield by turns since the zone last paid. */
 const REST_SHARE = [0.5, 0.5, 0.75, 1];
 
-const costOf = (actionId: ZoneActionId): ActionCost => RULES.zoneActionCosts[actionId];
+/** What the order costs this power now. Only the price of a joint venture depends on what it has running. */
+export const zoneActionCost = (state: GameState, actor: FactionId, actionId: ZoneActionId): ActionCost => {
+  const cost: ActionCost = RULES.zoneActionCosts[actionId];
+  return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : cost;
+};
 
 const usedKey = (actor: FactionId, actionId: ZoneActionId, zoneId: string): string =>
   onceKey(actor, `zone_${actionId}`, zoneId);
@@ -154,8 +158,8 @@ export const claimProblem = (state: GameState, faction: FactionId, zoneId: strin
 export const checkZoneAction = (
   state: GameState, actor: FactionId, actionId: ZoneActionId, zoneId: string,
 ): CommandPreview => {
-  const cost = costOf(actionId);
-  if (!cost) return refuse({ ap: 0 }, 'Unknown action.');
+  if (!RULES.zoneActionCosts[actionId]) return refuse({ ap: 0 }, 'Unknown action.');
+  const cost = zoneActionCost(state, actor, actionId);
   const zone = state.zones[zoneId];
   if (!zone) return refuse(cost, 'Unknown zone.');
   const rule = banned(state, actor, actionId);
@@ -188,7 +192,7 @@ export const performZoneAction = (
   const zone = state.zones[zoneId];
   const owner = zone.controller;
   const name = shortName(state, actor);
-  const cost = costOf(actionId);
+  const cost = zoneActionCost(state, actor, actionId);
   const importance = actor === state.playerFaction ? 2 : 1;
   pay(state, actor, cost);
   markUsed(state, usedKey(actor, actionId, zoneId));
@@ -310,7 +314,9 @@ export const describeZoneAction = (
   switch (actionId) {
     case 'claim': {
       const upset = [...claimWitnesses(state, actor, zoneId)].map(([f, n]) => `${shortName(state, f)} ${step(n)}`);
-      return upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects';
+      const held = Object.values(state.zones).filter(z => z.controller === actor).length;
+      const run = held >= RULES.realm.freeZones ? `. It costs ${RULES.realm.upkeep} economy a turn to run` : '';
+      return `${upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects'}${run}`;
     }
     case 'explore':
       return `${SURVEY_CHANCE}% chance of +1 to +3 oil or gas`;
@@ -324,7 +330,7 @@ export const describeZoneAction = (
     case 'negotiate':
       return `${step(-10)} tension with ${owner}, +1 legitimacy`;
     case 'invest':
-      return `+${VENTURE.perTurn} economy a turn for ${VENTURE.turns} turns. Frozen if relations turn hostile`;
+      return `+${VENTURE.perTurn} economy a turn for ${VENTURE.turns} turns, frozen if relations turn hostile. The next one costs ${VENTURE.dearer} more`;
     case 'pressure':
       return `${owner} loses 12 influence, 3 legitimacy. ${step(12)} tension`;
     case 'patrol':

@@ -1,31 +1,10 @@
-// Reputation System - Track player decisions and their cascading effects
+// Reputation: what the world thinks of the player's own orders, and what that changes.
+// Three things follow from it, all here: the odds of treaties, the price of diplomatic orders and the tension of own orders.
 import type { FactionId, GameState, PlayerReputation } from '../types/game';
 import { signingShift } from './modifiers';
+import { alarmOf, treatyDistrust } from './signatures';
 import { getTensionBetween } from './state';
-
-// Reputation categories - how the world perceives the player
-export interface ReputationProfile {
-  // Core reputation metrics (0-100)
-  militarism: number;        // Are you aggressive or peaceful?
-  reliability: number;       // Do you keep your word?
-  diplomacy: number;         // Are you a good negotiator?
-  environmentalism: number;  // Do you protect the Arctic?
-  humanRights: number;       // Do you respect indigenous rights?
-  economicFairness: number;  // Are your trade practices fair?
-
-  // Derived reputation scores
-  overallReputation: number; // Calculated from above
-
-  // Historical records
-  /** Kept so older callers compile. Nothing is recorded here: the match log is the history. */
-  decisionsHistory: unknown[];
-  treatiesBroken: number;
-  treatiesHonored: number;
-  warsDeclared: number;
-  peaceTreatiesSigned: number;
-  zonesConquered: number;
-  zonesLiberated: number;
-}
+import { techBonuses } from './technology';
 
 export type DecisionType =
   | 'military_aggression'
@@ -47,7 +26,7 @@ export type DecisionType =
   | 'crisis_deescalation'
   | 'nuclear_threat';
 
-type Trait = 'militarism' | 'reliability' | 'diplomacy' | 'environmentalism' | 'humanRights' | 'economicFairness';
+export type Trait = 'militarism' | 'reliability' | 'diplomacy' | 'environmentalism' | 'humanRights' | 'economicFairness';
 
 const TRAIT_WEIGHTS: Record<Trait, number> = {
   militarism: 0.1,
@@ -152,209 +131,102 @@ export const DECISION_TEMPLATES: Record<DecisionType, {
   },
 };
 
-// Get reputation-based modifiers for faction interactions
-export const getReputationModifiers = (reputation: ReputationProfile): {
-  treatyAcceptanceBonus: number;  // % bonus to treaty acceptance
-  tensionReduction: number;        // Reduction to tension increases
-  economicBonus: number;           // Bonus to economic deals
-  allianceChance: number;          // Bonus to forming alliances
-  aggressionPenalty: number;       // How much others react to aggression
-} => {
-  const overall = reputation.overallReputation;
-  const reliability = reputation.reliability;
-  const diplomacy = reputation.diplomacy;
+// --- What it changes ---
 
-  return {
-    // Good reputation = easier treaties
-    treatyAcceptanceBonus: Math.round((overall - 50) * 0.5 + (diplomacy - 50) * 0.3),
+/** Where a match starts. A name like this changes no price and no tension. */
+const NEUTRAL = { diplomacy: 60, militarism: 50 } as const;
+/** The most a name can add to or take off a price, or the tension of an order, in percent. */
+const NAME_LIMIT = 20;
 
-    // Good reliability = less tension buildup
-    tensionReduction: Math.round((reliability - 50) * 0.2),
+const within = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
 
-    // Fair economics = better deals
-    economicBonus: Math.round((reputation.economicFairness - 50) * 0.3),
+const reputationOf = (state: GameState, faction: FactionId): PlayerReputation | null =>
+  faction === state.playerFaction ? state.playerReputation ?? null : null;
 
-    // High diplomacy = easier alliances
-    allianceChance: Math.round((diplomacy - 50) * 0.4 + (reliability - 50) * 0.3),
+/** Points that the overall name and the diplomacy of the player add to the odds of a treaty. */
+export const namePoints = (rep: Pick<PlayerReputation, 'overallReputation' | 'diplomacy'>): number =>
+  Math.round((rep.overallReputation - 50) * 0.5 + (rep.diplomacy - 50) * 0.3);
 
-    // High militarism = stronger reactions to your aggression
-    aggressionPenalty: Math.round(reputation.militarism * 0.3),
-  };
+/** Points off the odds of a treaty for each agreement broken, and once more for a name nobody trusts. */
+export const BROKEN_WORD = { treaty: 15, deal: 5, unreliable: 30, unreliableBelow: 30 } as const;
+
+/** % added to the influence price of a diplomatic order. Below zero for a good diplomat. Rivals pay the usual price. */
+export const diplomacyPrice = (state: GameState, faction: FactionId): number => {
+  const rep = reputationOf(state, faction);
+  return rep ? within(Math.round((NEUTRAL.diplomacy - rep.diplomacy) / 2), NAME_LIMIT) : 0;
 };
 
-// Apply reputation effects to game state (called each turn)
-export const applyReputationEffects = (state: GameState, reputation: ReputationProfile): void => {
-  // Modifiers are available for future use in tension calculations
-  void getReputationModifiers(reputation);
-  const playerFaction = state.playerFaction;
+export interface TensionReason {
+  label: string;
+  /** % more tension, or less when below zero. */
+  percent: number;
+}
 
-  // Adjust relations based on reputation
-  state.relations.forEach(relation => {
-    if (!relation.factions.includes(playerFaction)) return;
-
-    const otherFaction = relation.factions[0] === playerFaction ? relation.factions[1] : relation.factions[0];
-
-    // Very bad reputation = automatic tension increase
-    if (reputation.overallReputation < 30) {
-      relation.tensionValue += 2;
-    }
-
-    // Very good reputation = slight tension decrease
-    if (reputation.overallReputation > 70) {
-      relation.tensionValue -= 1;
-    }
-
-    // High militarism makes rivals more hostile
-    if (reputation.militarism > 70) {
-      const isRival = ['russia', 'china'].includes(otherFaction) ||
-                      (otherFaction === 'usa' && playerFaction !== 'usa');
-      if (isRival) {
-        relation.tensionValue += 3;
-      }
-    }
-
-    // Low reliability makes treaty-holders nervous
-    if (reputation.reliability < 40 && relation.treaties.length > 0) {
-      relation.tensionValue += 2;
-    }
-
-    // Cap tension
-    relation.tensionValue = Math.max(0, Math.min(100, relation.tensionValue));
-  });
+/** Why the orders of this power add more or less tension than usual. `military` is for operations, patrols and exercises. */
+export const tensionReasons = (state: GameState, faction: FactionId, military: boolean): TensionReason[] => {
+  const rep = reputationOf(state, faction);
+  const warlike = rep ? within(Math.round((rep.militarism - NEUTRAL.militarism) / 2.5), NAME_LIMIT) : 0;
+  const { calm } = techBonuses(state, faction);
+  return [
+    { label: `${state.factions[faction].shortName} alarms others`, percent: military ? alarmOf(faction) : 0 },
+    { label: warlike > 0 ? 'Seen as warlike' : 'Seen as peaceful', percent: warlike },
+    { label: 'Technology', percent: -calm },
+  ].filter(reason => reason.percent !== 0);
 };
 
-// Get a reputation assessment as text
-export const getReputationAssessment = (reputation: ReputationProfile): {
-  title: string;
-  description: string;
-  warnings: string[];
-  opportunities: string[];
-} => {
-  const overall = reputation.overallReputation;
-  const warnings: string[] = [];
-  const opportunities: string[] = [];
+/** How much more tension that is in all, in percent. */
+export const tensionPremium = (state: GameState, faction: FactionId, military: boolean): number =>
+  Math.round((tensionReasons(state, faction, military).reduce((all, { percent }) => all * (1 + percent / 100), 1) - 1) * 100);
 
-  // Title based on overall reputation
-  let title: string;
-  if (overall >= 80) {
-    title = 'Global Paragon';
-  } else if (overall >= 65) {
-    title = 'Respected Power';
-  } else if (overall >= 50) {
-    title = 'Regional Player';
-  } else if (overall >= 35) {
-    title = 'Controversial Actor';
-  } else if (overall >= 20) {
-    title = 'International Pariah';
-  } else {
-    title = 'Rogue State';
-  }
+/** The tension an order of this power really adds. An order that calms things down is left as it is. */
+export const orderTension = (state: GameState, faction: FactionId, change: number, military = false): number =>
+  change <= 0 ? change : Math.max(1, Math.round(change * (1 + tensionPremium(state, faction, military) / 100)));
 
-  // Description
-  let description: string;
-  if (overall >= 70) {
-    description = 'Your nation is seen as a force for stability and cooperation. Other nations seek your partnership.';
-  } else if (overall >= 50) {
-    description = 'Your nation maintains a balanced reputation. Some see you as a partner, others with caution.';
-  } else if (overall >= 30) {
-    description = 'Your nation\'s actions have raised concerns internationally. Trust is limited.';
-  } else {
-    description = 'Your nation is viewed with deep suspicion. Most powers distrust your intentions.';
-  }
+// --- What the panel says ---
 
-  // Warnings
-  if (reputation.militarism > 70) {
-    warnings.push('High militarism is making other nations nervous');
-  }
-  if (reputation.reliability < 40) {
-    warnings.push('Low reliability is undermining your diplomatic efforts');
-  }
-  if (reputation.humanRights < 40) {
-    warnings.push('Human rights concerns are damaging your legitimacy');
-  }
-  if (reputation.environmentalism < 30) {
-    warnings.push('Environmental record is attracting criticism');
-  }
-  if (reputation.treatiesBroken >= 2) {
-    warnings.push('Your history of broken treaties makes new agreements difficult');
-  }
+/** A name for the overall score. */
+export const reputationTitle = (overall: number): string =>
+  overall >= 80 ? 'Trusted by all' : overall >= 65 ? 'Respected power' : overall >= 50 ? 'Ordinary power'
+    : overall >= 35 ? 'Doubtful power' : overall >= 20 ? 'Distrusted power' : 'Outcast';
 
-  // Opportunities
-  if (reputation.diplomacy > 70) {
-    opportunities.push('High diplomatic reputation opens doors for new treaties');
-  }
-  if (reputation.reliability > 70) {
-    opportunities.push('Your reliability makes you a sought-after alliance partner');
-  }
-  if (reputation.environmentalism > 70) {
-    opportunities.push('Environmental leadership provides legitimacy boost');
-  }
-  if (reputation.humanRights > 70) {
-    opportunities.push('Strong human rights record enhances global standing');
-  }
-  if (reputation.warsDeclared === 0 && reputation.peaceTreatiesSigned > 0) {
-    opportunities.push('Your peaceful approach opens paths to Nobel Peace victory');
-  }
-
-  return { title, description, warnings, opportunities };
-};
+export interface OddsPart {
+  label: string;
+  points: number;
+}
 
 /** Odds that a faction signs a treaty, from relations and standing. Pure: the roll happens in performPolicy. */
 export const treatyOdds = (
   state: GameState,
   proposer: FactionId,
   target: FactionId
-): { chance: number; reason: string } => {
+): { chance: number; reason: string; parts: OddsPart[] } => {
   const relation = getTensionBetween(state, proposer, target);
-  if (!relation) return { chance: 0, reason: 'There are no diplomatic relations.' };
+  if (!relation) return { chance: 0, reason: 'There are no diplomatic relations.', parts: [] };
   const name = state.factions[target].shortName;
+  const rep = reputationOf(state, proposer);
 
   const base = { cooperation: 80, competition: 50, confrontation: 25, crisis: 10, conflict: 5 }[relation.tensionLevel];
-  let chance = base - (relation.tensionValue - 50) * 0.2 - Math.max(0, relation.treaties.length - 1) * 10;
+  const relations = base - (relation.tensionValue - 50) * 0.2 - Math.max(0, relation.treaties.length - 1) * 10;
+  /** What moves the odds besides relations, for the screen where the player decides. */
+  const parts: OddsPart[] = [
+    rep
+      ? { label: 'Your reputation', points: namePoints(rep) }
+      : { label: 'Legitimacy', points: (state.factions[proposer].resources.legitimacy - 50) * 0.3 },
+    { label: 'Broken agreements', points: rep ? -rep.treatiesBroken * BROKEN_WORD.treaty : 0 },
+    { label: 'Your word counts for little', points: rep && rep.reliability < BROKEN_WORD.unreliableBelow ? -BROKEN_WORD.unreliable : 0 },
+    { label: 'Technology', points: techBonuses(state, proposer).treaties },
+    { label: `Distrust of ${state.factions[proposer].shortName}`, points: treatyDistrust(proposer) },
+    { label: 'Rules of this match', points: signingShift(state, proposer, 'treaty') },
+  ].filter(part => part.points !== 0);
+  const chance = parts.reduce((sum, part) => sum + part.points, relations);
+
   let reason = `${name} sees too little in it for now.`;
-
-  const rep = proposer === state.playerFaction ? state.playerReputation : null;
-  if (rep) {
-    chance += Math.round((rep.overallReputation - 50) * 0.5 + (rep.diplomacy - 50) * 0.3) - rep.treatiesBroken * 15;
-    if (rep.reliability < 30) chance -= 30;
-  } else {
-    chance += (state.factions[proposer].resources.legitimacy - 50) * 0.3;
-  }
-
-  chance += signingShift(state, proposer, 'treaty');
-
   if (rep && rep.treatiesBroken > 0) reason = `${name} remembers the agreements you broke.`;
   else if (rep && rep.reliability < 40) reason = `${name} doubts that you keep your word.`;
   else if (relation.tensionLevel === 'crisis' || relation.tensionLevel === 'conflict')
     reason = `Tension with ${name} is too high.`;
   else if (relation.tensionLevel === 'confrontation') reason = `${name} does not trust you yet. Lower tension first.`;
+  else if (treatyDistrust(proposer) < 0) reason = `${name} is slow to trust ${state.factions[proposer].shortName}.`;
 
-  return { chance: Math.round(Math.max(5, Math.min(95, chance))), reason };
-};
-
-// Get reputation-based event modifications
-export const getReputationEventModifier = (
-  reputation: ReputationProfile,
-  eventType: 'crisis' | 'discovery' | 'alliance_offer' | 'sanction'
-): number => {
-  switch (eventType) {
-    case 'crisis':
-      // High militarism = more likely to face crises
-      return Math.round((reputation.militarism - 50) * 0.2);
-
-    case 'discovery':
-      // Good environmental record = more discoveries
-      return Math.round((reputation.environmentalism - 50) * 0.15);
-
-    case 'alliance_offer':
-      // Good reputation = more alliance offers
-      return Math.round((reputation.overallReputation - 50) * 0.3);
-
-    case 'sanction':
-      // Bad reputation = more likely to face sanctions
-      return Math.round((50 - reputation.overallReputation) * 0.25);
-
-    default:
-      return 0;
-  }
+  return { chance: Math.round(Math.max(5, Math.min(95, chance))), reason, parts };
 };

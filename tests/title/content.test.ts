@@ -3,12 +3,11 @@ import { FACTIONS, PLAYABLE_FACTIONS } from '../../src/data/factions';
 import { introCue } from '../../src/features/intro/cue';
 import { BEAT, lengthOf, shotsFor } from '../../src/features/intro/timeline';
 import { RIVAL_LINES, wordsFor } from '../../src/features/intro/words';
-import { WAYS } from '../../src/features/title/notes';
 import { startingResources } from '../../src/features/title/starting';
 import { CHALLENGE, DIFFICULTIES } from '../../src/game/difficulty';
 import { RULES } from '../../src/game/rules';
+import { signatureOf } from '../../src/game/signatures';
 import { createSession } from '../../src/game/session';
-import { VICTORY_GOALS } from '../../src/game/victory';
 import { FakeStorage } from '../feedback/fakes';
 
 describe('intro', () => {
@@ -91,12 +90,10 @@ describe('introLength', () => {
 });
 
 describe('new game', () => {
-  it('names only goals the rules know, and rates every power', () => {
+  it('rates every power, and names its order and its weakness', () => {
     for (const faction of PLAYABLE_FACTIONS) {
-      const way = WAYS[faction];
-      expect(way?.text).toBeTruthy();
-      way?.goals.forEach(type => expect(VICTORY_GOALS.some(goal => goal.type === type)).toBe(true));
       expect(CHALLENGE[faction]).toBeTruthy();
+      expect(signatureOf(faction)).toBeTruthy();
     }
   });
 

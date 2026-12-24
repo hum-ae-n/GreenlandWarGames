@@ -22,7 +22,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{zone} follows its heart to {who}',
       'A warm welcome for the voters of {zone}, says {who}',
-      '{who} humbled by the wise choice of {zone}',
+      '{zone} makes a wise choice, and it is {who}',
       'Every ballot in {zone} counted, most of them twice',
       'Dancing in {zone} as {who} wins the vote',
     ],
@@ -166,7 +166,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Was it the right call? {who} chose: {what}',
     ],
     [
-      '{who} BLINKS, or does it? {what}',
+      '{who} MAKES THE CALL: {what}',
       'Crisis call: {who} goes with {what}',
       'Relief rally? {who} makes its move',
     ],
@@ -312,7 +312,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       'END GAME: {who} smells {what}',
       '{who} is this close to {what}. Place your bets',
-      'Odds slashed on {who} and {what}',
+      'Smart money says {who} gets {what}',
     ],
     [
       '{who} marches towards {what}',

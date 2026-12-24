@@ -53,7 +53,7 @@ const neighbour = (s: GameState): FactionId | null =>
   pickFrom(s, REGIONAL.filter(f => zonesOf(s, f).length > 0 && !isHostile(relationOf(s, s.playerFaction, f))));
 
 /** The major power with the worst relations to the player. */
-const rival = (s: GameState): FactionId =>
+export const rival = (s: GameState): FactionId =>
   MAJOR_POWERS.filter(f => f !== s.playerFaction)
     .sort((a, b) => heatBetween(s, s.playerFaction, b) - heatBetween(s, s.playerFaction, a))[0];
 
@@ -71,9 +71,9 @@ const soured = (s: GameState, { partner }: { partner?: FactionId }): string | nu
 
 // --- Short ways to write effects ---
 
-const gain = (delta: Extract<OfferEffect, { kind: 'gain' }>['delta'], who?: FactionId): OfferEffect =>
+export const gain = (delta: Extract<OfferEffect, { kind: 'gain' }>['delta'], who?: FactionId): OfferEffect =>
   ({ kind: 'gain', delta, ...(who ? { who } : {}) });
-const tension = (other: FactionId, change: number): OfferEffect => ({ kind: 'tension', with: other, change });
+export const tension = (other: FactionId, change: number): OfferEffect => ({ kind: 'tension', with: other, change });
 const garrison = (zoneId: string, change: number): OfferEffect => ({ kind: 'garrison', zoneId, change });
 const intel = (zoneId: string): OfferEffect => ({ kind: 'intel', zoneId });
 

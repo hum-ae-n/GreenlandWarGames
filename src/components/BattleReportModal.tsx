@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { playSound } from '../audio/eventSounds';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { BattleStage } from '../features/zone/BattleStage';
-import { lineUp, planBattle, terrainOf } from '../features/zone/battlePlan';
+import { lineUp, planBattle, shortenLosses, terrainOf } from '../features/zone/battlePlan';
 import type { Climate, Fighter } from '../features/zone/battlePlan';
 import { Burst } from '../features/juice';
 import { useSettings } from '../features/settings/settingsStore';
@@ -163,33 +163,69 @@ const totalOf = (units: Fighter[], garrison: string | null): string => {
   return parts.join(', ') || (garrison && garrison !== 'Unhurt' ? 'Garrison hit' : 'No losses');
 };
 
-const Losses = ({ faction, units, me, garrisonLoss, shown }: {
+/** The space the report leaves free below its sides' names, as a number of rows. The window decides, never the list. */
+const useRows = (article: RefObject<HTMLElement>, again: unknown): number => {
+  const [rows, setRows] = useState(99);
+  useLayoutEffect(() => {
+    const root = article.current;
+    const body = root?.querySelector<HTMLElement>('.battle-body');
+    const foot = root?.querySelector<HTMLElement>('.battle-foot');
+    if (!root || !body || !foot) return;
+    const measure = (): void => {
+      const lists = [...body.querySelectorAll<HTMLElement>('.battle-losses ul')];
+      // Offsets, not boxes on screen: the dialog may still be flying in.
+      const top = Math.max(...lists.map(list => list.offsetTop));
+      const tall = Math.max(28, ...[...body.querySelectorAll<HTMLElement>('.battle-losses li')].map(li => li.offsetHeight));
+      const free = window.innerHeight - 24 - 2 - body.offsetTop - foot.offsetHeight - top;
+      // A body that already scrolls is as tall as it will ever be.
+      const real = body.scrollHeight > body.clientHeight ? body.clientHeight - top : free;
+      setRows(Math.max(1, Math.floor(Math.min(free, real) / tall)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    // Fonts and the portrait can arrive a moment after the first layout.
+    const later = window.setTimeout(measure, 350);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.clearTimeout(later);
+    };
+  }, [article, again]);
+  return rows;
+};
+
+const Losses = ({ faction, units, me, garrisonLoss, shown, rows }: {
   faction: FactionId; units: Fighter[]; me: FactionId;
   /** Null when no garrison took part. */
   garrisonLoss: string | null;
   /** Which results are in. Null for all. */
   shown: ReadonlySet<string> | null;
-}) => (
-  <section className="battle-losses" style={paint(faction)}>
-    <h3>{faction === me ? 'Your losses' : `${FACTIONS[faction].shortName}'s losses`}</h3>
-    {!shown && <p className="battle-total">{totalOf(units, garrisonLoss)}</p>}
-    {shown && <p className="battle-total battle-counting">In battle</p>}
-    <ul>
-      {units.map(({ key, type, loss }) => (
-        <li key={key}>
-          <UnitGlyph type={type} owner={faction} size={27} />
-          <span>{UNIT_SPECS[type].name}</span>
-          {(!shown || (loss && shown.has(key))) && (
-            <b className={loss?.destroyed ? 'battle-destroyed' : loss ? '' : 'battle-unhurt'}>
-              {loss ? (loss.destroyed ? 'Lost' : `-${loss.damage}`) : 'Unhurt'}
-            </b>
-          )}
-        </li>
-      ))}
-      {garrisonLoss !== null && <li><span>Garrison</span>{!shown && <b>{garrisonLoss}</b>}</li>}
-    </ul>
-  </section>
-);
+  /** How many rows there is room for. */
+  rows: number;
+}) => {
+  const list = shortenLosses(units, garrisonLoss !== null, rows);
+  return (
+    <section className="battle-losses" style={paint(faction)}>
+      <h3>{faction === me ? 'Your losses' : `${FACTIONS[faction].shortName}'s losses`}</h3>
+      {!shown && <p className="battle-total">{totalOf(units, garrisonLoss)}</p>}
+      {shown && <p className="battle-total battle-counting">In battle</p>}
+      <ul>
+        {list.shown.map(({ key, type, loss }) => (
+          <li key={key}>
+            <UnitGlyph type={type} owner={faction} size={27} />
+            <span>{UNIT_SPECS[type].name}</span>
+            {(!shown || (loss && shown.has(key))) && (
+              <b className={loss?.destroyed ? 'battle-destroyed' : loss ? '' : 'battle-unhurt'}>
+                {loss ? (loss.destroyed ? 'Lost' : `-${loss.damage}`) : 'Unhurt'}
+              </b>
+            )}
+          </li>
+        ))}
+        {list.more > 0 && <li className="battle-more">+{list.more} more</li>}
+        {garrisonLoss !== null && <li><span>Garrison</span>{!shown && <b>{garrisonLoss}</b>}</li>}
+      </ul>
+    </section>
+  );
+};
 
 /** One battle, staged: the two sides meet, then the verdict lands. The host supplies the backdrop. */
 export const BattleReportModal = ({ battle, playerFaction, onClose, play, climate }: BattleReportModalProps) => {
@@ -200,6 +236,8 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
   const [done, setDone] = useState(!staged);
   const [landed, setLanded] = useState<ReadonlySet<string>>(new Set());
   const button = useRef<HTMLButtonElement>(null);
+  const report = useRef<HTMLElement>(null);
+  const rows = useRows(report, done);
   const verdict = verdictFor(battle, playerFaction);
   const attackers = useMemo(() => lineUp(battle, 'attacker'), [battle]);
   const defenders = useMemo(() => lineUp(battle, 'defender'), [battle]);
@@ -273,6 +311,7 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
 
   return (
     <article
+      ref={report}
       className={`battle-report battle-${done ? verdict.mood : 'open'}${calm ? ' battle-still' : ''}`}
       aria-labelledby="battle-title"
     >
@@ -296,13 +335,14 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
               <i aria-hidden="true"><i style={{ width: `${chance}%` }} /></i>
             </div>
           )}
-          {done && reply && <LeaderReply reply={reply} live={staged && !calm} />}
         </header>
 
         <div className="battle-columns">
-          <Losses faction={battle.attacker} units={attackers} me={playerFaction} garrisonLoss={null} shown={shown} />
-          <Losses faction={battle.defender} units={defenders} me={playerFaction} garrisonLoss={garrison} shown={shown} />
+          <Losses faction={battle.attacker} units={attackers} me={playerFaction} garrisonLoss={null} shown={shown} rows={rows} />
+          <Losses faction={battle.defender} units={defenders} me={playerFaction} garrisonLoss={garrison} shown={shown} rows={rows} />
         </div>
+
+        {done && reply && <LeaderReply reply={reply} live={staged && !calm} />}
 
         <div className={`battle-after${done ? '' : ' battle-pending'}`}>
           {battle.surprise && (

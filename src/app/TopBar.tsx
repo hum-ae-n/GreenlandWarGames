@@ -5,12 +5,13 @@ import { LEADER_NAMES, PixelPortrait } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
 import { CountUp, FloatingDelta } from '../features/juice';
 import { incomeForecast } from '../game/forecast';
+import { readinessNote } from '../game/military';
 import { RULES } from '../game/rules';
 import { MAJOR_POWERS } from '../game/victory';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS } from '../ui/factionVisuals';
-import { LEVEL_COUNT, nuclearStatus, rivalsOf, victoryStatus } from './hud';
+import { LEVEL_COUNT, actName, nuclearStatus, rivalsOf, victoryStatus } from './hud';
 import { MatchRulesChip } from './MatchRules';
 import { AudioControls } from './slots';
 import { openPanel, useApp } from './store';
@@ -31,13 +32,13 @@ const STATS: StatSpec[] = [
   { key: 'influencePoints', icon: 'influence', label: 'Influence', purpose: 'Pays for claims, treaties and pressure.' },
   { key: 'economicOutput', icon: 'economy', label: 'Economy', purpose: 'Pays for units, surveys and investment.' },
   { key: 'legitimacy', icon: 'legitimacy', label: 'Legitimacy', unit: '%', purpose: 'At zero your government falls.' },
-  { key: 'militaryReadiness', icon: 'military', label: 'Readiness', unit: '%', purpose: 'Raises the odds of every operation.' },
+  { key: 'militaryReadiness', icon: 'military', label: 'Readiness', unit: '%', purpose: '' },
   { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each one adds 2% to what you extract, up to 20%.' },
 ];
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
-const Stat: React.FC<{ spec: StatSpec; value: number; income: number }> = ({ spec, value, income }) => {
+const Stat: React.FC<{ spec: StatSpec; value: number; income: number; note?: string }> = ({ spec, value, income, note }) => {
   const { icon, label, unit = '', purpose } = spec;
   const shown = Math.round(value);
   const next = Math.round(income);
@@ -55,16 +56,19 @@ const Stat: React.FC<{ spec: StatSpec; value: number; income: number }> = ({ spe
     : `${signed(next)}${unit} next turn: an estimate, if nobody interferes.`;
 
   return (
-    <div className="stat-chip" title={`${label}: ${shown}${unit}. ${purpose}\n${forecast}`}>
+    <div className="stat-chip" title={`${note ?? `${label}: ${shown}${unit}. ${purpose}`}\n${forecast}`}>
       <Icon name={icon} size={18} />
       <span className="stat-chip__label">{label}</span>
       <span className="stat-chip__numbers">
         <CountUp className="stat-chip__value" value={shown} unit={unit} silent />
-        <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''} aria-label={forecast}>
-          {next === 0 ? '±0' : signed(next)}
-        </small>
+        {/* A change stands where the forecast is, which steps aside for it. */}
+        <span className="stat-chip__side">
+          <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''} aria-label={forecast}>
+            {next === 0 ? '±0' : signed(next)}
+          </small>
+          <FloatingDelta value={change.amount} nonce={change.nonce} unit={unit} />
+        </span>
       </span>
-      <FloatingDelta value={change.amount} nonce={change.nonce} unit={unit} />
     </div>
   );
 };
@@ -148,7 +152,10 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
 
       <div className="topbar__date">
         <strong>{season} {game.year}</strong>
-        <span>Turn {game.turn} of {RULES.maxTurns}</span>
+        <span className="topbar__turn">
+          <span aria-hidden="true">{actName(game.turn)}, turn {game.turn} of {RULES.maxTurns}</span>
+          <span className="topbar__sr">Turn {game.turn} of {RULES.maxTurns}, {actName(game.turn)}</span>
+        </span>
         <div className="topbar__track" aria-hidden="true">
           <i style={{ transform: `scaleX(${Math.min(1, game.turn / RULES.maxTurns)})` }} />
         </div>
@@ -157,7 +164,12 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
       {!small && <MatchRulesChip game={game} />}
 
       <div className="topbar__stats">
-        {STATS.map(spec => <Stat key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0} />)}
+        {STATS.map(spec => (
+          <Stat
+            key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0}
+            note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : undefined}
+          />
+        ))}
       </div>
 
       {small ? <WorldGlance session={session} onOpen={onOpenWorld} /> : (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FactionId, SanctionType, TradeDealType } from '../types/game';
 import {
-  dealCalm, dealIncome, getEconomicSummary, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES,
+  chainLoss, dealCalm, dealIncome, getEconomicSummary, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES,
 } from '../game/economics';
 import { tensionStep } from '../game/drama';
 import type { EconomicState, SupplyChainDependency, TradeDeal } from '../game/economics';
@@ -150,16 +150,20 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
     const template = TRADE_DEAL_TEMPLATES[type];
     const command = { type: 'propose_deal', dealType: type, partner } as const;
     const { ok, reason, cost } = previewCommand(session, command);
+    const odds = dealOdds(game, player, type, partner);
     const terms = { factions: [player, partner] as [FactionId, FactionId], effects: calculateDealEffects(type, player) };
     return (
       <button key={type} type="button" className="eco-offer" disabled={!ok} onClick={() => send(command)}>
         <span className="eco-offer-head">
           <strong>{template.name}</strong>
-          {ok && <span className="eco-odds">{dealOdds(game, player, type, partner).chance}% chance</span>}
+          {ok && <span className="eco-odds">{odds.chance}% chance</span>}
         </span>
         <span>You: {perTurn(terms, player)} a turn</span>
         <span>{nameOf(partner)}: {perTurn(terms, partner)} a turn</span>
         <span>{durationText(template.defaultDuration)}</span>
+        {ok && odds.parts.length > 0 && (
+          <span className="eco-parts">In that chance: {odds.parts.map(p => `${p.label} ${signed(p.points)}`).join('. ')}.</span>
+        )}
         {!ok && <span className="eco-reason">{reason}</span>}
         <CostTags cost={cost} />
       </button>
@@ -189,7 +193,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
               <strong>{deal.name}</strong>
               <span>With {nameOf(partner)}. You get {perTurn(deal, player)} a turn.</span>
               <span>{deal.turnsRemaining > 0 ? `${deal.turnsRemaining} turns left` : 'Runs until cancelled'}</span>
-              {confirmButton(deal.id, 'Cancel deal', `Cancel: +${cancelTension(deal)} tension`,
+              {confirmButton(deal.id, 'Cancel deal', `Cancel: +${tensionStep(cancelTension(deal))} tension`,
                 () => send({ type: 'cancel_deal', dealId: deal.id }))}
             </div>
           );
@@ -268,7 +272,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
       <span>From {chain.dependsOn.map(nameOf).join(' and ')}</span>
       <span className={chain.disrupted ? 'eco-reason' : 'eco-ok'}>
         {chain.disrupted ? 'Broken' : 'Flowing'}. {chain.disrupted ? 'Costs' : 'Would cost'}{' '}
-        {Math.round((chain.economicImpact * chain.vulnerabilityLevel) / 100)}% of the economy a turn.
+        {Math.round(chainLoss(game, chain) * 100)}% of the economy a turn.
       </span>
     </div>
   );

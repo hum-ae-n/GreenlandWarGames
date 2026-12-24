@@ -1,0 +1,104 @@
+/* The one alert slot: what is most urgent in full, the others behind a count. */
+.alerts { display: grid; gap: 4px; min-width: 0; font: var(--text-m)/1.3 var(--font-ui); color: var(--text); }
+
+.alerts .is-vote, .alerts .is-attack, .alerts .is-crisis { --tone: var(--bad); }
+.alerts .is-watch { --tone: var(--warn); }
+.alerts .is-offer { --tone: var(--accent); }
+.alerts .is-contest { --tone: var(--alert); }
+
+.alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 6px 6px 9px;
+  background: color-mix(in srgb, var(--tone) 14%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--line));
+  border-radius: var(--radius);
+  animation: alert-in var(--dur) var(--ease);
+}
+.alert > svg { color: var(--tone); }
+.alerts .alert.is-vote { --tone: var(--warn); border-left: 4px solid var(--rival); }
+.alerts .alert.is-vote.is-last { --tone: var(--bad); }
+/* This turn decides it. */
+.alert.is-last { border-color: var(--tone); box-shadow: 0 0 0 1px var(--tone); }
+.alert.is-vote.is-last { background: color-mix(in srgb, var(--tone) 26%, var(--bg-panel)); }
+.alert.is-last > svg { animation: alert-pulse 1.4s ease-in-out infinite; }
+
+.alert p { margin: 0; min-width: 0; }
+.alert strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-m); line-height: 1.25; text-wrap: pretty; }
+.alert small { display: block; color: var(--tone); font-size: var(--text-xs); line-height: 1.3; }
+.alert.is-vote p small { color: var(--text); font-size: var(--text-s); }
+
+.alert button {
+  min-height: 34px;
+  padding: 0 10px;
+  background: var(--tone);
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-small);
+  color: var(--bg-deep);
+  font: 700 var(--text-s)/1.15 var(--font-ui);
+  cursor: pointer;
+}
+.alert button:hover:not(:disabled) { filter: brightness(1.12); }
+.alert button:disabled { opacity: .5; cursor: not-allowed; }
+.alert__buttons { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; margin-right: 0; }
+.alert__buttons .alert__quiet { background: none; color: var(--tone); }
+.alert__buttons small { display: block; color: inherit; font-weight: 600; }
+
+.alerts__count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 6px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-small);
+  color: var(--text-dim);
+  font: 600 var(--text-s)/1.2 var(--font-ui);
+  cursor: pointer;
+}
+.alerts__count:hover { background: var(--bg-raised); color: var(--text); }
+.alerts__count > svg { margin-left: auto; }
+.alerts__kinds { display: flex; gap: 3px; line-height: 0; }
+.alerts__kinds i { color: var(--tone); }
+
+.alerts__more { display: grid; gap: 3px; max-height: 164px; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.alerts__more button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 3px 6px 3px 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--radius-small);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.alerts__more button:hover { border-color: var(--tone); }
+.alerts__more svg:first-child { color: var(--tone); }
+.alerts__more svg:last-child { color: var(--text-dim); }
+.alerts__more strong, .alerts__more small { display: block; overflow: hidden; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.alerts__more strong { font-size: var(--text-s); }
+.alerts__more small { color: var(--text-dim); font-size: var(--text-xs); }
+
+.alert__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.alerts :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+@keyframes alert-in { from { opacity: 0; transform: translateX(-12px); } }
+@keyframes alert-pulse { 50% { transform: scale(1.2); } }
+
+@media (max-width: 767px), (max-height: 500px) {
+  .alert button, .alerts__count, .alerts__more button { min-height: var(--touch); }
+  .alerts__more { max-height: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .alert, .alert > svg { animation: none !important; } }
+.calm .alert, .calm .alert > svg { animation: none !important; }

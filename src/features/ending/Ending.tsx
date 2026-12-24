@@ -26,8 +26,8 @@ import './Ending.css';
 
 const grain = (w: number, h: number): number => clamp(Math.round(Math.min(w / 300, h / 190)), 2, 9);
 const ONLY_MODIFIERS = /^(Shift|Control|Alt|Meta|CapsLock|AltGraph|F\d+)$/;
-/** The stamp lands this long after the result opens. The style sheet waits as long. */
-const STAMP_MS = 260;
+/** The stamp lands this long after the result opens, when the sheet has arrived. The style sheet waits as long. */
+const STAMP_MS = 820;
 
 const prefersCalm = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -176,16 +176,16 @@ const Result: React.FC<ResultProps> = ({ session, hidden, heading, burst, news, 
 
   return (
     <div className="ending-result" hidden={hidden}>
-      <p className="ending-stamp">
-        <span className="juice-host">
-          <b>{stamp}</b>
-          <small>{endingName(outcome.type)} · turn {outcome.turn}</small>
-          <Burst run={burst} tone="gold" size="large" />
-        </span>
-      </p>
-
       <div className="ending-sheet">
         <div className="ending-scroll">
+          {/* At the head of the sheet, so that it can never lie over the picture, a face or a line of the result. */}
+          <p className="ending-stamp">
+            <span className="juice-host">
+              <b>{stamp}</b>
+              <small>{endingName(outcome.type)} · turn {outcome.turn}</small>
+              <Burst run={burst} tone="gold" size="medium" />
+            </span>
+          </p>
           <h1 ref={heading} tabIndex={-1}>{headline}</h1>
           <div className="ending-tale">
             {lines.map(({ text }, i) => <p key={i} style={{ '--i': i } as CSSProperties}>{text}</p>)}

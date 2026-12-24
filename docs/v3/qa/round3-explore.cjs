@@ -30,7 +30,6 @@ const OUT = __dirname + '/round-3/play';
   await tryit('legend', async () => { await page.getByRole('button', { name: 'Legend' }).click(); await shot('06-legend'); await page.getByRole('button', { name: 'Legend' }).click(); });
   await tryit('zoom', async () => { for (let i=0;i<3;i++) await page.getByRole('button', { name: 'Zoom in' }).click(); await shot('07-zoom'); await page.getByRole('button', { name: 'Show the whole map' }).click(); });
   await tryit('tooltip', async () => { const b = await page.locator('canvas, svg.living-map__svg').first().boundingBox(); await page.mouse.move(b.x + b.width/2, b.y + b.height*0.75); await shot('08-hover'); });
-  await tryit('3d', async () => { await page.getByRole('button', { name: '3D' }).click(); await page.waitForTimeout(3000); await shot('09-3d'); await page.getByRole('button', { name: '2D' }).click(); });
   await browser.close();
   console.log(problems);
 })();

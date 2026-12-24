@@ -22,7 +22,6 @@ const dir = __dirname + '/round-4';
     const b = page.locator('button:visible', { hasText: p }).last(); await b.click(); await page.waitForTimeout(900); await shot('panel-' + p); await closeAll();
   });
   for (const t of ['Military', 'Log', 'Actions']) await step(t, async () => { await page.locator('button:visible', { hasText: new RegExp(`^${t}`) }).first().click(); await page.waitForTimeout(700); await shot('tab-' + t); });
-  await step('3d', async () => { await page.getByRole('button', { name: '3D', exact: true }).click(); await page.waitForTimeout(4000); await shot('3d'); await page.getByRole('button', { name: '2D', exact: true }).click(); await page.waitForTimeout(800); });
   await step('reload', async () => {
     const before = await h.saved(page); await h.resume(page); await h.clearDialogs(page, problems);
     const after = await h.saved(page); console.log('reload same turn/zones', before.game.turn, after.game.turn, after.game.factions.usa.controlledZones.length);

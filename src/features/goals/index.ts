@@ -2,3 +2,5 @@
 export { GoalTray } from './GoalTray';
 export { VictoryRace } from './VictoryRace';
 export type { GoalPlace } from './GoalTray';
+export { AlertSlot } from './AlertSlot';
+export { alertsFor } from './alerts';

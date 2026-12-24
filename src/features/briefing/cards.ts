@@ -1,6 +1,7 @@
 import { ZONES } from '../../data/zones';
 import type { BattleReport, GameEvt } from '../../game/events';
 import type { GameSession } from '../../game/session';
+import { hasCard, pactParts } from '../../game/acts';
 import { ACHIEVEMENTS } from '../../game/drama';
 import { TECH_TREE } from '../../game/technology';
 import { grandProjectName } from '../../game/goals';
@@ -177,14 +178,16 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       case 'income': return evt.actor === me;
       case 'deal': return evt.data.status !== 'signed' && (evt.actor === me || evt.target === me);
       case 'opportunity': return evt.data.status === 'offered';
-      case 'world': return evt.target === me;
+      case 'world': return evt.target === me && !hasCard(evt.data.eventId);
       // A zone lost or won without a battle, for example in a crisis.
       case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId) && !evt.data.peaceful;
       case 'support': return evt.data.status === 'answered' && evt.data.by === me;
       default: return false;
     }
   };
-  return events
+  // As long as it lasts: nobody should wonder where the extra support comes from.
+  const pact = game.outcome ? null : pactParts(game);
+  return [...(pact ? [{ id: 'pact', icon: 'swords' as const, title: pact.who, text: pact.effect }] : []), ...events
     .filter(worthNoting)
     .map((evt, order) => ({ evt, order }))
     .sort((a, b) => b.evt.importance - a.evt.importance || a.order - b.order)
@@ -192,5 +195,5 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       id: evt.id, icon: NOTE_ICONS[evt.kind] ?? 'news',
       title: evt.kind === 'opportunity' ? `New offer: ${evt.title}` : evt.title,
       ...(evt.kind === 'intent' || evt.kind === 'reaction' ? { text: evt.text } : {}),
-    }));
+    }))];
 };

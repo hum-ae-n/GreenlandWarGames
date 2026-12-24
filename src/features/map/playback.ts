@@ -1,6 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import { SUPPORT } from '../../game/support';
+import { hasCard } from '../../game/acts';
 import { neighborsOf, pathBetween, zoneDistance } from '../../game/adjacency';
 import { isUntraced } from '../news/newsworthy';
 import type { UnitType } from '../../game/military';
@@ -388,6 +389,7 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'discovery':
       case 'environment':
       case 'world': {
+        if (e.kind === 'world' && hasCard(e.data.eventId)) return;
         const tone = e.kind === 'crisis' ? 'crisis' : e.kind === 'discovery' ? 'discovery' : 'environment';
         const weight = e.kind === 'crisis' ? 60 : e.kind === 'discovery' ? 50 : e.kind === 'environment' ? 44 : 38;
         // Weather can close more zones than the one the event names.

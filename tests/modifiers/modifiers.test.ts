@@ -541,7 +541,8 @@ describe('whole matches', () => {
           quiet.game.attackPlans = [];
           const { events } = runCommand(quiet, { type: 'end_turn' });
           const undisturbed = !events.some(e => e.turn === s.game.turn && (
-            (e.kind === 'world' && e.data.eventId !== 'nuclear_cost') || e.kind === 'discovery'
+            // The price of an alarm is announced apart from income. A new act and a pact are news only.
+            (e.kind === 'world' && !/^(nuclear_cost|act_|pact_)/.test(e.data.eventId)) || e.kind === 'discovery'
             || (e.kind === 'environment' && e.importance > 1)
             || (e.kind === 'capture' && e.data.peaceful)
             || (e.kind === 'flashpoint' && e.data.status === 'settled' && e.data.winner === faction)

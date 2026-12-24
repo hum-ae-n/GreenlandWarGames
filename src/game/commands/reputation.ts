@@ -14,6 +14,10 @@ const POLICY_DECISIONS: Record<string, [DecisionType, number]> = {
   naval_patrol: ['military_aggression', 0.2],
   military_exercise: ['military_aggression', 0.3],
   show_of_force: ['military_aggression', 0.7],
+  carrier_group: ['military_aggression', 0.2],
+  ice_convoy: ['military_defense', 0.4],
+  silk_loan: ['economic_cooperation', 0.3],
+  green_standard: ['environmental_protection', 0.4],
 };
 
 const ZONE_DECISIONS: Partial<Record<string, [DecisionType, number]>> = {

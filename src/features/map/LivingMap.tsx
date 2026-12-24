@@ -2,11 +2,13 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type { FactionId, GameState } from '../../types/game';
 import { isBlocked } from '../../game/rules';
 import { canSee } from '../../game/visibility';
+import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
 import { MapLegend } from './MapLegend';
 import { INTENT_WORDS } from './objectiveMarks';
+import type { PhotoModeProps } from './PhotoMode';
 import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, SupportMark, ThreatMark } from './types';
 import './LivingMap.css';
 
@@ -41,6 +43,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   /** Open the legend from the start only where it covers no zone. */
   const [legendOpen, setLegendOpen] = useState<boolean | null>(null);
   const [, setOwnersVersion] = useState(0);
+  /** Photo mode, once its code is here. Null while it is closed. */
+  const [Photo, setPhoto] = useState<React.FC<PhotoModeProps> | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const photoButton = useRef<HTMLButtonElement>(null);
   const { reducedMotion } = useSettings();
   const latest = useRef({ gameState, selectedZone, onZoneSelect, validTargets, claimable, threatened });
   latest.current = { gameState, selectedZone, onZoneSelect, validTargets, claimable, threatened };
@@ -73,6 +79,31 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports],
   );
 
+  const openPhoto = useCallback(() => {
+    // While a film plays, or a battle's result is still secret, the picture would not be the board.
+    const allowed = (): boolean => !!engineRef.current?.photoReady;
+    if (!allowed()) return;
+    import('./PhotoMode').then(
+      m => {
+        setPhotoFailed(false);
+        if (allowed()) setPhoto(() => m.PhotoMode);
+      },
+      () => setPhotoFailed(true),
+    );
+  }, []);
+  const closePhoto = useCallback(() => setPhoto(null), []);
+
+  const inPhoto = Photo !== null;
+  const wasInPhoto = useRef(false);
+  useEffect(() => {
+    if (!inPhoto && wasInPhoto.current) {
+      // Photo mode is gone from the page by now, and the buttons are back.
+      engineRef.current?.setPhoto(null);
+      photoButton.current?.focus({ preventScroll: true });
+    }
+    wasInPhoto.current = inPhoto;
+  }, [inPhoto]);
+
   useImperativeHandle(ref, () => ({
     focusZone: async (id, o) => engineRef.current?.focusZone(id, o?.zoom, o?.durationMs),
     resetCamera: async o => engineRef.current?.resetCamera(o?.durationMs),
@@ -83,7 +114,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     unveil: events => engineRef.current?.unveil(events),
     nextBeat: () => engineRef.current?.nextBeat(),
     setFast: fast => engineRef.current?.setFast(fast),
-  }), []);
+    openPhoto,
+  }), [openPhoto]);
 
   const ownerOf = useCallback(
     (id: string) => (engineRef.current ? engineRef.current.scene.ownerOf(id) : (gameState.zones[id]?.controller ?? null)),
@@ -102,7 +134,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     ...intents.filter(m => m.zoneId === id).map(m =>
       `${ownerName(gameState, m.by)} ${INTENT_WORDS[m.kind]}${m.exact ? ' here' : ', exact place unknown'}`),
   ]);
-  const tip = hovered && !playing ? gameState.zones[hovered] : undefined;
+  const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
   const tipThreat = tip && threatened.find(t => t.zoneId === tip.id);
   const tipNote = !tip ? null
@@ -114,7 +146,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   return (
     <div
       ref={rootRef}
-      className={`living-map${hovered ? ' is-over-zone' : ''}${playing ? ' is-playing' : ''}${reducedMotion ? ' is-still' : ''}`}
+      className={`living-map${hovered ? ' is-over-zone' : ''}${playing ? ' is-playing' : ''}${reducedMotion ? ' is-still' : ''}${inPhoto ? ' is-photo' : ''}`}
       tabIndex={0}
       role="group"
       aria-label="Arctic map. Arrow keys move it, plus and minus zoom. The zones follow as buttons."
@@ -137,6 +169,11 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
       {legendOpen !== null && <MapLegend gameState={gameState} ownerOf={ownerOf} startOpen={legendOpen} />}
 
       <div className="living-map__zoom" data-map-ui>
+        {!veiled && (
+          <button ref={photoButton} type="button" aria-label="Photo mode" title="Photo mode (P)" onClick={openPhoto}>
+            <Icon name="camera" size={20} />
+          </button>
+        )}
         <button type="button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => engineRef.current?.zoomBy(1.45)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2h2v5h5v2H9v5H7V9H2V7h5z" /></svg>
         </button>
@@ -147,6 +184,13 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z" /></svg>
         </button>
       </div>
+
+      {photoFailed && (
+        <p className="living-map__tip" role="status" data-map-ui>
+          Photo mode could not be loaded. Check your connection and try again.
+        </p>
+      )}
+      {Photo && engineRef.current && <Photo engine={engineRef.current} gameState={gameState} onClose={closePhoto} />}
 
       <ul className="living-map__zones" data-map-ui aria-label="Zones">
         {Object.values(gameState.zones).map(z => (

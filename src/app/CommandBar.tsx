@@ -1,3 +1,4 @@
+import { MessageSlot } from '../features/feedback/MessageSlot';
 import { getSettings } from '../features/settings/settingsStore';
 import { apAllowance, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
@@ -8,7 +9,8 @@ import { dispatch, openPanel, useApp } from './store';
 import type { PanelId } from './store';
 import './CommandBar.css';
 
-const requestEndTurn = (pointsLeft: number): void => {
+/** Ends the turn, or asks first when points are left and the player wants to be asked. */
+export const requestEndTurn = (pointsLeft: number): void => {
   if (pointsLeft > 0 && getSettings().confirmEndTurn) openPanel('endTurn');
   else dispatch({ type: 'end_turn' });
 };
@@ -25,12 +27,13 @@ const ActionPips: React.FC<{ left: number; total: number }> = ({ left, total }) 
   </div>
 );
 
-const EndTurn: React.FC<{ session: GameSession }> = ({ session }) => {
+const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = ({ session, children }) => {
   const presenting = useApp(app => app.presenting);
   const left = apOf(session.game, session.game.playerFaction);
   return (
     <div className="endturn">
       <ActionPips left={left} total={apAllowance(session.game, session.game.playerFaction)} />
+      {children}
       <button
         className={`endturn__btn${left === 0 ? ' is-ready' : ''}`}
         data-guide="end-turn"
@@ -70,6 +73,7 @@ export const CommandBar: React.FC<{ session: GameSession }> = ({ session }) => {
           </button>
         ))}
       </nav>
+      <MessageSlot />
       <EndTurn session={session} />
     </footer>
   );
@@ -104,7 +108,7 @@ interface TabBarProps {
 /** Phones: End turn within thumb reach above a row of tabs. */
 export const TabBar: React.FC<TabBarProps> = ({ session, offers, open, onOpen }) => (
   <footer className="tabbar">
-    <EndTurn session={session} />
+    <EndTurn session={session}><MessageSlot /></EndTurn>
     <nav className="tabbar__tabs" aria-label="Sections">
       {TABS.map(({ id, icon, label }) => (
         <button

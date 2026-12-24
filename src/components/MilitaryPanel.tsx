@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { READINESS_GAIN, SHOW_OF_FORCE_LOSS, policyById } from '../game/actions';
+import { readinessNote, readinessPercent } from '../game/military';
 import { legalTargetZones, moveTargets, unitsOf } from '../game/operations';
 import type { GameCommand, PanelProps } from '../game/session';
 import { Build } from './MilitaryPanelBuild';
@@ -22,6 +24,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'forces', label: 'Forces' },
   { id: 'build', label: 'Build' },
 ];
+
+/** "Naval patrol +6, Military exercise +10, Expand base +15" */
+const RAISES = Object.entries(READINESS_GAIN).map(([id, gain]) => `${policyById(id)?.name} +${gain}`).join(', ');
 
 const NO_ZONES: string[] = [];
 
@@ -102,9 +107,20 @@ export const MilitaryPanel = ({
   return (
     <section className="mil-panel" aria-label="Military">
       <header className="mil-head">
-        <p><b>{ready}</b> of {units.length} units ready</p>
+        <div>
+          <p><b>{ready}</b> of {units.length} units ready</p>
+          <p>{readinessNote(game, me)}</p>
+        </div>
         {onClose && <button className="mil-close" onClick={onClose} aria-label="Close military panel">×</button>}
       </header>
+      <details className="mil-more mil-readiness">
+        <summary>What changes readiness</summary>
+        <ul>
+          <li>At 50% units fight at full strength. At 100% they fight at {readinessPercent(100)}%, at 0% at {readinessPercent(0)}%.</li>
+          <li>Up: {RAISES}. Some technologies and stories help too.</li>
+          <li>Down: a rival's show of force -{SHOW_OF_FORCE_LOSS}, and some crises and world events.</li>
+        </ul>
+      </details>
       {blockades.length > 0 && (
         <ul className="mil-blockades">
           {blockades.map(b => (

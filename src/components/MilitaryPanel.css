@@ -169,7 +169,7 @@
 /* A phone on its side: the bar must leave the question whole. */
 @media (max-height: 500px) {
   .mil-panel { gap: 6px; }
-  .mil-head { display: none; }
+  .mil-head, .mil-readiness { display: none; }
   .mil-notice:empty { margin-top: -6px; }
   .mil-confirm-sheet:not(.mil-confirm-asking) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
   .mil-confirm-sheet { gap: 5px; padding-block: 5px; }

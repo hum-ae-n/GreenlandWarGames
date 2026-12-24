@@ -50,11 +50,29 @@ const start = async (page, faction = 'usa', { difficulty, guided } = {}) => {
 const turnOf = page => page.locator('.topbar__date').innerText().then(t => Number(/Turn (\d+)/.exec(t)[1]));
 const isOver = page => page.locator('.ending').count().then(n => n > 0);
 
+/** Closes the full-screen card of a new act or a pact, if one is up. Returns its name. */
+const passCard = async page => {
+  const card = page.locator('.act-card, .act-pact').first();
+  if (!await card.count()) return null;
+  const name = (await card.locator('h2').first().innerText().catch(() => 'card')).trim();
+  await page.keyboard.press('Enter');
+  await card.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
+  return name;
+};
+
 /** Answers and closes every dialog. Fails if two are ever open together. Returns what was seen. */
 const clearDialogs = async (page, problems) => {
   const seen = [];
   for (let i = 0; i < 40; i++) {
-    const count = await page.locator('.dlg').count();
+    const card = await passCard(page);
+    if (card) seen.push(`card: ${card}`);
+    let count = await page.locator('.dlg').count();
+    if (count === 0 && i === 0) {
+      // The card of an act is fetched when it is first needed, a moment after the screen of the match is there.
+      await page.waitForTimeout(600);
+      if (await page.locator('.act-card, .act-pact').count()) continue;
+      count = await page.locator('.dlg').count();
+    }
     if (count > 1) problems.push(`${count} dialogs open at once`);
     if (count === 0) break;
     const dialog = page.locator('.dlg__body').first();
@@ -88,7 +106,7 @@ const endTurn = async (page, problems) => {
   const before = await turnOf(page);
   await page.locator('.endturn__btn').click({ timeout: 5000 });
   await page.waitForFunction(
-    turn => document.querySelector('.ending') || document.querySelector('.dlg')
+    turn => document.querySelector('.ending') || document.querySelector('.dlg, .act-card, .act-pact')
       || (!document.querySelector('.playback') && !document.querySelector('.topbar__date')?.textContent.includes(`Turn ${turn} `)),
     before,
     { timeout: 45000 },
@@ -117,4 +135,4 @@ const resume = async (page, { reload = true } = {}) => {
 const selectZone = (page, name) =>
   page.locator('.living-map__zones button', { hasText: name }).first().evaluate(b => b.click());
 
-module.exports = { URL, open, start, turnOf, isOver, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };
+module.exports = { URL, open, start, turnOf, isOver, passCard, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };

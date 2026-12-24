@@ -150,7 +150,19 @@
   padding: 5px 0;
   border-top: 1px solid var(--line);
   color: var(--good);
+  line-height: 1.35;
 }
+
+/* What it changes today, in this match. */
+.tech__effects small {
+  display: block;
+  color: var(--text);
+  font-size: var(--text-s);
+  line-height: 1.4;
+}
+
+.tech__effects .is-idle { color: var(--text-dim); }
+.tech__effects .is-idle small { color: var(--warn); }
 
 .tech__needs,
 .tech__cost {

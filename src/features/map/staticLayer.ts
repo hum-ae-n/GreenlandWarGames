@@ -1,10 +1,16 @@
+import type { FactionId } from '../../types/game';
+import { drawSign } from '../../ui/factionSigns';
 import { factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
 import { CORNERS, hexPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { PLACE_NAMES } from './land';
 import type { Scene, ZoneView } from './scene';
-import { hash, rgba, TAU } from './util';
+import type { Shown } from './types';
+import { clamp, hash, mix, rgba, TAU } from './util';
+
+/** Half the width of an owner's emblem on the map, in world units. */
+const SIGN_SIZE = 43;
 
 /** Sets the transform so that drawing happens in world units. */
 export const worldTransform = (ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, corner = { x: 0, y: 0 }): void => {
@@ -59,9 +65,12 @@ const drawPlaces = (ctx: CanvasRenderingContext2D, z: number): void => {
     ctx.rotate(p.angle ?? 0);
     ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.32}px`;
-    ctx.fillStyle = 'rgba(4,12,22,0.7)';
-    ctx.fillText(p.text, 0, size * 0.07);
-    ctx.fillStyle = 'rgba(236,244,250,0.62)';
+    // A dark edge all round keeps them readable on snow and on dark water alike.
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(4,12,22,0.8)';
+    ctx.lineWidth = Math.max(size * 0.2, 2.6 / z);
+    ctx.strokeText(p.text, 0, 0);
+    ctx.fillStyle = 'rgba(236,244,250,0.92)';
     ctx.fillText(p.text, 0, 0);
     ctx.restore();
   });
@@ -143,6 +152,19 @@ export const drawBorder = (
   strokeEdges(ctx, geo, edges, w * 0.62);
 };
 
+/** The emblem of the owner, large and faint like a watermark, so that a zone can be told apart without its colour. */
+const drawOwnerSign = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, owner: FactionId, z: number): void => {
+  ctx.save();
+  ctx.translate(geo.c.x, geo.c.y + 13);
+  ctx.scale(SIGN_SIZE, SIGN_SIZE);
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = mix(factionColor(owner), '#ffffff', 0.6);
+  // On a small map it is small, so it stands out more.
+  ctx.globalAlpha = clamp(0.95 - z * 0.6, 0.45, 0.78);
+  drawSign(ctx, owner);
+  ctx.restore();
+};
+
 /** Diagonal stripes in the colours of the factions disputing a zone. */
 const drawContest = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
   const rivals = v.zone.contestedBy.filter(f => f !== v.owner);
@@ -183,14 +205,17 @@ const drawBlocked = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
   ctx.restore();
 };
 
-/** Zones, borders and place names. The terrain lies on its own canvas underneath. */
-export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number): void => {
+/** The replay writes the owner's code in every zone, so it does without the emblems. */
+const NO_SIGNS: Shown = { names: true, marks: false };
+
+/** Zones, borders, place names and, with `marks`, the emblem of every owner. The terrain lies on its own canvas underneath. */
+export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, show: Shown = NO_SIGNS): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   worldTransform(ctx, cam, dpr);
   const px = 1 / cam.z;
   drawGraticule(ctx, px);
-  drawPlaces(ctx, cam.z);
+  if (show.names) drawPlaces(ctx, cam.z);
 
   const me = scene.state.playerFaction;
   const views = scene.views();
@@ -205,6 +230,7 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     .sort((a, b) => Number(a.owner === me) - Number(b.owner === me))
     .forEach(v => {
       drawOwned(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+      if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, cam.z);
       drawContest(ctx, v);
       drawBlocked(ctx, v);
     });

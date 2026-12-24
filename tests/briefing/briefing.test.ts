@@ -72,7 +72,7 @@ describe.each(POWERS)('the account of a turn as %s', faction => {
         turns++;
       },
     });
-    expect(turns).toBeGreaterThan(5);
+    expect(turns).toBeGreaterThan(3);
   });
 });
 

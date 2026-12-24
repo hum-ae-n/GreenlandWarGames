@@ -2,7 +2,7 @@ import { ZONES } from '../../data/zones';
 import type { FactionId, GameState } from '../../types/game';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import { Camera } from '../map/camera';
-import { Board, HEX, WORLD_X, WORLD_Y, hexPath } from '../map/geometry';
+import { Board, CORNERS, HEX, WORLD_X, WORLD_Y, hexPath } from '../map/geometry';
 import { Scene } from '../map/scene';
 import type { ZoneView } from '../map/scene';
 import { drawStatic, worldTransform } from '../map/staticLayer';
@@ -96,9 +96,6 @@ export interface Shot {
   index: number;
   /** 0 shows the turn before, 1 this turn, in between zones change hands. Left out: this turn. */
   t?: number;
-  /** Moves in on a point of the board. */
-  zoom?: number;
-  focus?: Vec;
 }
 
 /** Bytes for finished pictures of one board. */
@@ -147,12 +144,55 @@ export class BoardPainter {
     return this.cam.toScreen(geography.get(zoneId)?.c ?? { x: 0, y: 0 });
   }
 
-  /** The middle of the zones that change on a turn. */
-  focusOf(index: number): Vec {
-    const ids = this.changed(index);
-    if (ids.length === 0) return this.cam.toScreen({ x: 0, y: 0 });
-    const points = ids.map(id => this.at(id));
-    return { x: points.reduce((s, p) => s + p.x, 0) / ids.length, y: points.reduce((s, p) => s + p.y, 0) / ids.length };
+  /** The six corners of a zone, in CSS pixels. The name of a zone is always written inside them. */
+  corners(zoneId: string): Vec[] {
+    const c = geography.get(zoneId)?.c ?? { x: 0, y: 0 };
+    return CORNERS.map(k => this.cam.toScreen({ x: c.x + k.x, y: c.y + k.y }));
+  }
+
+  /**
+   * Points at some zones without moving the picture: the rest of the board goes dim, their rims light up and one ring
+   * runs out from their middle. `power` fades all of it, `run` is the way of the ring from 0 to 1, `beat` makes the rims breathe.
+   */
+  light(ctx: CanvasRenderingContext2D, ids: string[], power: number, run: number, beat: number): void {
+    if (power <= 0 || ids.length === 0) return;
+    const { cam, w, h } = this;
+    const zones = ids.map(id => geography.get(id)!.c);
+    const outline = (c: Vec, scale: number): void => {
+      CORNERS.forEach((k, i) => {
+        const p = cam.toScreen({ x: c.x + k.x * scale, y: c.y + k.y * scale });
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    zones.forEach(c => outline(c, 1));
+    ctx.fillStyle = `rgba(3,8,18,${0.46 * power})`;
+    ctx.fill('evenodd');
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = power;
+    ctx.beginPath();
+    zones.forEach(c => outline(c, 0.97));
+    for (const [width, color] of [[9 + 5 * beat, 'rgba(255,207,84,0.3)'], [3, '#ffd766']] as const) {
+      ctx.lineWidth = Math.max(1.5, width * cam.z);
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    if (run > 0 && run < 1) {
+      const points = zones.map(c => cam.toScreen(c));
+      const x = points.reduce((s, p) => s + p.x, 0) / points.length;
+      const y = points.reduce((s, p) => s + p.y, 0) / points.length;
+      ctx.globalAlpha = power * (1 - run);
+      ctx.beginPath();
+      ctx.arc(x, y, (0.6 + easeOut(run) * 4.2) * HEX * cam.z, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(2, 10 * cam.z * (1 - run));
+      ctx.strokeStyle = '#fff1c2';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   changed(index: number): string[] {
@@ -275,14 +315,7 @@ export class BoardPainter {
     this.shown = index;
     const { w, h } = this;
     ctx.save();
-    const zoom = shot.zoom ?? 1;
-    if (zoom !== 1) {
-      const f = shot.focus ?? { x: w / 2, y: h / 2 };
-      ctx.translate(f.x, f.y);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-f.x, -f.y);
-    }
-    ctx.imageSmoothingEnabled = zoom !== 1;
+    ctx.imageSmoothingEnabled = false;
     const now = this.picture(index);
     if (t >= 1) ctx.drawImage(now, 0, 0, w, h);
     else {

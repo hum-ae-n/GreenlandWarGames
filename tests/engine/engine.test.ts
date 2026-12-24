@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FactionId, GameState } from '../../src/types/game';
 import { ZONES } from '../../src/data/zones';
 import { runCommand } from '../../src/game/commands';
+import { nuclearToll, standoffView } from '../../src/game/commands/nuclear';
 import { ACHIEVEMENTS, generateCrisis, nuclearHeat, readinessFor } from '../../src/game/drama';
 import type { EndType } from '../../src/game/events';
 import { drainEvents, emit } from '../../src/game/events';
@@ -222,7 +223,8 @@ describe('nuclear ladder (ISS-047, ISS-048)', () => {
   it('rises one step a turn, prompts, costs legitimacy, and falls again', () => {
     const s = session('usa', 5);
     const seen: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
+      s.game.turn = RULES.nuclear.fromTurn - 1 + i;
       setTension(s.game, 'usa', 'russia', 'conflict', 100);
       s.game.nuclearPrompt = null;
       s.game.activeCrisis = null;
@@ -231,9 +233,7 @@ describe('nuclear ladder (ISS-047, ISS-048)', () => {
       resolveTurn(s);
       seen.push(s.game.nuclearReadiness);
     }
-    expect(seen.slice(0, 3)).toEqual(['defcon3', 'defcon2', 'defcon1']);
-    expect(s.game.nuclearPrompt).toMatchObject({ level: 'defcon1' });
-    expect(s.game.nuclearPrompt!.cause).toContain('Russia');
+    expect(seen).toEqual(['defcon3', 'defcon2', 'defcon1']);
     expect(drainEvents(s.game).some(e => e.kind === 'nuclear' && e.data.to === 'defcon2' && /lose 2 legitimacy/.test(e.text))).toBe(true);
 
     for (let i = 0; i < 5; i++) {
@@ -247,38 +247,108 @@ describe('nuclear ladder (ISS-047, ISS-048)', () => {
   });
 
   it('warns before standing at DEFCON 1 can start a war', () => {
-    const endings = Array.from({ length: 12 }, (_, seed) => {
+    const endings = Array.from({ length: 40 }, (_, seed) => {
       const s = session('usa', seed + 1);
+      s.game.turn = 5;
       s.game.nuclearReadiness = 'defcon1';
       trackOf(s.game).lastReadiness = 'defcon1';
-      for (let i = 0; i < 8 && !s.game.outcome; i++) {
+      for (let i = 0; i < RULES.nuclear.maxTurns && !s.game.outcome && s.game.nuclearReadiness === 'defcon1'; i++) {
+        const shown = standoffView(s.game)!.hold.war;
+        if (s.game.nuclearPrompt) resolveNuclear(s.game, 'maintain');
+        const held = drainEvents(s.game).find(e => e.kind === 'nuclear' && e.title.startsWith('You hold'));
+        if (held) expect(held.text).toContain(`${shown}% chance of nuclear war`);
         setTension(s.game, 'usa', 'russia', 'conflict', 100);
         s.game.factions.usa.resources.legitimacy = 80;
         s.game.activeCrisis = null;
         stillRivals(s.game);
         resolveTurn(s);
+        if (s.game.outcome) expect(shown).toBeGreaterThan(0);
       }
-      return s;
-    }).filter(s => s.game.outcome?.type === 'nuclear_apocalypse');
-    expect(endings.length).toBeGreaterThan(0);
-    endings.forEach(s => {
-      const warned = drainEvents(s.game).find(e => e.kind === 'nuclear' && /chance of nuclear war/.test(e.text));
-      expect(warned!.turn).toBeLessThan(s.game.outcome!.turn);
+      return s.game.outcome?.type;
     });
+    expect(endings).toContain('nuclear_apocalypse');
+    expect(endings).toContain(undefined);
   });
 
-  it('talks can lower readiness', () => {
-    const results = Array.from({ length: 20 }, (_, seed) => {
-      const { game } = session('usa', seed + 1);
-      setTension(game, 'usa', 'russia', 'crisis', 99);
+  /** Tension stays at its highest and the player holds. Returns the readiness after each turn, and the match. */
+  const holdOut = (seed: number, turns = 6): { levels: string[]; s: GameSession } => {
+    const s = session('china', seed);
+    s.game.turn = 4;
+    const levels: string[] = [];
+    for (let i = 0; i < turns && !s.game.outcome; i++) {
+      setTension(s.game, 'china', 'usa', 'conflict', 100);
+      s.game.factions.china.resources.legitimacy = 80;
+      s.game.activeCrisis = null;
+      if (s.game.nuclearPrompt) resolveNuclear(s.game, 'maintain');
+      stillRivals(s.game);
+      resolveTurn(s);
+      // A match that ended in war has no further turn to stand in.
+      if (!s.game.outcome) levels.push(s.game.nuclearReadiness);
+    }
+    return { levels, s };
+  };
+
+  it('no standoff lasts longer than its limit, and every turn at DEFCON 1 has its event (ISS-228, ISS-218)', () => {
+    const ends = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const { levels, s } = holdOut(seed);
+      const alarms = levels.map(l => (l === 'defcon2' || l === 'defcon1' ? 'x' : '-')).join('');
+      expect(Math.max(...alarms.split('-').map(run => run.length))).toBeLessThanOrEqual(RULES.nuclear.maxTurns);
+      const told = drainEvents(s.game).filter(e => e.kind === 'nuclear');
+      levels.forEach((level, i) => {
+        if (level === 'defcon1') expect(told.some(e => e.turn === 4 + i)).toBe(true);
+      });
+      told.forEach(e => {
+        if (/steps back first/.test(e.title)) ends.add('rival');
+        if (/Arctic Council ends/.test(e.title)) ends.add('council');
+      });
+      if (s.game.outcome) ends.add(s.game.outcome.type);
+    }
+    expect([...ends].sort()).toEqual(['council', 'nuclear_apocalypse', 'rival']);
+  }, 60_000);
+
+  it('raises no alarm on the first turns, however high the tension (ISS-154)', () => {
+    const s = session('usa', 3);
+    while (s.game.turn < RULES.nuclear.fromTurn) {
+      setTension(s.game, 'usa', 'russia', 'conflict', 100);
+      s.game.activeCrisis = null;
+      resolveTurn(s);
+      expect(['defcon2', 'defcon1']).not.toContain(s.game.nuclearReadiness);
+      expect(s.game.nuclearPrompt).toBeFalsy();
+    }
+  });
+
+  it('costs more each turn, and nuclearToll knows it beforehand (ISS-154)', () => {
+    const s = session('china', 1);
+    s.game.turn = 4;
+    s.game.nuclearReadiness = 'defcon2';
+    trackOf(s.game).lastReadiness = 'defcon2';
+    s.game.standoff = { rival: 'usa', startedTurn: 4, turns: 1 };
+    setTension(s.game, 'china', 'usa', 'conflict', 100);
+    const first = nuclearToll(s.game);
+    s.game.standoff.turns = 2;
+    expect(nuclearToll(s.game)).toBe(first + RULES.nuclear.toll.perTurn);
+  });
+
+  it('stepping back always works, for the price on the button, and lasts (ISS-228)', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { game } = session('usa', seed);
+      setTension(game, 'usa', 'russia', 'conflict', 100);
       game.nuclearReadiness = 'defcon2';
       game.nuclearPrompt = { level: 'defcon2', cause: 'test' };
-      const { success } = resolveNuclear(game, 'deescalate');
+      const { stepBack } = standoffView(game)!;
+      const before = { ...game.factions.usa.resources };
+      expect(resolveNuclear(game, 'deescalate').success).toBe(true);
       expect(game.nuclearPrompt).toBeNull();
-      expect(game.nuclearReadiness).toBe(success ? 'defcon3' : 'defcon2');
-      return success;
-    });
-    expect(new Set(results)).toEqual(new Set([true, false]));
+      expect(game.nuclearReadiness).toBe('defcon3');
+      expect(before.influencePoints - game.factions.usa.resources.influencePoints).toBe(stepBack.influence);
+      expect(before.legitimacy - game.factions.usa.resources.legitimacy).toBe(stepBack.legitimacy);
+      expect(nuclearHeat(game).heat).toBeLessThanOrEqual(RULES.nuclear.calmTo);
+      expect(game.hotlineUntil).toBe(game.turn + RULES.nuclear.hotlineTurns);
+      // Even fresh trouble does not bring the alarm straight back.
+      setTension(game, 'usa', 'russia', 'conflict', 100);
+      expect(nuclearToll(game)).toBe(0);
+    }
     expect(readinessFor(-50)).toBe('peacetime');
   });
 });

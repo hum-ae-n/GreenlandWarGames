@@ -127,6 +127,14 @@
 @keyframes crisis-turn { to { transform: rotate(360deg); } }
 .crisis-brink .crisis-nuclear-head { animation: crisis-alarm 1.6s ease-in-out infinite; }
 @keyframes crisis-alarm { 50% { box-shadow: inset 0 0 60px color-mix(in srgb, var(--bad) 55%, transparent); } }
+.standoff-clock { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-dim); }
+.standoff-clock strong { color: var(--text); }
+.standoff-clock-last { color: var(--bad); }
+.standoff-lights { display: inline-flex; flex: none; gap: 6px; }
+.standoff-lights i { width: 14px; height: 14px; border: 2px solid var(--bad); border-radius: 50%; opacity: .45; }
+.standoff-lights .standoff-lit { background: var(--bad); box-shadow: 0 0 12px var(--bad); opacity: 1; animation: standoff-light 1.4s ease-in-out infinite; }
+@keyframes standoff-light { 50% { opacity: .55; } }
+.standoff-war { color: var(--bad); }
 .crisis-choice-calm { border-color: var(--good); }
 .crisis-choice-strike strong { color: var(--bad); }
 .crisis-arming { align-items: stretch; text-align: center; }

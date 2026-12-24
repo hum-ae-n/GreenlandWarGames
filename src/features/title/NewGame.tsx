@@ -6,6 +6,7 @@ import type { DifficultyId } from '../../game/difficulty';
 import { MODIFIERS } from '../../game/modifiers';
 import type { ModifierId } from '../../game/modifiers';
 import { parseSeed } from '../../game/rng';
+import { SIGNATURES } from '../../game/signatures';
 import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
@@ -13,7 +14,6 @@ import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { ModifierPicker } from './ModifierPicker';
 import { PixelStage } from './PixelStage';
 import { moveByArrow } from './arrowKeys';
-import { WAYS } from './notes';
 import { startingResources } from './starting';
 import type { NewMatch } from './types';
 import { makeVignette } from './vignettes';
@@ -44,6 +44,7 @@ const PowerCard: React.FC<{ id: FactionId; difficulty: DifficultyId; onStart(): 
   const faction = FACTIONS[id];
   const { color, leader } = FACTION_VISUALS[id];
   const rating = CHALLENGE[id];
+  const own = SIGNATURES[id];
   const start = startingResources(id, difficulty);
   const stats: [IconName, string, string][] = [
     ['objectives', 'Zones', `${faction.controlledZones.length}`],
@@ -80,7 +81,13 @@ const PowerCard: React.FC<{ id: FactionId; difficulty: DifficultyId; onStart(): 
             </div>
           ))}
         </dl>
-        <p className="pick-way">{WAYS[id]?.text}</p>
+        {own && (
+          <dl className="pick-own">
+            <div className="is-order"><dt>Order: {own.orderName}</dt><dd>{own.orderText}</dd></div>
+            <div className="is-weak"><dt>Weakness: {own.weaknessName}</dt><dd>{own.weaknessText}</dd></div>
+            <div className="is-opening"><dt>Your start</dt><dd>{own.opening}</dd></div>
+          </dl>
+        )}
       </div>
       <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.name}`}>
         <span>Start as {faction.shortName}</span><Icon name="chevronRight" size={22} />

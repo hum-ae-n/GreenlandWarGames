@@ -1,6 +1,6 @@
 .bstage {
   --bstage-tone: var(--accent);
-  position: relative; height: clamp(230px, 48vh, 430px); overflow: hidden; background: var(--bg-deep);
+  position: relative; height: clamp(230px, 40vh, 430px); overflow: hidden; background: var(--bg-deep);
   color: var(--text); font-family: var(--font-ui);
 }
 .bstage-won { --bstage-tone: var(--good); }

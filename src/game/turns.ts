@@ -17,7 +17,7 @@ import { eventsThisTurn, recordTurn, trackOf } from './history';
 import { closeOpportunities, offerOpportunities } from './opportunities';
 import { stepModifiers } from './modifiers';
 import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rivalMind';
-import { RULES, refreshActionPoints } from './rules';
+import { RULES, realmUpkeep, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
 import { stepStories } from './stories';
@@ -109,16 +109,20 @@ const countDownBlocks = (state: GameState): void => {
 
 // --- Income and research ---
 
+const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
 const runIncome = (session: GameSession): void => {
   const state = session.game;
   const { delta, wasted } = collectIncome(session);
   const player = state.factions[state.playerFaction].resources;
   const parts = deltaParts(delta);
+  const upkeep = realmUpkeep(state, state.playerFaction);
   emit(state, {
     kind: 'income',
     actor: state.playerFaction,
     title: `Income: ${parts.length > 0 ? parts.join(', ') : 'no change'}`,
     text: `You now have ${Math.round(player.economicOutput)} economy and ${Math.round(player.influencePoints)} influence.${
+      upkeep > 0 ? ` Zones beyond your ${ORDINALS[RULES.realm.freeZones]} cost ${upkeep} to run.` : ''}${
       wasted >= 1 ? ` ${Math.round(wasted)} economy was wasted because you can store only ${RULES.economyCap}.` : ''
     }`,
     data: { delta },

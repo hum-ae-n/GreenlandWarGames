@@ -1,11 +1,12 @@
 import type { GameState } from '../types/game';
-import { getReputationAssessment, getReputationModifiers } from '../game/reputation';
-import type { ReputationProfile } from '../game/reputation';
-import { Icon } from '../ui/Icon';
+import {
+  BROKEN_WORD, diplomacyPrice, namePoints, reputationTitle, tensionPremium, tensionReasons,
+} from '../game/reputation';
+import type { Trait } from '../game/reputation';
 import './ReputationPanel.css';
 
-/** Traits read as "more is better" except militarism, so that one is judged the other way round. */
-const TRAITS: { key: 'reliability' | 'diplomacy' | 'environmentalism' | 'humanRights' | 'economicFairness' | 'militarism'; name: string; ends: [string, string] }[] = [
+/** Higher is better, except for militarism, which is judged the other way round. */
+const TRAITS: { key: Trait; name: string; ends: [string, string] }[] = [
   { key: 'reliability', name: 'Reliability', ends: ['Breaks its word', 'Keeps its word'] },
   { key: 'diplomacy', name: 'Diplomacy', ends: ['Isolated', 'Sought after'] },
   { key: 'economicFairness', name: 'Fair trade', ends: ['Exploits partners', 'Trusted partner'] },
@@ -15,36 +16,60 @@ const TRAITS: { key: 'reliability' | 'diplomacy' | 'environmentalism' | 'humanRi
 ];
 
 const quality = (value: number): string => (value >= 65 ? 'good' : value >= 40 ? 'fair' : 'poor');
-const signed = (value: number, unit = ''): string => `${value > 0 ? '+' : ''}${value}${unit}`;
+const signed = (value: number): string => `${value > 0 ? '+' : ''}${value}`;
+
+interface Effect {
+  name: string;
+  value: string;
+  /** Where it comes from. */
+  why: string;
+  tone: 'good' | 'poor' | 'none';
+}
+
+const tone = (gain: number): Effect['tone'] => (gain > 0 ? 'good' : gain < 0 ? 'poor' : 'none');
+
+/** What the name changes, each number from the rule that uses it. */
+const effectsOf = (game: GameState, rep: NonNullable<GameState['playerReputation']>): Effect[] => {
+  const me = game.playerFaction;
+  const unreliable = rep.reliability < BROKEN_WORD.unreliableBelow ? BROKEN_WORD.unreliable : 0;
+  const treaty = namePoints(rep) - rep.treatiesBroken * BROKEN_WORD.treaty - unreliable;
+  const deal = Math.round((rep.economicFairness - 50) * 0.3) - rep.treatiesBroken * BROKEN_WORD.deal;
+  const price = diplomacyPrice(game, me);
+  const own = tensionPremium(game, me, false);
+  const military = tensionPremium(game, me, true);
+  const why = tensionReasons(game, me, true).map(r => `${r.label} ${signed(r.percent)}%`).join('. ');
+  const broken = rep.treatiesBroken > 0 ? `${rep.treatiesBroken} broken ${rep.treatiesBroken === 1 ? 'agreement counts' : 'agreements count'} against you` : '';
+  return [
+    { name: 'Odds of a treaty', value: `${signed(treaty)} points`, tone: tone(treaty),
+      why: [broken, unreliable ? 'Your word counts for little' : '', broken || unreliable ? '' : 'From your overall name and diplomacy'].filter(Boolean).join('. ') },
+    { name: 'Odds of a trade deal', value: `${signed(deal)} points`, tone: tone(deal), why: broken || 'From fair trade' },
+    { name: 'Influence price of diplomatic orders', value: `${signed(price)}%`, tone: tone(-price), why: 'From diplomacy. 60 is the usual price' },
+    { name: 'Tension from your policies', value: `${signed(own)}%`, tone: tone(-own), why: 'From militarism and technology. 50 is usual' },
+    { name: 'Tension from your military orders', value: `${signed(military)}%`, tone: tone(-military), why: why || 'From militarism and technology' },
+  ];
+};
 
 export const ReputationPanel: React.FC<{ gameState: GameState }> = ({ gameState }) => {
   const reputation = gameState.playerReputation;
   if (!reputation) return <p className="rep">The world has no opinion of you yet.</p>;
 
-  const profile: ReputationProfile = { ...reputation, decisionsHistory: [] };
-  const assessment = getReputationAssessment(profile);
-  const effects = getReputationModifiers(profile);
-  const overall = quality(reputation.overallReputation);
-
   const record: [string, number][] = [
-    ['Treaties honoured', reputation.treatiesHonored],
-    ['Treaties broken', reputation.treatiesBroken],
-    ['Peace treaties', reputation.peaceTreatiesSigned],
-    ['Wars started', reputation.warsDeclared],
+    ['Treaties signed', reputation.peaceTreatiesSigned],
+    ['Agreements broken', reputation.treatiesBroken],
+    ['Strikes and invasions', reputation.warsDeclared],
     ['Zones conquered', reputation.zonesConquered],
-    ['Zones liberated', reputation.zonesLiberated],
   ];
 
   return (
     <div className="rep">
       <header className="rep__head">
-        <div className={`rep__score is-${overall}`}>
+        <div className={`rep__score is-${quality(reputation.overallReputation)}`}>
           <strong>{reputation.overallReputation}</strong>
           <span>of 100</span>
         </div>
         <div>
-          <h2>{assessment.title}</h2>
-          <p>{assessment.description}</p>
+          <h2>{reputationTitle(reputation.overallReputation)}</h2>
+          <p>Every order you give changes one or more of these. All six make up your overall name.</p>
         </div>
       </header>
 
@@ -63,25 +88,13 @@ export const ReputationPanel: React.FC<{ gameState: GameState }> = ({ gameState 
         })}
       </ul>
 
-      {(assessment.warnings.length > 0 || assessment.opportunities.length > 0) && (
-        <ul className="rep__notes">
-          {assessment.warnings.map(text => (
-            <li key={text} className="is-poor"><Icon name="warning" size={16} />{text}</li>
-          ))}
-          {assessment.opportunities.map(text => (
-            <li key={text} className="is-good"><Icon name="check" size={16} />{text}</li>
-          ))}
-        </ul>
-      )}
-
       <div className="rep__columns">
         <section>
-          <h3>What it does</h3>
+          <h3>What it changes now</h3>
           <dl>
-            <div><dt>Treaty acceptance</dt><dd>{signed(effects.treatyAcceptanceBonus, '%')}</dd></div>
-            <div><dt>Tension</dt><dd>{signed(-effects.tensionReduction)}</dd></div>
-            <div><dt>Economy</dt><dd>{signed(effects.economicBonus, '%')}</dd></div>
-            <div><dt>Alliance chance</dt><dd>{signed(effects.allianceChance, '%')}</dd></div>
+            {effectsOf(gameState, reputation).map(({ name, value, why, tone: t }) => (
+              <div key={name}><dt>{name}<small>{why}</small></dt><dd className={`is-${t}`}>{value}</dd></div>
+            ))}
           </dl>
         </section>
         <section>

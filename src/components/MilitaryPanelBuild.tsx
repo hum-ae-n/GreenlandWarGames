@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UNIT_SPECS, UNIT_TYPES } from '../game/military';
 import { checkBuild } from '../game/operations';
+import { unitPriceFactor } from '../game/signatures';
 import { Empty, UnitGlyph, paint } from './MilitaryPanelParts';
 import type { SectionProps } from './MilitaryPanelParts';
 
@@ -23,6 +24,7 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
       </div>
     );
   }
+  const price = unitPriceFactor(me);
   return (
     <div className="mil-section">
       <label className="mil-field">
@@ -54,6 +56,9 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
           );
         })}
       </ul>
+      {price > 1 && (
+        <p className="mil-lead">Far from home: your units cost {Math.round((price - 1) * 100)}% more economy. That is in the prices.</p>
+      )}
       <p className="mil-lead">Building takes 1 action point. New units can act from next turn.</p>
     </div>
   );

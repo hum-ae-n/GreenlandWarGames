@@ -204,6 +204,18 @@ export class Ambient {
     ctx.clearRect(0, 0, AURORA_W, AURORA_H);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, AURORA_W, AURORA_H);
+    // Fades out before the edge of the picture, which a tall window can show.
+    ctx.globalCompositeOperation = 'destination-in';
+    [[AURORA_W, 0], [0, AURORA_H]].forEach(([w, h]) => {
+      const fade = ctx.createLinearGradient(0, 0, w, h);
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(0.16, 'rgba(0,0,0,1)');
+      fade.addColorStop(0.84, 'rgba(0,0,0,1)');
+      fade.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, AURORA_W, AURORA_H);
+    });
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   private drawSnow(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, t: number): void {

@@ -2,14 +2,16 @@ import { useSyncExternalStore } from 'react';
 import type { FactionId } from '../types/game';
 import { playEventSound, playSound } from '../audio/eventSounds';
 import { replayGuide } from '../features/guide/progress';
+import { intensityOf } from '../audio/intensity';
 import { autosave, clearAutosave } from '../features/save/saveStore';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
+import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
 import { automaticLine, crisisLine, greetingFor } from './leaderLines';
-import { briefingOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
+import { briefingOf, cardOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderTone, Moment } from './moments';
 import { followTension, matchMusic, menuMusic } from './music';
 import { hasSeenTutorial } from './tutorialSeen';
@@ -26,7 +28,7 @@ export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
   | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news'
-  | 'dossier' | 'career' | 'rules';
+  | 'dossier' | 'career' | 'rules' | 'shortcuts';
 
 export interface Notice {
   id: number;
@@ -60,7 +62,7 @@ export interface AppState {
 
 /**
  * Shows a battle or a finished turn on the map. Resolves when it is over or has been skipped,
- * with false when nothing could be shown: the 3D view is open, or the speed is set to instant.
+ * with false when nothing could be shown, as when the speed is set to instant.
  */
 export type Presenter = (events: GameEvt[], what: Presentation) => Promise<boolean>;
 
@@ -140,7 +142,7 @@ const refuse = (session: GameSession, text: string): CommandResult => {
 
 const enterMatch = (session: GameSession, opening: Moment[]): void => {
   matchMusic(session.game.playerFaction);
-  followTension(session.game);
+  followTension(session.game, intensityOf(session.game));
   set(settled({
     ...state,
     ...freshMatch,
@@ -154,11 +156,14 @@ const enterMatch = (session: GameSession, opening: Moment[]): void => {
   }));
 };
 
+const FIRST_ACT: Moment = { key: 'card:act_1:0', kind: 'act' };
+
 export const startMatch = (faction: FactionId, seed?: number, options?: MatchOptions): void => {
   const session = createSession(faction, seed, options);
   // Clean even when the same seed was played with the guide before.
   if (session.game.guided) replayGuide(session);
-  enterMatch(session, [greetingFor(faction)]);
+  // A first match has the long intro and the guide. Everyone else gets the title card of the first act.
+  enterMatch(session, [...(session.game.guided ? [] : [FIRST_ACT]), greetingFor(faction)]);
   save(session);
 };
 
@@ -170,8 +175,11 @@ const noteEnd = ({ game }: GameSession): void => {
 /** Resumes a saved match: first what the last turn brought, then any decision that was still open. */
 export const loadSession = (session: GameSession): void => {
   noteEnd(session);
+  // An older save has its finished technologies in one place only.
+  syncTechs(session.game, session.tech);
+  const card = cardOf(session);
   const briefing = briefingOf(session, { resumed: true });
-  enterMatch(session, briefing ? [briefing] : []);
+  enterMatch(session, [...(card ? [card] : []), ...(briefing ? [briefing] : [])]);
 };
 
 /** Back to the title screen. Everything that belonged to the match is dropped except its save. */
@@ -209,7 +217,7 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation): v
     .then(release);
 };
 
-/** What stops the game after a command. After a turn that is the briefing and any decision, and nothing else. */
+/** What stops the game after a command. After a turn that is the card of an act or a pact, the briefing and any decision, and nothing else. */
 const momentsAfter = (session: GameSession, events: GameEvt[], line: Moment | null, endsTurn: boolean): Moment[] => {
   const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
   if (!endsTurn) {
@@ -223,7 +231,8 @@ const momentsAfter = (session: GameSession, events: GameEvt[], line: Moment | nu
     return [...decisions, ...shown, ...(line ? [line] : [])];
   }
   const briefing = briefingOf(session, line?.kind === 'leader' ? { leaderLine: line } : {});
-  return briefing ? [briefing, ...decisions] : decisions;
+  const card = cardOf(session);
+  return [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions];
 };
 
 export const dispatch = (command: GameCommand): CommandResult => {
@@ -245,7 +254,9 @@ export const dispatch = (command: GameCommand): CommandResult => {
 
   const { session, events } = result;
   noteEnd(session);
-  const line = crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
+  // One big scene a turn: with a card to show, the leaders keep quiet.
+  const line = endsTurn && cardOf(session) ? null
+    : crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
   const added = momentsAfter(session, events, line, endsTurn);
   // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.
   const fights = command.type === 'operation' && events.some(e => e.kind === 'battle');
@@ -262,7 +273,7 @@ export const dispatch = (command: GameCommand): CommandResult => {
     lastLineTurn: line ? session.game.turn : state.lastLineTurn,
   });
   save(session);
-  followTension(session.game);
+  followTension(session.game, intensityOf(session.game));
   if (endsTurn) playSound('turnEnd');
   else if (apOf(session.game, session.game.playerFaction) < apOf(before.game, before.game.playerFaction)) playSound('spend');
   if (presenting) present(session, events, presenting);
@@ -312,10 +323,17 @@ export const reviewBattle = (battle: BattleReport): void => {
 
 export const closePanel = (): void => update({ panel: null });
 
+/** Kept with the match, so that a reload does not show the card again. */
+const noteSeen = (session: GameSession, key: string): void => {
+  session.game.cardsSeen = [...(session.game.cardsSeen ?? []), key];
+  save(session);
+};
+
 /** Called by the moment itself when it is finished. An unanswered decision comes straight back. */
 export const closeMoment = (): void => {
   const open = state.moment;
   if (!open || !state.session) return;
+  if (open.kind === 'act' || open.kind === 'pact') noteSeen(state.session, open.key);
   const unanswered = pendingDecisions(state.session).filter(
     m => m.key === open.key || !state.queue.some(waiting => waiting.key === m.key),
   );

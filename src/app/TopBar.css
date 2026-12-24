@@ -59,6 +59,14 @@
   font-size: var(--text-s);
 }
 
+.topbar__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .topbar__track {
   grid-column: 1 / -1;
   height: 4px;
@@ -117,13 +125,28 @@
 .stat-chip small.is-up { color: var(--good); }
 .stat-chip small.is-down { color: var(--bad); }
 
-/* A change is a tag inside its own figure; juice.css places it. */
-.stat-chip .juice-delta {
+/* A change takes the place of the forecast beside (or below) the number for as long as it shows, so it covers nothing. */
+.stat-chip__side {
+  position: relative;
+  min-width: 34px;
+}
+
+.stat-chip__side:has(.juice-delta) small { visibility: hidden; }
+
+.stat-chip .juice-delta.juice-delta {
+  top: 50%;
+  left: -2px;
+  translate: 0 -50%;
+  padding: 1px 3px;
   border: 1px solid currentColor;
   border-radius: 4px;
   background: var(--bg-deep);
+  font-size: 12px;
   text-shadow: none;
+  animation-name: juice-tag;
 }
+
+.stat-chip .juice-delta.juice-delta.is-still { animation-name: juice-fade; }
 
 .topbar__nuclear {
   --tone: var(--text-dim);

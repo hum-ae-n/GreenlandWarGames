@@ -25,8 +25,23 @@ const importCrisis = () => import('../components/CrisisModal');
 /** Fetches what the first orders and the first End Turn will open, so that they do not have to wait. */
 export const preloadDialogs = (): void => {
   // Only a head start: if this fails, the real request reports the problem.
-  Promise.all([importBriefing(), importFrontPage(), importBattle(), importCrisis()]).catch(() => undefined);
+  Promise.all([importBriefing(), importFrontPage(), importCrisis()]).catch(() => undefined);
 };
+
+/** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
+export const preloadBattle = (): void => {
+  importBattle().catch(() => undefined);
+};
+
+const importCards = () => import('../features/acts');
+
+/** Fetches the full-screen cards for acts and pacts, shortly before the first of them is due. */
+export const preloadCards = (): void => {
+  importCards().catch(() => undefined);
+};
+
+export const ActCard = lazy(() => importCards().then(m => ({ default: m.ActCard })));
+export const PactCard = lazy(() => importCards().then(m => ({ default: m.PactCard })));
 
 const importMatchEnd = () => import('./MatchEnd');
 
@@ -63,4 +78,5 @@ export const RivalDossier = lazy(() =>
   import('../features/leaders').then(m => ({ default: m.RivalDossier })));
 export const ReputationPanel = lazy(() =>
   import('../components/ReputationPanel').then(m => ({ default: m.ReputationPanel })));
-export const ArcticMap3D = lazy(() => import('../components/ArcticMap3D'));
+export const ShortcutList = lazy(() =>
+  import('../features/shortcuts/ShortcutList').then(m => ({ default: m.ShortcutList })));

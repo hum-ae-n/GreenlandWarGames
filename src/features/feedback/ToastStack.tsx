@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { useApp } from '../../app/store';
 import type { GameEvt } from '../../game/events';
 import { useCompact } from '../../ui/useMediaQuery';
 import { useSettings } from '../settings/settingsStore';
 import { edgeColor, KIND_LABEL } from './kinds';
-import { dodge, eventKey, MAX_SHOWN, toastsFrom } from './toastRules';
-import type { Box } from './toastRules';
+import { useMessageSlot } from './MessageSlot';
+import { eventKey, messageFrom } from './toastRules';
 import './ToastStack.css';
 
 export interface ToastNotice {
@@ -30,62 +32,24 @@ interface Toast {
   warning: boolean;
 }
 
-const LIFETIME_MS = 3500;
+const LIFETIME_MS = 4000;
 /** A refusal gives a reason, which takes a moment longer to read. */
 const REFUSAL_MS = 4500;
 
-const fromEvent = (evt: GameEvt): Toast => ({
-  key: eventKey(evt),
-  label: KIND_LABEL[evt.kind],
-  title: evt.title,
-  text: evt.text,
-  color: edgeColor(evt),
-  lifetime: LIFETIME_MS,
-  warning: false,
-});
+/** Where a panel shows the result of its own orders. */
+const RESULTS = '.zone-note, .offers-result, .gp-news, .zone-report';
 
-/** Phones have room for one, at the top and gone sooner. */
-const PHONE_MS = 2600;
-
-const newest = (toasts: Toast[], phone: boolean): Toast[] =>
-  phone ? toasts.slice(-1).map(t => (t.warning ? t : { ...t, lifetime: PHONE_MS })) : toasts.slice(-MAX_SHOWN);
-
-/** The guide's card and the ring round what it points at. */
-const NEVER_COVER = '.guide__card.is-ready, .guide__ring';
-const LEAVE_FREE = '.stage__zone, .stage__views, [data-guide="goals"]';
-
-const boxesOf = (selector: string): Box[] =>
-  [...document.querySelectorAll(selector)].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
-    .map(({ left, top, width, height }) => ({ left, top, width, height }));
-
-/** Moves the messages out of the way of the guide, which has something to say of its own. True while they have to wait for room. */
-const useDodge = (stack: RefObject<HTMLDivElement>, active: boolean): boolean => {
-  const [held, setHeld] = useState(false);
-  useLayoutEffect(() => {
-    if (!active) return;
-    let frame = 0;
-    // Every frame, as the card jumps when the next step begins. It only runs while there is a message.
-    const look = (): void => {
-      frame = requestAnimationFrame(look);
-      const node = stack.current;
-      const room = node?.parentElement?.getBoundingClientRect();
-      if (!node || !room) return;
-      const [dx, dy] = (node.style.translate || '0px 0px').split(' ').map(parseFloat);
-      const { left, top, width, height } = node.getBoundingClientRect();
-      const home = { left: left - dx, top: top - (dy || 0), width, height };
-      const inner = { left: room.left + 8, top: room.top + 8, width: room.width - 16, height: room.height - 16 };
-      const spot = dodge(home, inner, boxesOf(NEVER_COVER), boxesOf(LEAVE_FREE));
-      const next = `${Math.round(spot.left - home.left)}px ${Math.round(spot.top - home.top)}px`;
-      if (node.style.translate !== next) node.style.translate = next;
-      setHeld(!spot.free);
-      // Sliding in would take it across the card.
-      node.classList.toggle('is-moved', next !== '0px 0px');
-    };
-    look();
-    return () => cancelAnimationFrame(frame);
-  }, [stack, active]);
-  return held;
+const inView = (element: Element): boolean => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  if (width === 0 || height === 0) return false;
+  const at = document.elementFromPoint(left + width / 2, top + Math.min(height / 2, 20));
+  return !!at && (element.contains(at) || at.contains(element));
 };
+
+/** True when the player can read the same result on the screen already. */
+const isShown = ({ kind, title }: GameEvt): boolean =>
+  [...document.querySelectorAll(RESULTS)].some(result =>
+    (result.matches('.zone-report') ? kind === 'intel' : result.textContent?.includes(title)) && inView(result));
 
 function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; onDone(key: string): void }) {
   const remaining = useRef(toast.lifetime);
@@ -101,32 +65,33 @@ function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; o
   }, [paused, toast.key, onDone]);
 
   return (
-    // A tap anywhere on it is enough. The close button does the same for the keyboard and for screen readers.
-    <div
-      onClick={() => onDone(toast.key)}
+    <button
+      type="button" onClick={() => onDone(toast.key)} title={`${toast.title}\n${toast.text}`}
       className={`fb-toast${toast.warning ? ' fb-toast-warning' : ''}`} style={{ '--fb-edge': toast.color } as CSSProperties}
     >
-      <div className="fb-toast-body" tabIndex={0}>
+      <span className="fb-toast-body">
         <span className="fb-toast-sr">{toast.label}.</span>
-        <strong className="fb-toast-title" title={toast.title}>{toast.title}</strong>
-        <span className="fb-toast-text" title={toast.text}>{toast.text}</span>
-      </div>
-      <button type="button" className="fb-toast-close" aria-label={`Close: ${toast.title}`} onClick={e => { e.stopPropagation(); onDone(toast.key); }}>
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      </button>
-    </div>
+        <strong className="fb-toast-title">{toast.title}</strong>
+        <span className="fb-toast-text">{toast.text}</span>
+      </span>
+      <svg viewBox="0 0 12 12" width="12" height="12" role="img" aria-label="Close">
+        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    </button>
   );
 }
 
+/** One message at a time, in the slot beside End turn, where it covers no zone, goal, tab or button. */
 export function ToastStack({ events, notice }: ToastStackProps) {
   const { reducedMotion } = useSettings();
   const compact = useCompact();
-  // Read by the effects below, which must not run again when a phone is turned.
-  const phone = useRef(compact);
-  phone.current = compact;
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const slot = useMessageSlot();
+  // A dialog lies over the slot. Panels show what their orders did, and a refusal waits until it can be read.
+  const covered = useApp(app => app.panel !== null || app.moment !== null || app.presenting !== null);
+  const panelOpen = useApp(app => app.panel !== null);
+  const panel = useRef(panelOpen);
+  panel.current = panelOpen;
+  const [toast, setToast] = useState<Toast | null>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const previous = useRef<Set<string> | null>(null);
@@ -135,57 +100,47 @@ export function ToastStack({ events, notice }: ToastStackProps) {
 
   useEffect(() => {
     const seen = previous.current!;
-    const batch = toastsFrom(events.filter(evt => !seen.has(eventKey(evt))));
-    const top = Math.max(...batch.map(evt => evt.importance));
-    const added = (phone.current ? batch.filter(evt => evt.importance === top).slice(0, 1) : batch).map(fromEvent);
+    const message = messageFrom(events.filter(evt => !seen.has(eventKey(evt))));
     previous.current = new Set(events.map(eventKey));
-    if (added.length) setToasts(shown => newest([...shown, ...added], phone.current));
+    if (!message || panel.current) return;
+    const { key, main, text } = message;
+    // By the next frame the panel that gave the order has drawn its result.
+    requestAnimationFrame(() => {
+      if (isShown(main)) return;
+      setToast({ key, label: KIND_LABEL[main.kind], title: main.title, text, color: edgeColor(main), lifetime: LIFETIME_MS, warning: false });
+    });
   }, [events]);
 
   useEffect(() => {
     if (!notice || notice.id === lastNotice.current) return;
     lastNotice.current = notice.id;
-    const toast: Toast = {
-      key: `notice|${notice.id}`,
-      label: 'Refused',
-      title: 'Not done',
-      text: notice.text,
-      color: 'var(--warn, #ffc93c)',
-      lifetime: REFUSAL_MS,
-      warning: true,
-    };
-    // Only one refusal at a time: the latest reason replaces the last.
-    setToasts(shown => newest([...shown.filter(t => !t.warning), toast], phone.current));
+    setToast({
+      key: `notice|${notice.id}`, label: 'Refused', title: 'Not done', text: notice.text,
+      color: 'var(--warn, #ffc93c)', lifetime: REFUSAL_MS, warning: true,
+    });
   }, [notice]);
 
   const dismiss = useCallback((key: string) => {
-    setToasts(shown => shown.filter(t => t.key !== key));
-    // The pointer or focus may have left with the toast, without an event to say so.
+    setToast(shown => (shown?.key === key ? null : shown));
+    // The pointer or focus may have left with the message, without an event to say so.
     setHovered(false);
     setFocused(false);
   }, []);
 
-  const stack = useRef<HTMLDivElement>(null);
-  const held = useDodge(stack, toasts.length > 0);
-  const paused = hovered || focused || held;
-
-  return (
+  const stack = (
     <div
-      ref={stack}
-      className={`fb-toasts${reducedMotion ? ' fb-still' : ''}`}
-      style={{ opacity: held ? 0 : undefined }}
+      className={`fb-toasts${reducedMotion ? ' fb-still' : ''}${compact ? ' fb-toasts-small' : ''}${slot ? '' : ' is-loose'}`}
       role="status"
       aria-live="polite"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+      onBlur={() => setFocused(false)}
     >
-      {toasts.map(toast => (
-        <ToastCard key={toast.key} toast={toast} paused={paused} onDone={dismiss} />
-      ))}
+      {toast && <ToastCard key={toast.key} toast={toast} paused={hovered || focused || covered} onDone={dismiss} />}
     </div>
   );
+  return slot ? createPortal(stack, slot) : stack;
 }
 
 export default ToastStack;

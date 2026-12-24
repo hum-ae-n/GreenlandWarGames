@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { previewCommand } from '../game/commands';
-import type { PanelProps } from '../game/session';
+import { techGains } from '../game/forecast';
+import type { GameSession, PanelProps } from '../game/session';
 import { TECH_TREE, getAvailableTechs, getResearchSummary, hasTech, turnsLeft, turnsToResearch } from '../game/technology';
 import type { TechCategory, TechState, TechTier, Technology } from '../game/technology';
 import { Icon } from '../ui/Icon';
@@ -23,26 +24,17 @@ const nameOf = (id: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-const effectLines = ({ effects: e }: Technology): string[] => {
-  const lines: [number | undefined, string][] = [
-    [e.militaryBonus, '% military strength'],
-    [e.combatBonus, '% in combat'],
-    [e.defenseBonus, '% in defence'],
-    [e.stealthBonus, '% stealth'],
-    [e.economicBonus, '% economy'],
-    [e.resourceExtraction, '% from resources'],
-    [e.supplyChainResilience, '% supply resilience'],
-    [e.influenceBonus, '% influence'],
-    [e.treatyBonus, '% treaty acceptance'],
-    [e.legitimacyBonus, ' legitimacy each turn'],
-    [e.icebreakerBonus, ' icebreaker capacity'],
-  ];
-  return [
-    ...lines.filter(([value]) => value).map(([value, text]) => `+${value}${text}`),
-    ...(e.tensionReduction ? [`${e.tensionReduction}% less tension from your actions`] : []),
-    ...[e.unitUnlock, e.actionUnlock, e.buildingUnlock].filter((id): id is string => !!id).map(id => `Unlocks ${nameOf(id).toLowerCase()}`),
-  ];
-};
+/** Each effect as a rule, and under it what it changes in this match today. */
+const Gains: React.FC<{ session: GameSession; techId: string }> = ({ session, techId }) => (
+  <ul className="tech__effects" aria-label="What it does">
+    {techGains(session, techId).map(({ effect, text, now, idle }) => (
+      <li key={effect} className={idle ? 'is-idle' : undefined}>
+        {text}
+        {now && <small>{now}</small>}
+      </li>
+    ))}
+  </ul>
+);
 
 type Status = 'done' | 'current' | 'open' | 'locked';
 
@@ -119,9 +111,7 @@ export const TechPanel: React.FC<PanelProps> = ({ session, dispatch }) => {
           <h3>{selected.name}</h3>
           <p>{selected.description}.</p>
           <p className="tech__flavor">{selected.flavor}</p>
-          <ul className="tech__effects">
-            {effectLines(selected).map(line => <li key={line}>{line}</li>)}
-          </ul>
+          <Gains session={session} techId={picked} />
           {selected.prerequisites.length > 0 && (
             <p className="tech__needs">
               Builds on{' '}
