@@ -1,6 +1,8 @@
-# Arctic Dominion v3: final audit
+# Arctic Dominion v3: audit after round 5
 
-The state of the game at commit `08fee9a`, after round 5, the last. Requirements are in [PRD.md](PRD.md), issues in [ISSUES.md](ISSUES.md), results per round in [CHANGELOG.md](CHANGELOG.md).
+The state of the game at commit `08fee9a`, after round 5. Requirements are in [PRD.md](PRD.md), issues in [ISSUES.md](ISSUES.md), results per round in [CHANGELOG.md](CHANGELOG.md).
+
+> **Update, 24 December 2026.** Rounds 6 to 9 have been added. The code has not changed since this audit, so its findings stand. Two requirements are new and partial: REQ-058 (the Arctic as it is today) and REQ-059 (comedy that remembers), which makes 59: 39 verified, 9 done but not confirmed, 9 partial and 2 not started. The next audit follows the integration of round 6. "After v3" and "the last round" below were written when round 5 was the end.
 
 ## In short
 

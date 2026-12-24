@@ -1512,3 +1512,99 @@ Everything above holds, with these changes and additions.
 
 **Loading.** Fetched when first needed: the cards (two turns ahead), the list of shortcuts, photo mode, and the battle scene (from turn 2, or when the planner opens). The 3D view and its three packages are removed.
 
+## 8. Round 6 interfaces
+
+Six streams build against these: **world**, **cast**, **flow**, **ground**, **ice** and **hud**. The files marked *new* are not in the tree yet. Their owner creates them **as the very first step**, with these signatures and an answer that changes nothing, so that the others can import them. Whoever needs one that is still missing waits for it or works on something else, and does not write it. New fields on `GameState` are optional and declared in the owner's file with `declare module`.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator.
+
+| File | Owner | What it holds | Used by |
+|---|---|---|---|
+| `src/game/calendar.ts` *(new)* | world | The start year and the year of a turn | recap, intro, tutorial |
+| `src/game/ice.ts` *(new)* | ice | What is frozen, for whom, and which routes have opened | support, the zone bar, the map |
+| `src/features/gags/index.ts` *(new)* | flow | The running joke of this turn | the briefing |
+| `src/data/zoneFacts.ts` *(new)* | hud | One line for each zone | the zone bar |
+
+### `src/game/calendar.ts` (owner: world)
+
+Imports nothing, so the title may load it.
+
+```ts
+/** The year of turn 1. Every turn is half a year, and every match starts in summer. */
+export const START_YEAR = 2027;
+/** Matches recorded before round 6 say nothing about their year. */
+export const OLD_START_YEAR = 2030;
+/** The year of a turn: 1 and 2 are the first year, 3 and 4 the second. */
+export const yearOf = (turn: number, start: number = START_YEAR): number => start + Math.floor((turn - 1) / 2);
+/** When this match started, whatever version it was begun in. */
+export const startYearOf = ({ turn, year }: { turn: number; year: number }): number => year - Math.floor((turn - 1) / 2);
+```
+
+`MatchRecord` gains the optional `startYear` (owner: hud). A record without it is from `OLD_START_YEAR`.
+
+### `src/game/ice.ts` (owner: ice)
+
+May import types, `data/zones.ts`, `rng.ts`, `rules.ts`, `events.ts` and `state.ts`. It must not import `support.ts`, `ai.ts`, `zoneActions.ts` or `operations.ts`: they import it.
+
+```ts
+export type IceLevel = 'open' | 'locked';
+/** Every number of the ice rules. */
+export const ICE: { /* ... */ };
+/** Icebreakers it takes to work in this zone now. 0 when the water is open. The same number for every power. */
+export const breakersNeeded: (state: GameState, zoneId: string, season?: Season) => number;
+/** True when this power has too few icebreakers for the zone now. */
+export const isLockedFor: (state: GameState, faction: FactionId, zoneId: string) => boolean;
+export interface IceView {
+  level: IceLevel;
+  needed: number;
+  have: number;
+  /** Locked for this power. */
+  shut: boolean;
+  /** One short sentence for a button or a bar: "Frozen until summer. Needs 4 icebreakers, you have 3." Empty when open. */
+  text: string;
+}
+export const iceView: (state: GameState, faction: FactionId, zoneId: string) => IceView;
+export interface SeaRoute { id: string; name: string; zones: readonly string[] }
+export const SEA_ROUTES: readonly SeaRoute[];
+/** Open the whole year since this turn. Undefined while it still freezes. */
+export const routeOpenedOn: (state: GameState, routeId: string) => number | undefined;
+/** The zone lies on a route that opened a short while ago, and everybody wants it. */
+export const isRush: (state: GameState, zoneId: string) => boolean;
+/** Called by resolveTurn right after runWorldEvents and stepModifiers. */
+export const stepIce: (state: GameState) => void;
+```
+
+A route that opens emits `world` with `data.eventId` `route_` and its id, importance 3. World writes headlines for `route_nsr` and `route_nwp`, flow gives them a card in the briefing.
+
+### `src/features/gags/index.ts` (owner: flow)
+
+```ts
+export interface Gag { id: string; text: string }
+/** The joke this finished turn has earned, or null. Pure, and the same after a reload. */
+export const gagFor: (session: GameSession, events: GameEvt[]) => Gag | null;
+```
+
+### `src/data/zoneFacts.ts` (owner: hud)
+
+```ts
+/** One dry line for each zone id. Facts from GEOPOLITICS.md only. */
+export const ZONE_FACTS: Readonly<Record<string, string>>;
+```
+
+### Leaders (owner: cast)
+
+`LeaderId` gains `'nielsen'`, `'burnham'` and `'merz'` and loses `'starmer'` and `'scholz'`. `'indigenous_elder'` keeps its id, because saves contain it. Only its name, title and lines change.
+
+### Rules (owner: ground)
+
+- Where influence is missing for a campaign or an answer, economy pays the rest at a fixed rate. The price that `checkCampaign`, `checkAnswer` and `answerCost` give back is what will really be paid, for example `{ ap: 1, ip: 5, eo: 60 }`. Screens print it with `describeCost` and need no change.
+- `voteOutlook` gains `unpaid: boolean`: an answer would still help, but this power cannot pay for it now.
+- `victory.ts` exports `goalInfo(type, faction)`, because one threshold now depends on the power. `VICTORY_GOALS` stays for names and order.
+
+### World events (owner: world)
+
+Ids of the new events: `tap_closed`, `ships_in_ice`, `lease_sale`, `sanctions_waiver`, `warship_price`, `eastbound_convoy`, `pipeline_toast`, `night_map`, `peace_prize`, `council_chair`.
+
+### What a treaty name does
+
+A name in `BilateralRelation.treaties` is an alliance to the rules, not a decoration: both sides may put units in each other's zones, `threatsTo` leaves the partner out, an attack breaks the treaty and costs reputation, and at cooperation the partner helps to defend and lends its ice pilots. So the "Trade Truce" between the USA and China and the "Svalbard Treaty" between Russia and Norway, which GEO-05 proposes, must **not** go into `treaties`. They may be told in words. `STARTING_TREATIES` is also what old saves are measured against: a name that goes away has to stay known there, or an old match counts it as signed by the player.

@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (all five rounds built, not yet merged into `main`)
+## v3 (rounds 1 to 5 built, rounds 6 to 9 under way, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -605,3 +605,18 @@ What a full playtest and a last check of the code found once round 5 was put tog
 - **To correct:** round 5 says above that a holder who answers every turn keeps the zone. That is true only if the holder can pay for it.
 - **Playtest scores out of 10:** playability 8, depth 8.5, visuals 8.5, fun 7.5, cinematic feel 9, wanting one more turn 7. The target of 8 is missed for fun and for one more turn.
 - **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082).
+
+### Round 5 audit
+
+The work goes on with rounds 6 to 9, so the end of round 5 was looked at once more, this time to plan from it. Nothing in the game changed in this step.
+
+- **Holds up:** the code is the same as in the final audit. Build and lint pass, 799 of 799 tests pass in 6 minutes, and 20 simulated matches in each of the 12 rows on Diplomat agree with the tables above.
+- **The bugs of the last playtest are real.** Each was followed to the line that causes it. The vote warning gives up because it takes "cannot pay" for "too late" (ISS-240), and the goals fold because the column gives up room in steps that are too coarse: the second one folds the last open goal and hides the tension meters together (ISS-238, read from the code, not yet proven by a fix).
+- **New measurement:** how many screens a player clicks through between End turn and the first order, on 3,015 turns of competent play. 60% of turns need one, 30% need three or more, 7% five or more, and the longest needed eight. On the 60%, that one screen is a full window that often has little to say (ISS-262).
+- **The world has moved.** [GEOPOLITICS.md](GEOPOLITICS.md) is the sourced brief of what is true in December 2026. The game still starts in 2030 with a cast of 2025. It becomes a requirement of its own, REQ-058.
+- **Humour** becomes a requirement too, REQ-059. A reading of all texts found leaders, stories and headlines in good shape, and crises, achievements and advice flat (ISS-258).
+- **A trap in the brief:** two of the treaties it proposes would have made the USA and China allies in the eyes of the rules. Corrected before anyone built it.
+- **Reopened:** the size of the pictures (ISS-085). `docs/v3/qa` is 72 MB. From now on at most 12 new pictures a round, each under 200 KB.
+- **Now 262 issues:** 209 verified, 9 done but not fully confirmed, 27 in progress for round 6, 17 open.
+
+**Round 6, "Tomorrow's news, faster turns":** the match opens on today's news with leaders who are in office, a turn gives control back at once, money can defend a zone, ice opens routes, and the jokes remember what you did. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 8.

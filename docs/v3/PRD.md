@@ -1,8 +1,8 @@
 # Arctic Dominion v3: product requirements
 
-Status: all five rounds are built and v3 is audited: of 57 requirements 39 are verified, 9 done but not confirmed, 7 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: rounds 1 to 5 are built and audited, rounds 6 to 9 have begun. Of 59 requirements 39 are verified, 9 done but not confirmed, 9 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**57 requirements: 24 P0, 26 P1, 7 P2, delivered in 5 rounds.**
+**59 requirements: 26 P0, 26 P1, 7 P2, delivered in 9 rounds.**
 
 ## 1. Vision
 
@@ -224,7 +224,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-017: Undo a safe action
 
-**P2** · size **S** · round - · status: **todo** (not in v3, ISS-134)
+**P2** · size **S** · round 7 · status: **todo** (planned for round 7, ISS-134)
 
 - An Undo button reverses the last action in the current turn when it rolled no dice and revealed nothing.
 - When undo is not available, the button says why.
@@ -324,7 +324,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-028: Ice that shapes the map
 
-**P1** · size **M** · round - · status: **todo** (not in v3, ISS-127)
+**P1** · size **M** · round 6 · status: **todo** (being built in round 6, ISS-127)
 
 - Ice cover and season decide where ships move, which routes pay and which zones can be claimed. Icebreakers matter.
 - Falling ice opens at least two named routes during a match, each with an announcement.
@@ -332,7 +332,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-029: Treaties, deals and sanctions as real contracts
 
-**P2** · size **M** · round - · status: **partial** (deals charge their price, do not stack and cannot be retried; rivals offer treaties that can be refused. Missing: treaties that end, a list of them, and deals and sanctions from rivals: ISS-128)
+**P2** · size **M** · round 7 · status: **partial** (deals charge their price, do not stack and cannot be retried; rivals offer treaties that can be refused. Missing: treaties that end, a list of them, and deals and sanctions from rivals: ISS-128)
 
 - Treaties can be refused, last a set time, appear in a list and cost reputation when broken.
 - Rivals propose deals and impose sanctions too.
@@ -522,6 +522,29 @@ Added after the round 3 playtest. Once the free zones are gone the map stands st
 - Rivals use it too, against each other and against a player who is ahead.
 - In simulation a competent EU or China wins at least one zone this way in an average match, the share of turns with an unchanged zone count from turn 8 is at most 65%, and no passive win rate rises by more than 2 points.
 
+#### REQ-058: The Arctic as it is today
+
+**P0** · size **L** · round 6 · status: **partial** (Svalbard, the fleets of icebreakers and the cable story are right; dates, cast, relations, one deal and four events are not: ISS-250 to ISS-256)
+
+Added on the owner's request. The brief with sources is [GEOPOLITICS.md](GEOPOLITICS.md).
+
+- A match runs from summer 2027 to winter 2036. The start year stands in one place. Saves and careers from before keep the years they were played in.
+- Leaders and titles are those of December 2026, and the credits say so. Greenland speaks for itself.
+- Starting relations, treaties and deals follow the brief, and no balance target that was met is missed because of them.
+- Events, crises, headlines and zone facts use only facts that the brief gives with a source. What is invented reads as fiction. There are no real quotes and no real newsrooms.
+- The tone limits in section 4 of the brief hold: every great power gets its turn, no people is the joke, and a disputed claim is never settled in a neutral voice.
+
+#### REQ-059: Comedy that remembers
+
+**P0** · size **M** · round 6 · status: **partial** (leaders, stories and headlines are funny; crises, achievements and advice are flat, and little comes back later: ISS-257, ISS-258)
+
+Added on the owner's request.
+
+- New or changed text is at least as funny as what it replaces, and no joke hides a number, a price or a risk.
+- At least six running jokes start from something that happened in the match, come back at least once, and name the earlier event.
+- Jokes fall evenly on the four great powers: in no set of texts has one power more than twice the jokes of another.
+- The playtest of every round lists the five best and the five flattest lines. The flattest are rewritten in the next round.
+
 ### Cinematic
 
 Stage the change, show a face, give control back. Every sequence is skippable.
@@ -628,9 +651,14 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Victory types seen across 1,000 simulated matches | Only zone control and points can end a match. After round 5: points, science, treaties and military in 800 competent matches on Diplomat. **Hegemony and economy did not come up in 2,400 matches with any kind of player, peace in 1% of one row** | All |
 | Turn 1 nuclear alarms | USA and EU nearly every game. After round 5: 0 | 0 |
 | Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn** | 150 KB for the title, 300 KB without 3D |
+| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
+| Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78% | 65% or less for each |
+| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9% | 15% or more for each |
 | New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
+
+Rounds 6 to 9 were added after the audit of round 5. Their aim is the two scores that fell short: fun, and wanting one more turn.
 
 Each round ends with a passing build, passing tests, a browser playtest on desktop and phone width, updated docs and a push. After round 1, every round must change something a player can see.
 
@@ -641,6 +669,12 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 3 | Rivals with faces | A title, an intro and a guided start; opponents with agendas, grudges and visible intent; battle scenes; difficulty; grand projects to race for. | REQ-012 (P1), REQ-013 (P1), REQ-024 (P1), REQ-025 (P1), REQ-035 (P1), REQ-039 (P1), REQ-041 (P1), REQ-049 (P1), REQ-050 (P1), REQ-051 (P1), REQ-056 (P0) |
 | 4 | Endings and come back tomorrow | Endings, recap, time-lapse and sharing; career, modifiers and the daily operation; a peaceful way to take ground from the leader; battle scenes with weight. | REQ-043 (P1), REQ-044 (P1), REQ-045 (P1), REQ-046 (P2), REQ-052 (P1), REQ-053 (P1), REQ-054 (P1), REQ-057 (P0) |
 | 5 | Depth and reach | What is shown counts, the four powers play differently, the match has three acts, a vote can be fought off, and the rough edges go. | REQ-010 (P0), REQ-015 (P1), REQ-026 (P1), REQ-027 (P1), REQ-030 (P2, in part), REQ-038 (P2), REQ-047 (P2), REQ-053 (P1), REQ-055 (P2), REQ-056 (P0), REQ-057 (P0) |
+| 6 | Tomorrow's news, faster turns | The match opens on the news of today with a cast that is in office. The turn hands back control at once, money can defend a zone, ice opens routes, and the jokes remember. | REQ-058 (P0), REQ-059 (P0), REQ-008 (P0), REQ-041 (P1), REQ-042 (P1), REQ-019 (P0), REQ-057 (P0), REQ-028 (P1) |
+| 7 | Contracts and consequences | Treaties that end, deals and sanctions from rivals, exclusive technology, the last two stories, undo, and balance on all three levels. | REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-012 (P1), REQ-027 (P1) |
+| 8 | More ways to play | Scenarios, map styles and other unlocks, daily headlines, epilogues that quote the match, a smaller first turn. | REQ-046 (P2), REQ-045 (P1), REQ-052 (P1), REQ-006 (P0) |
+| 9 | Polish and proof | No new systems. What the playtests of rounds 6 to 8 liked least, the last look at pictures and sound, and a final audit. | All |
+
+Rounds 7 to 9 are a direction. Each audit may change them.
 
 The first plan had eight rounds. It was cut to five by building in parallel against fixed interfaces ([CONTRACTS.md](CONTRACTS.md)), so the first round joins the old rounds 1 and 2 and brings the new map forward. At the start of round 5, the last, three were put off until after v3 because they could not be finished safely: undo (REQ-017), ice that gates movement (REQ-028) and treaties as contracts (REQ-029).
 
