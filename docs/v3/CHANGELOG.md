@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (in progress)
+## v3 (all five rounds built, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -594,3 +594,14 @@ What else moved:
 - Balance: the zone count that stands still (ISS-216), endings of the USA and the EU (ISS-217), early military defeats (ISS-237), Russia on Observer and the EU on Commander (ISS-198).
 
 **Not checked:** nobody has listened to the new music. Safari, Firefox, real phones and a real screen reader. Frame rates. Every browser run used headless Chromium, played by scripts, so whether the round is more fun still needs people.
+
+### Final audit
+
+What a full playtest and a last check of the code found once round 5 was put together. Only documents and one browser check changed in this step. The whole report is in [AUDIT.md](AUDIT.md).
+
+- **Holds up:** build, lint and 799 tests pass, and the browser checks do too. No page errors in five whole matches at four sizes. The balance on Diplomat was simulated again and came out the same.
+- **Requirements:** 39 verified, 9 done but not confirmed, 7 partial, 2 not started (undo, and ice that shapes the map).
+- **New, most serious first:** goals are cut to a few words on busy turns (ISS-238), the reward for a goal is sliced in half (ISS-239), the vote warning says nothing can be done when only influence is missing (ISS-240), and a holder often cannot pay for an answer while economy lies unused (ISS-241). 12 issues were added in all, ISS-238 to ISS-249.
+- **To correct:** round 5 says above that a holder who answers every turn keeps the zone. That is true only if the holder can pay for it.
+- **Playtest scores out of 10:** playability 8, depth 8.5, visuals 8.5, fun 7.5, cinematic feel 9, wanting one more turn 7. The target of 8 is missed for fun and for one more turn.
+- **Not checked:** Safari, Firefox, real phones, screen readers and the sound itself (ISS-152). Frame rates on real hardware (ISS-082).

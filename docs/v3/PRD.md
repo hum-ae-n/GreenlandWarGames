@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: all five rounds are built. What is left is listed as open in the issues log. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: all five rounds are built and v3 is audited: of 57 requirements 39 are verified, 9 done but not confirmed, 7 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **57 requirements: 24 P0, 26 P1, 7 P2, delivered in 5 rounds.**
 
@@ -68,7 +68,7 @@ A Foundations group sits underneath. When pillars conflict, Playable wins, then 
 
 ## 4. Requirements
 
-Priority: **P0** the game is not honest or playable without it, **P1** the v3 step change, **P2** depth and polish. Size is scope: **S** one component, **M** several files, **L** a new subsystem. Status: todo, in-progress, done, verified. Round is the planned round from section 7.
+Priority: **P0** the game is not honest or playable without it, **P1** the v3 step change, **P2** depth and polish. Size is scope: **S** one component, **M** several files, **L** a new subsystem. Status: **todo** (nothing built), **partial** (in the game, but at least one criterion is missing or missed), **done** (built, but a criterion has not been confirmed), **verified** (seen working in a browser, or held by a test or simulation). Round is the planned round from section 7.
 
 ### Foundations
 
@@ -76,7 +76,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-001: One game state, one store
 
-**P0** · size **L** · round 1 · status: **done**
+**P0** · size **L** · round 1 · status: **verified**
 
 - Game, economy and technology state live in one typed, serialisable object behind a single reducer-style store. The stale `gameState.economicState` copy is gone.
 - Rules never run inside React components: components dispatch an action and render the result.
@@ -85,7 +85,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-002: App.tsx broken into maintainable pieces
 
-**P0** · size **L** · round 1 · status: **done**
+**P0** · size **L** · round 1 · status: **done** (`App.tsx` is 120 lines and no file in `src/app` is over 454; nobody has gone through every old action one by one)
 
 - `src/App.tsx` is under 300 lines and only wires screens together. No file created by the split is over 500 lines.
 - Separate modules exist for: zone actions, combat resolution, the store, the modal host, the game layout, the map stage and shared faction visuals (colour, flag, emblem, leader).
@@ -101,7 +101,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-004: Typed event stream and match history
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **done** (kept under 200 KB by a test; nobody has compared a whole log with the map)
 
 - Resolving a turn returns an ordered list of typed events (claim, build, move, battle, tension, crisis, discovery, research, income, ice, achievement, end). Toasts, log, animation, news, audio and recap all read this list.
 - `history` holds one compact record per turn: zone owners, points, key resources and notable events. A 20-turn history adds less than 200 KB to a save.
@@ -109,7 +109,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-005: Automated tests and headless simulation
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified** (ISS-014, 026, 027, 028, 054, 175 and 208 are not named in a test)
 
 - `npm test` runs without a browser and passes. It covers turn advance, victory and defeat, combat, zone actions, action points, AI legality, save round-trip and seed determinism (each area added with its feature).
 - `npm run sim` plays at least 200 seeded matches per playable faction and prints win rates, victory types, battles per game and turn-one alarms.
@@ -118,7 +118,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-006: Fast load and smooth play
 
-**P0** · size **M** · round 1 · status: **in-progress** (the title is well inside its limit; the first turn of a match is 399 KB with styles and everything is 552 KB, against 300 of code; frame rates need real hardware: ISS-196, ISS-082)
+**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 394-399 KB and everything 552 KB, against 300; frame rates never measured on real hardware: ISS-196, ISS-082)
 
 - Three.js code is not downloaded until the 3D view is opened (check the Network tab).
 - Initial JavaScript for the title screen is at most 150 KB gzip; the whole game excluding 3D is at most 300 KB gzip. Baseline: 377 KB gzip in the main file.
@@ -131,7 +131,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-007: No blank screens
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified** (10 of 10 runs; the recovery screen was seen with a damaged save)
 
 - The audio engine never schedules a time in the past or a negative time. `docs/v3/qa/repro-crash.cjs` survives 3 End Turns in 10 out of 10 runs under the default autoplay policy.
 - Any audio failure is silent to the player and never stops the game.
@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **done** (works in every playtest; the 200 ms were never measured)
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -157,7 +157,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-010: A HUD that shows the game
 
-**P0** · size **L** · round 2 · status: **verified**
+**P0** · size **L** · round 2 · status: **verified** (goal titles are cut on busy turns: ISS-238, ISS-239)
 
 - At 1366x768 with no scrolling the player sees: the map, turn and date, their resources with next-turn income, action points, tension with major rivals, victory progress and End Turn.
 - End Turn is pinned in one place and never moves.
@@ -177,7 +177,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-012: Difficulty levels
 
-**P1** · size **M** · round 3 · status: **done** (what the levels change is on the screen; Observer is too easy with Russia and Commander too hard with the EU, ISS-198)
+**P1** · size **M** · round 3 · status: **verified** (the levels are written out and work; Observer is too easy with Russia and Commander too hard with the EU: ISS-198)
 
 - New game offers three named levels (working names: Observer, Diplomat, Commander) with one plain sentence each on exactly what changes.
 - Difficulty changes rival planning quality, starting resources and event severity. Any rival bonus is stated on the selection screen, never hidden.
@@ -196,7 +196,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-014: Plays well on a phone
 
-**P0** · size **L** · round 2 · status: **done**
+**P0** · size **L** · round 2 · status: **done** (whole matches at 360x640, 390x844 and 844x390 by script; never on a real phone or by touch: ISS-152)
 
 - At 360x640, 390x844 and 844x390 a full match can be finished by touch. There is no horizontal page scroll and nothing is clipped.
 - Below 768 px the map fills the screen, zone details open as a bottom sheet, sections sit in a bottom tab bar and End Turn is always within thumb reach.
@@ -206,7 +206,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-015: Keyboard, screen reader and colour support
 
-**P1** · size **M** · round 5 · status: **done** (shortcuts, a spoken turn and owner signs are in; nobody has tried a real screen reader, ISS-152)
+**P1** · size **M** · round 5 · status: **done** (shortcuts, a spoken turn and owner signs are in; nobody has tried a real screen reader, and contrast was not measured: ISS-152)
 
 - A full turn can be played with the keyboard. Shortcuts cover End Turn, panels, next zone and close, and are listed under `?`.
 - Focus is visible, is trapped inside open modals and returns to its origin on close.
@@ -235,7 +235,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-018: Action points
 
-**P0** · size **M** · round 1 · status: **verified** (joint ventures still eat every free point, ISS-232)
+**P0** · size **M** · round 1 · status: **verified**
 
 - Each turn gives 3 action points (starting value, tunable), shown as pips. Zone actions, diplomacy, deals, sanctions, building and operations cost points. Answering a crisis and choosing research do not.
 - Extract Resources and Control Shipping work once per zone per turn and cost a point. Repeated clicking can no longer create money.
@@ -244,7 +244,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-019: Goals that end the game, and endings that are true
 
-**P0** · size **M** · round 1 · status: **done** (all endings work; matches of the USA and the EU still end on points 91-93% of the time, ISS-217)
+**P0** · size **M** · round 1 · status: **verified** (every ending is held by a test and can happen; in 800 competent matches on Diplomat only four of the seven kinds came up: ISS-217, ISS-237)
 
 - One function decides the outcome after every turn and nuclear decision, stores it in state and is the only source for the end screen. Defeat is checked first.
 - Every victory type shown to the player can end a match. Multi-turn goals show "held 2 of 3 turns". None starts complete on turn 1.
@@ -254,7 +254,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-020: Military operations that work
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - Invasion is available when legal. Success transfers the zone everywhere: map, counts, income and points.
 - The zone's Military Operation button opens the operation planner with that target filled in.
@@ -273,7 +273,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-022: Rivals that play the same game
 
-**P0** · size **M** · round 1 · status: **done**
+**P0** · size **M** · round 1 · status: **verified**
 
 - Rivals use the same costs, range, action points and tension effects as the player.
 - The adjacency map is built from hex positions, so every zone has neighbours and no unknown zone IDs remain (checked by a test).
@@ -307,7 +307,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-026: Technology and reputation that count
 
-**P1** · size **L** · round 5 · status: **done** (every technology and reputation effect counts; the exclusive upgrades were left out, ISS-234)
+**P1** · size **L** · round 5 · status: **partial** (every technology and reputation effect counts; the choice between two exclusive upgrades is missing: ISS-234)
 
 - Every technology's stated effect changes something measurable. Any that cannot be wired up is removed.
 - The panel shows the actual gain ("+6 per turn with your current zones").
@@ -332,7 +332,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-029: Treaties, deals and sanctions as real contracts
 
-**P2** · size **M** · round - · status: **todo** (not in v3, ISS-128; only treaty offers from rivals are in, ISS-151)
+**P2** · size **M** · round - · status: **partial** (deals charge their price, do not stack and cannot be retried; rivals offer treaties that can be refused. Missing: treaties that end, a list of them, and deals and sanctions from rivals: ISS-128)
 
 - Treaties can be refused, last a set time, appear in a list and cost reputation when broken.
 - Rivals propose deals and impose sanctions too.
@@ -340,7 +340,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-030: Event chains with memory
 
-**P2** · size **L** · round 5 · status: **done** (six stories, Greenland among them, not eight, ISS-235)
+**P2** · size **L** · round 5 · status: **partial** (six stories of the eight, Greenland among them: ISS-235)
 
 - At least 8 chains of 2-3 events depend on earlier player choices, including a Greenland self-determination arc.
 - Follow-up events name the earlier choice that caused them.
@@ -371,7 +371,7 @@ One map worth staring at, one visual language.
 
 #### REQ-033: One map done well
 
-**P0** · size **S** · round 1 · status: **done** (the 3D view is removed, ISS-162)
+**P0** · size **S** · round 1 · status: **verified** (the 3D view and its packages are gone, and no request leaves the game)
 
 - The World (tile) map is removed, along with its libraries and external tile requests. During play no request leaves the game's own origin.
 - The 3D view is optional, loads on demand, and never blocks or breaks the 2D game if it fails.
@@ -388,7 +388,7 @@ One map worth staring at, one visual language.
 
 #### REQ-035: Leaders with expressions
 
-**P1** · size **M** · round 3 · status: **done** (nobody has heard the voices yet, ISS-152)
+**P1** · size **M** · round 3 · status: **done** (nobody has heard the voices: ISS-152)
 
 - Pixel portraits have at least three expressions (neutral, pleased, angry), blink, and move their mouth while text appears.
 - One click completes the text and a second click continues. Each leader has a distinct synthesised voice blip.
@@ -400,7 +400,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-036: Juice in proportion
 
-**P1** · size **M** · round 2 · status: **done**
+**P1** · size **M** · round 2 · status: **done** (the length of transitions was not measured)
 
 - Changed resources count up or down with a floating number at the counter and at the zone.
 - Buttons, panels and cards have short, consistent transitions (150-300 ms).
@@ -409,7 +409,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-037: Sound for every meaningful moment
 
-**P1** · size **M** · round 2 · status: **done** (nobody has listened to it yet, ISS-152)
+**P1** · size **M** · round 2 · status: **done** (nobody has listened to it: ISS-152)
 
 - Distinct synthesised sounds exist for: click, claim, move, battle, win, loss, money in, money out, alert, crisis, turn end, research, achievement, and victory and defeat stingers.
 - Sound starts after the first user gesture in Chromium, Firefox and Safari-class browsers.
@@ -417,14 +417,14 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-038: Adaptive music
 
-**P2** · size **M** · round 5 · status: **done** (nobody has listened to it yet, ISS-152)
+**P2** · size **M** · round 5 · status: **done** (nobody has listened to it: ISS-152)
 
 - Music adds and removes layers with tension, without restarting the song.
 - Menu, victory and defeat have their own themes. The final three turns have their own intensity.
 
 #### REQ-039: Rivals with a face, a goal and a memory
 
-**P1** · size **L** · round 3 · status: **done**
+**P1** · size **L** · round 3 · status: **verified** (one of the secret agendas shows only a little: ISS-199)
 
 - Each rival has a public agenda and a hidden one drawn per match. Both change what it does, confirmed by simulation action counts per agenda.
 - Rivals react within one turn to what the player did to them, in behaviour and in words.
@@ -433,7 +433,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-040: The Arctic on air
 
-**P1** · size **M** · round 2 · status: **verified** (one headline reads the wrong way round, ISS-222)
+**P1** · size **M** · round 2 · status: **verified**
 
 - Major events appear as a broadcast: lower-third banner, fictional outlet name, headline and small animated scene. Smaller ones run in a ticker.
 - At least three fictional outlets report the same event with a different slant.
@@ -446,7 +446,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-041: Three goals and a victory race
 
-**P1** · size **M** · round 3 · status: **done**
+**P1** · size **M** · round 3 · status: **partial** (goals and race work; on busy turns the goals are cut to a few words and the reward card is sliced, and the race can contradict itself: ISS-238, ISS-239, ISS-243)
 
 - A tray always shows one goal for this turn, one for the next 2-4 turns and one for the match, with progress and a small reward.
 - A race view compares the player with each rival's closest path to victory.
@@ -462,7 +462,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-043: Career profile and achievements
 
-**P1** · size **M** · round 4 · status: **verified** (tabs wrap on phones, ISS-227)
+**P1** · size **M** · round 4 · status: **verified**
 
 - Matches played, wins by faction and type, endings seen, best scores and achievements persist across matches and reloads.
 - At least 25 achievements exist, all reachable, each with a progress hint. The broken ones (Nuclear Brinksman, Peacemaker, Zone Conqueror, First Blood) work as described.
@@ -486,7 +486,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-046: Unlocks that widen, and an opt-in ladder
 
-**P2** · size **M** · round 4 · status: **in-progress** (ladder, modifiers and frames are in; map styles, music tracks and scenarios are not, ISS-220)
+**P2** · size **M** · round 4 · status: **partial** (ladder, modifiers and frames are in; map styles, music tracks and scenarios are not: ISS-220)
 
 - Playing unlocks modifiers, map styles, portrait frames, music tracks and scenarios. None gives a rules advantage.
 - Locked items show how to unlock them. All factions and difficulty levels are available from the start.
@@ -512,7 +512,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-057: Ground that changes hands without war
 
-**P0** · size **L** · round 4 · status: **done** (an answer can stop a campaign now; the zone count still stands still too often, 67-78% against 65%, ISS-216)
+**P0** · size **L** · round 4 · status: **partial** (campaigns, warnings and answers work. The zone count stands still on 67-78% of turns against 65%, and the holder often cannot pay for the answer: ISS-216, ISS-240, ISS-241)
 
 Added after the round 3 playtest. Once the free zones are gone the map stands still: in simulation a competent player's zone count does not change on 81-86% of turns from turn 8, and a power that is behind can only watch.
 
@@ -555,7 +555,7 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-051: Battle vignette
 
-**P1** · size **M** · round 3 · status: **verified** (the list of losses is cut at 1440x900, ISS-225)
+**P1** · size **M** · round 3 · status: **verified** (the result stamp can lie on a damage number: ISS-246)
 
 - Invasions, strikes on major powers and battles involving the player play a 4-6 second scene: forces enter, exchange, result stamp, leader reaction.
 - The scene uses the actual unit types, losses and result, including any combat surprise.
@@ -563,14 +563,14 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 #### REQ-052: Endings worth reaching
 
-**P1** · size **M** · round 4 · status: **verified** (the stamp covers the flag, ISS-224; one wrong sentence, ISS-226)
+**P1** · size **M** · round 4 · status: **verified**
 
 - Every victory and defeat type has its own animated scene, colour mood, music and epilogue text. No end screen has unstyled elements.
 - The text matches what happened in the match and names the winner.
 
 #### REQ-053: End-of-match recap and map time-lapse
 
-**P1** · size **L** · round 4 · status: **verified**
+**P1** · size **L** · round 4 · status: **verified** (the film can tell one vote twice: ISS-244)
 
 - After the ending, a skippable 20-40 second recap shows the map changing hands, the points race, the turning point and 3-5 awards for all powers.
 - It works for wins and losses, and leads to Rematch (same seed), New Game and Share.
@@ -593,14 +593,14 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 ## 5. Starting rules for victory and defeat
 
-In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
+In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The numbers are those at the end of round 5. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
 
 | Outcome | Condition | Change from today |
 |---|---|---|
-| Hegemony | Control 13 zones for 2 turns in a row | Was 16, out of reach |
-| Economic | Highest income of the major powers, at least 230 a turn, for 3 turns | Was a stockpile of 500 with a cap of 300 |
-| Diplomatic | 10 treaties signed during the match, held for 3 turns | Starting allies no longer count |
-| Military | Both main rivals' forces below 35% of yours for 2 turns | Never triggered in play |
+| Hegemony | Control 12 zones for 2 turns in a row | Was 16, out of reach |
+| Economic | Highest income of the major powers, at least 180 a turn, for 3 turns | Was a stockpile of 500 with a cap of 300 |
+| Diplomatic | 9 treaties signed during the match, held for 3 turns | Starting allies no longer count |
+| Military | Both main rivals' forces below 40% of yours for 2 turns | Never triggered in play |
 | Scientific | 2 final-tier technologies and legitimacy at least 80 | Was hidden behind Survival |
 | Peace | Cooperation with every major power for 5 turns, from turn 8 | Five turns were never tracked |
 | Points | Most points of the four major powers after turn 20 | Kept; the true winner is shown |
@@ -618,17 +618,17 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5 | 8 or more |
-| Blank screens in 10 runs of the crash script | 2 of 3 runs | 0 |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: **7, missed** | 8 or more |
+| Blank screens in 10 runs of the crash script | 2 of 3 runs. After round 5: 0 | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
 | "Claim on turns 1-2, then wait" win rate | USA and Russia 100%, China 73%, EU 0%. After round 5: USA and EU 1%, Russia and China 0% | Under 25% for every faction |
 | Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36% | 35-60% each on normal |
-| Victory types seen across 1,000 simulated matches | Only zone control and points can end a match | All |
-| Turn 1 nuclear alarms | USA and EU nearly every game | 0 |
-| Initial JavaScript, gzip | 377 KB | 150 KB for the title, 300 KB without 3D |
-| New player finishes 3 turns without help | Not measured | Yes, in observed play |
+| Victory types seen across 1,000 simulated matches | Only zone control and points can end a match. After round 5: points, science, treaties and military in 800 competent matches on Diplomat. **Hegemony and economy did not come up in 2,400 matches with any kind of player, peace in 1% of one row** | All |
+| Turn 1 nuclear alarms | USA and EU nearly every game. After round 5: 0 | 0 |
+| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn** | 150 KB for the title, 300 KB without 3D |
+| New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
 
