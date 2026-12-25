@@ -4,6 +4,7 @@ import { playEventSound } from '../../audio/eventSounds';
 import { getSettings, subscribeSettings } from '../settings/settingsStore';
 import { Ambient } from './ambient';
 import { Backdrop } from './backdrop';
+import { BoardPicture } from './boardPicture';
 import { Camera } from './camera';
 import type { View } from './camera';
 import { createFx } from './effects';
@@ -61,6 +62,13 @@ const AMBIENT_MS = 32;
 /** On a slow machine: how long the camera must rest before the picture is drawn anew, and the least time between redraws on the way. */
 const SETTLE_MS = 130;
 const REDRAW_MS = 900;
+/** The same on a flight that zooms out: the last picture is soon too small for it. */
+const REDRAW_ZOOM_MS = 200;
+/** Half the size of the board in world units. */
+const BOARD_X = 560;
+const BOARD_Y = 530;
+/** A board at rest for this long gets its picture for the next flight. */
+const READY_MS = 250;
 /** Pictures over the whole map are drawn at this share of the size and scaled up. */
 const WIDE_SCALE = 0.4;
 
@@ -100,6 +108,10 @@ export class MapEngine {
   private time = 0;
   private hurry = 1;
   private namesDirty = false;
+  /** The zones as they were painted last, for camera moves. */
+  private board = new BoardPicture();
+  /** What is on show was drawn on the move and is not sharp. */
+  private rough = false;
   private director: Director;
   private flashes = new FlashLimit();
   private shakeNow = 0;
@@ -184,6 +196,7 @@ export class MapEngine {
     this.flat.canvas.width = this.flat.canvas.height = 0;
     this.flat.canvas.remove();
     this.backdrop.destroy();
+    this.board.clear();
   }
 
   // ---- state ----
@@ -192,6 +205,7 @@ export class MapEngine {
     if (next === this.scene.state) return;
     this.scene.setState(next);
     this.backdrop.refresh(this.scene, true);
+    this.ambient.schedule(this.scene);
     this.touch();
   }
 
@@ -350,7 +364,9 @@ export class MapEngine {
   glide(to: View, ms: number): Promise<void> {
     const cut = this.instant || getSettings().reducedMotion;
     const done = this.camera.glide(to, cut ? 0 : ms, this.time);
-    this.touch();
+    // The zones are the same as before, so they are not painted for this: a cut shows in the next frame by itself.
+    this.liveDirty = true;
+    this.wake();
     return done;
   }
 
@@ -557,7 +573,7 @@ export class MapEngine {
     this.render(now, Math.min(60, dt));
     this.last = now;
     const resting = getSettings().reducedMotion && this.running.size === 0 && this.timers.size === 0
-      && !this.staticDirty && !this.liveDirty && !this.camera.busy && !this.backdrop.painting;
+      && !this.staticDirty && !this.liveDirty && !this.rough && !this.camera.busy && !this.backdrop.painting;
     if (!resting && !document.hidden) this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -576,18 +592,23 @@ export class MapEngine {
     // A drag pauses between two pointer events; that is not its end.
     const moving = moved || (slow && (this.rested < SETTLE_MS || this.root.classList.contains('is-dragging')));
     const stale = this.drawn.z !== cam.z || this.drawn.x !== cam.x || this.drawn.y !== cam.y;
-    const redraw = this.staticDirty || (stale && (!moving || (moved && (slow ? now - this.drawnAt > REDRAW_MS && this.farOff : true))));
+    const redraw = this.staticDirty || (this.rough && !moving)
+      || (stale && (!moving || (moved && (slow ? now - this.drawnAt > (cam.z < this.drawn.z * 0.98 ? REDRAW_ZOOM_MS : REDRAW_MS) && this.farOff : true))));
     if (redraw) {
+      if (this.staticDirty) this.board.forget();
       this.staticDirty = false;
       this.namesDirty = false;
       this.drawn = { x: cam.x, y: cam.y, z: cam.z };
-      drawStatic(this.base, this.scene, cam, this.dpr, this.photo ?? SHOW_ALL);
+      this.rough = moved;
+      const show = this.photo ?? SHOW_ALL;
+      if (moved) this.board.draw(this.base, this.scene, cam, this.dpr, show);
+      else drawStatic(this.base, this.scene, cam, this.dpr, show);
       this.drawNames();
       this.drawnAt = performance.now();
     } else if (this.namesDirty && !stale) {
       this.namesDirty = false;
       this.drawNames();
-    }
+    } else if (!slow && !stale && this.rested > READY_MS && this.running.size === 0) this.board.prepare(this.scene, cam, this.dpr, this.photo ?? SHOW_ALL);
     const live = redraw || (this.liveDirty && !stale)
       || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS));
     if (live) {
@@ -606,15 +627,21 @@ export class MapEngine {
     this.renderEffects(now);
   }
 
-  /** The drawn zones have been shifted or scaled so far that a hole or a blur would show. */
+  /** The drawn zones have been shifted or scaled so far that part of the board is missing, or that it is a blur. */
   private get farOff(): boolean {
     const { x, y, k } = this.follow(this.drawn);
     const { w, h } = this.camera;
-    return k > 1.6 || k < 0.62 || Math.abs(x + (w * (k - 1)) / 2) > w * 0.42 || Math.abs(y + (h * (k - 1)) / 2) > h * 0.42;
+    if (k > 1.6 || k < 0.62) return true;
+    // What of the board is on screen, against what the picture covers. A drag is patient, or it would redraw all the time.
+    const spare = k < 0.98 ? 0.12 : 0.42;
+    const a = this.camera.toScreen({ x: -BOARD_X, y: -BOARD_Y });
+    const b = this.camera.toScreen({ x: BOARD_X, y: BOARD_Y });
+    return x > Math.max(0, a.x) + w * spare || y > Math.max(0, a.y) + h * spare
+      || x + w * k < Math.min(w, b.x) - w * spare || y + h * k < Math.min(h, b.y) - h * spare;
   }
 
   private drawNames(): void {
-    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL);
+    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL, this.rough);
   }
 
   /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */

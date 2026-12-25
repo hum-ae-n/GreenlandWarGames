@@ -7,6 +7,8 @@ import { toggleMusic } from './toggleMusic';
 export interface ShortcutHandlers {
   /** Must ask about unspent points, as the button does. */
   endTurn(): void;
+  /** Says why when the last order cannot be taken back. */
+  undo(): void;
   /** 1 for the next zone of interest, -1 for the one before. */
   zone(step: 1 | -1): void;
   section(id: ShortcutSection): void;

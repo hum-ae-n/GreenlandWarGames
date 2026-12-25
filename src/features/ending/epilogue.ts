@@ -1,15 +1,17 @@
-import { spokenCrisis, spokenZone } from '../../app/leaderLines';
+import { spokenZone } from '../../app/leaderLines';
 import { ZONES } from '../../data/zones';
-import { baseWithoutDate, cafeOnBoard } from '../../game/drama';
 import type { EndType, GameEvt, MatchOutcome } from '../../game/events';
 import { projectInfo } from '../../game/grandProjects';
+import { ambitionOf } from '../../game/rules';
 import { trackOf } from '../../game/history';
 import type { GameSession } from '../../game/session';
 import { newTreaties } from '../../game/state';
+import { treatiesOf } from '../../game/treaties';
 import { TECH_TREE } from '../../game/technology';
 import { MAJOR_POWERS, endName, forceStrength, standings } from '../../game/victory';
 import type { FactionId, GameState } from '../../types/game';
 import { hash } from '../map/util';
+import { spokenCrisis } from '../news/crisisNames';
 import { readingOf } from './reading';
 import type { Reading } from './types';
 import { count, nameOf, plural, several, upper } from './words';
@@ -23,9 +25,16 @@ export type Claim =
   | { kind: 'vote'; by: FactionId; against: FactionId; zoneId: string; turn: number }
   | { kind: 'project'; by: FactionId; projectId: string; turn: number; total: number }
   | { kind: 'treaties'; by: FactionId; total: number }
+  | { kind: 'ambition'; by: FactionId; id: EndType; turn: number; steps: number; won: boolean }
+  | { kind: 'sessions'; about: FactionId; total: number }
+  | { kind: 'forever'; total: number }
+  | { kind: 'lapsed'; total: number; notices: number }
   | { kind: 'crisis'; crisisId: string; turn: number; choice: string }
   | { kind: 'base'; zoneId: string; turn: number }
-  | { kind: 'cafe'; owner: FactionId; turn: number }
+  | { kind: 'kept_base'; zoneId: string; turn: number; answer: string }
+  | { kind: 'ship'; owner: FactionId; turn: number; answer: string }
+  | { kind: 'story'; id: string; end: string }
+  | { kind: 'pipeline'; toasts: number }
   | { kind: 'peak'; turn: number; legitimacy: number }
   | { kind: 'fallen'; zoneId: string; turn: number; to: FactionId }
   | { kind: 'ice'; from: number; to: number }
@@ -184,6 +193,85 @@ const treaties = (game: GameState, by: FactionId): Told[] => {
   }];
 };
 
+/** One of these, the same for the same match. */
+const oneOf = (game: GameState, salt: number, lines: readonly string[]): string =>
+  lines[Math.floor(hash((game.rng?.seed ?? 0) + game.outcome!.turn * 31, salt) * lines.length)];
+
+/** What somebody said they would win by, and what became of it. */
+const ambition = (game: GameState, by: FactionId): Told[] => {
+  const said = ambitionOf(game, by);
+  if (!said) return [];
+  const { type, winner } = game.outcome!;
+  const { id, declaredTurn: turn, stepsDone: steps } = said;
+  const goal = endName(id);
+  const mine = by === game.playerFaction;
+  const won = winner === by && type === id;
+  const start = mine ? `On turn ${turn} you declared ${goal}` : `${nameOf(by, true)} had declared ${goal} on turn ${turn}`;
+  const lines = !mine
+    ? won ? [`${start}. Nobody can say that nobody was told.`, `${start}, with a lectern and three steps. You were in the second row.`] : []
+    : won ? [`${start}, and then you did it. The speechwriters have asked for a day off to get over it.`, `${start}. Politicians will study this case: the promise and the result had the same name.`]
+      : winner === by ? [`${start}. You won something else instead, and the speech has been corrected.`, `${start}. It came out differently, and better. You will say that this was the plan, and nobody will check.`]
+        : steps === 0 ? [`${start}. None of its three steps was ever taken, but the lectern has been kept.`, `${start}. The first step was never taken. It has since been listed as a historic staircase.`,
+          `${start}. Four thousand mugs still say so. They hold tea as well as any other mug.`]
+          : steps < 3 ? [`${start} and took ${steps === 1 ? 'one' : 'two'} of three steps. The rest is now a viewing platform.`, `${start} and got ${steps === 1 ? 'one step' : 'two steps'} of the way. The third had been promised to somebody else.`]
+            : [`${start} and took all three steps. Then the stairs were moved.`, `${start}. All three steps were done and the clock had started, which is how you know exactly what you missed.`];
+  if (lines.length === 0) return [];
+  return [{
+    topic: 'ambition', at: turn, weight: mine ? (won ? 62 : 56) : 46, text: oneOf(game, mine ? 11 : 12, lines),
+    claim: { kind: 'ambition', by, id, turn, steps, won },
+  }];
+};
+
+/** Emergency sessions about whoever they were about most: the player, or the rival that won in spite of them. */
+const sessions = (game: GameState): Told[] => {
+  const me = game.playerFaction;
+  const winner = game.outcome!.winner;
+  const about = [me, ...(winner && winner !== me ? [winner] : [])].sort((a, b) => (game.sessions?.[b] ?? 0) - (game.sessions?.[a] ?? 0))[0];
+  const total = game.sessions?.[about] ?? 0;
+  if (total === 0) return [];
+  const mine = about === me;
+  const meetings = several(total, 'emergency session');
+  return [{
+    topic: 'sessions', at: 98, weight: 36 + Math.min(12, total * 4),
+    text: oneOf(game, 13, mine
+      ? [`The Arctic Council called ${meetings} about you. You were the only item on which it ever acted quickly.`,
+        `You were the subject of ${meetings} of the Arctic Council. The transcripts are long, and you come out of them well dressed.`]
+      : [`The Arctic Council held ${meetings} about ${nameOf(about)}. Each took a turn off the clock, and none of them stopped ${nameOf(about)}.`,
+        `${upper(meetings)} ${total === 1 ? 'was' : 'were'} called about ${nameOf(about)}. History was delayed, and it sent the bill for the hall.`]),
+    claim: { kind: 'sessions', about, total },
+  }];
+};
+
+/** Paper that will outlive the match, or did not: what the player signed for ever, and what was let go. */
+const paper = (game: GameState): Told[] => {
+  const me = game.playerFaction;
+  const told: Told[] = [];
+  const terms = game.treatyTerms ?? [];
+  const forever = treatiesOf(game, me).filter(t => t.signedInMatch
+    && terms.some(x => x.name === t.name && x.endsTurn === null && x.between.includes(me) && x.between.includes(t.partner))).length;
+  if (forever > 0) told.push({
+    topic: 'paper', at: 98.5, weight: 34 + Math.min(12, forever * 4),
+    text: oneOf(game, 14, forever === 1
+      ? ['You signed one treaty for ever. It has started to ask about the holidays.', 'One treaty of yours has no end date. It is the only thing from this match that your successor cannot sell.']
+      : [`You signed ${count(forever)} treaties for ever. They have started to ask about the holidays.`, `${upper(count(forever))} treaties of yours have no end date. They are the only things from this match that your successor cannot sell.`]),
+    claim: { kind: 'forever', total: forever },
+  });
+  const log = game.log ?? [];
+  if (!logIsWhole(log)) return told;
+  const total = log.filter(e => e.kind === 'deal' && e.actor === me && e.data.status === 'expired' && e.title.endsWith(' has ended')).length;
+  const notices = log.filter(e => e.kind === 'policy' && e.actor === me && e.data.actionId === 'give_notice' && e.data.accepted).length;
+  if (total > 0) told.push({
+    topic: 'paper', at: 98.5, weight: 28 + Math.min(12, total * 3),
+    text: oneOf(game, 15, [
+      `${upper(several(total, 'treaty', 'treaties'))} of yours ended along the way${notices > 0 ? `, and you gave notice ${notices === 1 ? 'once' : `${count(notices)} times`}, in writing` : ''}. The archive has asked for a second shelf.`,
+      total === 1 ? 'You let one treaty go. It is doing well, and has been seen with other governments.'
+        : `You let ${count(total)} treaties go. They are doing well, and have been seen with other governments.`,
+    ]),
+    claim: { kind: 'lapsed', total, notices },
+  });
+  return told;
+};
+
 const crisis = (game: GameState): Told[] => {
   const log = game.log ?? [];
   const done = log.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').pop();
@@ -199,20 +287,80 @@ const crisis = (game: GameState): Told[] => {
   return [{ topic: 'crisis', at: done.turn, weight: 30, text, claim: { kind: 'crisis', crisisId, turn: done.turn, choice } }];
 };
 
-/** What the player left lying about: a base without a date, or a café on somebody else's ship. The café is told first. */
+/** The base the generals announced: a car park, a date, or soon. */
+const BASE_LINES: Record<string, (place: string, since: number, on: number) => string> = {
+  date: (place, since, on) => `The base for ${place}, announced on turn ${since}, was given a date on turn ${on}. It opened one day early, and nobody was there to see it.`,
+  local: (place, _since, on) => `The base for ${place} went to local firms on turn ${on}. They finished it, repaired the road to it and sent an invoice that anybody can read.`,
+  cancelled: (place, _since, on) => `The base for ${place} was cancelled on turn ${on}. The sign that says "Future site of something" is still there, and it was right.`,
+  soon: (place, since) => `The base for ${place}, announced on turn ${since}, will be ready soon.`,
+  car_park: (place, since) => `The base for ${place}, announced on turn ${since}, is a car park. It is always full, and it has never needed a general.`,
+};
+const BASE_ENDS: Record<string, keyof typeof BASE_LINES> = {
+  give_date: 'date', give_date_late: 'date', hire_local: 'local', hire_local_late: 'local', cancel_base: 'cancelled', cancel_base_late: 'cancelled',
+};
+
+/** The ship on the chain. A ship that nobody dealt with is still lying there. */
+const SHIP_LINES: Record<string, (owner: string, turn: number) => string> = {
+  open_cafe: (owner, turn) => `The café on ${owner}'s arrested ship, open since turn ${turn}, is the one thing in the Arctic that never asked for a subsidy.`,
+  respect_court: (owner, turn) => `The ship of ${owner} that the court in Svalbard kept on turn ${turn} is still on its chain. The chain has been replaced twice, on time, by the court.`,
+  lose_key: (owner, turn) => `Nobody ever found the key to the ship of ${owner} that got away on turn ${turn}. The night watchman has since bought a boat.`,
+  pay_bill: (owner, turn) => `You paid the bill for the ship of ${owner} on turn ${turn}. The court has framed the receipt, because it is the only one of its kind.`,
+  timeout: (owner, turn) => `The ship of ${owner} that you had no answer for on turn ${turn} is still in Svalbard. It has post, a cat and a seat on the harbour board.`,
+};
+
+/** What became of two stories. The others were told to the end by their last chapter. */
+const STORY_LINES: Record<string, Record<string, string>> = {
+  field: {
+    yard: 'In Frederikshavn the shipyard that you helped to begin has three walls now. The fourth is out to tender.',
+    festival: 'Every summer the field in Frederikshavn fills with music. The navy still has its stand there, and the soup is said to be good.',
+    gate: 'The five hulls that you ordered are still lying outside the gate of Frederikshavn. Inger lets them out for weddings.',
+    barley: 'Inger still sows barley in Frederikshavn. The chair at the edge of the field is for the shipyard, and it has been repainted.',
+  },
+  block: {
+    sold: 'Block twenty-three has changed hands four times since you sold it. Nobody has dug, but every owner has a theory.',
+    caribou: 'Block twenty-three belongs to the caribou. It is the only oil field of the match that made nobody cross.',
+    halves: 'Dolores still charges oil companies for the road to block twenty-three, and half of the fare is yours.',
+    baths: 'The baths on block twenty-three are booked out until spring. The oil companies come on Tuesdays and do not talk to each other.',
+    fare: 'Block twenty-three is up for auction every spring. Dolores drives the bidders there, and drives them home again with the block.',
+  },
+};
+
+/** Whose joke the pipeline is, as it reads to this player. */
+const pipelineLine = (game: GameState, toasts: number): string => {
+  const me = game.playerFaction;
+  const times = `${count(toasts)} ${toasts === 1 ? 'time' : 'times'}`;
+  if (me === 'russia' || me === 'china') {
+    const them = nameOf(me === 'russia' ? 'china' : 'russia');
+    return `Your pipeline with ${them} was toasted ${times}. The price is still blank, and you have run out of glasses.`;
+  }
+  return `Russia and China toasted their pipeline ${times}. It is complete, apart from the price, the contract and the pipe.`;
+};
+
+/** What the player left lying about, and what became of it. One of these is told at most. */
 const leftBehind = (game: GameState): Told[] => {
-  const cafe = cafeOnBoard(game);
-  if (cafe) return [{
-    topic: 'left', at: 99.5, weight: 50,
-    text: `The café on ${nameOf(cafe.owner)}'s arrested ship, open since turn ${cafe.turn}, is the one thing in the Arctic that never asked for a subsidy.`,
-    claim: { kind: 'cafe', owner: cafe.owner, turn: cafe.turn },
-  }];
-  const base = baseWithoutDate(game);
-  return base && ZONES[base.zoneId] ? [{
-    topic: 'left', at: 99.5, weight: 50,
-    text: `The base for ${zoneName(base.zoneId)}, announced on turn ${base.since}, will be ready soon.`,
-    claim: { kind: 'base', zoneId: base.zoneId, turn: base.since },
-  }] : [];
+  const { ship, cafe, base } = game.crisisMarks ?? {};
+  const told: Told[] = [];
+  const add = (weight: number, text: string, claim: Claim): void => { told.push({ topic: 'left', at: 99.5, weight, text, claim }); };
+  // Matches from before this was written down only know about the café and the open base.
+  const arrested = ship ?? (cafe && { ...cafe, answer: 'open_cafe' });
+  const about = arrested && SHIP_LINES[arrested.answer];
+  if (about) add(arrested.answer === 'open_cafe' ? 54 : 44, about(nameOf(arrested.owner), arrested.turn), { kind: 'ship', ...arrested });
+  if (base && ZONES[base.zoneId]) {
+    const answer = base.answer ?? '';
+    const end = !base.settled ? (base.returned && answer === 'timeout' ? 'car_park' : 'soon') : BASE_ENDS[answer];
+    // One of the older matches settled it without saying how.
+    if (end) add(base.settled ? 42 : 52, BASE_LINES[end](zoneName(base.zoneId), base.since, base.answered ?? base.since),
+      base.settled ? { kind: 'kept_base', zoneId: base.zoneId, turn: base.since, answer } : { kind: 'base', zoneId: base.zoneId, turn: base.since });
+  }
+  for (const [id, end] of Object.entries(game.stories?.ended ?? {})) {
+    const line = STORY_LINES[id]?.[end];
+    if (line) add(48, line, { kind: 'story', id, end });
+  }
+  const log = game.log ?? [];
+  const toasts = log.filter(e => e.kind === 'world' && e.data.eventId === 'pipeline_toast').length;
+  // A count needs the whole log.
+  if (toasts > 0 && logIsWhole(log)) add(game.playerFaction === 'russia' || game.playerFaction === 'china' ? 44 : 34, pipelineLine(game, toasts), { kind: 'pipeline', toasts });
+  return told;
 };
 
 const peak = (game: GameState): Told[] => {
@@ -395,8 +543,8 @@ const HEADLINES: Record<EndType, { mine: (you: string) => string; theirs: (them:
 
 /** What each ending is about already. A second sentence on it would repeat the first. */
 const TOLD: Partial<Record<EndType, string[]>> = {
-  diplomatic: ['treaties'], points: ['holdings'], hegemonic: ['holdings'], total_defeat: ['holdings', 'treaties'],
-  climate_catastrophe: ['holdings'], nuclear_apocalypse: ['holdings', 'treaties', 'left'],
+  diplomatic: ['treaties'], points: ['holdings'], hegemonic: ['holdings'], total_defeat: ['holdings', 'treaties', 'paper'],
+  climate_catastrophe: ['holdings'], nuclear_apocalypse: ['holdings', 'treaties', 'left', 'paper'],
 };
 
 /** The story of this match in three to five sentences. The same match always gets the same words. */
@@ -423,6 +571,7 @@ export const tell = (session: GameSession): Tale => {
   const sides = [me, ...(rival ? [rival] : [])];
   const known: Told[] = [
     ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
+    ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...paper(game),
     ...crisis(game), ...leftBehind(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
     ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),
     holdings(game, winner),

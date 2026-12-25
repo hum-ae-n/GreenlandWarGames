@@ -1,3 +1,4 @@
+import { keepCount } from '../../src/game/drama';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchRecord } from '../../src/features/recap/record';
 import { Storage, match } from './helpers';
@@ -168,6 +169,34 @@ describe('unlocks and the ladder', () => {
     expect(career.readProfile().achievements).toHaveProperty('ladder_top');
   });
 
+  it('says what to do first and jokes afterwards', async () => {
+    const career = await load();
+    for (const { name, text } of career.careerAchievements()) {
+      const [what, ...joke] = text.split(/(?<=\.) /);
+      expect(what, name).toMatch(/^(Finish|Win|Earn|See|Lose|Reach|Give) /);
+      expect(joke.join(' ').length, name).toBeGreaterThan(8);
+    }
+  });
+
+  it('counts lost votes, bases without a date and extraction orders, also when the log has forgotten them', async () => {
+    const career = await load();
+    const { record, session } = match({ id: 'v' });
+    const { game } = session;
+    const vote = { id: 'x', turn: 3, kind: 'capture', actor: 'china', target: 'usa', scope: 'you', importance: 3, title: '', text: '', zoneId: 'alaska',
+      data: { previousOwner: 'usa', peaceful: true } };
+    const dig = { id: 'y', turn: 3, kind: 'zone_action', actor: 'usa', scope: 'you', importance: 1, title: '', text: '', zoneId: 'alaska', data: { actionId: 'extract' } };
+    game.log = [vote, dig, { ...dig, id: 'z', actor: 'russia' }] as never;
+    game.turn = 4;
+    keepCount(game);
+    // The log lets go of turn 3, and turn 19 brings two more orders.
+    game.log = [{ ...dig, turn: 19 }, { ...dig, id: 'w', turn: 20 }] as never;
+    game.turn = 20;
+    game.outcome = { ...record.outcome } as never;
+    game.crisisMarks = { ...game.crisisMarks, base: { zoneId: 'alaska', since: 6, settled: false } };
+    expect(career.recordMatch(record, session)?.achievements.map(a => a.id)).toEqual(expect.arrayContaining(['now_ours', 'no_timeline']));
+    expect(career.readProfile().counts).toMatchObject({ nowOurs: 1, noTimeline: 1, extractions: 3 });
+  });
+
   it('has at least 25 achievements, each with a counting hint, all within reach', async () => {
     const career = await load();
     const all = career.careerAchievements();
@@ -181,7 +210,7 @@ describe('unlocks and the ladder', () => {
     full.wins = { usa: byType, russia: byType, china: byType, eu: byType };
     for (const key of [
       'fromBehind', 'quiet', 'votes', 'projects', 'contests', 'win:diplomat', 'win:commander', 'rank', 'winMod',
-      'winThreeMods', 'dailies', 'dailyWins',
+      'winThreeMods', 'dailies', 'dailyWins', 'nowOurs', 'noTimeline', 'extractions',
     ]) full.counts[key] = 50;
     for (let i = 0; i < 12; i++) full.counts[`medal:${i}`] = full.counts[`mod:${i}`] = 1;
     expect(all.filter(a => a.value(full) < a.goal).map(a => a.id)).toEqual([]);

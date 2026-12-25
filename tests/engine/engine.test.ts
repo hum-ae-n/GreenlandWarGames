@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FactionId, GameState } from '../../src/types/game';
 import { ZONES } from '../../src/data/zones';
 import { runCommand } from '../../src/game/commands';
@@ -16,6 +16,9 @@ import { getTechsByTier } from '../../src/game/technology';
 import { applyCrisisChoice, resolveNuclear, resolveTurn, unlockAchievement } from '../../src/game/turns';
 import { MAJOR_POWERS, evaluateEnd, goalProgress, settleMatch, standings, updateStreaks } from '../../src/game/victory';
 import { playMatch } from './bots';
+
+// Whole matches are played here, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
 
 const session = (faction: FactionId = 'usa', seed = 7): GameSession => createSession(faction, seed);
 
@@ -74,7 +77,6 @@ describe('seeded randomness (ISS-072)', () => {
 describe('endings (ISS-019, ISS-022, ISS-090)', () => {
   const wins: [EndType, FactionId, number, (s: GameSession) => void][] = [
     ['hegemonic', 'usa', RULES.end.hegemonicTurns, s => {
-      s.game.turn = RULES.end.hegemonicFromTurn;
       giveZones(s.game, 'usa', RULES.end.hegemonicZones);
     }],
     ['economic', 'usa', RULES.end.economicTurns, s => { trackOf(s.game).income = { usa: RULES.end.economicIncome, russia: 50 }; }],
@@ -82,7 +84,6 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
       s.game.relations.filter(r => r.factions.includes('usa')).forEach(r => r.treaties.push('New A', 'New B'));
     }],
     ['military', 'usa', RULES.end.militaryTurns, s => {
-      s.game.turn = RULES.end.militaryFromTurn;
       s.game.militaryUnits.filter(u => u.owner !== 'usa').forEach(u => { u.strength = 5; });
     }],
     ['scientific', 'eu', RULES.end.scientificTurns, s => {
@@ -90,13 +91,13 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
       s.game.factions.eu.resources.legitimacy = RULES.end.scientificLegitimacy;
     }],
     ['nobel_peace', 'usa', RULES.end.peaceTurns, s => {
-      s.game.turn = RULES.end.peaceFromTurn;
       MAJOR_POWERS.filter(f => f !== 'usa').forEach(f => setTension(s.game, 'usa', f, 'cooperation'));
     }],
   ];
 
   it.each(wins)('%s is won only after being held long enough', (type, faction, turns, arrange) => {
     const s = session(faction);
+    s.game.turn = RULES.end.fromTurn;
     arrange(s);
     hold(s, turns - 1);
     expect(evaluateEnd(s)).toBeNull();
@@ -105,9 +106,22 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
     expect(goalProgress(s).find(g => g.type === type)).toMatchObject({ progress: 100 });
   });
 
+  it.each(wins)('no clock of %s starts before its turn, and the goal says which (ISS-281)', (type, faction, turns, arrange) => {
+    const s = session(faction);
+    s.game.turn = RULES.end.fromTurn - 1;
+    arrange(s);
+    const goal = () => goalProgress(s).find(g => g.type === type)!;
+    hold(s, turns);
+    expect(evaluateEnd(s)).toBeNull();
+    expect(goal()).toMatchObject({ met: false, held: 0, note: `Counts from turn ${RULES.end.fromTurn}`, bestTurn: RULES.end.fromTurn + turns - 1 });
+    expect(goal().howToWin).toContain(`counted from turn ${RULES.end.fromTurn}`);
+    s.game.turn++;
+    expect(goal().met).toBe(true);
+  });
+
   it('lets a rival win, with a warning at least one turn before', () => {
     const s = session('usa');
-    s.game.turn = RULES.end.hegemonicFromTurn;
+    s.game.turn = RULES.end.fromTurn;
     giveZones(s.game, 'russia', RULES.end.hegemonicZones);
     hold(s, 1);
     expect(drainEvents(s.game).find(e => e.kind === 'goal' && e.actor === 'russia'))
@@ -118,7 +132,7 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
 
   it('resets a streak when the condition is lost', () => {
     const s = session('usa');
-    s.game.turn = RULES.end.hegemonicFromTurn;
+    s.game.turn = RULES.end.fromTurn;
     giveZones(s.game, 'usa', RULES.end.hegemonicZones);
     hold(s, 1);
     giveZones(s.game, 'usa', 3);
@@ -157,7 +171,7 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
 
   it('judges defeat before victory, and a first strike is always a defeat (ISS-021)', () => {
     const s = session();
-    s.game.turn = RULES.end.hegemonicFromTurn;
+    s.game.turn = RULES.end.fromTurn;
     giveZones(s.game, 'usa', RULES.end.hegemonicZones);
     hold(s, RULES.end.hegemonicTurns);
     s.game.nuclearReadiness = 'defcon2';
@@ -228,29 +242,42 @@ describe('nuclear ladder (ISS-047, ISS-048)', () => {
   });
 
   it('rises one step a turn, prompts, costs legitimacy, and falls again', () => {
-    const s = session('usa', 5);
-    const seen: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      s.game.turn = RULES.nuclear.fromTurn - 1 + i;
-      setTension(s.game, 'usa', 'russia', 'conflict', 100);
-      s.game.nuclearPrompt = null;
-      s.game.activeCrisis = null;
-      s.game.factions.usa.resources.legitimacy = 80;
-      stillRivals(s.game);
-      resolveTurn(s);
-      seen.push(s.game.nuclearReadiness);
-    }
-    expect(seen).toEqual(['defcon3', 'defcon2', 'defcon1']);
-    expect(drainEvents(s.game).some(e => e.kind === 'nuclear' && e.data.to === 'defcon2' && /lose 2 legitimacy/.test(e.text))).toBe(true);
+    let climbed = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = session('usa', seed);
+      const seen: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        s.game.turn = RULES.nuclear.fromTurn - 1 + i;
+        setTension(s.game, 'usa', 'russia', 'conflict', 100);
+        s.game.nuclearPrompt = null;
+        s.game.activeCrisis = null;
+        s.game.factions.usa.resources.legitimacy = 80;
+        stillRivals(s.game);
+        resolveTurn(s);
+        seen.push(s.game.nuclearReadiness);
+      }
+      const told = drainEvents(s.game).filter(e => e.kind === 'nuclear');
+      expect(told.some(e => e.data.to === 'defcon2' && /lose 2 legitimacy/.test(e.text))).toBe(true);
+      // The rival may lose its nerve on the third turn. Nothing else may stop the climb.
+      const blinked = told.some(e => /steps back first/.test(e.title));
+      expect(seen, `seed ${seed}`).toEqual(['defcon3', 'defcon2', blinked ? 'defcon3' : 'defcon1']);
+      if (!blinked) climbed++;
 
-    for (let i = 0; i < 5; i++) {
-      (['russia', 'china'] as const).forEach(f => setTension(s.game, 'usa', f, 'cooperation', 10));
-      s.game.activeCrisis = null;
-      stillRivals(s.game);
-      resolveTurn(s);
+      for (let i = 0; i < 5; i++) {
+        (['russia', 'china'] as const).forEach(f => setTension(s.game, 'usa', f, 'cooperation', 10));
+        s.game.activeCrisis = null;
+        stillRivals(s.game);
+        resolveTurn(s);
+      }
+      // The way down leads past DEFCON 1 and 2, and one false alarm there is enough.
+      if (s.game.outcome) {
+        expect(s.game.outcome.type).toBe('nuclear_apocalypse');
+        continue;
+      }
+      expect(s.game.nuclearReadiness).toBe('peacetime');
+      expect(s.game.nuclearPrompt).toBeNull();
     }
-    expect(s.game.nuclearReadiness).toBe('peacetime');
-    expect(s.game.nuclearPrompt).toBeNull();
+    expect(climbed).toBeGreaterThan(3);
   });
 
   it('warns before standing at DEFCON 1 can start a war', () => {
@@ -360,6 +387,9 @@ describe('nuclear ladder (ISS-047, ISS-048)', () => {
   });
 });
 
+/** News of the rules themselves. They come as often as somebody gives a reason, and no dice decide it. */
+const NOT_RANDOM = ['nuclear_cost', 'council_chair', 'ambition_declared', 'ambition_step', 'emergency_session', 'final_countdown'];
+
 describe('events', () => {
   it('no random event, crisis or weather repeats within the cooldown (ISS-067)', () => {
     for (let seed = 1; seed <= 6; seed++) {
@@ -367,7 +397,7 @@ describe('events', () => {
       const last = new Map<string, number>();
       events.forEach(e => {
         const key = e.kind === 'world' ? e.data.eventId : e.kind === 'environment' && e.importance > 1 ? e.data.name : null;
-        if (!key || key === 'nuclear_cost' || key === 'council_chair') return;
+        if (!key || NOT_RANDOM.includes(key)) return;
         if (last.has(key)) expect(e.turn - last.get(key)!).toBeGreaterThan(RULES.events.cooldownTurns);
         last.set(key, e.turn);
       });

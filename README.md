@@ -103,6 +103,8 @@ military brinkmanship.
 - **Campaigns and votes**: win over the people of a stronger power's zone, or answer a campaign against yours
 - **Pacts**: rivals can join against whoever is far ahead, and there are three ways out
 - **Stories in chapters**, the future of Greenland among them, that remember what you chose
+- **An ambition**: from turn 7 every great power says what it wants to win by, and is held to it
+- **One countdown** when somebody is about to win early, with the orders that would stop it
 - **Three goals** always open, and a race view that compares every power's way to win
 
 ### The turn
@@ -120,7 +122,7 @@ military brinkmanship.
 
 ### Diplomacy and politics
 - **4 playable powers**: USA, Russia, China and the EU, each with an order of its own and a weakness. Five smaller powers act too
-- **Treaties** you propose, and treaties that rivals offer to you
+- **Treaties with an end date**: they pay both sides while they hold, and can be renewed, made permanent or walked out of. Rivals offer them too, and impose sanctions with a reason
 - **Tension** from cooperation to open conflict, on one scale of 0 to 100
 - **14 crises** with the odds and known effects shown before you choose, among them a base with no date and an arrested ship that could use a café
 - **Legitimacy and reputation**: how you act decides who will deal with you
@@ -128,7 +130,7 @@ military brinkmanship.
 
 ### Economy and technology
 - **Trade deals, sanctions and joint ventures**, with a forecast of next turn's income
-- **26 technologies** in 4 categories and 3 tiers, each with its gain for your position today
+- **28 technologies** in 4 categories and 3 tiers, each with its gain for your position today. Two pairs exclude each other, so a match has room for 26
 
 ### Operations
 - Invade, strike, blockade, intercept and more, on land, at sea and in the air
@@ -141,6 +143,7 @@ military brinkmanship.
 - Works on phones, tablets and desktops
 - Autosave after every order, 3 save slots, and resuming tells you where you left off
 - Settings for reduced motion, shake, flashes, speed, music and effects
+- **Undo** the last order, as long as it told you nothing you did not know
 - Playable by keyboard: press ? in a match for the list
 - Procedural chiptune soundtrack in layers that follow the tension, a theme for each power, and synthesised effects
 
@@ -188,16 +191,20 @@ military brinkmanship.
 
 ### Victory Conditions
 
-1. **Arctic Hegemony** - Control 12 zones for 2 turns in a row
-2. **Economic Leadership** - Earn at least 180 economy a turn, more than any other major power, for 3 turns in a row
-3. **Grand Alliance** - Sign 9 treaties during the match and hold them for 3 turns
-4. **Military Supremacy** - Keep both of your strongest rivals below 40% of your forces for 2 turns
-5. **Climate Science Leadership** - Complete 2 final-tier technologies with legitimacy at 80 or more
-6. **Arctic Peace** - Stay at cooperation with every major power for 5 turns, counted from turn 8
+1. **Arctic Hegemony** - Control 9 zones for 2 turns in a row
+2. **Economic Leadership** - Earn at least 160 economy a turn (China 126), more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 9 treaties during the match (the EU 7) and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 40%) for 4 turns
+5. **Climate Science Leadership** - Complete 2 final-tier technologies (the USA 1, held for 4 turns) with legitimacy at 85 or more
+6. **Arctic Peace** - Stay at cooperation with every major power for 4 turns
 7. **Arctic Leadership** - Have the most points of the major powers after turn 20
 
+The first six count from turn 12. From turn 7 you can declare one of them, once and out loud, and it gets a little
+nearer. Rivals declare too, and win by the same goals. When somebody is about to, a countdown says who, when, and
+which of your orders would spoil it.
+
 You lose if your legitimacy reaches zero, if you have no zones and no forces left, or if the ice or the
-nuclear peace does not last. Rivals can win by the same goals.
+nuclear peace does not last.
 
 ---
 
@@ -249,7 +256,7 @@ Nobody ever said any of this. Leaders as of December 2026. The ice is allowed to
 │   🇺🇸 TRUMP                "Which means we won. Ask the map, I drew it."    │
 │   🇷🇺 PUTIN                "I wrote it down. I never lose a notebook."      │
 │   🇨🇳 XI                   "There will be a port, then a second port."      │
-│   🇪🇺 EU PRESIDENT         "One comma is still in dispute."                 │
+│   🇪🇺 VON DER LEYEN        "One comma is still in dispute."                 │
 │                                                                            │
 │   🇬🇱 NIELSEN              "The hotel is full, so everybody is on deck."    │
 │   🇩🇰 FREDERIKSEN          "There is cake, and we do not joke about cake."  │

@@ -8,7 +8,7 @@ export type SoundId =
   | 'refusal' | 'moneyIn' | 'moneyOut' | 'alert' | 'crisis' | 'nuclear' | 'research'
   | 'intel' | 'achievement' | 'turnEnd' | 'victory' | 'defeat'
   | 'tick' | 'spend' | 'news' | 'stamp' | 'threat' | 'season'
-  | 'stage' | 'projectDone' | 'contestOpen' | 'contestWon' | 'milestone' | 'rally' | 'voteWon' | 'voteLost';
+  | 'stage' | 'projectDone' | 'contestOpen' | 'contestWon' | 'milestone' | 'rally' | 'voteWon' | 'voteLost' | 'countdown';
 
 type Wave = NonNullable<Voice['wave']>;
 
@@ -129,6 +129,13 @@ export const SOUNDS: Record<SoundId, Voice[]> = {
     { ...note(1046.5, 0, 0.5, 0.1, 'sine'), ring: true },
     ...run([440, 392, 349.23], 0.2, 0.22, 0.14, 'triangle', 0.3), note(293.66, 0.92, 0.6, 0.15), note(146.83, 0.92, 0.6, 0.14, 'sine'),
   ],
+  // The projector starts in a dark hall: three clicks of the reel, each under a softer and lower note, and then nothing.
+  countdown: [
+    ...[0, 1.15, 2.3].flatMap((at, i): Voice[] => [
+      noise(at, 0.03, 0.22, 2600), { ...note([587.33, 440, 293.66][i], at, 0.9, 0.12 - i * 0.02, 'sine'), ring: true }, note(55, at, 0.5, 0.2, 'sine', 41.2),
+    ]),
+    noise(0, 2.9, 0.025, 5200, 'highpass'),
+  ],
   milestone: [...run([659.25, 987.77], 0.1, 0.12, 0.14, 'sine'), { ...note(1318.5, 0.21, 0.5, 0.13, 'sine'), ring: true }],
 };
 
@@ -137,7 +144,7 @@ const WEIGHT: Record<SoundId, number> = {
   victory: 100, defeat: 100, nuclear: 90, crisis: 70, battleLost: 60, battleWon: 60, capture: 55,
   achievement: 50, research: 45, claim: 40, deal: 40, refusal: 40, build: 35, alert: 30,
   turnEnd: 30, moneyIn: 20, moneyOut: 20, intel: 20, move: 10, click: 5,
-  projectDone: 75, contestWon: 58, contestOpen: 48, milestone: 47, stage: 42, voteWon: 74, voteLost: 66, rally: 44,
+  projectDone: 75, contestWon: 58, contestOpen: 48, milestone: 47, stage: 42, voteWon: 74, voteLost: 66, rally: 44, countdown: 72,
   threat: 65, stamp: 45, news: 25, season: 22, spend: 8, tick: 0,
 };
 
@@ -235,8 +242,11 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
     // Without a roll nothing succeeded or failed: the choice was simply carried out.
     case 'crisis_resolved': return evt.data.choiceId === 'timeout' ? 'refusal' : evt.data.rolled === false ? 'click' : evt.data.success ? 'deal' : 'refusal';
     case 'discovery': return 'research';
-    case 'environment':
-    case 'world': return 'alert';
+    case 'environment': return 'alert';
+    // The countdown has a sound of its own, which waits for its card. A speech is a fanfare for whoever gives it.
+    case 'world': return evt.data.eventId === 'final_countdown' ? null
+      : evt.data.eventId === 'emergency_session' ? (evt.target === player ? 'refusal' : 'stamp')
+        : evt.data.eventId === 'ambition_declared' ? (evt.scope === 'you' ? 'rally' : 'news') : 'alert';
     case 'research':
       return evt.data.status === 'completed' ? 'research' : evt.data.status === 'started' ? 'click' : 'refusal';
     case 'nuclear': {

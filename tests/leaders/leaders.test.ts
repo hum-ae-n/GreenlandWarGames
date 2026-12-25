@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleLine } from '../../src/app/battleLine';
 import { endingLine } from '../../src/app/endingLine';
-import { aboutLine, automaticLine, crisisLine, greetingFor, inThirdPerson, spokenCrisis, spokenZone, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, crisisLine, greetingFor, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
+import { spokenCrisis } from '../../src/features/news/crisisNames';
 import { isUntraced } from '../../src/features/news/newsworthy';
 import { READINGS } from '../../src/features/ending/reading';
 import { sampleOf } from '../../src/features/ending/samples';
@@ -10,12 +11,14 @@ import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
 import type { LeaderId } from '../../src/components/PixelArt';
 import { ZONES } from '../../src/data/zones';
-import { LINES, OPENINGS, STANCE, TALK } from '../../src/features/leaders/lines';
+import { LATE_LINES } from '../../src/features/leaders/lateLines';
+import { LINES as EARLY_LINES } from '../../src/features/leaders/lines';
 import { portraitShapes } from '../../src/features/leaders/portrait';
 import type { Mood } from '../../src/features/leaders/portrait';
 import { runCommand } from '../../src/game/commands';
 import type { BattleReport, GameEvt } from '../../src/game/events';
 import { GRAND_PROJECTS } from '../../src/game/grandProjects';
+import { OPENINGS, STANCE, TALK } from '../../src/game/leaders';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import { endName } from '../../src/game/victory';
@@ -28,6 +31,7 @@ vi.mock('../../src/audio/ChiptuneEngine', () => ({ getChiptuneEngine: () => engi
 type Line = Extract<Moment, { kind: 'leader' }>;
 const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
 const LEADERS = Object.keys(LEADER_NAMES) as LeaderId[];
+const LINES = Object.fromEntries(LEADERS.map(id => [id, { ...EARLY_LINES[id], ...LATE_LINES[id] }])) as typeof EARLY_LINES;
 const words = (text: string): number => text.split(/\s+/).length;
 
 /** One finished turn or order as the store hands it over. */
@@ -65,11 +69,14 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
       case 'battle': return mine ? [ZONES[e.data.zoneId].name] : [];
       case 'capture': return zone && (mine || e.data.previousOwner === me) ? [zone] : [];
       case 'flashpoint': return zone ? [zone] : [];
+      case 'world': return e.data.eventId === 'ambition_declared' && e.actor !== me ? [e.title] : e.data.eventId === 'emergency_session' && mine && e.target
+        ? [endName(game.ambitions?.[e.target]?.id ?? 'hegemonic')] : [];
       default: return [];
     }
   });
 const projectName = (id: string): string => GRAND_PROJECTS.find(p => p.id === id)!.name;
 
+beforeAll(loadLateLines);
 beforeEach(() => { greetingFor('usa'); });
 
 describe('the words', () => {
@@ -90,7 +97,7 @@ describe('the words', () => {
       deed: 'You took the Northern Sea Route East, which we wanted',
     };
     const kind = (cause: string): string => cause === 'angry' || cause === 'pleased' ? 'deed'
-      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing'].includes(cause) ? 'deal'
+      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing', 'declares', 'delayed', 'notice', 'expired'].includes(cause) ? 'deal'
         : ['raced', 'outraced'].includes(cause) ? 'project' : 'zone';
     pools.forEach(({ cause, lines }) => lines.forEach(line => {
       const full = line.replace(/\{[xX]\}/g, longest[kind(cause)]);
@@ -135,7 +142,7 @@ describe('automatic lines', () => {
     expect(lineFor(at(5), treaty, 3)!.message).toContain('Arctic Security Pact');
   });
 
-  it('fit 40 matches: a cause each time, no repeats, no secrets', { timeout: 240_000 }, () => {
+  it('fit 40 matches: a cause each time, no repeats, no secrets', { timeout: 480_000 }, () => {
     let spoken = 0;
     let turns = 0;
     for (const faction of POWERS) for (let seed = 1; seed <= 10; seed++) {

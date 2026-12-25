@@ -3,7 +3,7 @@ import { runCommand } from '../../src/game/commands';
 import { incomeForecast } from '../../src/game/forecast';
 import { openFlashpoints, stepFlashpoints } from '../../src/game/flashpoints';
 import {
-  ICE, SEA_ROUTES, breakersNeeded, isLockedFor, isRush, iceView, routeIncome, routeOpenedOn, shippingFactor, stepIce,
+  ICE, SEA_ROUTES, breakersNeeded, closedSeasonLine, isLockedFor, isRush, iceView, routeIncome, routeOpenedOn, shippingFactor, stepIce,
 } from '../../src/game/ice';
 import { checkMove, checkOperation, previewOperation } from '../../src/game/operations';
 import { createSession } from '../../src/game/session';
@@ -40,6 +40,22 @@ const next = (state: GameState): void => {
   state.season = state.season === 'summer' ? 'winter' : 'summer';
 };
 
+describe('a season that shuts the till', () => {
+  const match = (modifiers: string[], season: GameState['season']): GameState => {
+    const { game } = createSession('usa', 5, { modifiers });
+    game.season = season;
+    return game;
+  };
+
+  it('says so only while Forty days has shipping closed', () => {
+    expect(closedSeasonLine(match([], 'winter'))).toBe('');
+    expect(closedSeasonLine(match(['forty_days'], 'summer'))).toBe('');
+    const winter = match(['forty_days'], 'winter');
+    expect(closedSeasonLine(winter)).toMatch(/pays nothing/);
+    expect(shippingFactor(winter, 'usa', 'bering_us')).toBe(0);
+  });
+});
+
 describe('what is frozen', () => {
   it('follows the season and the ice', () => {
     expect(locked(at('usa', 'summer')).sort()).toEqual(['high_arctic_west', 'north_pole']);
@@ -64,7 +80,7 @@ describe('what is frozen', () => {
     expect(isLockedFor(state, 'russia', 'nsr_east')).toBe(false);
   });
 
-  it('says the number before the joke, and fits on a button', () => {
+  it('says the good news first, the number before the joke, and fits on a button', () => {
     for (const breakers of [0, 3, 40]) for (const season of ['summer', 'winter'] as const) for (let turn = 1; turn <= 20; turn++) {
       const state = at('usa', season, 75, breakers);
       state.turn = turn;
@@ -73,10 +89,22 @@ describe('what is frozen', () => {
         expect(view.level === 'open').toBe(view.text === '');
         expect(view.shut).toBe(view.needed > breakers);
         expect(view.text.length).toBeLessThanOrEqual(97);
-        if (view.text) expect(view.text).toMatch(/^Frozen (until summer|all year)\. Needs \d+ icebreakers?, you have \d+\. .+\.$/);
+        if (view.shut) expect(view.text).toMatch(/^Frozen (until summer|all year)\. Needs \d+ icebreakers?, you have \d+\. .+\.$/);
+        else if (view.text) expect(view.text).toMatch(/^Ice, but your \d+ icebreakers are enough \(\d+ needed\)\. .+\.$/);
       });
     }
     expect(iceView(at('usa', 'winter'), 'china', 'north_pole').text).toBe('Frozen all year. Needs 10 icebreakers, China has 2.');
+  });
+
+  it('never calls a zone frozen that the player can enter', () => {
+    const state = at('usa', 'winter', 75, 1);
+    state.zones.kara.iceMonths = 7.5;
+    expect(iceView(state, 'usa', 'kara').text).toMatch(/^Ice, but your icebreaker is enough \(1 needed\)\. /);
+    expect(iceView(state, 'russia', 'north_pole').text).toBe('Ice, but Russia\'s 40 icebreakers are enough (10 needed).');
+    unit(state, 'usa', 'icebreaker_combat', 'north_pole');
+    expect(iceView(state, 'usa', 'north_pole')).toMatchObject({
+      shut: false, text: 'Ice, but your armed icebreaker keeps it open. It is very proud.',
+    });
   });
 });
 

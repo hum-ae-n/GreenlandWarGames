@@ -33,11 +33,12 @@ const invadedBy = (session: GameSession, by: string, zoneId: string): boolean =>
 };
 
 describe('announced attacks (ISS-160)', () => {
-  // 50 matches for each great power, 200 in all.
+  // 50 matches for each great power. Russia needs more of them for the same number of attacks: its coast changes sides by votes,
+  // about eight times a match, and nobody storms a zone that is about to leave by itself.
   it.each(MAJOR_POWERS)('never invades a zone of the player (%s) without a threat event the turn before', faction => {
     let invasions = 0;
     let calledOff = 0;
-    for (let seed = 1; seed <= 50; seed++) {
+    for (let seed = 1; seed <= (faction === 'russia' ? 90 : 50); seed++) {
       const { events, problems } = playMatch(faction, seed, BOT_NAMES[seed % BOT_NAMES.length]);
       expect(problems).toEqual([]);
       const warned = new Set<string>();

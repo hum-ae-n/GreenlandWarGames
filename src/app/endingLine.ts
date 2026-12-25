@@ -1,4 +1,4 @@
-import { LAST_OF_THE_ICE, LAST_WORDS } from '../features/leaders/lastWords';
+import { LAST_OF_THE_ICE, lastWordsOf } from '../features/leaders/lastWords';
 import type { LastWord } from '../features/leaders/lastWords';
 import { getLeaderForFaction } from '../game/leaders';
 import type { GameSession } from '../game/session';
@@ -20,8 +20,8 @@ export const endingLine = ({ game }: GameSession): LeaderLine | null => {
     : won ? (type === 'points' ? 'outcounted' : 'beaten') : type === 'points' ? 'points' : 'goal';
   const x = type === 'climate_catastrophe' ? 'the ice' : cause === 'collapse' || cause === 'driven' ? endName(type).toLowerCase() : endName(type);
   const message = keep(memory, `end:${type}:${turn}`, () => {
-    const pool = type === 'climate_catastrophe' ? LAST_OF_THE_ICE : LAST_WORDS[leaderId]?.[cause];
-    return fill(choose(memory, `${leaderId}/end.${cause}`, pool, LAST_ANYONE[won ? 'lost' : 'won']), x).replace(/\{t\}/g, String(turn));
+    const pool = type === 'climate_catastrophe' ? LAST_OF_THE_ICE : lastWordsOf(leaderId, cause, type);
+    return fill(choose(memory, `${leaderId}/end.${cause === 'goal' ? type : cause}`, pool, LAST_ANYONE[won ? 'lost' : 'won']), x).replace(/\{t\}/g, String(turn));
   });
   return { leaderId, tone: won ? 'defeat' : type === 'climate_catastrophe' ? 'negotiation' : 'victory', message };
 };

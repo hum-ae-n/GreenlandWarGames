@@ -2,16 +2,22 @@ import type { FactionId } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
 import { ADVISOR_WORDS } from '../features/leaders/advisorWords';
-import type { AdviceKind } from '../features/leaders/advisorWords';
+import type { AdviceKind, AdvisorWords, LateAdvice } from '../features/leaders/advisorWords';
+import { ambitionChoices } from '../game/ambitions';
+import { finishLinesOf } from '../game/finishLine';
+import type { FinishLine } from '../game/finishLine';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../game/flashpoints';
 import { grandProjectViews } from '../game/grandProjects';
 import { rivalView } from '../game/rivalMind';
 import { joinList } from '../game/commands/effects';
 import { RULES, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
+import { waitsForFriend } from '../game/technology';
 import { claimableZones, threatsTo } from '../game/threats';
+import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, goalProgress, standings } from '../game/victory';
 import { nuclearStatus, waitingFor } from './hud';
+import { lateWords } from './leaderLines';
 
 export type AdviceTone = 'urgent' | 'warning' | 'chance' | 'plan';
 
@@ -42,7 +48,7 @@ export const ADVISORS: Record<FactionId, { leader: LeaderId; title: string; temp
   indigenous: { leader: 'indigenous_elder', title: 'Thirty Years of Minutes', temper: 'calm' },
 };
 
-/** For a power without an advisor in full voice: the bare facts. */
+/** For a power without an advisor in full voice, and until the words for later turns have been fetched: the bare facts. */
 const PLAIN: Record<AdviceKind, string> = {
   nuclear: 'We are at {x}. One mistake ends everything.',
   crisis: 'We are in crisis with {x}. Incidents can start on their own now.',
@@ -50,6 +56,9 @@ const PLAIN: Record<AdviceKind, string> = {
   economy: 'The treasury is nearly empty. We cannot build or survey.',
   fronts: 'We face {x} at once. Pick one rival.',
   danger: '{x}', watch: '{x}', goal: '{x}', contest: '{x}', project: '{x}', intent: '{x}', expand: '{x}', late: '{x}',
+  countdown: '{x}', closer: '{x}', last_call: '{x}', finish: '{x}', treaty: '{x}',
+  ambition: 'We have not declared an ambition. Declaring one pays in three steps.',
+  delivery: 'The ships we bought are waiting, because we cooperate with nobody.',
   behind: '{x} leads us by {n} points.',
   research: 'Our laboratories are idle. Technology pays off for the rest of the match.',
   unarmed: 'We have no forces at all. Any rival can walk in.',
@@ -65,7 +74,8 @@ interface Facts { x?: string; y?: string; n?: number }
 
 /** The wording follows the turn: it never changes within one, and always changes with the next. */
 export const inVoice = (leader: LeaderId, kind: AdviceKind, turn: number, { x = '', y = '', n = 0 }: Facts = {}): string => {
-  const lines = ADVISOR_WORDS[leader]?.[kind] ?? [PLAIN[kind]];
+  const words: Partial<AdvisorWords & LateAdvice> = { ...ADVISOR_WORDS[leader], ...lateWords.get()?.LATE_ADVICE[leader] };
+  const lines = words[kind] ?? [PLAIN[kind]];
   // Each kind starts somewhere else, so that two tips of one turn do not move in step.
   const line = lines[(turn + kind.length) % lines.length];
   return line.replace('{x}', line.startsWith('{x}') ? capital(x) : x).replace('{y}', y).replace('{n}', String(n));
@@ -76,6 +86,21 @@ const LOW_LEGITIMACY = 40;
 const LEAD_THAT_WORRIES = 30;
 const GOAL_IN_REACH = 50;
 const LATE_TURN = 16;
+
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+const holdText = ({ help: [guard] }: FinishLine): string =>
+  (guard ? `Hold what counts: ${lowerFirst(guard.label)}.` : 'Hold what counts until the turn ends.');
+
+/** An order that helps against somebody else's clock, with its price. When none can be given, what is in the way. */
+const stopText = ({ help, turnsLeft }: FinishLine): string => {
+  const order = help.find(h => h.ok && !h.takes) ?? help.find(h => h.ok);
+  if (order) return `Stop it: ${lowerFirst(order.label)}${order.price ? ` (${order.price})` : ''}.${
+    order.takes ? ` It takes ${order.takes.n} ${order.takes.of}, so begin now.` : ''}`;
+  const [first] = help;
+  if (!first) return 'Objectives shows what it needs. Take that away.';
+  return `${turnsLeft === 1 ? 'No order of ours stops it now' : 'Not this turn'}. ${first.label}: ${first.reason ?? `costs ${first.price}`}`;
+};
 
 export const adviceFor = (session: GameSession, selectedZone: string | null): Advice[] => {
   const { game, tech } = session;
@@ -142,7 +167,27 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
       hawk ? 'Take a zone from them.' : 'Pressure or sanction them, and claim what is still free.');
   }
 
+  // Somebody is about to win early: nothing else is worth a word before that.
+  const [clock] = finishLinesOf(session).filter(line => line.running);
+  if (clock) {
+    const kind = clock.mine ? 'finish' : clock.turnsLeft === 1 ? 'last_call' : clock.turnsLeft === 2 ? 'closer' : 'countdown';
+    say('countdown', clock.mine ? 'chance' : 'urgent', clock.mine ? 91 : 99.5, voice(kind, { x: `${clock.title}.` }),
+      clock.mine ? holdText(clock) : stopText(clock), clock.help.find(h => h.ok)?.zoneId);
+  }
+
+  const [ending] = treatiesOf(game, me).filter(t => t.turnsLeft !== null && t.turnsLeft <= 2 && !t.notice && game.turn + t.turnsLeft <= RULES.maxTurns);
+  if (ending) {
+    const when = ending.turnsLeft === 1 ? 'ends with this turn' : 'ends next turn';
+    say('treaty', 'warning', ending.turnsLeft === 1 ? 86 : 75.5, voice('treaty', { x: `The ${ending.name} with ${named(ending.partner)} ${when}.` }),
+      'Renew it under Economy, Contracts.');
+  }
+
+  if (ambitionChoices(session).length > 0) say('ambition', 'chance', 74.5, voice('ambition'), 'Choose one under Objectives. It costs no action.');
+  if (waitsForFriend(game, tech)) say('delivery', 'warning', 81, voice('delivery'), 'Get one power back to cooperation, with a treaty or talks.');
+
   for (const goal of goalProgress(session)) {
+    // The clock has said it already.
+    if (clock?.mine && clock.type === goal.type) continue;
     if (goal.type === 'points' || !goal.reachable || waitingFor(goal) || goal.progress < GOAL_IN_REACH) continue;
     say(`goal_${goal.type}`, 'chance', 60 + goal.progress / 4, voice('goal', { x: `${goal.name} is within reach: ${goal.detail}.` }), goal.howToWin);
   }

@@ -28,6 +28,7 @@ const PATHS = {
   military: 'M12 3l8 3v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Z',
   covert: 'M2 12c5-7 15-7 20 0-5 7-15 7-20 0ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   close: 'M5 5l14 14M19 5 5 19',
+  chevron: 'M6 9l6 6 6-6',
 } as const;
 
 export type OrderIconName = keyof typeof PATHS;

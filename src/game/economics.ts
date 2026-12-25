@@ -1,17 +1,18 @@
 // Economics System - Trade deals, sanctions, and supply chains
 import type { FactionId, GameState, MapZone, Resources } from '../types/game';
 import { adjust } from './commands/effects';
-import { createStartingSupplyChains, createStartingTradeDeals } from './commands/economyData';
+import { createStartingSupplyChains, createStartingTradeDeals, DEAL_WORDS, LIFTED_WORDS } from './commands/economyData';
 import { tickProjects } from './commands/projects';
 import { emit } from './events';
 import { routeIncome, shippingFactor } from './ice';
-import { priceFactors } from './modifiers';
+import { priceFactors, sanctionShame } from './modifiers';
 import { random } from './rng';
 import { RULES } from './rules';
 import { standardFactor } from './signatures';
 import { getTensionBetween, updateTension } from './state';
 import { techBonuses } from './technology';
 import type { TechBonuses } from './technology';
+import { nextLine } from './treaties';
 
 export { SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES } from './commands/economyData';
 
@@ -82,6 +83,17 @@ export interface Sanction {
     legitimacyEffect: number;    // Per turn change
   };
   worldReaction: 'supported' | 'controversial' | 'opposed';
+  /** Why a rival imposed it: something that happened in this match. */
+  reason?: string;
+  /** The last turn it is in force. Without it, it stays until it is lifted. */
+  untilTurn?: number;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    /** Deals signed on the desk and not yet in the books. An answer to an offer cannot reach the books by itself. */
+    dealsToFile?: TradeDeal[];
+  }
 }
 
 // Supply chain dependency
@@ -121,6 +133,21 @@ export const createInitialEconomicState = (): EconomicState => ({
   },
   globalTradeIndex: 75,
 });
+
+export const isDealBetween = (deal: TradeDeal, a: FactionId, b: FactionId): boolean =>
+  deal.isActive && deal.factions.includes(a) && deal.factions.includes(b);
+
+/** Puts deals from the desk into the books. One of a kind for each pair, like everywhere else. */
+export const fileDeals = (state: GameState, economics: EconomicState): void => {
+  (state.dealsToFile ?? []).forEach(deal => {
+    if (!economics.tradeDeals.some(d => d.type === deal.type && isDealBetween(d, ...deal.factions))) economics.tradeDeals.push(deal);
+  });
+  delete state.dealsToFile;
+};
+
+/** Every running deal of this power, those on their way to the books included. */
+export const runningDeals = (state: GameState, economics: EconomicState, faction: FactionId): TradeDeal[] =>
+  [...economics.tradeDeals, ...(state.dealsToFile ?? [])].filter(d => d.isActive && d.factions.includes(faction));
 
 /** What a deal gives one side each turn, as resource changes. */
 export const dealIncome = (deal: TradeDeal, faction: FactionId): Partial<Resources> => {
@@ -197,8 +224,26 @@ export const chainLoss = (
 ): number =>
   (chain.economicImpact / 100) * (chain.vulnerabilityLevel / 100) * (1 - Math.min(90, tech.resilience) / 100);
 
+/** A sanction with a date runs out by itself after its last turn: no order, no talks, and nobody is any calmer for it. */
+const lapseSanctions = (state: GameState, economics: EconomicState): void => {
+  const over = economics.activeSanctions.filter(s => s.untilTurn !== undefined && s.untilTurn <= state.turn);
+  if (over.length === 0) return;
+  economics.activeSanctions = economics.activeSanctions.filter(s => !over.includes(s));
+  over.forEach(sanction => {
+    const [actor] = sanction.imposedBy;
+    const mine = [actor, sanction.targetFaction].includes(state.playerFaction);
+    emit(state, {
+      kind: 'sanction', actor, target: sanction.targetFaction, importance: mine ? 2 : 1,
+      title: `${state.factions[actor].shortName} lets its ${sanction.name} run out`,
+      text: `Nobody signed the extension.${mine ? ` ${nextLine(state, 'lifted', LIFTED_WORDS)}` : ''}`,
+      data: { sanctionId: sanction.id, sanctionName: sanction.name, status: 'lifted' },
+    });
+  });
+};
+
 /** Deals, projects, sanctions, supply chains and market income. Once per turn; the engine applies caps after it. */
 export const applyEconomicEffects = (state: GameState, economics: EconomicState): void => {
+  fileDeals(state, economics);
   economics.tradeDeals.forEach(deal => {
     if (!deal.isActive) return;
     const [f1, f2] = deal.factions;
@@ -216,7 +261,7 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
           emit(state, {
             kind: 'deal', actor: state.playerFaction, target: partner, importance: 2,
             title: `${deal.name} has expired`,
-            text: 'Its payments stop. You can propose it again.',
+            text: `Its payments stop. You can propose it again. ${nextLine(state, `ended ${deal.type}`, DEAL_WORDS[deal.type].ended)}`,
             data: { dealId: deal.id, dealName: deal.name, status: 'expired' },
           });
         }
@@ -234,7 +279,7 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
       legitimacy: sanction.effects.legitimacyEffect,
     });
     if (sanction.worldReaction === 'opposed')
-      sanction.imposedBy.forEach(imposer => adjust(state, imposer, { legitimacy: -2 }));
+      sanction.imposedBy.forEach(imposer => adjust(state, imposer, { legitimacy: -sanctionShame(state, 2) }));
     sanction.turnsActive++;
   });
 
@@ -251,6 +296,7 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
   });
 
   updateMarketPrices(state, economics);
+  lapseSanctions(state, economics);
 
   (Object.keys(state.factions) as FactionId[]).forEach(id => {
     state.factions[id].resources.economicOutput +=
@@ -329,9 +375,7 @@ export const getEconomicSummary = (
   economicPower: number;
   vulnerabilityScore: number;
 } => {
-  const activeDeals = economics.tradeDeals.filter(
-    d => d.isActive && d.factions.includes(faction)
-  );
+  const activeDeals = runningDeals(state, economics, faction);
 
   const affectingSanctions = economics.activeSanctions.filter(
     s => s.targetFaction === faction || s.imposedBy.includes(faction)

@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { stepAmbitions } from '../../src/game/ambitions';
 import { CHALLENGE, DIFFICULTIES, applyDifficulty, difficultyOf, eventSeverity, planningOf } from '../../src/game/difficulty';
 import type { DifficultyId } from '../../src/game/difficulty';
+import { RULES, apAllowance } from '../../src/game/rules';
+import { createSession } from '../../src/game/session';
 import { MAJOR_POWERS } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
 import { newGame } from '../military/helpers';
@@ -40,6 +43,15 @@ describe('difficulty (ISS-106)', () => {
     const hard = at('commander', me);
     const theirs = summary('commander').match(/^Each rival great power starts with (\d+) extra economy and (\d+) extra influence/)!;
     rivals.forEach(f => expect(hard.gained(f)).toEqual({ economy: Number(theirs[1]), influence: Number(theirs[2]) }));
+    // A fourth action now and then, on the turns that the sentence gives, for them and for nobody else.
+    const every = Number(summary('commander').match(/a fourth action every (\d+) turns/)![1]);
+    for (let turn = 1; turn <= 20; turn++) {
+      hard.state.turn = turn;
+      rivals.forEach(f => expect(apAllowance(hard.state, f)).toBe(RULES.actionPoints + (turn % every === 0 ? 1 : 0)));
+      [easy, even].forEach(({ state }) => { state.turn = turn; });
+      expect([apAllowance(hard.state, me), apAllowance(hard.state, 'canada')]).toEqual([RULES.actionPoints, RULES.actionPoints]);
+      rivals.forEach(f => expect([apAllowance(easy.state, f), apAllowance(even.state, f)]).toEqual([RULES.actionPoints, RULES.actionPoints]));
+    }
     [me, 'canada' as const, 'norway' as const, 'denmark' as const].forEach(f => expect(hard.gained(f)).toEqual(nothing));
   });
 
@@ -54,6 +66,16 @@ describe('difficulty (ISS-106)', () => {
     expect(easy.noise).toBeGreaterThan(even.noise);
     expect(even.noise).toBeGreaterThan(hard.noise);
     expect(hard.looksAhead).toBe(true);
+    expect(summary('commander')).toContain('attacks you more often');
+    expect(hard.boldness).toBeGreaterThan(even.boldness);
+    expect(easy.boldness).toBe(even.boldness);
+    DIFFICULTIES.forEach(({ id, summary: words }) => {
+      expect(planningOf(at(id).state).declares, id).toBe(!words.includes('never declare an ambition'));
+      const { state } = at(id);
+      state.turn = 9;
+      stepAmbitions({ ...createSession('usa', 1), game: state });
+      expect(Object.keys(state.ambitions ?? {})).toHaveLength(planningOf(state).declares ? 1 : 0);
+    });
   });
 
   it('rates every great power in at most 12 words', () => {

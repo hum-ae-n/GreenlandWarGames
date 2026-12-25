@@ -6,6 +6,7 @@ import type {} from '../../game/flashpoints';
 import type {} from '../../game/grandProjects';
 import type {} from '../../game/history';
 import type {} from '../../game/support';
+import { baseWithoutDate, keepCount } from '../../game/drama';
 import { LADDER, MODIFIERS } from '../../game/modifiers';
 import type { MatchRecord } from '../recap/record';
 import { careerAchievements } from './achievements';
@@ -66,6 +67,12 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
     if (record.modifiers.length >= 3) add('winThreeMods');
   }
   record.modifiers.forEach(id => add(`mod:${id}`));
+
+  // On a copy, because the session is only read here.
+  const { votesLost, dug } = keepCount({ ...game });
+  if (won && votesLost > 0) add('nowOurs');
+  if (baseWithoutDate(game)) add('noTimeline');
+  add('extractions', dug);
 
   add('battlesWon', game.track?.battlesWon ?? 0);
   add('votes', game.votesWon?.[faction] ?? 0);

@@ -4,6 +4,8 @@ import { applyEffects, describeEffects, effectProblem } from './commands/offerEf
 import type { OfferEffect } from './commands/offerEffects';
 import { OFFER_TEMPLATES } from './commands/offerTemplates';
 import { describeCost, refuse, sentence } from './commands/effects';
+import { fileDeals } from './economics';
+import type { EconomicState } from './economics';
 import { emit } from './events';
 import { chance, nextId, random } from './rng';
 import { RULES, canPay, pay } from './rules';
@@ -50,14 +52,14 @@ export interface Opportunity {
   options: OpportunityOption[];
   /** Who held the zone when the offer was made. It lapses when that changes. */
   holder?: FactionId | null;
-  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty, or business with a pact. */
+  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty or trade deal, or business with a pact. */
   kind?: OfferKind;
   story?: StoryMark;
   /** What silence brings. Without it nothing happens. */
   silence?: { text: string; effects: OfferEffect[]; end?: StoryEnd };
 }
 
-export type OfferKind = 'story' | 'treaty' | 'pact';
+export type OfferKind = 'story' | 'treaty' | 'pact' | 'deal';
 
 /** What the match remembers of its stories. */
 export interface StoryMemory {
@@ -142,8 +144,11 @@ const finishStory = (state: GameState, offer: Opportunity, end: StoryEnd | undef
   });
 };
 
-/** Mutates. Assumes checkOpportunity passed. */
-export const takeOpportunity = (state: GameState, opportunityId: string, optionId: string): void => {
+/**
+ * Mutates. Assumes checkOpportunity passed. With the books at hand a deal signed here is entered at once;
+ * without them it waits in `dealsToFile` until the turn ends, and is paid all the same.
+ */
+export const takeOpportunity = (state: GameState, opportunityId: string, optionId: string, economy?: EconomicState): void => {
   const offer = state.opportunities!.find(o => o.id === opportunityId)!;
   const option = offer.options.find(o => o.id === optionId)!;
   state.opportunities = state.opportunities!.filter(o => o !== offer);
@@ -152,6 +157,7 @@ export const takeOpportunity = (state: GameState, opportunityId: string, optionI
   const queue = state.eventQueue ?? [];
   state.eventQueue = [];
   const result = applyEffects(state, option.effects);
+  if (economy) fileDeals(state, economy);
   const consequences = state.eventQueue;
   state.eventQueue = queue;
   const price = describeCost(option.cost);

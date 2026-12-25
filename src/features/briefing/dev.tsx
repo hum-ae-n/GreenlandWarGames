@@ -67,7 +67,7 @@ function Dev() {
         </div>
       )}
       {open === 'briefing' && (
-        <Dialog label="Turn briefing" look="moment" width={860} onClose={() => setOpen('')}>
+        <Dialog label="Turn briefing" look="moment" width={1080} onClose={() => setOpen('')}>
           <TurnBriefing
             session={session}
             events={events}

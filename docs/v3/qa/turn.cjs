@@ -279,7 +279,7 @@ const compact = width < 768 || height < 500;
         if (!compact) check('the World column names the threat', (await page.locator('.alert.is-attack').count()) === 1);
       }
       await pressEndTurn(page);
-      await page.locator('.dlg, .act-card, .act-pact, .ending').first().waitFor();
+      await page.locator('.dlg, .act-card, .act-pact, .cd, .ending').first().waitFor();
       await clearDialogs(page, problems);
     }
     check('an offer came', offered);

@@ -20,12 +20,22 @@ export type AdviceKind =
   | 'goal'
   /** {x} is a whole sentence each time. */
   | 'contest' | 'project' | 'intent' | 'expand' | 'late'
+  /** {x} is a whole sentence: who wins in how many turns, and which treaty is about to end. */
+  | 'countdown' | 'finish' | 'treaty'
+  /** The same countdown with two turns left, and in the last turn before a rival wins. */
+  | 'closer' | 'last_call'
+  /** Nothing declared yet, and a sentence about ships that nobody sends. */
+  | 'ambition' | 'delivery'
   | 'research' | 'unarmed'
   /** {x} is the zone, {y} whoever holds it. */
   | 'zone_free' | 'zone_foreign'
   | 'spent' | 'calm';
 
-export type AdvisorWords = Record<AdviceKind, readonly string[]>;
+/** What nobody needs in the first two turns: LATE_ADVICE in lateLines.ts, fetched when the first turn is over. */
+export type LateKind = 'late' | 'countdown' | 'closer' | 'last_call' | 'finish' | 'treaty' | 'ambition' | 'delivery';
+
+export type AdvisorWords = Record<Exclude<AdviceKind, LateKind>, readonly string[]>;
+export type LateAdvice = Record<LateKind, readonly string[]>;
 
 /** Two or more ways to say each thing, taken in turn, so that no tip reads the same on two turns running. */
 export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
@@ -46,19 +56,18 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'The treasury is nearly empty. We cannot build or survey. I have looked in the sofa.',
       'Hardly any money left, so no building and no surveys. Biscuits are now bring your own.',
     ],
-    fronts: ['We face {x} at once. One row at a time, please.', '{x} are all cross with us. Pick one. I would not pick all of them.'],
-    danger: ['{x} I would be in when they call.', '{x} That is not a social visit.'],
-    watch: ['{x} I would leave a light on.', '{x} Worth a look through the curtains.'],
+    fronts: ['We face {x} at once. One row at a time, please.', '{x} are cross with us, all at once. Pick one. I would not pick the set.'],
     behind: [
       '{x} leads us by {n} points. Keep knocking on doors. That is all I ever did.',
       '{x} is {n} points ahead. It is not a disaster. It is a delay, and we apologise for it.',
     ],
+    danger: ['{x} I would be in when they call.', '{x} That is not a social visit.'],
+    watch: ['{x} I would leave a light on.', '{x} Worth a look through the curtains.'],
     goal: ['{x} Please do not run on the platform.', '{x} I have told nobody, so it may still work.'],
     contest: ['{x} Turning up is half of politics.', '{x} Stand there and look local.'],
     project: ['{x} The first tram line is the hard one.', '{x} Nobody cuts a ribbon for coming second.'],
     intent: ['{x} For once we got the letter first.', '{x} I would answer that today.'],
     expand: ['{x} There is not even a queue.', '{x} I would put a towel on it.', '{x} I have checked twice. No catch, only wind.'],
-    late: ['{x} Last orders, as we say.', '{x} Time to find our coats and some points.'],
     research: [
       'Our laboratories are idle, and research pays off all match. They have started a newsletter.',
       'No research is running. It pays off for the rest of the match, and the crossword does not.',
@@ -99,15 +108,14 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'Almost no money. No building, no surveys. I call it a diet for ministers.',
     ],
     fronts: ['We face {x} at once! I would take them all, but I have a knee.', '{x}, all at once! Choose one enemy and be faithful to him.'],
+    behind: ['{x} leads us by {n} points! Who counted that? Dismiss him.', '{x} is {n} points ahead. With my people counting, it would be us.'],
     danger: ['{x} Let them come! No, wait. Do not let them.', '{x} I would meet them with the big tractor.'],
     watch: ['{x} I am staring at them.', '{x} I do not like their hats.'],
-    behind: ['{x} leads us by {n} points! Who counted that? Dismiss him.', '{x} is {n} points ahead. With my people counting, it would be us.'],
     goal: ['{x} Announce it now, finish it later!', '{x} I have already ordered the parade.'],
     contest: ['{x} Just stand there. I have done it since 1994.', '{x} A chair belongs to whoever does not get up.'],
     project: ['{x} Build! The paint can dry in office.', '{x} Second place is for countries with elections.'],
     intent: ['{x} I know this from a very tired man.', '{x} My cousin heard it in the sauna.'],
     expand: ['{x} A field without a fence is an invitation!', '{x} Take it before somebody asks who said so!', '{x} No owner? In my house that means me.'],
-    late: ['{x} I never had a last turn. Avoid it.', '{x} Hurry! History closes at six.'],
     research: [
       'Our laboratories are idle, and research pays off all match! Quick, before they start to think.',
       'No research is running! It pays off all match, and keeps them away from the windows.',
@@ -148,18 +156,17 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'Almost no money! No building, no surveys! I blame the accountant. I blamed the last one too!',
     ],
     fronts: ['We face {x} at once! I am so proud! Now choose one!', '{x}, all against us! One glorious enemy is enough! Two is showing off!'],
-    danger: ['{x} They dare! Nobody told me that they dare!', '{x} Point something large at them!'],
-    watch: ['{x} I have looked at it through binoculars!', '{x} I pointed at it, and everybody took notes!'],
     behind: [
       '{x} leads us by {n} points! This must not be printed!',
       '{x} is {n} points ahead! Our newspapers have it the right way round!',
     ],
+    danger: ['{x} They dare! Nobody told me that they dare!', '{x} Point something large at them!'],
+    watch: ['{x} I have looked at it through binoculars!', '{x} I pointed at it, and everybody took notes!'],
     goal: ['{x} The statue is half finished!', '{x} I predicted it! It will be printed tomorrow!'],
     contest: ['{x} Stay there until they applaud!', '{x} I would win this by telephone!'],
     project: ['{x} I would have built it in one night!', '{x} Pay! Then clap! In that order!'],
     intent: ['{x} It came to me in a dream, and in an email!', '{x} My spies are everywhere! Both of them!'],
     expand: ['{x} It has waited for us since the dawn of time!', '{x} Plant the flag! I will come and nod at it!', '{x} No owner! What a scandal! Fix it!'],
-    late: ['{x} The victory speech is ready! Nine hours!', '{x} Only victory remains! And some paperwork!'],
     research: [
       'Our laboratories are idle! It pays off all match! I invented three things before breakfast!',
       'No research is running! It pays off all match! I will come and point at a machine!',
@@ -200,15 +207,14 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'Almost no money left. No building, no surveys, and twenty-seven people asking about lunch.',
     ],
     fronts: ['We face {x} at once. In a triathlon you at least take them in order.', '{x}, all at once. Pick one. Nobody skis down two slopes.'],
+    behind: ['{x} leads us by {n} points. Good. Nobody likes to run into the wind.', '{x} is {n} points ahead. The hill comes in the last third.'],
     danger: ['{x} I would sleep with my skis on.', '{x} We have a long border at home. I know this.'],
     watch: ['{x} I ran past. They were stretching.', '{x} Keep one ski on.'],
-    behind: ['{x} leads us by {n} points. Good. Nobody likes to run into the wind.', '{x} is {n} points ahead. The hill comes in the last third.'],
     goal: ['{x} Here people look at their watch and trip.', '{x} We have voted, narrowly, to stay calm.'],
     contest: ['{x} Staying is an endurance sport.', '{x} Bring a thermos and do not move.'],
     project: ['{x} Small steps, same shoes.', '{x} Silver looks lovely on other people.'],
     intent: ['{x} I read it on somebody else\'s phone.', '{x} I golf with people who know things.'],
     expand: ['{x} I ran round it this morning. Nobody.', '{x} Let us be there before the working group is.', '{x} Empty, flat and perfect for skiing.'],
-    late: ['{x} Now we sprint. Quietly, we are Europe.', '{x} The last kilometre is the honest one.'],
     research: [
       'Our laboratories are idle, and research pays off all match. And we have so many ministers.',
       'No research is running. It pays off all match, like anything you start early and hate.',

@@ -23,8 +23,8 @@ const greatestDanger = (game: GameState): string => {
   return threat?.reason ?? 'No great danger is in sight.';
 };
 
-/** What the last turn did, in three sentences: turn and zones, place on points, greatest danger. */
-export const turnWords = (before: ReadonlyMap<string, string>, game: GameState): string => {
+/** What the last turn did, in three sentences: turn and zones, place on points, greatest danger. A countdown comes before all of them. */
+export const turnWords = (before: ReadonlyMap<string, string>, game: GameState, countdown?: string): string => {
   const now = heldZones(game);
   const gained = [...now].filter(([id]) => !before.has(id)).map(([, name]) => name);
   const lost = [...before].filter(([id]) => !now.has(id)).map(([, name]) => name);
@@ -32,6 +32,7 @@ export const turnWords = (before: ReadonlyMap<string, string>, game: GameState):
     ...(gained.length > 0 ? [`gained ${listed(gained)}`] : []),
     ...(lost.length > 0 ? [`lost ${listed(lost)}`] : []),
   ].join(' and ');
-  return `Turn ${game.turn}: you ${changes || 'neither gained nor lost a zone'}. `
+  const alarm = countdown ? `${countdown.replace(/[.!]?$/, '.')} ` : '';
+  return `${alarm}Turn ${game.turn}: you ${changes || 'neither gained nor lost a zone'}. `
     + `You are ${placeOf(game, game.playerFaction)} on points. ${greatestDanger(game)}`;
 };

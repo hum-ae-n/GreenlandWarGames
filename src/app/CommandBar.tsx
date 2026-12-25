@@ -1,11 +1,12 @@
+import { useMemo } from 'react';
 import { MessageSlot } from '../features/feedback/MessageSlot';
 import { getSettings } from '../features/settings/settingsStore';
 import { apAllowance, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
-import { panelStatus } from './hud';
-import { dispatch, openPanel, useApp } from './store';
+import { endingNext, panelStatus, winsWithEndTurn } from './hud';
+import { dispatch, openPanel, undoOrder, useApp } from './store';
 import type { PanelId } from './store';
 import './CommandBar.css';
 
@@ -27,22 +28,45 @@ const ActionPips: React.FC<{ left: number; total: number }> = ({ left, total }) 
   </div>
 );
 
+/** Takes back the last order. When it cannot, the button stays, looks off, and says why when pressed. */
+const UndoButton: React.FC = () => {
+  const { before, what, why } = useApp(app => app.undo);
+  const presenting = useApp(app => app.presenting);
+  const off = !before || presenting !== null;
+  return (
+    <button
+      type="button" className="undo" aria-disabled={off} disabled={presenting !== null}
+      title={off ? why : `Take back: ${what} (U)`} aria-label={off ? `Undo. ${why}` : `Undo: ${what}`}
+      onClick={() => undoOrder()}
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 4L4 8.5 8 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11H8" />
+      </svg>
+      <span>Undo</span>
+    </button>
+  );
+};
+
 const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = ({ session, children }) => {
   const presenting = useApp(app => app.presenting);
   const left = apOf(session.game, session.game.playerFaction);
+  const warning = useMemo(() => winsWithEndTurn(session), [session]);
   return (
     <div className="endturn">
       <ActionPips left={left} total={apAllowance(session.game, session.game.playerFaction)} />
       {children}
+      <UndoButton />
       <button
-        className={`endturn__btn${left === 0 ? ' is-ready' : ''}`}
+        className={`endturn__btn${left === 0 ? ' is-ready' : ''}${warning ? ' is-warning' : ''}`}
         data-guide="end-turn"
         onClick={() => requestEndTurn(left)}
         disabled={presenting !== null}
       >
         <span>
           End turn
-          {left > 0 && <small>{left} {left === 1 ? 'action' : 'actions'} unused</small>}
+          {warning
+            ? <small className="endturn__warning">{warning}</small>
+            : left > 0 && <small>{left} {left === 1 ? 'action' : 'actions'} unused</small>}
         </span>
         <Icon name="chevronRight" size={20} />
       </button>
@@ -60,6 +84,7 @@ const PANEL_BUTTONS: { panel: 'economy' | 'tech' | 'reputation' | 'objectives'; 
 /** Desktop: every panel one click away, and End turn always in the same corner. */
 export const CommandBar: React.FC<{ session: GameSession }> = ({ session }) => {
   const status = panelStatus(session);
+  const ending = endingNext(session) !== null;
   return (
     <footer className="cmdbar">
       <nav className="cmdbar__panels" aria-label="Panels">
@@ -68,7 +93,7 @@ export const CommandBar: React.FC<{ session: GameSession }> = ({ session }) => {
             <Icon name={icon} size={22} />
             <span>
               <strong>{label}</strong>
-              <small>{status[panel]}</small>
+              <small className={ending && panel === 'economy' ? 'is-ending' : undefined} title={status[panel]}>{status[panel]}</small>
             </span>
           </button>
         ))}

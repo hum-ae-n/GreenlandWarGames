@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { gagFor } from '../../src/features/gags';
+import { gagFor, jokes } from '../../src/features/gags';
 import type { Gag } from '../../src/features/gags';
 import { EARNED, STANDING, namesFor } from '../../src/features/gags/threads';
 import type { GameEvt } from '../../src/game/events';
@@ -8,6 +8,8 @@ import type { FactionId } from '../../src/types/game';
 import { playMatch } from '../engine/bots';
 
 vi.setConfig({ testTimeout: 60_000 });
+
+await jokes.load();
 
 const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -31,12 +33,29 @@ describe('the running jokes', () => {
     expect(threads.length).toBeGreaterThanOrEqual(8);
     expect(new Set(threads.map(t => t.id)).size).toBe(threads.length);
     threads.forEach(t => expect(t.lines.length, t.id).toBeGreaterThanOrEqual(3));
+    expect(STANDING).toHaveLength(6);
     expect(EARNED.length * 2).toBeGreaterThanOrEqual(threads.length);
     expect(EARNED.every(t => t.starts)).toBe(true);
   });
 
   it('make every great power the butt', () => {
     expect(new Set(STANDING.map(t => t.butt))).toEqual(new Set(['usa', 'russia', 'china', 'eu', null]));
+  });
+
+  it('laugh at each great power about as often as at the others', () => {
+    const lines = (id: FactionId): number => STANDING.filter(t => t.butt === id).reduce((sum, t) => sum + t.lines.flat().length, 0);
+    const counts = POWERS.map(lines);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(2 * Math.min(...counts));
+  });
+
+  it('remember a treaty that somebody keeps renewing, by its name', () => {
+    const renewal = EARNED.find(t => t.id === 'renewal')!;
+    const event = { id: 'r', turn: 8, actor: 'usa', target: 'norway', scope: 'you', importance: 2, title: 'USA renews the Arctic Security Pact with Norway', text: '',
+      kind: 'policy', data: { actionId: 'renew_treaty', accepted: true } } as GameEvt;
+    const memory = renewal.starts!(event)!;
+    expect(memory).toEqual({ turn: 8, who: 'usa', other: 'norway', paper: 'Arctic Security Pact' });
+    renewal.lines.flat().forEach(line => expect(line(namesFor(memory, 'usa'))).toContain('Arctic Security Pact'));
+    expect(renewal.starts!({ ...event, data: { actionId: 'propose_treaty', accepted: true } } as GameEvt)).toBeNull();
   });
 
   it('name the turn that started them in every line', () => {
@@ -74,6 +93,34 @@ describe('the running jokes', () => {
     all.forEach(({ gag, turn }) => {
       for (const [, n] of gag?.text.matchAll(/turn (\d+)/g) ?? []) expect(Number(n)).toBeLessThanOrEqual(turn);
     });
+  });
+});
+
+describe('the emergency session', () => {
+  /** The same match on every evening from turn 11 on, with a first session on turn 11 and more on 13 and 14. */
+  const evenings = (me: FactionId, seed: number): (Gag | null)[] => {
+    const { session } = all.find(t => t.turn === 10 && t.session.game.playerFaction === me)!;
+    const meeting = (turn: number): GameEvt => ({ id: `s${turn}`, turn, kind: 'world', actor: 'russia', target: 'china', scope: 'rival', importance: 1,
+      title: '', text: '', data: { eventId: 'emergency_session' } });
+    return Array.from({ length: 9 }, (_, i) => {
+      const { game } = copy(session);
+      const turn = 11 + i;
+      game.turn = turn + 1;
+      game.rng!.seed = seed;
+      game.turnHistory = [...game.turnHistory!, { ...copy(game.turnHistory!.at(-1)!), turn, player: { ...game.turnHistory!.at(-1)!.player, legitimacy: 60 } }];
+      game.log = [...game.log!.filter(e => e.kind !== 'world' || e.data.eventId !== 'emergency_session'), ...[11, 13, 14].filter(t => t <= turn).map(meeting)];
+      return gagFor({ ...session, game }, []);
+    });
+  };
+
+  it('starts a joke that comes back every third turn, and only for the first of them', () => {
+    for (const me of POWERS) for (const seed of [4, 21]) {
+      const told = evenings(me, seed);
+      expect(told.map(g => threadOf(g) === 'session')).toEqual([true, false, false, true, false, false, true, false, false]);
+      const lines = told.filter(g => threadOf(g) === 'session').map(g => g!.text);
+      expect(new Set(lines).size).toBe(3);
+      lines.forEach(line => expect(line).toContain('turn 11'));
+    }
   });
 });
 

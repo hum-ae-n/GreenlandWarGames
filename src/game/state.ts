@@ -8,6 +8,7 @@ import { nuclearHeat, readinessFor, tensionPercent } from './drama';
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { treatyWorth } from './modifiers';
 import { newSeed, seedRng } from './rng';
 import { RULES, refreshActionPoints } from './rules';
 
@@ -313,7 +314,7 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
   points += factionData.resources.influencePoints * 0.5;
   points += factionData.resources.legitimacy * 0.3;
 
-  points += newTreaties(state, faction) * RULES.treatyPoints;
+  points += newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints);
   points += projectPoints(state, faction) + flashpointPoints(state, faction);
 
   return Math.round(points);

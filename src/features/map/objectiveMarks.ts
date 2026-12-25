@@ -17,7 +17,7 @@ const RIVALS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'norway',
 
 /** Three words at most, for the tooltip and the list for screen readers. */
 export const INTENT_WORDS: Record<IntentKind, string> = {
-  expand: 'plans to expand', strike: 'plans an attack', build: 'is building up', fortify: 'is digging in',
+  expand: 'plans to expand', strike: 'plans an attack', build: 'is building up', fortify: 'is stacking sandbags',
   court: 'seeks friends', pressure: 'applies pressure', invest: 'is investing', project: 'works on a project',
   contest: 'wants the prize', campaign: 'campaigns for support', consolidate: 'holds its ground',
 };

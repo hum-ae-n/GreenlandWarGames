@@ -29,14 +29,14 @@ export const noteFrom = (result: CommandResult, key: number): OrderNote => {
   };
 };
 
-/** Sends a command and keeps its answer, so a panel can show it where the player clicked. */
-export const useOrder = (dispatch: Dispatch) => {
-  const [note, setNote] = useState<OrderNote | null>(null);
+/** Sends a command and keeps its answer, so a panel can show it where the player clicked. The answer goes with the turn: its numbers would be wrong on the next. */
+export const useOrder = (dispatch: Dispatch, turn: number) => {
+  const [answer, setAnswer] = useState<{ note: OrderNote; turn: number } | null>(null);
   const send = useCallback((command: GameCommand): CommandResult => {
     const result = dispatch(command);
-    setNote(previous => noteFrom(result, (previous?.key ?? 0) + 1));
+    setAnswer(previous => ({ note: noteFrom(result, (previous?.note.key ?? 0) + 1), turn }));
     return result;
-  }, [dispatch]);
-  const clear = useCallback(() => setNote(null), []);
-  return { note, send, clear };
+  }, [dispatch, turn]);
+  const clear = useCallback(() => setAnswer(null), []);
+  return { note: answer?.turn === turn ? answer.note : null, send, clear };
 };

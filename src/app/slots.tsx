@@ -4,6 +4,7 @@
  * Anything a player may never open is loaded when it is first needed.
  */
 import { lazy } from 'react';
+import { preloadFinish } from '../features/finish';
 
 export { LivingMap } from '../features/map';
 export { ZoneActionBar } from '../features/zone/ZoneActionBar';
@@ -14,6 +15,7 @@ export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
 export { FlashpointCard, ProjectDone } from '../features/projects';
 export { GoalTray } from '../features/goals';
+export { AmbitionPanel, CountdownCard } from '../features/finish';
 export { replayGuide } from '../features/guide/progress';
 
 // Every match needs these, but not for its first picture.
@@ -23,10 +25,15 @@ const importFrontPage = () => import('../features/news/FrontPage');
 const importBattle = () => import('../components/BattleReportModal');
 const importCrisis = () => import('../components/CrisisModal');
 
-/** Fetches what the first orders and the first End Turn will open, so that they do not have to wait. */
+/** Fetches what the first End Turn will open, so that it does not have to wait. */
 export const preloadDialogs = (): void => {
   // Only a head start: if this fails, the real request reports the problem.
-  Promise.all([importBriefing(), importSlip(), importFrontPage(), importCrisis()]).catch(() => undefined);
+  Promise.all([importBriefing(), importSlip()]).catch(() => undefined);
+};
+
+/** A crisis, a discovery and the front page all need an order or a finished turn, so they set out with the first of either. */
+export const preloadAnswers = (): void => {
+  Promise.all([importFrontPage(), importCrisis()]).catch(() => undefined);
 };
 
 /** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
@@ -36,9 +43,10 @@ export const preloadBattle = (): void => {
 
 const importCards = () => import('../features/acts');
 
-/** Fetches the full-screen cards for acts and pacts, shortly before the first of them is due. */
+/** Fetches the full-screen cards for acts, pacts and countdowns, shortly before the first of them is due. */
 export const preloadCards = (): void => {
   importCards().catch(() => undefined);
+  preloadFinish();
 };
 
 export const ActCard = lazy(() => importCards().then(m => ({ default: m.ActCard })));

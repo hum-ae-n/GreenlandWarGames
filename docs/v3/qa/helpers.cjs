@@ -54,7 +54,7 @@ const isOver = page => page.locator('.ending').count().then(n => n > 0);
 
 /** Closes the full-screen card of a new act or a pact, if one is up. Returns its name. */
 const passCard = async page => {
-  const card = page.locator('.act-card, .act-pact').first();
+  const card = page.locator('.act-card, .act-pact, .cd').first();
   if (!await card.count()) return null;
   const name = (await card.locator('h2').first().innerText().catch(() => 'card')).trim();
   await page.keyboard.press('Enter');
@@ -78,7 +78,7 @@ const clearDialogs = async (page, problems) => {
     if (count === 0 && i === 0) {
       // The card of an act is fetched when it is first needed, a moment after the screen of the match is there.
       await page.waitForTimeout(600);
-      if (await page.locator('.act-card, .act-pact').count()) continue;
+      if (await page.locator('.act-card, .act-pact, .cd').count()) continue;
       count = await page.locator('.dlg').count();
     }
     if (count > 1) problems.push(`${count} dialogs open at once`);
@@ -114,7 +114,7 @@ const endTurn = async (page, problems) => {
   const before = await turnOf(page);
   await page.locator('.endturn__btn').click({ timeout: 5000 });
   await page.waitForFunction(
-    turn => document.querySelector('.ending') || document.querySelector('.dlg, .act-card, .act-pact')
+    turn => document.querySelector('.ending') || document.querySelector('.dlg, .act-card, .act-pact, .cd')
       || (!document.querySelector('.playback') && !document.querySelector('.topbar__date')?.textContent.includes(`Turn ${turn} `)),
     before,
     { timeout: 45000 },
@@ -125,7 +125,7 @@ const endTurn = async (page, problems) => {
 const pressEndTurn = async page => {
   await page.locator('.endturn__btn').click({ timeout: 5000 });
   const sure = page.locator('.dlg').getByRole('button', { name: 'End turn', exact: true });
-  await sure.click({ timeout: 700 }).catch(() => undefined);
+  await sure.click({ timeout: 1500 }).catch(() => undefined);
 };
 
 /** The autosaved match. */

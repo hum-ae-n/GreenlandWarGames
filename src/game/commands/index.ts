@@ -1,5 +1,7 @@
 import { checkPolicy, performPolicy } from '../actions';
+import { checkAmbition, declareAmbition } from '../ambitions';
 import { drainEvents, emit } from '../events';
+import { callSession, checkSession } from '../finishLine';
 import type { ActionCost } from '../rules';
 import { canPay } from '../rules';
 import type { CommandPreview, CommandResult, GameCommand, GameSession } from '../session';
@@ -8,7 +10,8 @@ import {
   checkBuild, checkMove, checkOperation, performBuild, performMove, performOperation,
 } from '../operations';
 import { banned } from '../modifiers';
-import { cancelResearch, startResearch, TECH_TREE, turnsToResearch } from '../technology';
+import { cancelResearch, closedBy, knows, startResearch, TECH_TREE, turnsToResearch } from '../technology';
+import { checkNotice, checkRenewal, giveNotice, renewTreaty } from '../treaties';
 import { resolveTurn } from '../turns';
 import { fundProject, grandProjectCost, checkFunding } from '../grandProjects';
 import { applyCrisisChoice, checkDeferral, crisisPending, deferCrisis } from './crisis';
@@ -46,7 +49,9 @@ const checkResearch = ({ game, tech }: GameSession, techId: string): CommandPrev
   if (tech.currentResearch === techId) return refuse(cost, 'Already in progress.');
   if (tech.currentResearch)
     return refuse(cost, `${TECH_TREE[tech.currentResearch]?.name ?? 'Another project'} is in progress. Cancel it first.`);
-  const missing = item.prerequisites.filter(id => !tech.researched.includes(id));
+  const closed = closedBy(tech, techId);
+  if (closed) return refuse(cost, closed);
+  const missing = item.prerequisites.filter(id => !knows(tech, id));
   if (missing.length) return refuse(cost, `Needs ${missing.map(id => TECH_TREE[id]?.name ?? id).join(' and ')} first.`);
   return verdict(cost, canPay(game, game.playerFaction, cost));
 };
@@ -162,6 +167,22 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
     check: ({ game }, c) => checkAnswer(game, game.playerFaction, c.zoneId),
     perform: ({ game }, c) => answerCampaigns(game, game.playerFaction, c.zoneId),
   },
+  declare_ambition: {
+    check: (session, c) => checkAmbition(session, c.ambition),
+    perform: (session, c) => declareAmbition(session, session.game.playerFaction, c.ambition),
+  },
+  call_session: {
+    check: ({ game }, c) => checkSession(game, game.playerFaction, c.target),
+    perform: ({ game }, c) => callSession(game, game.playerFaction, c.target),
+  },
+  renew_treaty: {
+    check: ({ game }, c) => checkRenewal(game, game.playerFaction, c.partner, c.name, c.forever),
+    perform: ({ game }, c) => renewTreaty(game, game.playerFaction, c.partner, c.name, c.forever),
+  },
+  give_notice: {
+    check: ({ game }, c) => checkNotice(game, game.playerFaction, c.partner, c.name),
+    perform: ({ game }, c) => giveNotice(game, game.playerFaction, c.partner, c.name),
+  },
   end_turn: {
     check: ({ game }) => {
       if (game.nuclearPrompt) return refuse(FREE, 'Decide on the nuclear alert first.');
@@ -186,6 +207,7 @@ const ruleId = (command: GameCommand): string | null => {
     case 'start_research': return 'research';
     case 'campaign': return 'campaign';
     case 'answer_campaign': return 'answer_campaign';
+    case 'call_session': return 'call_session';
     default: return null;
   }
 };

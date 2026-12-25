@@ -3,6 +3,7 @@ import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../types/
 import { stageIsFree } from './acts';
 import { GAME_ACTIONS, checkPolicy, performPolicy } from './actions';
 import { ZONES } from '../data/zones';
+import { ambitionLeans } from './ambitions';
 import { areAdjacent, neighborsOf, zoneDistance } from './adjacency';
 import { planningOf } from './difficulty';
 import { objectiveValue, openFlashpoints } from './flashpoints';
@@ -21,14 +22,14 @@ import {
   wantsBack, worstSlight,
 } from './rivalMind';
 import type { ChangeOfMind, Intent, IntentKind, Memory, Reaction, Temper } from './rivalMind';
-import { isLockedFor } from './ice';
+import { breakersNeeded, icebreakersOf, isLockedFor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
-import { RULES, apOf, endOf, isBlocked } from './rules';
+import { RULES, apOf, isBlocked, needOf } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import { getTensionBetween, newTreaties } from './state';
 import {
-  SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, mayStart, openCampaigns, runCampaign,
+  SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, isRestless, mayStart, openCampaigns, runCampaign,
 } from './support';
 import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
 import type { AttackPlan } from './threats';
@@ -280,7 +281,7 @@ const rollTemper = (state: GameState, me: FactionId): Temper => {
     turn: state.turn,
     focus: pickFocus(state, profile),
     belligerent: roll < urge,
-    plotting: roll < urge * plottingFactor(state) * revenge,
+    plotting: roll < urge * plottingFactor(state) * revenge * planningOf(state).boldness,
   };
 };
 
@@ -344,6 +345,9 @@ const zoneWords = (state: GameState, action: ZoneActionId, zone: MapZone): strin
 const spite = (state: GameState, mood: Mood, target: FactionId): number =>
   grievance(state, mood.me, target) + (mood.looksAhead && leaderOf(state) === target ? 5 : 0);
 
+/** Empty zones go to whoever asks first, so in the first turns everybody would rather plant a flag than write a speech. */
+export const FLAGS = { untilTurn: 3, score: 20 };
+
 const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
   const w = profile.priorities;
@@ -354,7 +358,7 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
     const owner = zone.controller;
     switch (action) {
       case 'claim':
-        return [(w.territorial * (18 + zoneValue(zone))) / 100
+        return [(w.territorial * (18 + zoneValue(zone))) / 100 + (state.turn <= FLAGS.untilTurn ? FLAGS.score : 0)
           + (profile.expansionTargets.includes(zone.id) ? 8 : 0) - mood.claims * 25 + prizeIn(state, me, zone.id)
           // One zone opens the way to the next.
           + (mood.looksAhead ? 0.25 * Math.max(0, ...neighborsOf(zone.id)
@@ -460,6 +464,26 @@ const frozenOut = (state: GameState, { me, profile }: Mood): boolean =>
   Object.values(state.zones).some(zone => isLockedFor(state, me, zone.id, 'winter')
     && (zone.controller === me ? zone.type === 'chokepoint' : zone.controller === null && profile.expansionTargets.includes(zone.id)));
 
+/** An armed icebreaker worth its fuel: what holding a channel open scores, and what building the ship for it adds. */
+const CHANNEL = { hold: 34, perValue: 0.4, build: 26, onTheWay: 0.7 } as const;
+
+const armedIn = (state: GameState, me: FactionId, zoneId: string): MilitaryUnitState | undefined =>
+  unitsAt(state, zoneId, me).find(u => u.type === 'icebreaker_combat');
+
+/** Frozen shut for this power's own icebreakers, now or in the coming winter, whether an armed one stands there or not. */
+const freezesOut = (state: GameState, me: FactionId, zoneId: string): boolean =>
+  (['winter', state.season] as const).some(season => breakersNeeded(state, zoneId, season) > icebreakersOf(state, me));
+
+/**
+ * Zones that a rival wants and its icebreakers cannot keep open: a toll of its own, or free ground it has had its eye on.
+ * The best first. One armed icebreaker on the spot opens each of them.
+ */
+export const frozenWishes = (state: GameState, me: FactionId): string[] =>
+  Object.values(state.zones)
+    .filter(z => (z.controller === me ? z.type === 'chokepoint' : z.controller === null && AI_PROFILES[me].expansionTargets.includes(z.id))
+      && freezesOut(state, me, z.id))
+    .sort((a, b) => zoneValue(b) - zoneValue(a) || a.id.localeCompare(b.id)).map(z => z.id);
+
 const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
   const w = profile.priorities;
@@ -561,12 +585,12 @@ const armsRace = (state: GameState, me: FactionId): number => {
   const force = (f: FactionId): number => unitsOf(state, f).reduce((sum, u) => sum + u.strength, 0);
   const [first, second] = MAJORS.map(f => ({ f, force: force(f) })).sort((a, b) => b.force - a.force);
   // The second strongest is the one that keeps the first from its goal, and the only one that can do it cheaply.
-  return first.f !== me && second.f === me && second.force < first.force * (endOf(first.f).militaryRivalShare + ARMS_RACE.above) ? ARMS_RACE.score : 0;
+  return first.f !== me && second.f === me && second.force < first.force * (needOf(state, first.f).militaryRivalShare + ARMS_RACE.above) ? ARMS_RACE.score : 0;
 };
 
 /** A treaty counts for both sides, so nobody walks up to a rival to hand it the last one for a Grand Alliance. */
 const crownsAnother = (state: GameState, target: FactionId): boolean =>
-  MAJORS.includes(target) && newTreaties(state, target) >= endOf(target).diplomaticTreaties - 1;
+  MAJORS.includes(target) && newTreaties(state, target) >= needOf(state, target).diplomaticTreaties - 1;
 
 /** The own zone where a new unit does most good: exposed first, then closest to a rival. */
 const bestBase = (state: GameState, mood: Mood): string | null => {
@@ -589,14 +613,23 @@ const buildIdeas = (state: GameState, mood: Mood): Idea[] => {
   const wanted = Math.ceil(profile.priorities.military / 12) + mood.grudges.length * 2 + (economicOutput > 200 ? 2 : 0);
   const gap = wanted - mine.length;
   const race = armsRace(state, me);
-  const possible = UNIT_TYPES.map(type => ({ type, check: checkBuild(state, me, type, base) })).filter(({ check }) => check.ok);
-  return possible.map(({ type, check }): Idea => {
+  const unopened = frozenWishes(state, me).filter(id => !armedIn(state, me, id));
+  // A ship already under way counts: one channel, one ship.
+  const lacksBreaker = unopened.length > 0
+    && !mine.some(u => u.type === 'icebreaker_combat' && !frozenWishes(state, me).includes(u.location));
+  const dockFor = (type: UnitType): string => (type !== 'icebreaker_combat' || !lacksBreaker ? base
+    : ownZones(state, me).filter(z => !blockadeAt(state, z.id))
+      .sort((a, b) => zoneDistance(a.id, unopened[0]) - zoneDistance(b.id, unopened[0]) || a.id.localeCompare(b.id))[0]?.id ?? base);
+  const possible = UNIT_TYPES.map(type => ({ type, base: dockFor(type) }))
+    .map(row => ({ ...row, check: checkBuild(state, me, row.type, row.base) })).filter(({ check }) => check.ok);
+  return possible.map(({ type, base, check }): Idea => {
+    const channel = type === 'icebreaker_combat' && lacksBreaker ? CHANNEL.build : 0;
     const spec = UNIT_SPECS[type];
     const liking = profile.arsenal.indexOf(type);
     const owned = mine.filter(u => u.type === type).length;
     const spare = economicOutput - (check.cost.eo ?? 0);
-    const score = gap <= 0 && race === 0 ? 0
-      : 12 + race + Math.max(0, Math.min(4, gap)) * 3
+    const score = gap <= 0 && race === 0 && channel === 0 ? 0
+      : 12 + race + channel + Math.max(0, Math.min(4, gap)) * 3
         + (liking >= 0 ? 8 - liking * 2 : -4)
         - owned * 3
         + (type === 'ground_forces' && owned === 0 ? 10 : 0)
@@ -728,8 +761,29 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
       order('patrol', [...there, ...wing].slice(0, 2), zoneId, prizeIn(state, me, zoneId) + 6 - unitsAt(state, zoneId, me).length * 2);
   });
 
+  // A channel stays open only as long as somebody armed is sitting in it.
+  const wishes = frozenWishes(state, me);
+  const sitting = (u: MilitaryUnitState): boolean => u.type === 'icebreaker_combat' && wishes.includes(u.location)
+    && armedIn(state, me, u.location)?.id === u.id;
+  const free = idle.filter(u => u.type === 'icebreaker_combat' && u.status !== 'damaged' && !sitting(u));
+  wishes.filter(id => !armedIn(state, me, id)).forEach(zoneId => {
+    const [ship] = [...free].sort((a, b) => zoneDistance(a.location, zoneId) - zoneDistance(b.location, zoneId) || a.id.localeCompare(b.id));
+    if (!ship) return;
+    const stop = [zoneId, ...Object.keys(state.zones).filter(id => zoneDistance(id, zoneId) < zoneDistance(ship.location, zoneId))]
+      .filter(id => id !== ship.location && checkMove(state, me, [ship.id], id).ok)
+      .sort((a, b) => zoneDistance(a, zoneId) - zoneDistance(b, zoneId) || a.localeCompare(b))[0];
+    if (!stop) return;
+    ideas.push({
+      key: 'move', score: (CHANNEL.hold + zoneValue(state.zones[zoneId]) * CHANNEL.perValue) * (stop === zoneId ? 1 : CHANNEL.onTheWay),
+      focus: 'territorial', zoneId: stop, detail: `${ship.id}:channel`, kind: 'expand',
+      words: stop === zoneId ? `send an Armed Icebreaker to hold a channel open in ${state.zones[zoneId].name}`
+        : `send an Armed Icebreaker to ${state.zones[stop].name}, on its way to ${state.zones[zoneId].name}`,
+      run: () => performMove(state, me, [ship.id], stop),
+    });
+  });
+
   // Reposition: be where a claim opens up, or next to a rival's zone.
-  idle.filter(u => unitSpec(u).mobility > 0 && u.status !== 'damaged').forEach(unit => {
+  idle.filter(u => unitSpec(u).mobility > 0 && u.status !== 'damaged' && !sitting(u)).forEach(unit => {
     const usefulness = (zoneId: string): number => {
       const zone = state.zones[zoneId];
       const claim = zone.controller === null && !unitsAt(state, zoneId, me).length
@@ -824,6 +878,8 @@ const VOTES = {
   spread: 6, crowded: 6,
   /** Pulling down whoever is first. */
   leader: 26,
+  /** Doors that stand open. */
+  restless: 8,
   /** Nobody starts without the means for the second order. */
   reserve: 30, unprepared: 10,
   /** Economy paid in place of influence hurts, and hurts most when there is little of it. */
@@ -857,7 +913,7 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
       key: 'campaign', kind: 'campaign', focus: 'diplomatic', zoneId: o.zoneId, target: o.against,
       score: (VOTES.base + zoneValue(zone) * VOTES.value) * drive + o.support * VOTES.momentum
         + (o.orders === 1 ? VOTES.lastStep : 0) + (wantsBack(state, me, o.zoneId) ? 6 : 0)
-        + (leaderOf(state) === o.against ? VOTES.leader : 0)
+        + (leaderOf(state) === o.against ? VOTES.leader : 0) + (isRestless(state, o.zoneId) ? VOTES.restless : 0)
         - (o.support === 0 ? others * VOTES.spread + (purse < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0)
         - pain(o.check.cost),
       words: `campaign for the support of ${zone.name}, held by ${nameFor(state, o.against)}`,
@@ -885,13 +941,14 @@ const ruleOf = (idea: Idea): string =>
 /** Everything it could do now, with its agendas weighed in. */
 const ideasFor = (state: GameState, mood: Mood): Idea[] => {
   mood.enemies = findEnemies(state, mood);
+  const lean = ambitionLeans(state, mood.me);
   return [
     ...zoneIdeas(state, mood), ...policyIdeas(state, mood), ...buildIdeas(state, mood),
     ...warIdeas(state, mood), ...unitIdeas(state, mood), ...projectIdeas(state, mood),
     ...campaignIdeas(state, mood),
   ]
     .filter(idea => idea.score > 0 && !banned(state, mood.me, ruleOf(idea)))
-    .map(idea => ({ ...idea, score: idea.score * agendaLean(state, mood.me, idea) }));
+    .map(idea => ({ ...idea, score: idea.score * agendaLean(state, mood.me, idea) * lean(idea) }));
 };
 
 const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target ?? '', idea.detail ?? ''].join('|');

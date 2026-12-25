@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { GameSession } from '../../game/session';
 import { dateOf, dateText, lastFinishedTurn } from './calendar';
-import { editionFor } from './edition';
+import { editionFor, press } from './edition';
+import { useLate } from './late';
 import { OUTLETS } from './outlets';
 import { useStill } from './useStill';
 import './NewsTicker.css';
@@ -54,7 +55,9 @@ const Line = ({ items }: { items: Item[] }) => (
 /** One quiet line of news. Everything in it is also in the log and on the front page, so screen readers skip it. */
 export const NewsTicker: React.FC<{ session: GameSession }> = ({ session }) => {
   const still = useStill();
-  const items = useMemo(() => tickerItems(session), [session]);
+  const words = useLate(press);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same turn reads better once the headlines have come
+  const items = useMemo(() => tickerItems(session), [session, words]);
   const [index, setIndex] = useState(0);
   const [held, setHeld] = useState(false);
 

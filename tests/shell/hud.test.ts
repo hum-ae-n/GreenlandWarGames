@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { adviceFor } from '../../src/app/advisorTips';
-import { onShowZone, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus } from '../../src/app/hud';
+import { endingNext, onShowZone, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus, winsWithEndTurn } from '../../src/app/hud';
 import { createSession } from '../../src/game/session';
 import { claimableZones } from '../../src/game/threats';
+import { finishLines } from '../../src/game/finishLine';
 import { trayGoals } from '../../src/game/goals';
 import { MAJOR_POWERS, goalProgress, leadingGoal, placeOf } from '../../src/game/victory';
 
@@ -29,6 +30,25 @@ describe('what the interface says about winning', () => {
     const { goal, percent } = victoryStatus(createSession('eu', 7));
     if (goal.type === 'points') expect(percent).toBeNull();
     else expect(percent).toBe(goal.waiting ? null : goal.progress);
+  });
+});
+
+describe('the Economy button', () => {
+  const deal = (name: string, turnsRemaining: number) => ({
+    id: name, type: 'shipping_rights', factions: ['usa', 'canada'], name, description: '', turnsRemaining, isActive: true, signedOnTurn: 1,
+    effects: { faction1Gains: {}, faction2Gains: {} },
+  }) as never;
+
+  it('names what ends with this turn or the next, and leaves out what has no end', () => {
+    const session = createSession('usa', 7);
+    session.economy.tradeDeals = [deal('For ever', -1), deal('Later', 5)];
+    expect(endingNext(session)).toBeNull();
+    session.economy.tradeDeals.push(deal('Shipping Rights with Canada', 2));
+    expect(panelStatus(session).economy).toBe('Ends next turn: Shipping Rights');
+    session.economy.tradeDeals[2].turnsRemaining = 1;
+    expect(panelStatus(session).economy).toBe('Ends this turn: Shipping Rights');
+    session.economy.tradeDeals.push(deal('Another', 2));
+    expect(panelStatus(session).economy).toBe('2 papers end by next turn');
   });
 });
 
@@ -68,5 +88,26 @@ describe('showing a zone from a dialog', () => {
     stop();
     showZone('north_pole');
     expect(shown).toEqual(['alaska']);
+  });
+});
+
+describe('the line under End turn', () => {
+  it('says nothing while nobody is about to win', () => {
+    expect(winsWithEndTurn(createSession('usa', 7))).toBeNull();
+  });
+
+  it('names the rival that wins when the turn is ended, and nobody with more than a turn to go', () => {
+    // A rival on the last turn of a claim: nearly every zone held, and the clock one short.
+    const at = (held: number) => {
+      const session = createSession('usa', 7);
+      const zones = Object.values(session.game.zones);
+      zones.filter(z => z.controller !== 'usa').forEach(z => { z.controller = 'eu'; });
+      session.game.turn = 14;
+      session.game.track!.streaks = { eu: { hegemonic: held } };
+      return session;
+    };
+    const needed = finishLines(at(1)).find(line => line.faction === 'eu')!.needed;
+    expect(winsWithEndTurn(at(needed - 1))).toBe('The EU wins when you do');
+    expect(winsWithEndTurn(at(needed - 2))).toBeNull();
   });
 });

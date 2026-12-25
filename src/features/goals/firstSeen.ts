@@ -1,6 +1,8 @@
-// Remembers on which turn a warning was first shown, so that it is told in full once and is one line after that.
+// What is new to the player among the goals, and where a press on one of them leads.
+// A warning is told in full on the first turn it was shown, and is one line after that.
+import { AMBITIONS } from '../../game/ambitions';
 import type { GameEvt } from '../../game/events';
-import type { TrayGoal } from '../../game/goals';
+import type { GoalTask, TrayGoal } from '../../game/goals';
 import type { GameState } from '../../types/game';
 
 let match = '';
@@ -29,3 +31,40 @@ export const isNewWarning = (game: GameState, { task, mark }: TrayGoal): boolean
   }
   return turns.get(mark) === game.turn;
 };
+
+/** The first turn on which the choice of an ambition is open: the goal that asks for it says that it is new. */
+export const isNewChoice = (turn: number, { span, place }: TrayGoal): boolean =>
+  span === 'match' && place === 'ambition' && turn === AMBITIONS.fromTurn;
+
+/** A panel or a section in which a goal is carried out. */
+export type GoalPlace = 'actions' | 'tech' | 'economy' | 'ambition';
+
+const PLACES: Partial<Record<GoalTask['kind'], GoalPlace>> = {
+  offer: 'actions', fund: 'actions', finish: 'actions', treaty: 'actions', treaties: 'actions', calm: 'actions', port: 'actions',
+  research: 'tech', learn: 'tech', deal: 'economy',
+};
+
+export type GoalTarget =
+  | { open: 'place'; place: GoalPlace }
+  | { open: 'race' }
+  | { open: 'zone'; zoneId: string };
+
+/**
+ * One press on a goal. Where it is carried out comes first, also for the goal of the match: "choose what you want to win by" opens
+ * the choice. The goal of the match without a place of its own shows the race. `places` is false where nothing can open a panel.
+ */
+export const targetOf = ({ span, task, place, zoneId }: TrayGoal, places = true): GoalTarget | null => {
+  const at = places ? place ?? PLACES[task.kind] : undefined;
+  if (at) return { open: 'place', place: at };
+  if (span === 'match') return { open: 'race' };
+  return zoneId ? { open: 'zone', zoneId } : null;
+};
+
+const HINTS: Record<GoalPlace, string> = {
+  actions: 'Open the place where you do it', tech: 'Open the place where you do it', economy: 'Open the place where you do it',
+  ambition: 'Choose your ambition',
+};
+
+/** The tooltip of a goal that can be pressed. */
+export const hintOf = (target: GoalTarget): string =>
+  (target.open === 'place' ? HINTS[target.place] : target.open === 'race' ? 'See the race' : 'Show it on the map');

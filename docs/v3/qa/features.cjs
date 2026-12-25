@@ -191,9 +191,11 @@ const phone = width < 768 || height < 500;
   await step('cancel a deal', async () => {
     const before = (await saved()).economy.tradeDeals.filter(d => d.isActive).length;
     await panel('Economy');
-    await page.locator('.eco-tab', { hasText: 'Deals' }).click();
-    await page.locator('.eco-btn', { hasText: /Cancel/ }).first().click();
-    await page.locator('.eco-btn-bad').click();
+    // A deal is cancelled on its card under Contracts, and asks once more.
+    await page.locator('.eco-tab', { hasText: 'Contracts' }).click();
+    const paper = page.locator('.ct-paper', { hasText: 'Deal with' }).filter({ has: page.locator('.ct-btn--hurts:enabled') }).first();
+    await paper.locator('.ct-btn--hurts').click();
+    await paper.locator('.ct-btn--sure', { hasText: 'Tear it up now' }).click();
     await closePanel();
     return (await saved()).economy.tradeDeals.filter(d => d.isActive).length === before - 1;
   });
@@ -209,7 +211,12 @@ const phone = width < 768 || height < 500;
   await step('research', async () => {
     await panel('Technology');
     await page.locator('.tech__card.is-open').first().click();
-    await page.getByRole('button', { name: 'Start research' }).click();
+    // Half of a pair asks twice, because it closes the other half for good.
+    const half = page.getByRole('button', { name: 'Choose this one' }).first();
+    if (await half.isVisible().catch(() => false)) {
+      await half.click();
+      await page.getByRole('button', { name: 'Yes, start this one' }).click();
+    } else await page.getByRole('button', { name: 'Start research' }).first().click();
     await shot('tech');
     await closePanel();
     return !!(await saved()).tech.currentResearch;

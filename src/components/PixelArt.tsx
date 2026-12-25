@@ -34,7 +34,7 @@ export const LEADER_NAMES: Record<LeaderId, string> = {
   merz: 'Friedrich Merz',
   carney: 'Mark Carney',
   nato_chief: 'NATO Secretary General',
-  eu_president: 'EU Commission President',
+  eu_president: 'Ursula von der Leyen',
   frederiksen: 'Mette Frederiksen',
   store: 'Jonas Gahr Støre',
   stubb: 'Alexander Stubb',

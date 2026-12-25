@@ -40,7 +40,7 @@ export class Walker {
       if (!moment) return null;
       const asks = moment.kind === 'crisis' ? session!.game.activeCrisis : moment.kind === 'nuclear' && session!.game.nuclearPrompt;
       if (asks) return moment;
-      if (moment.kind !== 'crisis' && moment.kind !== 'nuclear') if (moment.kind !== 'act' && moment.kind !== 'pact') this.see(moment.kind);
+      if (moment.kind !== 'crisis' && moment.kind !== 'nuclear') if (!['act', 'pact', 'countdown'].includes(moment.kind)) this.see(moment.kind);
       this.close();
     }
     throw new Error('The queue never ends.');

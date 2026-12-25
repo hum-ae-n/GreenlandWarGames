@@ -1,8 +1,11 @@
 import type { CSSProperties } from 'react';
 import { waitingFor } from '../app/hud';
+import { openPanel } from '../app/store';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
+import { Ambitions } from '../features/finish/Ambitions';
 import { VictoryRace } from '../features/goals';
+import { AMBITIONS, ambitionOf, mayChoose } from '../game/ambitions';
 import { dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
 import { RULES } from '../game/rules';
 import type { GoalProgress } from '../game/victory';
@@ -45,7 +48,7 @@ const streakText = (goal: GoalProgress): string | null => {
 /** Whether there is still time, or null when the lines around it say enough. */
 const chanceText = (goal: GoalProgress): string | null => {
   if (goal.type === 'points' || goal.met) return null;
-  if (!goal.reachable) return 'Out of reach in this match.';
+  if (!goal.reachable) return 'Out of reach in this match. It may still be promised in speeches.';
   return goal.bestTurn === null ? null : `Possible by turn ${goal.bestTurn} at the earliest.`;
 };
 
@@ -66,15 +69,33 @@ const Bar: React.FC<{ value: number; label: string }> = ({ value, label }) => (
 export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => {
   const { game } = session;
   const goals = goalProgress(session);
-  const lead = leadingGoal(goals).type;
+  const said = ambitionOf(game, game.playerFaction)?.id;
+  const lead = said ?? leadingGoal(goals).type;
 
   return (
     <section className="goals" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
+      {/* While the choice is open it is the first thing here: under the race it was below the first screen. */}
+      {mayChoose(session) && (
+        <button type="button" className="goals__choose" onClick={() => openPanel('ambition')}>
+          <Icon name="flag" size={24} />
+          <span>
+            <strong>Choose what you want to win by</strong>
+            One goal gets easier and pays you {AMBITIONS.steps.length} times on the way. No action point, no way back.
+          </span>
+          <Icon name="chevronRight" size={20} />
+        </button>
+      )}
       <h2 className="goals__title">The race</h2>
       <VictoryRace session={session} />
 
+      <h2 className="goals__title">Declared ambitions</h2>
+      {game.turn < AMBITIONS.fromTurn && (
+        <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
+      )}
+      <Ambitions session={session} />
+
       <h2 className="goals__title">Ways to win</h2>
-      <p className="goals__intro">Complete any one of these before a rival does. After turn {RULES.maxTurns} the most points win.</p>
+      <p className="goals__intro">Finish one before anybody else does. After turn {RULES.maxTurns} the most points win, and the rest call it a moral victory.</p>
 
       <ul className="goals__list">
         {goals.map(goal => {
@@ -90,6 +111,7 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
                 <h3>
                   {goal.name}
                   {goal.own && <span className="goals__own"><Icon name="flag" size={13} />Nearer for you</span>}
+                  {goal.type === said && <span className="goals__own"><Icon name="crown" size={13} />Your ambition</span>}
                 </h3>
                 <p>{goal.howToWin}</p>
                 {goal.own && <p className="goals__why">{goal.own}</p>}

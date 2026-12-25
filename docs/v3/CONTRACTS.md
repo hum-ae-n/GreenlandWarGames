@@ -1560,7 +1560,7 @@ export interface IceView {
   have: number;
   /** Locked for this power. */
   shut: boolean;
-  /** One short sentence for a button or a bar: "Frozen until summer. Needs 4 icebreakers, you have 3." Empty when open. */
+  /** One short sentence for a button or a bar: "Frozen until summer. Needs 4 icebreakers, you have 3." Since round 7 it begins with "Ice, but your ..." where you get through. Empty when open. */
   text: string;
 }
 export const iceView: (state: GameState, faction: FactionId, zoneId: string) => IceView;
@@ -1793,3 +1793,33 @@ export const finishLinesOf: (session: GameSession) => FinishLine[];
 **The three modifiers.** `treatyWorth(state, usual)`, `sanctionShame(state, usual)`, `sanctionEnds(state, usual?)` and `seasonOfShipping(state)` in `modifiers.ts` have to be called where the points of a treaty, the price and length of a sanction and the income from shipping are worked out.
 
 **Undo.** An order that brought a rival great power's zone into view cannot be taken back. Sight of neutral ships or of a smaller power's garrison does not count: nearly every claim shows some, and then undo would hardly ever work.
+
+### As built (round 7)
+
+Everything above holds, with these changes and additions.
+
+**Early victories.** `RULES.end.fromTurn` (12) is the first turn whose end counts, for all six goals. It replaces the numbers that three of them had. Before it `GoalProgress.met` is false, the note reads "Counts from turn 12", and `progress` still shows how near a goal is. What a power needs in this match, a declared ambition included, comes from `needOf(state, faction)`; `endOf(faction)` is only for a reader without a match.
+
+**Ambitions.** `ambitionChoices` returns at most three goals, and none when nothing can be reached any more. `mayChoose(session)` says whether the player is still to choose. `ambitionLeans(state, me)` answers for many ideas at once. On Observer rivals do not declare (`Planning.declares`).
+
+**Finish lines.** Drawing code calls `finishLinesOf`, rules call `finishLines`. `FinishHelp.takes` is set when one order of the kind is not enough. `winsWithEndTurn(session)` in `app/hud.ts` is the line under End turn.
+
+**Difficulty.** `apAllowance` includes `extraActionOf(state, faction)`, the fourth action of a rival on Commander.
+
+**Treaties.** `treatyTerms(state, name)` is the sentence before signing. All points of a treaty go through `treatyWorth`, all prices of a sanction through `sanctionShame`, and every new sanction through `sanctionEnds`. `closedSeasonLine(state)` in `ice.ts` is the reason a toll is refused while Forty days has closed shipping.
+
+**Words that come late.** `late(fetch)` in `features/news/late.ts` holds a file that the first turn does not need: `press` (headlines, `news/edition.ts`), `jokes` (`gags/index.ts`) and `lateWords` (leaders, late advice, who comments on what, names of crises, `app/leaderLines.ts`). `loadLateLines()` fetches all three with the first finished turn. A component that shows such words calls `useLate(file)` and is drawn again when they arrive. New headlines and leader lines belong in these files. Texts from which the rules build events (`drama.ts`, `stories.ts`, `offerTemplates.ts`) stay in the first load, because a match must not depend on the network.
+
+**First load.** `preloadDialogs` fetches the briefing and the slip, `preloadAnswers` the crisis window and the front page with the first order or finished turn, `preloadCards` the cards of acts and countdowns.
+
+**Leaders.** `OPENINGS`, `TALK` and `STANCE` are in `game/leaders.ts`, `LAST_CALLS` and `LATE_ADVICE` in `leaders/lateLines.ts`. `lastWordsOf(leader, cause, endType)` in `lastWords.ts` picks the last word of a match. `Technology.flavor` is gone; `ASIDES` in `TechPanel.tsx` has the jokes.
+
+**Map.** `LivingMapProps.frontRunner` makes the realm of a rival on the clock glow. The film effect `realm` darkens everything else for an ambition or a countdown. Places inside a zone come from `labelLayout.ts` and `zonePlan.ts`.
+
+**Pages.** A card counts as one of the `MAX_PAGES`. After a card, the briefing and a crisis, the slip tells what the answer brought.
+
+**Orders.** `useOrder(dispatch, turn)`: the answer to an order is shown only in the turn in which it was given.
+
+**Goals.** `features/goals/firstSeen.ts` says when a goal is new and what a press on it opens.
+
+**Browser scripts.** `round7-play.cjs` plays a whole match with an ambition, sessions, a treaty and one undo. `round7-fit.cjs` measures the left column and the briefing. `.cd` is the card of the countdown.

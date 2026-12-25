@@ -6,9 +6,11 @@ import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { knownLog } from '../src/features/feedback/knownLog';
+import { ambitionOf } from '../src/game/ambitions';
 import type { DifficultyId } from '../src/game/difficulty';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES } from '../src/game/difficulty';
 import type { EndType, GameEvt } from '../src/game/events';
+import { breakersNeeded, icebreakersOf } from '../src/game/ice';
 import type { Intent } from '../src/game/rivalMind';
 import { RULES } from '../src/game/rules';
 import { MAJOR_POWERS } from '../src/game/victory';
@@ -89,6 +91,31 @@ interface Tally {
   /** Economy the player paid in place of influence, for answers and for campaigns. */
   boughtAnswers: number;
   boughtCampaigns: number;
+  /** Ambitions declared by the player and by its rivals. */
+  ambitions: { player: number; rivals: number };
+  /** Early wins by "type said" when the winner had declared that goal, and "type unsaid" when it had not. */
+  earlyWins: Record<string, number>;
+  /** The turn of every early win, by the power that won. */
+  winTurns: Partial<Record<FactionId, number[]>>;
+  /** Emergency sessions called by the player and by rivals. */
+  sessions: { player: number; rivals: number };
+  /** Treaties of anybody, signed and renewed, and those of the player that ran out. */
+  treaties: { signed: number; renewed: number; expired: number };
+  /** Trade deals that rivals put on the player's desk, those of them that were signed, and those between rivals. */
+  rivalOffers: number;
+  offersSigned: number;
+  rivalDeals: number;
+  /** Sanctions that rivals impose, on anybody. */
+  rivalSanctions: number;
+  /** The player's lead over the best rival when turn 3 begins, one number a match. */
+  earlyLeads: number[];
+  /** Matches in which the player began one of the turns 3 to 5 with fewer than five zones. */
+  fellBelowFive: number;
+  /** Zones that grew restless, and votes won in one. */
+  unrest: number;
+  unrestVotes: number;
+  /** Turns, summed over rivals and zones, in which only an armed icebreaker kept a frozen zone open for a rival. */
+  channels: number;
   /** Keyed by "rival agenda". */
   agendas: Record<string, AgendaTally>;
   problems: Record<string, number>;
@@ -100,6 +127,14 @@ const bump = <K extends string>(map: Partial<Record<K, number>>, key: K, by = 1)
 
 /** Ids of the orders that belong to one power, see signatures.ts. */
 const OWN_ORDERS = ['carrier_group', 'ice_convoy', 'silk_loan', 'green_standard'];
+
+/** Ways to win before the last turn. A government that falls hands the match to somebody, but nobody has won it early. */
+const WINS: EndType[] = ['hegemonic', 'economic', 'diplomatic', 'military', 'scientific', 'nobel_peace'];
+
+/** How the title of a trade deal that a rival proposes ends, see rivalDiplomacy.ts. */
+const DEAL_OFFER = 'offers you a trade deal';
+/** What the report of such a deal says, and no other. */
+const RIVAL_PAYS = ' pays the influence.';
 
 const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'defcon1';
 
@@ -138,6 +173,8 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     margin: 0, capped: 0, intents: 0, kept: 0, reactions: 0, rivalTurns: 0, unseenTurns: 0, projects: {}, flashpoints: {}, agendas: {},
     campaigns: 0, ownCampaigns: 0, votes: {}, votesLost: 0, rushedVotes: 0, lateTurns: 0, stillTurns: 0,
     standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0, boughtAnswers: 0, boughtCampaigns: 0,
+    ambitions: { player: 0, rivals: 0 }, earlyWins: {}, winTurns: {}, sessions: { player: 0, rivals: 0 }, treaties: { signed: 0, renewed: 0, expired: 0 },
+    rivalOffers: 0, offersSigned: 0, rivalDeals: 0, rivalSanctions: 0, earlyLeads: [], fellBelowFive: 0, unrest: 0, unrestVotes: 0, channels: 0,
     problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
@@ -148,6 +185,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
   for (let seed = 1; seed <= matches; seed++) {
     let early = false;
     let alarm = 0;
+    let small = false;
     let run: MatchRun;
     const shown: { turn: number; by: FactionId; intent: Intent }[] = [];
     try {
@@ -161,6 +199,10 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
           if (alarm > 0) t.alarmTurns++;
           t.longestAlarm = Math.max(t.longestAlarm, alarm);
           const res = game.factions[faction].resources;
+          if (game.turn === 3) t.earlyLeads.push(game.factions[faction].victoryPoints - Math.max(...rivals.map(f => game.factions[f].victoryPoints)));
+          if (game.turn >= 3 && game.turn <= 5 && Object.values(game.zones).filter(z => z.controller === faction).length < 5) small = true;
+          t.channels += rivals.reduce((sum, f) => sum + new Set(game.militaryUnits.filter(u => u.owner === f && u.type === 'icebreaker_combat'
+            && u.status !== 'destroyed' && breakersNeeded(game, u.location) > icebreakersOf(game, f)).map(u => u.location)).size, 0);
           if (res.economicOutput >= RULES.economyCap || res.influencePoints >= RULES.influenceCap) t.capped++;
           rivals.forEach(by => {
             const intent = game.rivalMinds?.[by]?.intent;
@@ -193,26 +235,50 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     t.turns += turn;
     t.margin += factions[faction].victoryPoints - Math.max(...rivals.map(f => factions[f].victoryPoints));
     if (early) t.earlyAlarms++;
+    if (small) t.fellBelowFive++;
+    if (outcome.winner && WINS.includes(outcome.type)) {
+      (t.winTurns[outcome.winner] ??= []).push(turn);
+      bump(t.earlyWins, `${outcome.type} ${ambitionOf(run.session.game, outcome.winner)?.id === outcome.type ? 'said' : 'unsaid'}`);
+    }
     if (run.events.some(e => e.kind === 'nuclear' && isAlarm(e.data.to))) t.everDefcon2++;
     t.battles += run.events.filter(e => e.kind === 'battle').length;
     t.captures += run.events.filter(e => e.kind === 'capture').length;
     const warned = new Set<string>();
     const begun = new Map<string, number>();
+    const restless = new Set<string>();
+    const by = (e: GameEvt): 'player' | 'rivals' => (e.actor === faction ? 'player' : 'rivals');
     run.events.forEach(e => {
       if (e.kind === 'threat') {
         t.warnings++;
         warned.add(`${e.turn + 1}:${e.data.by}:${e.data.zoneId}`);
       } else if (e.kind === 'opportunity') {
         if (e.data.status === 'offered') t.offers++;
+        if (e.data.status === 'offered' && e.title.endsWith(DEAL_OFFER)) t.rivalOffers++;
         if (e.data.status === 'taken') t.taken++;
       } else if (e.kind === 'world') {
+        if (e.data.eventId === 'ambition_declared') t.ambitions[by(e)]++;
+        else if (e.data.eventId === 'emergency_session') t.sessions[by(e)]++;
         if (e.data.eventId === 'attack_called_off') t.averted++;
         else if (e.data.eventId !== 'nuclear_cost') t.events++;
       } else if (e.kind === 'policy' && OWN_ORDERS.includes(e.data.actionId)) {
         bump(t.ownOrders, e.actor as FactionId);
+      } else if (e.kind === 'policy' && e.data.accepted && ['propose_treaty', 'renew_treaty'].includes(e.data.actionId)) {
+        t.treaties[e.data.actionId === 'renew_treaty' ? 'renewed' : 'signed']++;
+      } else if (e.kind === 'deal' && e.data.status === 'signed' && (e.actor !== faction || e.text.includes(RIVAL_PAYS))) {
+        // The player is the one who signs, also when the rival has asked and pays.
+        if (e.actor === faction) t.offersSigned++;
+        else t.rivalDeals++;
+      } else if (e.kind === 'sanction' && e.data.status === 'imposed' && e.actor !== faction) {
+        t.rivalSanctions++;
+      } else if (e.kind === 'deal' && e.data.status === 'expired' && e.title.endsWith('has ended')) {
+        t.treaties.expired++;
       } else if (e.kind === 'zone_action' && e.data.actionId === 'invest' && e.actor === faction) {
         t.ventures++;
       } else if (e.kind === 'support') {
+        if (e.data.by === e.data.against && e.zoneId) {
+          t.unrest++;
+          restless.add(e.zoneId);
+        }
         if (e.data.status === 'answered' && e.actor === faction) t.answers++;
         const key = `${e.data.by}:${e.zoneId}`;
         if (e.data.status === 'started') {
@@ -221,6 +287,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
           begun.set(key, e.turn);
         } else if (e.data.status === 'won') {
           bump(t.votes, e.data.by);
+          if (restless.has(e.zoneId ?? '')) t.unrestVotes++;
           if (e.data.against === faction) {
             t.votesLost++;
             // A rival begins while a turn resolves. The turns after that, this one included, were there to answer in.
@@ -327,6 +394,23 @@ const roundRow = (t: Tally): (string | number)[] => [
   Math.round(t.boughtAnswers / matches), Math.round(t.boughtCampaigns / matches),
 ];
 
+const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+
+const planRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, median(t.earlyLeads), percent(t.fellBelowFive), `${each(t.ambitions.player)} / ${each(t.ambitions.rivals)}`,
+  Object.entries(t.earlyWins).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${percent(n)}`).join(', ') || 'none',
+  `${each(t.sessions.player)} / ${each(t.sessions.rivals)}`, `${each(t.treaties.signed)} / ${each(t.treaties.renewed)} / ${each(t.treaties.expired)}`,
+  `${each(t.rivalOffers)} / ${each(t.offersSigned)} / ${each(t.rivalDeals)}`, each(t.rivalSanctions), each(t.unrest), each(t.unrestVotes), each(t.channels),
+];
+
+/** Early wins of each power: how many, the earliest turn and the median turn. */
+const turnRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, ...MAJOR_POWERS.map(f => {
+    const turns = t.winTurns[f] ?? [];
+    return turns.length === 0 ? '-' : `${percent(turns.length)}, from T${Math.min(...turns)}, median T${median(turns)}`;
+  }),
+];
+
 /** Adds up what each rival did under each agenda, over every kind of player. */
 const agendaRows = (tallies: Tally[]): (string | number)[][] => {
   const all: Record<string, AgendaTally> = {};
@@ -386,6 +470,12 @@ const main = async (): Promise<void> => {
   console.log('Standoffs, own orders and ventures, per match.\n');
   table(['Faction', 'Player', 'Not decided on points', 'Standoffs', 'Longest, in turns', 'Turns at DEFCON 2 or worse', 'Own orders given', 'Joint ventures of the player',
     'Answers of the player', 'Economy paid for answers', 'Economy paid for campaigns'], tallies.map(roundRow));
+  console.log('The opening, ambitions, treaties and unrest, per match. "Said" is an early win by the goal its winner had declared.\n');
+  table(['Faction', 'Player', 'Median lead on T3', 'Below five zones on T3-5', 'Ambitions, player / rivals', 'Early wins, anybody', 'Sessions called, player / rivals',
+    'Treaties signed / renewed / run out for the player', 'Deals offered to the player / signed / between rivals', 'Sanctions by rivals', 'Zones that grew restless', 'Votes won there',
+    'Frozen zones held open by an armed icebreaker of a rival, in turns'], tallies.map(planRow));
+  console.log('Early wins by winner: share of matches, the earliest turn and the median turn.\n');
+  table(['Faction', 'Player', ...MAJOR_POWERS], tallies.map(turnRow));
   console.log('What a rival does in one turn, by hidden agenda.\n');
   table(['Rival, agenda', 'Turns', ...DEED_NAMES], agendaRows(tallies));
 

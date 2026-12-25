@@ -8,7 +8,7 @@ import type { NewMatch } from '../title/types';
 import { POWERS } from './names';
 
 /** Raise this when a change to the rules or the catalogue should give every date a new match. */
-export const DAILY_VERSION = 2;
+export const DAILY_VERSION = 3;
 
 export interface DailySpec {
   date: string;

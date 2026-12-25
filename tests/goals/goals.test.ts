@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCommand } from '../../src/game/commands';
+import { finishLines, finishLinesOf } from '../../src/game/finishLine';
 import { openFlashpoints } from '../../src/game/flashpoints';
-import { raceSummary, trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
+import { catchable, raceSummary, trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
 import type { TrayGoal } from '../../src/game/goals';
 import { grandProjectCost, grandProjectViews, stepGrandProjects } from '../../src/game/grandProjects';
 import { openOpportunities } from '../../src/game/opportunities';
 import { emit } from '../../src/game/events';
-import { RULES } from '../../src/game/rules';
+import { trackOf } from '../../src/game/history';
+import { RULES, ambitionOf } from '../../src/game/rules';
 import type { GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { campaignOptions, checkAnswer } from '../../src/game/support';
@@ -14,11 +16,12 @@ import { claimableZones } from '../../src/game/threats';
 import { calculateVictoryPoints } from '../../src/game/state';
 import { MAJOR_POWERS, finalTable, forceStrength, goalProgress, leadingGoal, standings } from '../../src/game/victory';
 import { checkZoneAction } from '../../src/game/zoneActions';
+import { at, meet } from '../ambitions/helpers';
 import { playMatch } from '../engine/bots';
 import type { BotName } from '../engine/bots';
 
 // Whole matches are played here, which is slow on a busy machine.
-vi.setConfig({ testTimeout: 240_000 });
+vi.setConfig({ testTimeout: 600_000, hookTimeout: 60_000 });
 
 const SEEDS = Array.from({ length: 42 }, (_, i) => i + 1);
 const BOTS: BotName[] = ['passive', 'claimer', 'competent'];
@@ -50,6 +53,37 @@ const canStart = (s: GameSession, { task, need, have, dueTurn }: TrayGoal): bool
   }
 };
 
+describe('the finish lines that screens share', () => {
+  it('are worked out once for a session, and again for the one an order returns', () => {
+    const s = at(10);
+    meet(s, 'eu', 'economic');
+    updateGoals(s);
+    trackOf(s.game).streaks.eu = { economic: 1 };
+    s.game.factions.usa.resources.influencePoints = 100;
+    const before = finishLinesOf(s);
+    expect(before.length).toBeGreaterThan(0);
+    expect(finishLinesOf(s)).toBe(before);
+    const { session, ok } = runCommand(s, { type: 'call_session', target: 'eu' });
+    expect(ok).toBe(true);
+    const after = finishLinesOf(session);
+    expect(after).not.toBe(before);
+    expect(after).toEqual(finishLines(session));
+    expect(after).not.toEqual(before);
+  });
+
+  it('are what finishLines says, all through a match', () => {
+    MAJOR_POWERS.forEach((faction, i) => {
+      playMatch(faction, 7 + i, 'competent', {
+        // The bots play on the session they are given, so each turn is looked at as the store would publish it: as a new object.
+        onTurn: session => {
+          const published = copy(session);
+          expect(finishLinesOf(published)).toEqual(finishLines(session));
+        },
+      });
+    });
+  });
+});
+
 describe.each(MAJOR_POWERS)('the goal tray as %s', faction => {
   it('always holds three true goals, and pays each once', async () => {
     let turns = 0;
@@ -77,7 +111,13 @@ describe.each(MAJOR_POWERS)('the goal tray as %s', faction => {
             expect(gone, where).not.toContain(goal.id);
           }
           expect(now.dueTurn, where).toBe(game.turn);
-          expect(match.task).toEqual({ kind: 'match', goal: leadingGoal(goalProgress(session)).type });
+          // Whatever it is: it can still be reached, or it says that the match is lost on points.
+          const aim = goalProgress(session).find(g => match.task.kind === 'match' && g.type === match.task.goal)!;
+          expect(aim.reachable, where).toBe(true);
+          const said = ambitionOf(game, faction);
+          if (match.place === 'ambition') expect(said, where).toBeUndefined();
+          else if (/^Overtake/.test(match.title)) expect(match.need - 1 - match.have, where).toBeLessThanOrEqual(catchable(game));
+          else if (!said && !/^(Points are as good as lost|You are)/.test(match.text) && !aim.met) expect(aim.type).toBe(leadingGoal(goalProgress(session)).type);
           goals.forEach(g => {
             expect(`${g.title} ${g.text}`, where).not.toMatch(/undefined|NaN|null|\.\.|\{/);
             expect(g.title.length, g.title).toBeLessThanOrEqual(64);

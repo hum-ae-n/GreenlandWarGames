@@ -47,7 +47,7 @@ const compact = width < 768 || height < 500;
   const filmed = async label => {
     // The question whether to end the turn may still be fading out.
     await page.locator('.playback').waitFor({ timeout: 4000 }).catch(() => undefined);
-    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending, .act-card, .act-pact').count()); i++) {
+    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending, .act-card, .act-pact, .cd').count()); i++) {
       if (/vote/i.test(await page.locator('.playback').innerText({ timeout: 500 }).catch(() => ''))) await shot(`${label}-${i}`);
       await page.waitForTimeout(500);
     }
@@ -170,7 +170,7 @@ const compact = width < 768 || height < 500;
     const first = await turnOf(page);
     for (let i = 0; i < 3 && !(await page.locator('.ending').count()); i++) {
       await pressEndTurn(page);
-      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending, .act-card, .act-pact').count()); k++) {
+      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending, .act-card, .act-pact, .cd').count()); k++) {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(250);
       }

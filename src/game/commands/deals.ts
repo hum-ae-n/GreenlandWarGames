@@ -1,7 +1,9 @@
 import type { FactionId, GameState } from '../../types/game';
+import { isDealBetween, runningDeals } from '../economics';
 import type { EconomicState, Sanction, SanctionType, TradeDeal, TradeDealType } from '../economics';
 import { emit } from '../events';
-import { banned, signingShift } from '../modifiers';
+import { banned, sanctionEnds, sanctionShame, signingShift } from '../modifiers';
+import { openOffers, withdrawOffer } from '../opportunities';
 import { BROKEN_WORD } from '../reputation';
 import type { OddsPart } from '../reputation';
 import { chance, nextId } from '../rng';
@@ -10,7 +12,10 @@ import type { ActionCost } from '../rules';
 import type { CommandPreview } from '../session';
 import { updateTension } from '../state';
 import { techBonuses } from '../technology';
-import { calculateDealEffects, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES } from './economyData';
+import { nextLine } from '../treaties';
+import {
+  calculateDealEffects, DEAL_WORDS, LIFTED_WORDS, SANCTION_TEMPLATES, SANCTION_WORDS, TRADE_DEAL_TEMPLATES,
+} from './economyData';
 import { affordable, describeTension, isHostile, refuse, relationOf, sentence, shortName } from './effects';
 
 /** Trade deals and sanctions as contracts: priced, limited and with consequences. */
@@ -20,6 +25,9 @@ export const SANCTION_TYPES = Object.keys(SANCTION_TEMPLATES) as SanctionType[];
 
 export const LIFT_TENSION = -15;
 
+/** A deal can be renewed in this many last turns: the same price, the same odds, and the new term is added to the old one. */
+export const DEAL_WINDOW = 2;
+
 /** Tension added when a deal is cancelled. */
 export const cancelTension = (deal: TradeDeal): number => (deal.type === 'military_access' ? 25 : 15);
 
@@ -27,16 +35,19 @@ export const cancelTension = (deal: TradeDeal): number => (deal.type === 'milita
 export const TRADERS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'denmark', 'norway'];
 
 const dealCost = (type: TradeDealType): ActionCost => ({ ap: RULES.dealAp, ip: TRADE_DEAL_TEMPLATES[type].baseCost });
-const sanctionCost = (type: SanctionType): ActionCost =>
-  ({ ap: RULES.sanctionAp, legitimacy: SANCTION_TEMPLATES[type].legitimacyCost });
+const sanctionCost = (state: GameState, type: SanctionType): ActionCost =>
+  ({ ap: RULES.sanctionAp, legitimacy: sanctionShame(state, SANCTION_TEMPLATES[type].legitimacyCost) });
 
 const dealKey = (actor: FactionId, type: TradeDealType, partner: FactionId): string =>
   onceKey(actor, `deal_${type}`, partner);
 const sanctionKey = (actor: FactionId, type: SanctionType, target: FactionId): string =>
   onceKey(actor, `sanction_${type}`, target);
 
-const isBetween = (deal: TradeDeal, a: FactionId, b: FactionId): boolean =>
-  deal.factions.includes(a) && deal.factions.includes(b);
+const runningDeal = (state: GameState, economy: EconomicState, type: TradeDealType, a: FactionId, b: FactionId): TradeDeal | undefined =>
+  runningDeals(state, economy, a).find(d => d.type === type && isDealBetween(d, a, b));
+
+/** True in the last turns of a deal that has an end. */
+export const canExtend = (deal: TradeDeal): boolean => deal.turnsRemaining > 0 && deal.turnsRemaining <= DEAL_WINDOW;
 
 /** Chance that the partner signs, and what holds it back. */
 export const dealOdds = (
@@ -73,8 +84,9 @@ export const checkDeal = (
   const relation = relationOf(state, actor, partner);
   if (partner === actor || !relation || !TRADERS.includes(partner)) return refuse(cost, 'They do not sign trade deals.');
   const name = shortName(state, partner);
-  if (economy.tradeDeals.some(d => d.isActive && d.type === type && isBetween(d, actor, partner)))
-    return refuse(cost, `You already have this deal with ${name}.`);
+  const running = runningDeal(state, economy, type, actor, partner);
+  if (running && !canExtend(running)) return refuse(cost, `You already have this deal with ${name}.${
+    running.turnsRemaining > 0 ? ` It can be renewed in its last ${DEAL_WINDOW} turns.` : ''}`);
   if (economy.activeSanctions.some(s =>
     (s.targetFaction === partner && s.imposedBy.includes(actor)) ||
     (s.targetFaction === actor && s.imposedBy.includes(partner))))
@@ -88,6 +100,34 @@ export const checkDeal = (
     return refuse(cost, `Needs ${template.legitimacyRequired} legitimacy, you have ${Math.floor(legitimacy)}.`);
   if (wasUsed(state, dealKey(actor, type, partner))) return refuse(cost, `${name} will not discuss this again this turn.`);
   return affordable(state, actor, cost);
+};
+
+/** A new contract, not yet in the books. */
+export const draftDeal = (state: GameState, type: TradeDealType, from: FactionId, to: FactionId, reader: FactionId = from): TradeDeal => {
+  const template = TRADE_DEAL_TEMPLATES[type];
+  return {
+    id: nextId(state, 'deal'),
+    type,
+    factions: [from, to],
+    name: `${template.name} with ${shortName(state, reader === from ? to : from)}`,
+    description: template.description,
+    turnsRemaining: template.defaultDuration,
+    effects: calculateDealEffects(type, from),
+    isActive: true,
+    signedOnTurn: state.turn,
+  };
+};
+
+/** Takes deals that a rival has offered off the player's desk, and gives the rival its influence back. */
+const dropOffers = (state: GameState, a: FactionId, b: FactionId, type?: TradeDealType): void => {
+  const rival = a === state.playerFaction ? b : b === state.playerFaction ? a : null;
+  if (!rival) return;
+  openOffers(state).filter(o => o.kind === 'deal' && o.partner === rival).forEach(offer => {
+    const answer = offer.options.flatMap(o => o.effects).find(e => e.kind === 'no_contract');
+    if (answer?.kind !== 'no_contract' || (type && answer.type !== type)) return;
+    withdrawOffer(state, offer);
+    state.factions[rival].resources.influencePoints += answer.refund;
+  });
 };
 
 export const performDeal = (
@@ -112,22 +152,17 @@ export const performDeal = (
   }
 
   pay(state, actor, cost);
-  const deal: TradeDeal = {
-    id: nextId(state, 'deal'),
-    type,
-    factions: [actor, partner],
-    name: `${template.name} with ${shortName(state, partner)}`,
-    description: template.description,
-    turnsRemaining: template.defaultDuration,
-    effects: calculateDealEffects(type, actor),
-    isActive: true,
-    signedOnTurn: state.turn,
-  };
-  economy.tradeDeals.push(deal);
+  dropOffers(state, actor, partner, type);
+  const running = runningDeal(state, economy, type, actor, partner);
+  if (running) running.turnsRemaining += template.defaultDuration;
+  const deal = running ?? draftDeal(state, type, actor, partner);
+  if (!running) economy.tradeDeals.push(deal);
+  const words = DEAL_WORDS[type];
   emit(state, {
     ...base,
-    title: `${shortName(state, actor)} and ${shortName(state, partner)} sign the ${template.name}`,
-    text: `-${cost.ip} influence. ${deal.turnsRemaining > 0 ? `Runs for ${deal.turnsRemaining} turns.` : 'Runs until cancelled.'}`,
+    title: `${shortName(state, actor)} and ${shortName(state, partner)} ${running ? 'renew' : 'sign'} the ${template.name}`,
+    text: `-${cost.ip} influence. ${deal.turnsRemaining > 0 ? `Runs for ${deal.turnsRemaining} turns.` : 'Runs until cancelled.'}${
+      involvesPlayer ? ` ${running ? nextLine(state, `renewed ${type}`, words.renewed) : nextLine(state, `signed ${type}`, words.signed)}` : ''}`,
     data: { dealId: deal.id, dealName: deal.name, status: 'signed' },
   });
 };
@@ -159,7 +194,7 @@ export const checkSanction = (
   state: GameState, economy: EconomicState, actor: FactionId, type: SanctionType, target: FactionId,
 ): CommandPreview => {
   if (!SANCTION_TEMPLATES[type]) return refuse({ ap: 0 }, 'Unknown sanction.');
-  const cost = sanctionCost(type);
+  const cost = sanctionCost(state, type);
   const relation = relationOf(state, actor, target);
   if (target === actor || !relation || !TRADERS.includes(target)) return refuse(cost, 'There is no trade to restrict.');
   const name = shortName(state, target);
@@ -174,12 +209,16 @@ export const checkSanction = (
 
 export const performSanction = (
   state: GameState, economy: EconomicState, actor: FactionId, type: SanctionType, target: FactionId,
+  /** A rival says why, and for how long. The rules of the match may cut it shorter. */
+  grounds?: { reason: string; untilTurn: number },
 ): void => {
   const template = SANCTION_TEMPLATES[type];
-  const cost = sanctionCost(type);
+  const cost = sanctionCost(state, type);
   const standing = state.factions[target].resources.legitimacy;
   pay(state, actor, cost);
   markUsed(state, sanctionKey(actor, type, target));
+  const untilTurn = sanctionEnds(state, grounds?.untilTurn);
+  const until = untilTurn === undefined ? '' : untilTurn >= RULES.maxTurns ? 'the match' : `turn ${untilTurn}`;
   const sanction: Sanction = {
     id: nextId(state, 'sanction'),
     type,
@@ -190,17 +229,26 @@ export const performSanction = (
     turnsActive: 0,
     effects: { ...template.effects, tradeBanned: [actor] },
     worldReaction: standing < 40 ? 'supported' : standing < 60 ? 'controversial' : 'opposed',
+    ...(grounds ? { reason: grounds.reason } : {}),
+    ...(untilTurn === undefined ? {} : { untilTurn }),
   };
+  dropOffers(state, actor, target);
   economy.activeSanctions.push(sanction);
   updateTension(state, actor, target, template.tensionIncrease);
   emit(state, {
     kind: 'sanction', actor, target, importance: 2,
     title: `${shortName(state, actor)} imposes ${template.name.toLowerCase()} on ${shortName(state, target)}`,
-    text: sentence(
-      `-${cost.legitimacy} legitimacy`,
-      describeTension(state, actor, target, template.tensionIncrease),
-      `the world reaction is ${sanction.worldReaction}`,
-    ),
+    text: [
+      ...(grounds ? [
+        `${grounds.reason} ${shortName(state, target)} loses ${template.effects.economicPenalty}% of its economy a turn until the end of ${until}.`,
+        sentence(describeTension(state, actor, target, template.tensionIncrease)),
+      ] : [sentence(
+        cost.legitimacy ? `-${cost.legitimacy} legitimacy` : '0 legitimacy lost, it being waiver season',
+        describeTension(state, actor, target, template.tensionIncrease),
+        `the world reaction is ${sanction.worldReaction}`,
+      ), ...(until ? [`It runs out after ${until}. The waiver has a calendar.`] : [])]),
+      ...([actor, target].includes(state.playerFaction) ? [nextLine(state, `sanction ${type}`, SANCTION_WORDS[type])] : []),
+    ].join(' '),
     data: { sanctionId: sanction.id, sanctionName: sanction.name, status: 'imposed' },
   });
 };
@@ -228,7 +276,8 @@ export const performLiftSanction = (
   emit(state, {
     kind: 'sanction', actor, target: sanction.targetFaction, importance: 2,
     title: `${shortName(state, actor)} lifts the ${sanction.name}`,
-    text: sentence(describeTension(state, actor, sanction.targetFaction, LIFT_TENSION)),
+    text: `${sentence(describeTension(state, actor, sanction.targetFaction, LIFT_TENSION))}${
+      [actor, sanction.targetFaction].includes(state.playerFaction) ? ` ${nextLine(state, 'lifted', LIFTED_WORDS)}` : ''}`,
     data: { sanctionId, sanctionName: sanction.name, status: 'lifted' },
   });
 };

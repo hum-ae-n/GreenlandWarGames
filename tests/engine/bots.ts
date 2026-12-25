@@ -1,7 +1,11 @@
 // Scripted players for the simulation and the engine tests. They only use runCommand, like a person would.
 import type { FactionId } from '../../src/types/game';
+import { stageIsFree } from '../../src/game/acts';
+import { treatiesOf } from '../../src/game/treaties';
 import { runCommand, previewCommand } from '../../src/game/commands';
+import { dealOdds } from '../../src/game/commands/deals';
 import type { OfferEffect } from '../../src/game/commands/offerEffects';
+import { ambitionChoices, ambitionOf, clockOf } from '../../src/game/ambitions';
 import type { DifficultyId } from '../../src/game/difficulty';
 import type { GameEvt } from '../../src/game/events';
 import { objectiveValue, openFlashpoints } from '../../src/game/flashpoints';
@@ -13,7 +17,7 @@ import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { SUPPORT, campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
 import { treatyOdds } from '../../src/game/reputation';
-import { RULES, endOf, ownGoalOf } from '../../src/game/rules';
+import { RULES, needOf, ownGoalOf } from '../../src/game/rules';
 import { newTreaties } from '../../src/game/state';
 import { TECH_TREE } from '../../src/game/technology';
 import { MAJOR_POWERS, forceStrength, goalProgress } from '../../src/game/victory';
@@ -28,6 +32,8 @@ export interface MatchRun {
   problems: string[];
   /** Economy that the bot paid in place of influence. */
   bought: { answers: number; campaigns: number };
+  /** Emergency sessions called against a rival about to win. */
+  sessions: number;
 }
 
 type Table = MatchRun;
@@ -37,6 +43,7 @@ const play = (table: Table, command: GameCommand): boolean => {
   if (command.type === 'campaign') table.bought.campaigns += economy;
   if (command.type === 'answer_campaign') table.bought.answers += economy;
   const result = runCommand(table.session, command);
+  if (result.ok && command.type === 'call_session') table.sessions++;
   if (!result.ok) table.problems.push(`${command.type}: ${result.reason}`);
   table.session = result.session;
   table.events.push(...result.events);
@@ -137,7 +144,8 @@ const RESEARCH_PATH = [
 /** Pays the next stage of the grand project that promises most, unless a rival is about to win the race. */
 const bestFunding = (session: GameSession): GameCommand | null => {
   const [best] = fundingIdeas(session.game, session.game.playerFaction);
-  if (!best || best.value < (session.game.factions[session.game.playerFaction].resources.economicOutput > SPEND_FROM ? 25 : 40)) return null;
+  const free = stageIsFree(session.game, session.game.playerFaction);
+  if (!best || best.value < (free || session.game.factions[session.game.playerFaction].resources.economicOutput > SPEND_FROM ? 25 : 40)) return null;
   const order: GameCommand = { type: 'fund_project', projectId: best.projectId };
   return legal(session, order) ? order : null;
 };
@@ -167,7 +175,7 @@ const bestContest = (session: GameSession): GameCommand | null => {
 };
 
 /** Economy it will not touch to win people over. It buys an answer only when the zone votes otherwise. What is not urgent waits for influence. */
-const KEPT = { answer: 40, second: Infinity, campaign: 80 } as const;
+const KEPT = { answer: 40, second: Infinity, campaign: 50 } as const;
 /**
  * The most it pays for a bought answer, for each point that the zone is worth: a few missing points of influence, not a whole price. An order
  * of its own wins more for the same money. In the last turns nobody comes back, so any price is right.
@@ -207,11 +215,13 @@ const ownOrder = (session: GameSession): GameCommand | null => {
     russia: ['ice_convoy', campaignsAgainst(game, me).reduce((sum, c) => sum + c.support, 0) >= 60] as const,
     china: ['silk_loan', economicOutput > 140 && influencePoints < 80] as const,
     // Ground first: only with influence left for a campaign order as well.
-    eu: ['green_standard', influencePoints >= 45 && ['usa', 'russia', 'china'].some(f => zonesOf(f) > zonesOf(me) + 1)] as const,
+    eu: ['green_standard', influencePoints >= 32 && ['usa', 'russia', 'china'].some(f => zonesOf(f) > zonesOf(me) + 1)] as const,
   }[me as 'usa'];
   const order: GameCommand = { type: 'policy', actionId };
   return helps && legal(session, order) ? order : null;
 };
+
+const CROWDED = { from: 45, cost: 25 } as const;
 
 /** `rich`: economy may pay for part of it. That comes after the projects, which need the last of the influence too. */
 const bestCampaign = (session: GameSession, start: boolean, rich = false): GameCommand | null => {
@@ -225,33 +235,47 @@ const bestCampaign = (session: GameSession, start: boolean, rich = false): GameC
   const { influencePoints, economicOutput } = game.factions[game.playerFaction].resources;
   const purse = influencePoints + Math.max(0, economicOutput - KEPT.campaign) / SUPPORT.economyPerInfluence;
   if (!start || open >= 3 || purse < open * 40) return null;
-  const [best] = options.sort((a, b) => zoneValue(session, b.zoneId) - zoneValue(session, a.zoneId));
+  // Somebody else is further along there: the money would buy them a rival, and us a seat in the audience.
+  const crowded = (zoneId: string): number => ((game.campaigns ?? []).some(c => c.zoneId === zoneId && c.support >= CROWDED.from) ? CROWDED.cost : 0);
+  const [best] = options.sort((a, b) => zoneValue(session, b.zoneId) - crowded(b.zoneId) - zoneValue(session, a.zoneId) + crowded(a.zoneId));
   return best ? { type: 'campaign', zoneId: best.zoneId } : null;
 };
 
 /** From this turn on a power whose own goal is made of treaties collects them, while the odds are fair. */
 const COLLECT = { fromTurn: 2, odds: 65, rival: 3 } as const;
 
+/** Contracts for a power that wants to win by income: the two that pay for goods, once the first claims are made and while the odds are fair. */
+const TRADE = { fromTurn: 9, odds: 65, kinds: ['resource_exchange'] } as const;
+
 /** How near military supremacy has to be before a power arms for it, in percent of its own forces, and the first turn worth it. */
 const ARM = { within: 22, fromTurn: 6 } as const;
 
 /**
- * Works for the goal that is nearer for this power than for the others, for as long as it can still be reached: treaties and forces take
- * orders of their own. Zones and income are what it goes for anyway.
+ * Works for the goal that is nearer for this power than for the others, for as long as it can still be reached: treaties, contracts and
+ * forces take orders of their own. Zones are what it goes for anyway.
  */
 const ownGoalOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
-  const own = ownGoalOf(me);
-  if ((own !== 'diplomatic' && own !== 'military') || game.turn < (own === 'military' ? ARM : COLLECT).fromTurn) return null;
+  // What it has told the world counts for more than what lies nearest.
+  const own = ambitionOf(game, me)?.id ?? ownGoalOf(me);
+  if (own !== 'diplomatic' && own !== 'military' && own !== 'economic') return null;
+  if (game.turn < { diplomatic: COLLECT, military: ARM, economic: TRADE }[own].fromTurn) return null;
   const goal = goalProgress(session).find(g => g.type === own)!;
   if (!goal.reachable || goal.met) return null;
   if (own === 'military') {
     const force = (f: FactionId): number => forceStrength(game, f);
     const top = Math.max(...MAJOR_POWERS.filter(f => f !== me).map(force));
-    if ((100 * top) / Math.max(1, force(me)) > 100 * endOf(me).militaryRivalShare + ARM.within) return null;
+    if ((100 * top) / Math.max(1, force(me)) > 100 * needOf(game, me).militaryRivalShare + ARM.within) return null;
     return Object.keys(game.zones).filter(id => game.zones[id].controller === me)
       .map((zoneId): GameCommand => ({ type: 'build_unit', unitType: 'ground_forces', zoneId })).find(c => legal(session, c)) ?? null;
+  }
+  if (own === 'economic') {
+    if ((game.usedThisTurn ?? []).some(key => key.startsWith(`${me}:deal_`))) return null;
+    const [deal] = TRADE.kinds.flatMap(dealType => (Object.keys(game.factions) as FactionId[]).filter(f => f !== me)
+      .map(partner => ({ order: { type: 'propose_deal', dealType, partner } as GameCommand, odds: dealOdds(game, me, dealType, partner).chance })))
+      .filter(({ order, odds }) => odds >= TRADE.odds && legal(session, order)).sort((a, b) => b.odds - a.odds);
+    return deal?.order ?? null;
   }
   // One a turn: a refusal costs an action, and there is ground to win as well.
   if ((game.usedThisTurn ?? []).some(key => key.startsWith(`${me}:propose_treaty`))) return null;
@@ -263,6 +287,27 @@ const ownGoalOrder = (session: GameSession): GameCommand | null => {
   return best?.order ?? null;
 };
 
+/** Stops a rival whose clock is one turn from the end. Nothing else is worth more on that day. */
+const objection = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  return MAJOR_POWERS.filter(f => f !== game.playerFaction && clockOf(game, f)?.left === 1)
+    .map((target): GameCommand => ({ type: 'call_session', target })).find(c => legal(session, c)) ?? null;
+};
+
+/** Keeps the treaties that somebody still answers for, when influence is left over or the goal is made of them. */
+const RENEW_FROM = 45;
+
+const renewal = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const me = game.playerFaction;
+  if ((ambitionOf(game, me)?.id ?? ownGoalOf(me)) !== 'diplomatic' && game.factions[me].resources.influencePoints < RENEW_FROM) return null;
+  return treatiesOf(game, me).filter(t => t.turnsLeft !== null)
+    .map((t): GameCommand => ({ type: 'renew_treaty', partner: t.partner, name: t.name })).find(c => legal(session, c)) ?? null;
+};
+
+/** With this much economy it pays for a free stage of a project before it starts another campaign. */
+const STAGE_FROM = 170;
+
 /** With this much economy it stops earning and starts spending. */
 const SPEND_FROM = 190;
 
@@ -272,11 +317,14 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   const res = game.factions[me].resources;
 
   // Before the campaigns, because both live on influence.
-  const vote = bestAnswer(session, true) ?? ownGoalOrder(session) ?? bestCampaign(session, false) ?? ownOrder(session);
+  const vote = objection(session) ?? bestAnswer(session, true) ?? renewal(session) ?? ownGoalOrder(session) ?? bestCampaign(session, false) ?? ownOrder(session);
   if (vote) return vote;
   const claim = bestClaim(session);
   if (claim) return claim;
 
+  // A stage that takes no action is paid before the influence goes into the next speech, when there is money for both.
+  const free = stageIsFree(game, me) && res.economicOutput >= STAGE_FROM ? bestFunding(session) : null;
+  if (free) return free;
   const campaign = bestCampaign(session, true);
   if (campaign) return campaign;
   // A zone won counts as much as a zone kept, and wins the argument for good. What is not urgent waits until that is under way.
@@ -333,7 +381,7 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   return others.find(c => legal(session, c)) ?? null;
 };
 
-const takeTurn = (table: Table, bot: BotName): void => {
+const takeTurn = (table: Table, bot: BotName, hook?: (s: GameSession) => void): void => {
   answerPrompts(table, bot === 'competent');
   const { game } = table.session;
   if (game.outcome) return;
@@ -342,6 +390,8 @@ const takeTurn = (table: Table, bot: BotName): void => {
     for (let claim = bestClaim(table.session); claim; claim = bestClaim(table.session)) if (!play(table, claim)) break;
   }
   if (bot === 'competent') {
+    const [ambition] = ambitionChoices(table.session);
+    if (ambition) play(table, { type: 'declare_ambition', ambition: ambition.id });
     const offer = bestOffer(table.session);
     if (offer) play(table, offer);
     if (table.session.game.outcome) return;
@@ -355,6 +405,7 @@ const takeTurn = (table: Table, bot: BotName): void => {
     }
   }
   if (table.session.game.outcome) return;
+  hook?.(table.session);
   play(table, { type: 'end_turn' });
 };
 
@@ -364,12 +415,12 @@ export const playMatch = (
   options: { untilTurn?: number; from?: GameSession; onTurn?: (s: GameSession) => void; difficulty?: DifficultyId } = {}
 ): MatchRun => {
   const table: Table = {
-    session: options.from ?? createSession(faction, seed, { difficulty: options.difficulty }), events: [], problems: [], bought: { answers: 0, campaigns: 0 },
+    session: options.from ?? createSession(faction, seed, { difficulty: options.difficulty }), events: [], problems: [], bought: { answers: 0, campaigns: 0 }, sessions: 0,
   };
   for (let i = 0; i < 30 && !table.session.game.outcome; i++) {
     if (options.untilTurn && table.session.game.turn >= options.untilTurn) break;
     options.onTurn?.(table.session);
-    takeTurn(table, bot);
+    takeTurn(table, bot, (options as { beforeEnd?: (s: GameSession) => void }).beforeEnd);
   }
   return table;
 };

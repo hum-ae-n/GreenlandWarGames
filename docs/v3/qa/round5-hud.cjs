@@ -177,11 +177,11 @@ const run = async (width, height) => {
   const column = await page.evaluate(() => {
     const rest = document.querySelector('.shell__left .world__rest');
     const h = s => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0);
-    return { fit: document.querySelector('.world').dataset.fit, table: h('.world__table'), alert: h('.alerts'), goals: h('.world .gt'), cards: ['.world__table', '.world__pact', '.alert', '.alerts__count'].map(s => document.querySelectorAll(s).length).join(), rest: rest && `${rest.scrollHeight} in ${rest.clientHeight}` };
+    return { fit: document.querySelector('.world').dataset.fit, table: h('.world__table'), alert: h('.alerts'), goals: h('.world .gt'), cards: ['.world__table', '.world__pact', '.alert', '.alerts__folds'].map(s => document.querySelectorAll(s).length).join(), rest: rest && `${rest.scrollHeight} in ${rest.clientHeight}` };
   });
   say(column.cards === '1,1,1,1', `table ${column.table} px, alerts ${column.alert} px, goals ${column.goals} px, the rest ${column.rest ?? 'scrolls with the sheet'}, step ${column.fit}`);
   const alert = await page.locator('.world .alert').innerText();
-  say(/votes when this turn ends: China 70%/.test(alert) && /At 100 the zone is China's/.test(alert), `alert: ${alert.replace(/\s+/g, ' ')}`);
+  say(/Votes when this turn ends\. China at 70 of 100/.test(alert), `alert: ${alert.replace(/\s+/g, ' ')}`);
   const out = await page.evaluate(overflow);
   say(out.length === 0, out.length ? out.join('; ') : 'nothing overflows');
   if (phone) await page.locator('.shell__sheet-head button').click();

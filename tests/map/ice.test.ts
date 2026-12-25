@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ICE, SEA_ROUTES } from '../../src/game/ice';
+import { routePays } from '../../src/features/map/ambient';
 import { createFx } from '../../src/features/map/effects';
 import { Board } from '../../src/features/map/geometry';
 import { lanePath, zoneIce } from '../../src/features/map/iceLook';
-import { clockHeight, clockY, nameTop, plateHeight, plateY, sharedEdge } from '../../src/features/map/labelLayout';
 import { filmMs, frostChanges, planBeats } from '../../src/features/map/playback';
 import { Scene } from '../../src/features/map/scene';
 import { effectMs } from '../../src/features/map/timing';
@@ -19,7 +19,9 @@ describe('ice on the map', () => {
     rich.factions.usa.resources.icebreakerCapacity = 40;
     expect(zoneIce(winter, 'giuk_gap')).toBeNull();
     expect(zoneIce(winter, 'north_pole')).toMatchObject({ kind: 'shut' });
-    expect(zoneIce(rich, 'north_pole')).toMatchObject({ kind: 'pass', needed: zoneIce(winter, 'north_pole')!.needed });
+    const { needed, missing } = zoneIce(winter, 'north_pole')!;
+    expect(missing).toBe(needed - winter.factions.usa.resources.icebreakerCapacity);
+    expect(zoneIce(rich, 'north_pole')).toMatchObject({ kind: 'pass', missing: 0, needed: zoneIce(winter, 'north_pole')!.needed });
   });
 
   it('closes and breaks up with the season card, which takes no longer for it', () => {
@@ -69,29 +71,22 @@ describe('a sea route that opens', () => {
     zones.forEach(z => expect(lanePath(id).some(p => board.zoneAt(p) === z), z).toBe(true));
   });
 
+  it('has more ships where it pays the player', () => {
+    const open: GameState = structuredClone({ ...summer, routesOpened: { nsr: 6, nwp: 6 } });
+    open.relations.forEach(r => { r.treaties = []; });
+    open.projects = [];
+    expect(routePays(open, 'nsr')).toBe(false);
+    open.zones.nsr_east.controller = 'usa';
+    expect(routePays(open, 'nsr')).toBe(true);
+    // Ice that stops the ships stops the money.
+    expect(routePays({ ...open, season: 'winter', globalIceExtent: 75 }, 'nsr')).toBe(false);
+    expect(routePays(open, 'nowhere')).toBe(false);
+  });
+
   it('shows on the board only once the light has run along it', () => {
     const scene = new Scene({ ...winter, routesOpened: { nsr: 8 } }, new Board(game.zones));
     scene.unopened.add('nsr');
     createFx({ kind: 'route', routeId: 'nsr' }, scene)!.flip!();
     expect(scene.unopened.size).toBe(0);
-  });
-});
-
-describe('marks on the rim (ISS-245)', () => {
-  it('never stand on a name', () => {
-    for (let r = 28; r <= 220; r += 2) {
-      for (const lines of [1, 2]) expect(clockY(r, lines) + clockHeight(r) / 2, `clock at ${r}`).toBeLessThanOrEqual(nameTop(r, lines) - 1);
-      // The plate of the zone above, measured from the middle of the zone below it.
-      expect(plateY(r) + plateHeight(r) / 2 - Math.sqrt(3) * r, `plate at ${r}`).toBeLessThanOrEqual(nameTop(r, 2) - 1);
-    }
-  });
-
-  it('make room for each other on a shared edge', () => {
-    [false, true].forEach(stormy => {
-      const { clock, plate } = sharedEdge(60, stormy);
-      expect(Math.sign(clock)).toBe(-Math.sign(plate));
-      // The storm sign stands on the right.
-      expect(Math.sign(clock)).toBe(stormy ? -1 : 1);
-    });
   });
 });

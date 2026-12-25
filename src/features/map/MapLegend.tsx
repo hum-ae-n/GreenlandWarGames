@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
+import { breakersNeeded, isLockedFor, openRoutes } from '../../game/ice';
 import { UNCLAIMED_COLOR, factionColor } from '../../ui/factionVisuals';
 import { emblemUrl } from './emblems';
+import { countUrl, signUrl } from './signDraw';
+import { SIGN_ORDER, pickSigns } from './signs';
+import type { SignKind, ZoneSign } from './signs';
 import { spriteUrl } from './sprites';
 import type { SpriteName } from './sprites';
 
@@ -10,49 +14,38 @@ interface MapLegendProps {
   /** Owner on display, which can lag behind the real one while a turn plays. */
   ownerOf: (zoneId: string) => FactionId | null;
   startOpen: boolean;
+  /** What stands on each zone. */
+  signs: ReadonlyMap<string, ZoneSign[]>;
+  /** Whether these are on the map now: zones to claim, rivals in reach, a realm that glows. */
+  claimable: boolean;
+  watched: boolean;
+  frontRunner: FactionId | null;
 }
 
-/** Marks that are drawn, not sprites. Each has a shape of its own. */
-const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
-  { id: 'claim', label: 'You can claim' },
-  { id: 'watch', label: 'Rivals in reach' },
-  { id: 'danger', label: 'Attack expected', icon: 'strike' },
-  { id: 'ice', label: 'Frozen, ships needed' },
-  { id: 'lead', label: 'Frozen, you get through' },
-  { id: 'route', label: 'Open sea route' },
-  { id: 'storm', label: 'Closed by weather', icon: 'storm' },
-  { id: 'intent', label: 'Rival\'s next move' },
-  { id: 'rough', label: 'Its rough direction' },
-  { id: 'prize', label: 'Contested, turns left', icon: 'cup' },
-  { id: 'support', label: 'Local support, earliest vote', icon: 'ballot' },
-  { id: 'project', label: 'Grand project', icon: 'crane' },
-];
+/** The fact first, then what there is to say about it. */
+const SIGN_LABELS: Record<SignKind, string> = {
+  attack: 'Attack, politely announced',
+  vote: 'Votes this turn. Smile',
+  contest: 'Contested: turns left, leader',
+  campaign: 'Campaign: support, next vote',
+  storm: 'Closed by weather. No appeals',
+  ice: 'Ice says no. Bring this many more',
+  project: 'Vanity project, paid by the slice',
+  intent: 'A rival\'s next move',
+  garrison: 'Garrison, officially',
+  choke: 'Chokepoint. Much admired',
+};
+const RUMOUR = 'The same, but only a rumour';
 
 const HEX = '8,1 15,4.8 15,11.2 8,15 1,11.2 1,4.8';
-const FLAKE = 'M8 4.4v7.2M4.9 6.2l6.2 3.6M11.1 6.2 4.9 9.8';
 
-/** The three things that water can be besides open. Each has a shape of its own, as on the map. */
-const WATER: Record<string, JSX.Element> = {
-  ice: (
-    <svg className="map-legend__mark is-ice" viewBox="0 0 16 16" aria-hidden="true">
-      <polygon points={HEX} /><path d={FLAKE} />
-    </svg>
-  ),
-  lead: (
-    <svg className="map-legend__mark is-lead" viewBox="0 0 16 16" aria-hidden="true">
-      <polygon points={HEX} /><path d="M1.6 8.6 6 11l4-1.6 4.4 2.2" />
-    </svg>
-  ),
-  route: (
-    <svg className="map-legend__mark is-route" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M1.5 11.5C5 4 9 13 14.5 4.5" />
-    </svg>
-  ),
-};
+const Mark: React.FC<{ look: string; color?: string; children?: React.ReactNode }> = ({ look, color, children }) => (
+  <svg className={`map-legend__mark is-${look}`} viewBox="0 0 16 16" aria-hidden="true">
+    {children ?? <polygon points={HEX} style={color ? { stroke: color } : undefined} />}
+  </svg>
+);
 
 const SYMBOLS: { icon: SpriteName; label: string }[] = [
-  { icon: 'choke', label: 'Chokepoint' },
-  { icon: 'shield', label: 'Garrison' },
   { icon: 'oil', label: 'Oil' },
   { icon: 'gas', label: 'Gas' },
   { icon: 'minerals', label: 'Minerals' },
@@ -60,7 +53,22 @@ const SYMBOLS: { icon: SpriteName; label: string }[] = [
   { icon: 'shipping', label: 'Shipping' },
 ];
 
-export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => {
+/** One example of each sign on the map, the most important first. A rumour is a sign of its own. */
+const examples = (signs: MapLegendProps['signs']): { key: string; sign: ZoneSign; label: string }[] => {
+  const all = [...signs.values()].flat();
+  return SIGN_ORDER.flatMap(kind => {
+    const here = all.filter(s => s.kind === kind);
+    const row = (key: string, label: string, sign?: ZoneSign): { key: string; sign: ZoneSign; label: string }[] => (sign ? [{ key, sign, label }] : []);
+    if (kind === 'garrison') return row(kind, SIGN_LABELS[kind], here.find(s => s.kind === 'garrison' && s.size !== null));
+    if (kind !== 'intent') return row(kind, SIGN_LABELS[kind], here.find(s => s.mine) ?? here[0]);
+    return [
+      ...row('intent', SIGN_LABELS.intent, here.find(s => s.kind === 'intent' && s.intent.exact)),
+      ...row('rumour', RUMOUR, here.find(s => s.kind === 'intent' && !s.intent.exact)),
+    ];
+  });
+};
+
+export const MapLegend = ({ gameState, ownerOf, startOpen, signs, claimable, watched, frontRunner }: MapLegendProps) => {
   const [open, setOpen] = useState(startOpen);
   const counts = new Map<FactionId | null, number>();
   Object.keys(gameState.zones).forEach(id => {
@@ -71,6 +79,10 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
   const owners = [...counts]
     .filter((e): e is [FactionId, number] => e[0] !== null)
     .sort((a, b) => b[1] - a[1]);
+
+  const me = gameState.playerFaction;
+  const water = Object.keys(gameState.zones).filter(id => breakersNeeded(gameState, id) > 0);
+  const folded = Math.max(0, ...[...signs.values()].map(list => pickSigns(list).folded));
 
   return (
     <section className={`map-legend${open ? ' is-open' : ''}`} data-map-ui aria-label="Map legend">
@@ -96,19 +108,42 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
               </li>
             )}
           </ul>
-          <ul className="map-legend__symbols">
-            {MARKS.map(m => (
-              <li key={m.id}>
-                {m.id in WATER ? WATER[m.id] : m.icon ? <img src={spriteUrl(m.icon)} alt="" /> : (
-                  <svg className={`map-legend__mark is-${m.id}`} viewBox="0 0 16 16" aria-hidden="true">
-                    {m.id === 'intent' || m.id === 'rough'
-                      ? <circle cx="8" cy="8" r="6" />
-                      : <polygon points={HEX} style={m.id === 'claim' ? { stroke: factionColor(gameState.playerFaction) } : undefined} />}
-                  </svg>
-                )}
-                <span>{m.label}</span>
-              </li>
+          <ul className="map-legend__signs">
+            {examples(signs).map(({ key, sign, label }) => (
+              <li key={key}><span className="map-legend__pic"><img srcSet={`${signUrl(sign)} 2x`} alt="" /></span><span>{label}</span></li>
             ))}
+            {folded > 0 && (
+              <li><span className="map-legend__pic"><img srcSet={`${countUrl(folded)} 2x`} alt="" /></span><span>More drama here. Point or tap</span></li>
+            )}
+            {claimable && (
+              <li><span className="map-legend__pic"><Mark look="claim" color={factionColor(me)} /></span><span>You can claim it</span></li>
+            )}
+            {watched && (
+              <li><span className="map-legend__pic"><Mark look="watch" /></span><span>Rivals in reach, as usual</span></li>
+            )}
+            {frontRunner && (
+              <li><span className="map-legend__pic"><Mark look="winner" color={factionColor(frontRunner)} /></span><span>About to win. Glowing already</span></li>
+            )}
+            {water.some(id => isLockedFor(gameState, me, id)) && (
+              <li>
+                <span className="map-legend__pic"><Mark look="ice"><polygon points={HEX} /><polygon points="8,3.4 12.9,6 12.9,10 8,12.6 3.1,10 3.1,6" /></Mark></span>
+                <span>Solid ice, white rim: shut</span>
+              </li>
+            )}
+            {water.some(id => !isLockedFor(gameState, me, id)) && (
+              <li>
+                <span className="map-legend__pic"><Mark look="lead"><polygon points={HEX} /><path d="M1.6 8.6 6 11l4-1.6 4.4 2.2" /></Mark></span>
+                <span>Ice with a channel: you pass</span>
+              </li>
+            )}
+            {openRoutes(gameState).length > 0 && (
+              <li>
+                <span className="map-legend__pic"><Mark look="route"><path d="M1.5 11.5C5 4 9 13 14.5 4.5" /></Mark></span>
+                <span>Sea route. Busier if it pays you</span>
+              </li>
+            )}
+          </ul>
+          <ul className="map-legend__symbols">
             {SYMBOLS.map(s => (
               <li key={s.icon}>
                 <img src={spriteUrl(s.icon)} alt="" />

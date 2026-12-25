@@ -1,5 +1,6 @@
 // What leaders say when the match is over. Fictional satire: nobody ever said any of this. Loaded only with the screen that shows it.
 import type { LeaderId } from '../../components/PixelArt';
+import type { AmbitionId } from '../../game/rules';
 
 /** The last word of a match. {X} is the way it ended: "Arctic Hegemony". {t} is the turn. */
 export type LastWord =
@@ -143,6 +144,125 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       'We accept the count. {X} goes to you. The minutes will describe it as a draw with features.',
     ],
   },
+};
+
+/** The winner's last word about the goal it won with, before those above for any goal. Rivals do no research, so science is missing. */
+export const GOAL_WORDS: Partial<Record<LeaderId, Record<Exclude<AmbitionId, 'scientific'>, readonly string[]>>> = {
+  trump: {
+    hegemonic: [
+      '{X} on turn {t}. I own the top of the world. The bottom called. It is jealous.',
+      'We won {x}. So much ice, all mine, and somebody is letting it melt. I will find out who.',
+    ],
+    economic: [
+      '{X}, turn {t}. I made so much money that the money asked for an office.',
+      'That is {x}. You still have your dignity. I made an offer, but nobody could find a price.',
+    ],
+    diplomatic: [
+      '{X}! On turn {t} everybody signed. I did not read it. They did not read it. Perfect deal.',
+      'They call it {x}. I call it my friends. I will learn their names next week.',
+    ],
+    military: [
+      '{X} by turn {t}. My army is so big that it has traffic.',
+      'We have {x}, and nobody was fired at. Fired, yes. Many people. But not at.',
+    ],
+    nobel_peace: [
+      '{X}, mine, on turn {t}. I would have started a war to get it sooner.',
+      'I won {x}. Nobody was hurt, apart from everyone who said that I would not.',
+    ],
+  },
+  putin: {
+    hegemonic: [
+      '{X}, turn {t}. The Arctic is quiet now. It knows who is listening.',
+      'We have {x}. You may keep the south. We shall come back to the south.',
+    ],
+    economic: [
+      '{X} on turn {t}. Everybody paid in the end. Some even in money.',
+      'So, {x}. I counted it myself. My accountant held the torch.',
+    ],
+    diplomatic: [
+      '{X} on turn {t}. I did not expect so many friends. Nor did they.',
+      'With {x} everybody sits at my table. It is a long table. You are at the far end.',
+    ],
+    military: [
+      '{X}, on turn {t}. The strongest army is the one that nobody visits twice.',
+      'It is {x}. I have told the tanks that they can sit down.',
+    ],
+    nobel_peace: [
+      '{X}, on turn {t}. I have confused my whole staff, and most of my enemies.',
+      'They gave me {x}. It hangs in the armoury, where the light is good.',
+    ],
+  },
+  xi: {
+    hegemonic: [
+      'We reached {x} on turn {t}. We remain a near-Arctic state. The Arctic is now very near.',
+      '{X} is complete. Nothing has changed, except the signs, the stamps and the owner.',
+    ],
+    economic: [
+      '{X} on turn {t}. You ordered it, we delivered it, and now we also own the street.',
+      'We have {x}. The invoice for the celebration is on its way to you, with a discount.',
+    ],
+    diplomatic: [
+      '{X}, on turn {t}. Everybody agreed, in the order in which they had borrowed.',
+      'The hall rose for {x}. The chairs had been designed for that.',
+    ],
+    military: [
+      '{X} on turn {t}. We did not fight. We only counted aloud.',
+      'We hold {x}. The navy will now go home. This is also home.',
+    ],
+    nobel_peace: [
+      '{X}, on turn {t}. We thank all sides for their restraint. It was on loan from us.',
+      'They have given us {x}. The dove has passed its inspection.',
+    ],
+  },
+  eu_president: {
+    hegemonic: [
+      '{X} on turn {t}. It was not a conquest. It was an enlargement with a brisk timetable.',
+      'So we have {x}. I shall rule the north firmly, after the public consultation.',
+    ],
+    economic: [
+      '{X}, on turn {t}. We are the richest, and have already formed a committee to feel guilty.',
+      'Europe has {x}. I would throw the money in the air, but there are rules on airborne particles.',
+    ],
+    diplomatic: [
+      '{X}, turn {t}, and every signature is legible. I may frame all four hundred pages.',
+      'We won {x} with a pen, a buffet and eleven kinds of patience.',
+    ],
+    military: [
+      '{X} on turn {t}. Nobody is more alarmed than we are.',
+      'We hold {x}. The tanks are strong, quiet and fully recyclable.',
+    ],
+    nobel_peace: [
+      '{X} on turn {t}. We were nice until everybody else gave up.',
+      'They awarded us {x}. My acceptance speech has four volumes. The first one thanks the chair.',
+    ],
+  },
+};
+
+/** The runner-up, when the player has won with climate science. */
+export const OUTREAD: Partial<Record<LeaderId, readonly string[]>> = {
+  trump: [
+    '{X}? You won with thermometers? On turn {t}? I have a thermometer. Mine says that I won.',
+    'So you got {x} by reading. Nobody told me that reading counted.',
+  ],
+  putin: [
+    '{X}, on turn {t}. We watched your ships. We should have watched your librarians.',
+    'You won {x} with footnotes. My men searched them for explosives. There were only facts.',
+  ],
+  xi: [
+    '{X} on turn {t}. We had scheduled that discovery for the spring. It has been informed.',
+    'You have {x}. We shall read your paper. We have already bought the journal.',
+  ],
+  eu_president: [
+    '{X}, on turn {t}! I applaud. We had the same results, and were still choosing the typeface.',
+    'You won {x}. Our scientists knew it all in 2009. The report is still out for comments.',
+  ],
+};
+
+/** The words for this end and this speaker, the most fitting ones first. */
+export const lastWordsOf = (leader: LeaderId, cause: LastWord, end: string): readonly string[] | undefined => {
+  const fitting = cause === 'goal' ? (GOAL_WORDS[leader] as Record<string, readonly string[]> | undefined)?.[end]
+    : cause === 'beaten' && end === 'scientific' ? OUTREAD[leader] : undefined;
+  return fitting ?? LAST_WORDS[leader]?.[cause];
 };
 
 /** When the ice is gone there is no rival to speak. {t} is the turn, {x} what is missing. */

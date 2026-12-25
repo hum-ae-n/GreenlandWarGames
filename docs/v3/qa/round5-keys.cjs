@@ -135,6 +135,8 @@ const passDialogs = async page => {
   await page.keyboard.press('e');
   await page.keyboard.press('Escape');
   await page.locator('.dlg').first().waitFor({ timeout: 45000 });
+  // The words follow the window by a frame, or by more on a busy machine.
+  await page.waitForFunction(() => document.querySelector('.turn-voice')?.textContent, null, { timeout: 3000 }).catch(() => undefined);
   const spoken = await page.locator('.turn-voice').textContent();
   check('the turn is spoken once it has been shown', spoken.startsWith(`Turn ${turn + 1}: `), spoken);
   check('the briefing and what follows are passed', await passDialogs(page));

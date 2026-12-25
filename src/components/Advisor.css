@@ -48,12 +48,14 @@
 .advisor__head span { min-width: 0; }
 
 /* Closed, the title gives way to the first line of the advice. */
-.advisor__head[aria-expanded='false'] small {
+.advisor__head .advisor__short {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+.advisor__head .advisor__short.is-spare { display: none; }
 
 .advisor__head > svg:last-child {
   color: var(--tone);
@@ -64,7 +66,6 @@
 }
 
 .advisor__tip {
-  min-height: 78px;
   font-size: var(--text-m);
   line-height: 1.4;
   animation: advisor-in var(--dur) ease-out;

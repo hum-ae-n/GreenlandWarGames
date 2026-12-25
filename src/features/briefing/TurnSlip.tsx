@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { playSound } from '../../audio/eventSounds';
 import type { Slip } from '../../app/moments';
 import { LeaderSays } from '../../components/LeaderDialog';
+import { ACHIEVEMENTS } from '../../game/drama';
 import type { GameSession } from '../../game/session';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
-import { gagFor } from '../gags';
+import { gagFor, jokes } from '../gags';
+import { useLate } from '../news/late';
 import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { forwardHook } from './hook';
 import { rivalMoves } from './rivals';
@@ -33,14 +35,20 @@ const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `${n}` : 'uncha
 const Account: React.FC<{ session: GameSession; turn: NonNullable<Slip['turn']>; brief: boolean } & Pick<TurnSlipProps, 'onOpenBriefing' | 'onShowZone'>> = ({
   session, turn: { events, leaderLine, found }, brief, onOpenBriefing, onShowZone,
 }) => {
+  // On a slow network the joke may arrive after the page it belongs to.
+  const book = useLate(jokes);
   const view = useMemo(() => {
     const points = changesFor(session).find(change => change.key === 'points')!;
-    const moves = rivalMoves(session, events);
+    // The banner of the finish line stands beside the slip, and the outlook speaks for the campaign it is about.
+    const hook = forwardHook(session, true);
+    const moves = rivalMoves(session, events, new Set(
+      events.filter(e => e.kind === 'support' && hook.kind === 'vote' && e.zoneId === hook.zoneId).map(e => e.id)));
     return {
-      points, place: placeLine(session), hook: forwardHook(session), gag: gagFor(session, events),
+      points, place: placeLine(session), hook, gag: gagFor(session, events),
       move: moves.find(move => move.main) ?? moves[0],
     };
-  }, [session, events]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, events, book]);
   const { points, place, hook, gag, move } = view;
   const change = points.from === null ? null : points.to - points.from;
 
@@ -70,10 +78,32 @@ const Account: React.FC<{ session: GameSession; turn: NonNullable<Slip['turn']>;
   );
 };
 
+/** True while something in this box lies below its lower edge. */
+const useHasMore = (box: React.RefObject<HTMLElement>, active: boolean): boolean => {
+  const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!active || !element) return;
+    const look = (): void => setMore(element.scrollHeight - element.scrollTop - element.clientHeight > 3);
+    look();
+    const observer = new ResizeObserver(look);
+    [element, ...element.children].forEach(e => observer.observe(e));
+    element.addEventListener('scroll', look, { passive: true });
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('scroll', look);
+    };
+  }, [box, active]);
+  return more;
+};
+
 /** Slides in over the map after a quiet turn or a plain answer. It asks for nothing, and the player can order at once. */
 export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDismiss, onOpenBriefing, onShowZone }) => {
   const { turn, result } = slip;
   const [held, setHeld] = useState(false);
+  const [open, setOpen] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const more = useHasMore(body, visible);
   const left = useRef(result ? RESULT_MS : TURN_MS);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
@@ -100,7 +130,7 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
   const finished = lastFinishedTurn(session.game);
   return (
     <aside
-      className={`slip${result ? ` slip--${result.tone}` : ''}`}
+      className={`slip${result ? ` slip--${result.tone}` : ''}${open ? ' is-open' : ''}${more ? ' has-more' : ''}`}
       aria-label={result ? 'What your answer brought' : 'The turn in short'}
       onPointerEnter={event => { if (event.pointerType === 'mouse') setHeld(true); }}
       onPointerLeave={() => setHeld(false)}
@@ -109,12 +139,18 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
     >
       <header className="slip__head">
         <h2>{turn ? <>{dateText(dateOf(session.game, finished))} <small>Turn {finished} is over</small></> : result?.subject}</h2>
+        {more && !open && (
+          <button type="button" className="slip__rest" onClick={() => setOpen(true)}>More<Icon name="chevronDown" size={16} /></button>
+        )}
         <button type="button" className="slip__close" onClick={onDismiss} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
       </header>
-      <div className="slip__body">
+      <div className="slip__body" ref={body}>
         {result && (
           <section className="slip__result" role="status">
             <p><strong>{result.stamp}: {result.title}.</strong> {result.details.join(' ')}</p>
+            {result.achievements.flatMap(id => ACHIEVEMENTS[id] ?? []).map(({ id, name, description }) => (
+              <p key={id} className="slip__find"><Icon name="trophy" size={16} /><span><strong>{name}.</strong> {description}</span></p>
+            ))}
             {result.leaderLine && <LeaderSays {...result.leaderLine} size={48} />}
           </section>
         )}

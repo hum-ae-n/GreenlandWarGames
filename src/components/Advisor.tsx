@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ADVISORS, adviceFor } from '../app/advisorTips';
+import { lateWords } from '../app/leaderLines';
+import { useLate } from '../features/news/late';
 import type { GameSession } from '../game/session';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { Icon } from '../ui/Icon';
@@ -10,18 +12,26 @@ interface AdvisorProps {
   session: GameSession;
   selectedZone: string | null;
   startOpen: boolean;
+  /** The column above has no room for the counsel. It folds, unless the player opened it on this turn. Dashboard.css does the folding. */
+  full?: boolean;
   onShowZone: (zoneId: string) => void;
 }
 
 /** Counsel on what matters most right now. Sits in the page, so it never covers the map. */
-export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, onShowZone }) => {
+export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, full = false, onShowZone }) => {
   const { game } = session;
-  const [chosen, setOpen] = useState<boolean | null>(null);
+  /** Closed by hand stays closed. Opened by hand it stays for that turn, and then the column decides again. */
+  const [chosen, choose] = useState<{ open: boolean; turn: number } | null>(null);
+  const byHand = chosen && (!chosen.open || chosen.turn === game.turn) ? chosen.open : null;
   // The goals and the standings above come first where there is not enough height for everything.
   const roomy = useMediaQuery('(min-height: 860px)');
-  const open = chosen ?? (startOpen && roomy);
+  const unfolded = byHand ?? (startOpen && roomy);
+  const open = unfolded && (byHand === true || !full);
   const [index, setIndex] = useState(0);
-  const tips = useMemo(() => adviceFor(session, selectedZone), [session, selectedZone]);
+  // Told again, and better, once the late words have arrived.
+  const words = useLate(lateWords);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tips = useMemo(() => adviceFor(session, selectedZone), [session, selectedZone, words]);
   const { leader, title } = ADVISORS[game.playerFaction];
 
   // Fresh news puts the most important advice first again.
@@ -32,16 +42,17 @@ export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOp
   const { zoneId } = tip;
 
   return (
-    <section className={`advisor advisor--${tip.tone}`} aria-label="Advisor">
-      <button className="advisor__head" onClick={() => setOpen(!open)} aria-expanded={open}>
+    <section className={`advisor advisor--${tip.tone}${byHand ? ' is-by-hand' : ''}`} aria-label="Advisor">
+      <button className="advisor__head" onClick={() => choose({ open: !open, turn: game.turn })} aria-expanded={open}>
         <PixelPortrait leader={leader} size={36} />
         <span>
           <strong>{LEADER_NAMES[leader]}</strong>
-          <small>{open ? title : tip.message}</small>
+          {unfolded && <small className="advisor__title">{title}</small>}
+          <small className={`advisor__short${unfolded ? ' is-spare' : ''}`}>{tip.message}</small>
         </span>
         <Icon name={open ? 'chevronDown' : 'chevronUp'} />
       </button>
-      {open && (
+      {unfolded && (
         <div className="advisor__body">
           <div className="advisor__tip" key={tip.id}>
             <p>{tip.message}</p>

@@ -101,13 +101,13 @@ describe('goals (ISS-161)', () => {
   it('says why a goal cannot be counted or what holds it back', () => {
     const s = createSession('usa', 2);
     const goal = (type: string) => goalProgress(s).find(g => g.type === type)!;
-    expect(goal('nobel_peace')).toMatchObject({ progress: 0, note: 'Counts from turn 8', waiting: true });
+    expect(goal('nobel_peace')).toMatchObject({ progress: 0, note: `Counts from turn ${RULES.end.fromTurn}`, waiting: true });
     MAJOR_POWERS.filter(f => f !== 'usa').forEach(f => {
       Object.assign(getTensionBetween(s.game, 'usa', f)!, { tensionLevel: 'cooperation', tensionValue: 5 });
     });
     expect(goal('nobel_peace').progress).toBe(0);
     expect(leadingGoal(goalProgress(s)).type).not.toBe('nobel_peace');
-    s.game.turn = 8;
+    s.game.turn = RULES.end.fromTurn;
     expect(goal('military').note).toMatch(/^Russia's forces are 1\.8 times yours$/);
     expect(goal('nobel_peace')).toMatchObject({ met: true });
     expect(goal('nobel_peace').progress).toBeGreaterThan(50);
@@ -145,6 +145,8 @@ describe('income forecast', () => {
           const disturbed = events.some(e => e.turn === game.turn && (
             (e.kind === 'world' && e.data.eventId !== 'nuclear_cost') || e.kind === 'discovery'
             || (e.kind === 'environment' && e.importance > 1)
+            // A vote that was on its way needs no order any more, and takes the income of the zone along.
+            || (e.kind === 'capture' && (e.actor === game.playerFaction || e.data.previousOwner === game.playerFaction))
             // A prize or a refund can fill the treasury before the income arrives.
             || (e.kind === 'flashpoint' && e.data.status === 'settled' && e.data.winner === game.playerFaction)
             || (e.kind === 'project' && e.data.status === 'lost' && e.scope === 'you')));
@@ -157,7 +159,7 @@ describe('income forecast', () => {
     }
     // The calendar now brings an event of its own on five turns, and those are never quiet.
     expect(compared).toBeGreaterThan(25);
-  }, 120_000);
+  }, 400_000);
 });
 
 describe('world events (ISS-170)', () => {

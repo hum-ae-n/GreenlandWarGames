@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { START_YEAR, yearOf } from '../game/calendar';
-import { RULES } from '../game/rules';
+import { AMBITIONS, RULES } from '../game/rules';
 import { DIFFICULTIES } from '../game/difficulty';
+import { TREATY } from '../game/treaties';
 import { VICTORY_GOALS } from '../game/victory';
 import { ACTS, ACT_STARTS, PACT } from '../game/acts';
 import { SUPPORT } from '../game/support';
@@ -57,6 +58,7 @@ const STEPS: Step[] = [
       ['Economy', `pays for units, projects and investment. You can store ${RULES.economyCap}.`],
       ['Legitimacy', 'is how the world sees you. Force and broken promises lower it. At zero your government falls.'],
       ['Research', 'costs no action. Keep a project running in Technology.'],
+      ['Undo', 'or the key U takes your last order back, in the same turn. Not after dice, a battle or a secret: those have been seen.'],
     ],
   },
   {
@@ -97,6 +99,37 @@ const STEPS: Step[] = [
       [ACTS[2].label, `from turn ${ACT_STARTS[2]}. ${ACTS[2].rule}`],
       [ACTS[3].label, `from turn ${ACT_STARTS[3]}. ${ACTS[3].rule}`],
       ['A pact', `can form against whoever is far ahead. Each campaign order of its members then wins ${PACT.bonus} more support. If it is aimed at you, look for a way out under Actions.`],
+    ],
+  },
+  {
+    title: 'An ambition, and the countdown',
+    icon: 'crown',
+    text: `From turn ${AMBITIONS.fromTurn} on you can declare what you want to win by. Your rivals do the same, one after the other, and louder.`,
+    points: [
+      ['Declaring', 'is free and brings that goal a little nearer. Three steps on the way each pay you something. You choose once in a match, so think first. Nobody else does.'],
+      ['A countdown', `starts when somebody meets a goal, from turn ${RULES.end.fromTurn} on. It has to hold for a few turns in a row, and the main screen shows how many are left.`],
+      ['To stop a rival', `break what it needs. Or call an emergency session of the Council: it costs you an action and ${RULES.session.ip} influence or more, and sets the clock back one turn.`],
+      ['They can do that too', 'when the clock is yours. Expect a meeting.'],
+    ],
+  },
+  {
+    title: 'Treaties end',
+    icon: 'handshake',
+    text: `A treaty signed during the match runs ${TREATY.turns} turns. While it holds it is worth ${RULES.treatyPoints} points to each side, and most of them pay a little every turn.`,
+    points: [
+      ['Renew it', `in its last ${TREATY.window} turns, under Economy, Contracts. It costs ${TREATY.renewal} influence and no action.`],
+      ['For ever', `costs ${TREATY.forever} influence. After that neither side can leave, which is the point, and also the catch.`],
+      ['Notice', 'ends it early. It runs one more turn, the points go with it, and the partner is hurt in writing.'],
+    ],
+  },
+  {
+    title: 'Two roads, one choice',
+    icon: 'tech',
+    text: 'Some technologies come in pairs. Starting one closes the other for the rest of the match, and the panel shows both side by side first.',
+    points: [
+      ['Weather stations', 'can be open to scientists, or have ears. Open ones are trusted. The others hear why that matters.'],
+      ['Icebreakers', 'can be built at home, late and proudly, or bought from a friend, soon and cheaply. A friend only delivers while you have one.'],
+      ['Later projects', 'accept either half. If you change your mind, cancel before it is finished.'],
     ],
   },
   {

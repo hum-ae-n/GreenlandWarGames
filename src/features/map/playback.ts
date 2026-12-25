@@ -1,7 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import { SUPPORT } from '../../game/support';
-import { ICE, SEA_ROUTES, breakersNeeded } from '../../game/ice';
+import { ICE, SEA_ROUTES, breakersNeeded, closedSeasonLine } from '../../game/ice';
 import { hasCard } from '../../game/acts';
 import { neighborsOf, pathBetween, zoneDistance } from '../../game/adjacency';
 import { isUntraced } from '../news/newsworthy';
@@ -63,6 +63,8 @@ const WORLD = 7;
 const NUCLEAR = 8;
 const PRIZES = 8.5;
 const INCOME = 9;
+/** The last picture before the card of the countdown opens. */
+const FINALE = 10;
 /** Beats kept for each part: a leading rival, the smaller powers together, the world. */
 const CAPS: Record<number, number> = { 1: 2, 2: 2, 3: 2, 4: 2, [OTHERS]: 2, [WORLD]: 2, [NUCLEAR]: 1 };
 /** A fight between others is over sooner than one of the player's own. */
@@ -390,12 +392,27 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'discovery':
       case 'environment':
       case 'world': {
+        if (e.kind === 'world' && (e.data.eventId === 'ambition_declared' || e.data.eventId === 'final_countdown')) {
+          const final = e.data.eventId === 'final_countdown';
+          const who = actor ?? e.target;
+          const realm = Object.values(state.zones).filter(z => z.controller === who).map(z => z.id);
+          if (who && realm.length > 0) {
+            // It touches no zone, so it holds none back. The dark covers the whole map, so the camera shows all of it.
+            const beat = add(e, i, [], final ? 140 : 84, {
+              kind: 'news', section: final ? FINALE : sectionOf(who), faction: who,
+              steps: [[{ kind: 'realm', faction: who, zoneIds: realm, mood: final ? 'countdown' : 'ambition' }]],
+              caption: fromTitle(state, who, e.title),
+            });
+            if (!final) beat.focus = realm;
+          } else if (!final) headline(e, i, 84, null);
+          return;
+        }
         if (e.kind === 'world' && hasCard(e.data.eventId)) return;
         const route = e.kind === 'world' ? SEA_ROUTES.find(r => e.data.eventId === `route_${r.id}`) : undefined;
         if (route) {
           add(e, i, [...route.zones], 118, {
             kind: 'news', section: WORLD, faction: 'world', steps: [[{ kind: 'route', routeId: route.id }]],
-            caption: [{ text: `${e.title}. Shipping there pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more` }],
+            caption: [{ text: `${e.title}. ${closedSeasonLine(state) || `Shipping there pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more`}` }],
           });
           return;
         }
@@ -426,7 +443,9 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
         return;
       }
       case 'goal': {
-        if (actor && actor !== me && e.importance >= 2) headline(e, i, 90, null, 'crisis').section = WORLD;
+        // The countdown at the end of the same film says it better, and says it once.
+        const counted = events.some(x => x.kind === 'world' && x.data.eventId === 'final_countdown' && (x.actor === actor || x.target === actor));
+        if (actor && actor !== me && e.importance >= 2 && !counted) headline(e, i, 90, null, 'crisis').section = WORLD;
         return;
       }
       case 'project': {

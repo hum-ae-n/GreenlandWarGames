@@ -211,13 +211,109 @@
   transform-origin: left;
 }
 
+/* Two that exclude each other. */
+.tech__card em {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--text-s);
+  font-style: normal;
+}
+
+.tech__card.is-closed {
+  background: none;
+  border-style: dotted;
+  color: var(--text-dim);
+}
+
+.tech__card.is-closed strong { text-decoration: line-through; }
+
+.tech__main.has-fork { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+
+.tech__halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tech__half {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: opacity var(--dur), border-color var(--dur-fast);
+}
+
+.tech__half h4 {
+  margin-bottom: 4px;
+  font-size: var(--text-m);
+  line-height: 1.25;
+}
+
+.tech__half.is-picked,
+.tech__half.is-current { border-color: var(--accent); }
+.tech__half.is-done { border-color: var(--good); }
+
+.tech__half.is-closed {
+  background: none;
+  border-style: dotted;
+}
+
+.tech__half.is-closed h4 { text-decoration: line-through; }
+.tech__half.is-closed .tech__effects li,
+.tech__half.is-closed .tech__effects small { color: var(--text-dim); }
+
+.tech__closed {
+  display: flex;
+  gap: 8px;
+}
+
+.tech__closed svg { flex: none; margin-top: 3px; }
+
+.tech__seller {
+  margin-bottom: 12px;
+  color: var(--text-dim);
+  font-size: var(--text-s);
+}
+
+.tech__seller.is-idle { color: var(--warn); }
+
+/* The two buttons stand on one line, however long the lists above them are. */
+.tech__choose,
+.tech__sure,
+.tech__half > .tech__action { margin-top: auto; }
+
+.tech__sure {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg-deep);
+  border-radius: var(--radius);
+  font-size: var(--text-m);
+  animation: tech-in var(--dur) ease-out;
+}
+
 @keyframes tech-in {
   from { opacity: 0.2; }
 }
 
 @media (max-width: 900px) {
-  .tech__main {
+  .tech__main,
+  .tech__main.has-fork {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tech__half > .tech__action {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
   }
 
   /* The details of the picked project come first, so picking one never needs a scroll to the bottom. */
@@ -249,6 +345,8 @@
   .tech__cats {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .tech__halves { grid-template-columns: minmax(0, 1fr); }
 
   .tech__tree {
     grid-template-columns: minmax(0, 1fr);

@@ -239,7 +239,7 @@ describe('the hook', () => {
 
   it('goes down the list in order as the urgent things are dealt with', () => {
     const s = calm();
-    s.game.turn = RULES.end.hegemonicFromTurn;
+    s.game.turn = RULES.end.fromTurn;
     const partner = 'canada';
     s.game.attackPlans = [{ by: 'russia', zoneId: 'alaska', turn: s.game.turn, calmBelow: 0 }];
     s.game.factions.usa.resources.legitimacy = 5;
@@ -259,12 +259,13 @@ describe('the hook', () => {
     s.game.factions.russia.victoryPoints = s.game.factions.usa.victoryPoints + 14;
 
     const steps: [HookKind, () => void][] = [
-      ['attack', () => { s.game.attackPlans = []; }],
-      ['danger', () => { s.game.factions.usa.resources.legitimacy = 80; }],
-      ['goal', () => {
+      // A clock that runs comes before everything, an attack included.
+      ['finish', () => {
         s.game.track!.streaks = {};
         zones.forEach((z, i) => { z.controller = owners[i]; });
       }],
+      ['attack', () => { s.game.attackPlans = []; }],
+      ['danger', () => { s.game.factions.usa.resources.legitimacy = 80; }],
       ['opportunity', () => { s.game.opportunities = []; }],
       ['research', () => { s.tech.currentResearch = null; }],
       ['deal', () => { s.economy.tradeDeals = []; }],
@@ -273,7 +274,8 @@ describe('the hook', () => {
       ['final', () => {}],
     ];
     for (const [kind, resolve] of steps) {
-      const hook = forwardHook(s);
+      // A published session is never changed, and the finish lines are kept per session: each step is a new one.
+      const hook = forwardHook({ ...s });
       expect(hook.kind).toBe(kind);
       if (kind === 'gap') expect(hook.title).toBe('14 points behind Russia');
       if (kind === 'attack') expect(hook.zoneId).toBe('alaska');

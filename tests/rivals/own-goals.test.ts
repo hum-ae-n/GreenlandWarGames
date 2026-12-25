@@ -1,20 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runRivals } from '../../src/game/ai';
 import { drainEvents } from '../../src/game/events';
 import type { GameEvt } from '../../src/game/events';
 import { trackOf } from '../../src/game/history';
 import { trayGoals } from '../../src/game/goals';
-import { RULES, endOf, ownGoalOf } from '../../src/game/rules';
+import type { ModifierId } from '../../src/game/modifiers';
+import { AMBITIONS, RULES, endOf, ownGoalOf } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
-import { setZoneController } from '../../src/game/state';
+import { calculateVictoryPoints, setZoneController } from '../../src/game/state';
 import { getTechsByTier } from '../../src/game/technology';
-import { MAJOR_POWERS, VICTORY_GOALS, evaluateEnd, goalInfo, goalProgress, updateStreaks } from '../../src/game/victory';
+import { MAJOR_POWERS, VICTORY_GOALS, evaluateEnd, goalInfo, goalProgress, pointParts, updateStreaks } from '../../src/game/victory';
 import type { VictoryType } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
 
+// Many turns of rivals are played here, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
+
 const { end } = RULES;
-const at = (player: FactionId, turn = end.militaryFromTurn): GameSession => {
+const at = (player: FactionId, turn = end.fromTurn): GameSession => {
   const session = createSession(player, 7);
   Object.assign(session.game, { turn, activeCrisis: null, opportunities: [], flashpoints: [], campaigns: [] });
   drainEvents(session.game);
@@ -116,7 +120,8 @@ describe('a goal of its own for each power (ISS-217)', () => {
   });
 
   it('puts the number of the power into the goal for the match', () => {
-    const s = at('eu');
+    // Before Act II, which would ask what to win by first.
+    const s = at('eu', 6);
     treaties(s, 'eu', endOf('eu').diplomaticTreaties - 1);
     // Without peace on all sides, or that would be the nearer goal.
     s.game.relations.find(r => r.factions.includes('eu') && r.factions.includes('russia'))!.tensionLevel = 'competition';
@@ -127,29 +132,63 @@ describe('a goal of its own for each power (ISS-217)', () => {
 
 describe('goals that wait for the match to begin in earnest (ISS-237)', () => {
   it('do not count Military Supremacy before its turn, and say so', () => {
-    const early = at('russia', end.militaryFromTurn - 1);
+    // Before Act II it shows nothing at all, and after that how near it is.
+    const peace = at('russia', AMBITIONS.fromTurn - 1);
+    outgun(peace, 'russia', 0.05);
+    expect(progress(peace, 'russia', 'military')).toMatchObject({ met: false, waiting: true, progress: 0, note: `Counts from turn ${end.fromTurn}` });
+    const early = at('russia', end.fromTurn - 1);
     outgun(early, 'russia', 0.05);
-    expect(progress(early, 'russia', 'military')).toMatchObject({ met: false, waiting: true, progress: 0, note: `Counts from turn ${end.militaryFromTurn}` });
+    expect(progress(early, 'russia', 'military')).toMatchObject({ met: false, note: `Counts from turn ${end.fromTurn}` });
+    expect(progress(early, 'russia', 'military').progress).toBeGreaterThan(50);
     updateStreaks(early);
     expect(early.game.track!.streaks.russia?.military).toBeUndefined();
-    expect(goalInfo('military', 'russia').howToWin).toContain(`counted from turn ${end.militaryFromTurn}`);
+    expect(goalInfo('military', 'russia').howToWin).toContain(`counted from turn ${end.fromTurn}`);
 
     early.game.turn++;
     expect(progress(early, 'russia', 'military').met).toBe(true);
-    // Earliest possible win: the end of the turn after the first that counts.
+    // Earliest possible win: the first turn that counts, and the others it has to be held for.
     updateStreaks(early);
-    expect(evaluateEnd(early)).toBeNull();
-    early.game.turn++;
-    updateStreaks(early);
-    expect(evaluateEnd(early)).toMatchObject({ type: 'military', turn: end.militaryFromTurn + end.militaryTurns - 1 });
+    for (let held = 1; held < end.militaryTurns; held++) {
+      expect(evaluateEnd(early)).toBeNull();
+      early.game.turn++;
+      updateStreaks(early);
+    }
+    expect(evaluateEnd(early)).toMatchObject({ type: 'military', turn: end.fromTurn + end.militaryTurns - 1 });
   });
 
   it('do not let a rush for empty zones win the match', () => {
-    const s = at('usa', end.hegemonicFromTurn - 1);
+    const s = at('usa', end.fromTurn - 1);
     Object.keys(s.game.zones).slice(0, end.hegemonicZones).forEach(id => setZoneController(s.game, id, 'usa'));
-    expect(progress(s, 'usa', 'hegemonic')).toMatchObject({ met: false, waiting: true });
+    expect(progress(s, 'usa', 'hegemonic')).toMatchObject({ met: false, held: 0 });
     s.game.turn++;
     expect(progress(s, 'usa', 'hegemonic').met).toBe(true);
+  });
+});
+
+describe('what the judge counts', () => {
+  it('agrees with the score on what a treaty is worth, also where the text is disputed (ISS-283)', () => {
+    const points = (modifiers: ModifierId[]): number => {
+      const { game } = createSession('eu', 7, { modifiers });
+      const relation = game.relations.find(r => r.factions.includes('eu') && r.factions.includes('norway'))!;
+      Object.assign(relation, { tensionLevel: 'cooperation', treaties: [...relation.treaties, 'Signed', 'Countersigned'] });
+      const parts = pointParts(game, 'eu');
+      expect(Math.round(Object.values(parts).reduce((sum, n) => sum + n, 0))).toBe(calculateVictoryPoints(game, 'eu'));
+      return parts.treaties;
+    };
+    expect(points([])).toBe(2 * RULES.treatyPoints);
+    expect(points(['signed_disputed'])).toBeGreaterThan(points([]));
+  });
+
+  it('finds the way to a final technology through whichever half of a pair is in the laboratory', () => {
+    const best = (half: string | null): number => {
+      const s = at('usa', end.fromTurn - 4);
+      s.game.factions.usa.resources.legitimacy = 100;
+      // Everything for one final technology but the satellites, and either half of the pair will do as a base for them.
+      Object.assign(s.tech, { researched: ['intelligence_network'], currentResearch: half, researchProgress: half ? 1 : 0 });
+      return progress(s, 'usa', 'scientific').bestTurn!;
+    };
+    expect(best('listening_stations')).toBe(best('polar_research_stations'));
+    expect(best('listening_stations')).toBeLessThan(best(null));
   });
 });
 
@@ -183,6 +222,10 @@ describe('rivals that can count', () => {
       for (let i = 0; i < count; i++) own.treaties.push(`Signed ${i}`);
       const friends = s.game.relations.find(r => r.factions.includes('russia') && r.factions.includes('china'))!;
       Object.assign(friends, { tensionLevel: 'cooperation', tensionValue: 0 });
+      // China collects treaties too, and there is no ground to win in the meantime.
+      s.game.ambitions = { china: { id: 'diplomatic', declaredTurn: 7, stepsDone: 3 } };
+      MAJOR_POWERS.forEach(f => { s.game.factions[f].victoryPoints = 200; });
+      Object.values(s.game.zones).filter(z => !z.controller).forEach(z => setZoneController(s.game, z.id, 'canada'));
     }, e => e.kind === 'policy' && e.data.actionId === 'propose_treaty' && e.actor === 'china' && e.target === 'russia');
     expect(offers(0)).toBeGreaterThan(0);
     expect(offers(end.diplomaticTreaties - 1)).toBe(0);

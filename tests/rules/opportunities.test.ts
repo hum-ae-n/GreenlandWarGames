@@ -103,12 +103,19 @@ describe('opportunities (ISS-165)', () => {
   }, 240_000);
 
   it('last two turns and then lapse with a quiet event', () => {
-    const at4 = playMatch('usa', 12, 'passive', { untilTurn: 4 });
-    const [offer] = openOpportunities(at4.session.game);
-    const { events } = playMatch('usa', 12, 'passive', { from: at4.session, untilTurn: 6 });
-    expect(events.find(e => e.kind === 'opportunity' && e.data.opportunityId === offer.id))
-      .toMatchObject({ importance: 1, turn: 5, data: { status: 'expired' } });
-  });
+    let waited = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const at4 = playMatch('usa', seed, 'passive', { untilTurn: 4 });
+      const [offer] = openOpportunities(at4.session.game);
+      if (!offer) continue;
+      const { events } = playMatch('usa', seed, 'passive', { from: at4.session, untilTurn: 6 });
+      const end = events.find(e => e.kind === 'opportunity' && e.data.opportunityId === offer.id);
+      expect(end).toMatchObject({ importance: 1, data: { status: 'expired' } });
+      // Some are overtaken by events, for example when the zone changes hands.
+      if (end!.turn === 5) waited++;
+    }
+    expect(waited).toBeGreaterThanOrEqual(4);
+  }, 60_000);
 
   it('lapse at once, with the reason in the log, when what they were about is gone (ISS-183)', () => {
     let lapsed = 0;

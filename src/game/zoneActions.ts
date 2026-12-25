@@ -3,7 +3,7 @@ import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
-import { ICE, iceView, isLockedFor, shippingFactor } from './ice';
+import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
@@ -50,9 +50,17 @@ const CLAIM_CONTESTED_TENSION = 12;
 /** Share of the full yield by turns since the zone last paid. */
 const REST_SHARE = [0.5, 0.5, 0.75, 1];
 
-/** What the order costs this power now. Only the price of a joint venture depends on what it has running. */
+/** Whoever holds no more than the zones a power runs for free claims at the plain price. Each one beyond makes the next claim `step` influence dearer. */
+export const CLAIM = { plainZones: RULES.realm.freeZones, step: 10 } as const;
+
+const heldBy = (state: GameState, faction: FactionId): number =>
+  Object.values(state.zones).filter(z => z.controller === faction).length;
+
+/** What the order costs this power now. A joint venture depends on what it has running, a claim on how much it holds. */
 export const zoneActionCost = (state: GameState, actor: FactionId, actionId: ZoneActionId): ActionCost => {
   const cost: ActionCost = RULES.zoneActionCosts[actionId];
+  if (actionId === 'claim')
+    return { ...cost, ip: (cost.ip ?? 0) + Math.max(0, heldBy(state, actor) - CLAIM.plainZones) * CLAIM.step };
   return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : cost;
 };
 
@@ -138,7 +146,7 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
     case 'toll':
       if (!own) return 'You can only collect tolls in your own zones.';
       if (zone.type !== 'chokepoint') return 'Tolls need a chokepoint.';
-      return ICE.stops.shipping && isLockedFor(state, actor, zone.id) ? iceView(state, actor, zone.id).text : null;
+      return ICE.stops.shipping && isLockedFor(state, actor, zone.id) ? iceView(state, actor, zone.id).text : closedSeasonLine(state) || null;
     case 'negotiate':
     case 'invest':
       if (own) return 'This is your own zone.';
@@ -321,9 +329,11 @@ export const describeZoneAction = (
   switch (actionId) {
     case 'claim': {
       const upset = [...claimWitnesses(state, actor, zoneId)].map(([f, n]) => `${shortName(state, f)} ${step(n)}`);
-      const held = Object.values(state.zones).filter(z => z.controller === actor).length;
+      const held = heldBy(state, actor);
       const run = held >= RULES.realm.freeZones ? `. It costs ${RULES.realm.upkeep} economy a turn to run` : '';
-      return `${upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects'}${run}`;
+      const dear = held > CLAIM.plainZones
+        ? `. ${CLAIM.step} influence dearer for each zone beyond ${CLAIM.plainZones}: you hold ${held}, and the flag shop has noticed` : '';
+      return `${upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects'}${run}${dear}`;
     }
     case 'explore':
       return `${SURVEY_CHANCE}% chance of +1 to +3 oil or gas`;

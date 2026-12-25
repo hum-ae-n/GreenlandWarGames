@@ -58,7 +58,7 @@ const say = (ok, text) => {
       await page.waitForTimeout(400);
     }
   };
-  const card = () => page.locator('.act-card, .act-pact').first();
+  const card = () => page.locator('.act-card, .act-pact, .cd').first();
   /** Ends the turn and stops at the first thing that comes up. */
   const toNext = async () => {
     await closeSheet();
@@ -107,6 +107,8 @@ const say = (ok, text) => {
     await shot('pact');
     await page.locator('.act-go').click();
     await page.locator('.briefing__continue').waitFor({ timeout: 5000 });
+    // The card has just said it, so on a turn with much news the note is under "more".
+    if (await page.locator('.briefing .cards__more').count()) await page.locator('.briefing .cards__more').click();
     say(await page.locator('.briefing', { hasText: 'stand together against' }).count() === 1, 'the briefing says who stands together');
     await page.waitForTimeout(1500);
     await shot('pact-briefing');

@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../features/map/objectiveMarks';
 import type { MapHandle } from '../features/map/types';
+import { finishLinesOf } from '../game/finishLine';
 import type { GameSession } from '../game/session';
 import type { Threat } from '../game/threats';
 import { Icon } from '../ui/Icon';
@@ -66,13 +67,20 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
     }),
     [game],
   );
+  /** The rival who is nearest to a win, once its clock runs. */
+  const frontRunner = useMemo(() => finishLinesOf(session).find(l => l.running && !l.mine)?.faction ?? null, [session]);
 
   const drag = useDragHandle(bar, direction => {
     if (direction === 'up') setSize(folded ? 'half' : 'full');
     else setSize(size === 'full' ? 'half' : 'folded');
   });
 
-  useEffect(() => setSize('half'), [selectedZone]);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setSize('half');
+    // Another zone starts at the top, or its first order can be above what shows.
+    body.current?.scrollTo?.(0, 0);
+  }, [selectedZone]);
 
   useEffect(() => {
     const element = bar.current;
@@ -129,6 +137,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
               claimable={claimable}
               threatened={threatened}
               {...objectives}
+              frontRunner={frontRunner}
             />
           </MapErrorBoundary>
         </div>
@@ -150,7 +159,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
           )}
           {beside && !folded && tabs}
           {!folded && (
-            <div className="stage__zone-body" role="group" aria-label={`Orders for ${zone.name}`} tabIndex={-1}>
+            <div ref={body} className="stage__zone-body" role="group" aria-label={`Orders for ${zone.name}`} tabIndex={-1}>
               <ZoneActionBar
                 key={selectedZone}
                 session={session}

@@ -10,15 +10,15 @@ import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { editionFor } from '../news/edition';
 import { LowerThird } from '../news/LowerThird';
 import { useStill } from '../news/useStill';
-import { gagFor } from '../gags';
+import { gagFor, jokes } from '../gags';
+import { useLate } from '../news/late';
 import { useMediaQuery } from '../../ui/useMediaQuery';
 import { autosaveInfo } from '../save/saveStore';
-import { cardsFor, notesFor } from './cards';
 import { forwardHook } from './hook';
-import { Cards, Changes, LeaderLine, Notes, Powers } from './parts';
-import { rivalMoves } from './rivals';
+import { Also, Changes, LeaderLine, Powers } from './parts';
 import { Stamp } from './Stamp';
 import { changesFor, placeLine, placesOf } from './summary';
+import { ITEMS, tellTurn } from './told';
 import { useEntrance } from './useEntrance';
 import './TurnBriefing.css';
 import './parts.css';
@@ -65,26 +65,32 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
 
   const turn = lastFinishedTurn(game);
   const date = dateOf(game, turn);
-  const view = useMemo(() => ({
-    edition: editionFor(session, turn),
-    changes: changesFor(session),
-    places: placesOf(session),
-    place: placeLine(session),
-    moves: rivalMoves(session, events),
-    cards: cardsFor(session, events),
-    notes: notesFor(session, events),
-    hook: forwardHook(session),
-    saved: saveLine(session),
-    gag: gagFor(session, events),
-  }), [session, events, turn]);
-  const { edition, hook } = view;
+  // On a slow network the joke may arrive after the page it belongs to.
+  const book = useLate(jokes);
+  const view = useMemo(() => {
+    const hook = forwardHook(session);
+    return {
+      edition: editionFor(session, turn),
+      changes: changesFor(session),
+      places: placesOf(session),
+      place: placeLine(session),
+      ...tellTurn(session, events, hook, leaderLine),
+      hook,
+      saved: saveLine(session),
+      gag: gagFor(session, events),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, events, turn, leaderLine, book]);
+  const { edition, hook, items, leader } = view;
   // A phone has no room for it at the foot, so there it follows the powers.
   const flat = useMediaQuery('(max-height: 500px), (max-width: 767px)');
-  const gag = view.gag && (
-    <p className="briefing__gag briefing__part" style={at(7)}><strong>Meanwhile</strong> {view.gag.text}</p>
-  );
   const hasNews = !!edition.lead;
-  const hasSide = view.cards.length > 0 || view.notes.length > 0 || !!leaderLine;
+  const hasSide = items.length > 0 || !!leader;
+  // A quiet turn leaves most of the column beside the powers empty. The running joke moves up there and is set larger.
+  const roomy = !flat && hasSide && !leader && items.length <= 2 && items.every(item => !item.card);
+  const gag = view.gag && (
+    <p className={`briefing__gag briefing__part${roomy ? ' briefing__gag--large' : ''}`} style={at(7)}><strong>Meanwhile</strong> {view.gag.text}</p>
+  );
 
   useEffect(() => {
     if (read) return;
@@ -105,13 +111,13 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
       <header className="briefing__head">
         <div>
           <h2 id="briefing-title">{resumed ? 'Where you left off' : dateText(date)}</h2>
-          <p>{resumed ? `${dateText(date)}, turn ${turn}` : `Turn ${turn}`} of {RULES.maxTurns} is over</p>
+          <p>{resumed ? `${dateText(date)}, turn ${turn}` : `Turn ${turn}`} of {RULES.maxTurns} is over{view.saved && <span className="briefing__saved">{view.saved}</span>}</p>
         </div>
         <Stamp turn={turn} season={date.season} />
       </header>
 
-      <div className="briefing__body" tabIndex={-1}>
-        <section className="briefing__part" style={at(1)} aria-label="What changed for you">
+      <div className={`briefing__body${hasSide ? '' : ' is-calm'}${hasNews ? '' : ' is-newsless'}`} tabIndex={-1}>
+        <section className="briefing__part briefing__changes" style={at(1)} aria-label="What changed for you">
           <Changes changes={view.changes} counting={counting} instant={skipped} />
         </section>
 
@@ -126,16 +132,16 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
         )}
 
         <div className={`briefing__columns${hasSide ? '' : ' is-single'}`}>
-          <section className="briefing__part" style={at(4)}>
+          <section className="briefing__part briefing__powers" style={at(4)}>
             <h3>You are {view.place}</h3>
             <Powers session={session} places={view.places} moves={view.moves} />
           </section>
           {hasSide && (
-            <section className="briefing__part" style={at(6)}>
+            <section className="briefing__part briefing__also" style={at(6)}>
               <h3>Also this turn</h3>
-              {view.cards.length > 0 && <Cards cards={view.cards} onShowBattle={onShowBattle} />}
-              {view.notes.length > 0 && <Notes notes={view.notes} />}
-              {leaderLine && <LeaderLine leaderId={leaderLine.leaderId} tone={leaderLine.tone} message={leaderLine.message} />}
+              {leader && <LeaderLine {...leader} />}
+              {items.length > 0 && <Also items={items} most={leader ? ITEMS - 1 : ITEMS} onShowBattle={onShowBattle} />}
+              {roomy && gag}
             </section>
           )}
         </div>
@@ -143,7 +149,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
       </div>
 
       <footer className="briefing__foot">
-        {!flat && gag}
+        {!flat && !roomy && gag}
         <div className={`briefing__hook briefing__part is-${hook.tone}`} style={at(8)}>
           <Icon name={hook.icon} size={24} />
           <div>
@@ -152,7 +158,6 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
           </div>
         </div>
         <div className="briefing__end">
-          <p>{view.saved}</p>
           {hook.zoneId && (
             <button type="button" className="ui-btn" onClick={() => onShowZone(hook.zoneId!)}>
               <Icon name="locate" size={16} />Show on map

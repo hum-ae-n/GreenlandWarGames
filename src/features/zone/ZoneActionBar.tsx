@@ -2,7 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import { ZONE_FACTS } from '../../data/zoneFacts';
-import { iceView } from '../../game/ice';
+import { closedSeasonLine, iceView } from '../../game/ice';
 import type { ZoneActionId } from '../../game/rules';
 import { apOf, isBlocked } from '../../game/rules';
 import { relationOf } from '../../game/commands/effects';
@@ -91,6 +91,7 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
 const Reason: React.FC<{ game: GameState; text?: string }> = ({ game, text }) =>
   isSpent(game, text) ? null : <span className="zone-order-reason">{text}</span>;
 
+/** A phone, upright or on its side: the orders matter more than the reading. */
 const PHONE = '(max-width: 767px), (max-height: 500px)';
 const watchPhone = (changed: () => void): (() => void) => {
   const query = window.matchMedia?.(PHONE);
@@ -98,16 +99,53 @@ const watchPhone = (changed: () => void): (() => void) => {
   return () => query?.removeEventListener('change', changed);
 };
 const isPhone = (): boolean => window.matchMedia?.(PHONE).matches ?? false;
+const usePhone = (): boolean => useSyncExternalStore(watchPhone, isPhone, () => false);
 
-/** The dry line under the name. A phone shows one line of it, and the rest on a tap. */
-const ZoneFact: React.FC<{ text: string }> = ({ text }) => {
-  const phone = useSyncExternalStore(watchPhone, isPhone, () => false);
+/** A line that fits a phone's width stays as it is. */
+const FITS = 44;
+
+/** One line, and the rest comes with a tap. */
+const Fold: React.FC<{ className: string; line: React.ReactNode; children?: React.ReactNode }> = ({ className, line, children }) => {
   const [open, setOpen] = useState(false);
-  if (!phone) return <p className="zone-fact">{text}</p>;
   return (
-    <button type="button" className={`zone-fact is-fold${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span>{text}</span>
+    <button type="button" className={`${className} is-fold${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span>{line}{open && children}</span>
+      <OrderIcon name="chevron" size={14} />
     </button>
+  );
+};
+
+/** The dry line under the name. On a phone a long one is folded to one line. */
+const ZoneFact: React.FC<{ text: string }> = ({ text }) =>
+  usePhone() && text.length > FITS ? <Fold className="zone-fact" line={text} /> : <p className="zone-fact">{text}</p>;
+
+/** What the ice does here. A phone folds the news that nothing is closed; a closed zone is told in full. */
+const ZoneIceLine: React.FC<{ text: string; shut: boolean }> = ({ text, shut }) => {
+  const phone = usePhone();
+  const flake = <OrderIcon name="ice" size={14} />;
+  return phone && !shut && text.length > FITS
+    ? <Fold className="zone-ice" line={<>{flake} {text}</>} />
+    : <p className={`zone-ice${shut ? ' is-shut' : ''}`}>{flake}{text}</p>;
+};
+
+/** What the player paid to learn. A phone shows the first line of it. */
+const ZoneReport: React.FC<{ turn: number; lines: readonly string[] }> = ({ turn, lines }) => {
+  const title = <strong>Report, turn {turn}</strong>;
+  if (usePhone()) {
+    // Wrapped, so that the first button among the orders is always an order.
+    return (
+      <div className="zone-report-slot">
+        <Fold className="zone-report" line={<>{title} {lines[0]}</>}>
+          {lines.slice(1).map((line, i) => <span key={i} className="zone-report-more">{line}</span>)}
+        </Fold>
+      </div>
+    );
+  }
+  return (
+    <div className="zone-report" tabIndex={0} role="group" aria-label="Intelligence report">
+      {title}
+      <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
+    </div>
   );
 };
 
@@ -173,10 +211,9 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               </button>
             )}
           </div>
-          {ice.level === 'locked' && (
-            <p className={`zone-ice${ice.shut ? ' is-shut' : ''}`}><OrderIcon name="ice" size={14} />{ice.text}</p>
-          )}
+          {ice.level === 'locked' && <ZoneIceLine key={zoneId} text={ice.text} shut={ice.shut} />}
           {fact && <ZoneFact key={zoneId} text={fact} />}
+          {zone.resources.shipping >= 5 && closedSeasonLine(game) && <p className="zone-closed">{closedSeasonLine(game)}</p>}
           <div className="zone-owner-row">
             <span className="zone-owner">{owner ? game.factions[owner].shortName : 'Unclaimed'}</span>
             {relation && <span className={`zone-level zone-level-${relation.tensionLevel}`}>{relation.tensionLevel}</span>}
@@ -209,12 +246,7 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
 
         <div className="zone-orders">
           {spent && <NoActionsNote game={game} dispatch={dispatch} />}
-          {report && (
-            <div className="zone-report" key={report.id} tabIndex={0} role="group" aria-label="Intelligence report">
-              <strong>Report, turn {report.turn}</strong>
-              <ul>{report.data.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
-            </div>
-          )}
+          {report && <ZoneReport key={report.id} turn={report.turn} lines={report.data.lines} />}
           <SupportMeters game={game} zoneId={zoneId} />
           {support && (
             <button

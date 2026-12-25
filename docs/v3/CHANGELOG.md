@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 6 built, round 7 under way, rounds 8 and 9 to come, not yet merged into `main`)
+## v3 (rounds 1 to 7 built, rounds 8 and 9 to come, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -734,3 +734,87 @@ Simulated on Diplomat, 100 matches a row, competent player, round 6 against the 
 | Grand projects finished | 0.1 > 0.4 | 0.4 > 0.7 | 0.5 > 0.5 | 0.4 > 0.8 | 0.4 or more |
 
 Passive players win 0% and claiming players at most 1%. Observer gives 62, 55, 49 and 65% wins, Commander 49, 24, 18 and 55%. No unwarned invasion, no vote with too little warning and no error in 2,000 matches.
+
+### Round 7: a finish line
+
+**A match can now be won, and seen coming**
+- **An ambition.** From turn 7 you choose what you want to win by, from at most three goals that can still be reached. It is one press on the goal in the left column, costs no action, gets that goal a little nearer and pays you three times on the way. It cannot be taken back. Rivals declare too, from the end of turn 7.
+- **One countdown.** When somebody is close to an early win, one red panel says who, how, in how many turns, and which of your orders would spoil it, with the price. The same news comes as a card at the end of the film, in the briefing, from the advisor and under End turn ("The EU wins when you do").
+- **Emergency session.** A new order that sets the clocks of one power back by a turn. It costs an action and 25 influence, 15 more each time. Rivals call them about you.
+- **Nobody wins before turn 13.** The clocks of all early victories start on turn 12.
+- The last word of a match fits the way it was won, and a rival one turn from winning cannot keep it to itself.
+
+**Treaties are contracts**
+- A treaty runs 8 turns and pays both sides every turn. In its last 2 turns it can be renewed for 5 influence, or made permanent for 15. Treaties that end on the same turn are renewed with one press.
+- Either side can give notice. Rivals in a crisis do, and say so a turn ahead.
+- A new tab, Economy > Contracts, lists every treaty, deal and sanction with what it pays and when it ends.
+- Rivals offer you trade deals and impose sanctions with a stated reason and an end. They pay your prices, with their own actions.
+
+**New choices**
+- **Undo** (button or U) takes back the last order of the turn, unless dice were rolled or a secret was seen. Then it says why not.
+- **Two pairs of technologies exclude each other:** polar research stations or listening stations, icebreakers built at home or bought from a friend. There are 28 technologies, and 26 can be had in one match.
+- **Two new stories** ("The field in Frederikshavn" and "Block twenty-three"), which makes eight, and three modifiers: Signed and disputed, Waiver season, Forty days.
+
+**The map moves later on**
+- A great power with too many zones has one restless zone at a time, where anybody can campaign and support grows by itself.
+- A great power with one zone or none can campaign in the zones of the leader without being a neighbour. Whoever came second in a vote keeps half of its support there.
+- One zone of a power is counted at a time, so that nobody loses three in one evening.
+- Rivals send armed icebreakers to hold a channel open.
+
+**The screen**
+- The left column fits: no goal title is cut and nothing lies under the advisor at 1440x900 and 1366x768. The reward for a goal lies over that goal. Warnings are one per kind, four at most.
+- The briefing shows all four powers, the numbers, the headline and Continue without scrolling. The headline has a column of its own beside its drawing.
+- The late map has fixed places inside each zone for its name, units, campaign and works. Ice is marked only where it is closed to you. Grand projects have a sign that fills with each instalment.
+- On phones the first order of a zone is in view as soon as you tap it.
+- Never more than three screens after a turn: the card of an act or a countdown now counts as one of them.
+- The answer to an order leaves the Actions panel with the turn. It used to stay for the rest of the match, with old numbers.
+
+**Words**
+- New: last calls and last words for each goal and power, an account of your ambition and of treaties in the epilogue, a running joke about the emergency session, asides for all 28 technologies, clauses for the treaties, and lines for each advisor on the countdown. The flattest lines of round 6 are rewritten.
+- The EU has a named leader. Nine crises name the power you get on with worst, no longer always Russia or the USA.
+
+**Smaller first turn:** 433 KB instead of 479 (limit 450), the title 74. Headlines, leaders' lines and running jokes come with the first End turn, or at once when a match is resumed. Without a network the news is told in plain words and set again when the headlines arrive.
+
+**Rules and numbers that changed**
+
+| Rule | Round 6 | Round 7 |
+|---|---|---|
+| Arctic Hegemony | 12 zones, 2 turns, from turn 8 | 9 zones, 2 turns, from turn 12. Declared: 7 zones |
+| Economic Leadership | 180 (China 130), 3 turns, any time | 160 (China 126), 3 turns, from turn 12. Declared: 5 less, 2 turns |
+| Grand Alliance | 9 treaties (EU 7), 3 turns, any time | The same, from turn 12. Declared: one treaty less, 2 turns |
+| Military Supremacy | rivals below 30% (Russia 33%), 2 turns, from turn 8 | 30% (Russia 40%), 4 turns, from turn 12. Declared: 37% (Russia 47%), 3 turns |
+| Climate Science Leadership | 2 final technologies (USA 1 for 4 turns), legitimacy 85, any time | The same, from turn 12. Declared: legitimacy 80, and one turn less where it takes more than two |
+| Arctic Peace | 5 turns, from turn 8 | 4 turns, from turn 12. Declared: 3 turns |
+| A campaign order | 20 influence, 5 economy for one influence | 15 influence, 4 economy for one influence |
+| Rest of a zone after a vote | 2 turns | 1 turn |
+| Observer | 60 economy, 40 influence for you | 40 and 90, and rivals declare no ambition |
+| Commander | 90 economy, 60 influence for each rival | 110 and 80, a fourth action every 3 turns, more attacks on you |
+| Difficulty stars | Russia 1, USA 2, China 3, EU 4 | Russia 1, China 2, USA 3, EU 4 |
+
+**Balance**, simulated on the finished tree, competent player. Diplomat with 200 matches a row and all three kinds of player, the others with 100.
+
+| Diplomat | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Wins | 49% | 50% | 58% | 44% | 35-60% |
+| Not decided on points | 46% | 41% | 47% | 45% | 35-60% |
+| Turns from turn 8 without a change in zones | 54% | 62% | 59% | 62% | 65% or less |
+| Grand projects finished by the player | 0.5 | 0.7 | 0.5 | 0.9 | 0.4 or more |
+| Most common early win | science 22% | military 29% | economy 45% | treaties 29% | |
+
+| Wins | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Observer | 70% | 77% | **54%** | 79% | 55-80% |
+| Commander | 45% | 42% | 43% | 39% | 25-45% |
+
+- Six of the seven ways to win came up in the 800 competent matches on Diplomat. Peace did not, see below.
+- The earliest early win was on turn 13. The median turn of a rival's early win is 15 or later in every row on Diplomat, 14 in one small row on Commander (China against Russia, 2 matches).
+- Passive and claiming players won none of 1,600 matches. No unwarned invasion, no vote with too little warning and no error in 3,200 matches.
+
+**How it was checked:** thirteen whole matches at player speed with all four powers and at four sizes, and sixteen more with a ruler on every screen at 1440x900 and 1366x768, none with a page error. No goal title was cut, nothing lay under the advisor, and every briefing showed all four powers. Three of the thirteen ended early, by Military Supremacy (turn 16), Economic Leadership and Arctic Hegemony (both turn 15), each announced turns before. At most two screens followed on about nine turns of ten. One order was taken back in each match, and the save was the same as before. Saves from rounds 1 to 6 load and play to the end, the crash script survived 10 of 10. New scripts: `qa/round7-play.cjs` and `qa/round7-fit.cjs`, pictures in `qa/round-7`.
+
+**Missed or left**
+- Arctic Peace has never ended a competent match on Diplomat, and Hegemony is won by rivals only (ISS-292). Both are offered only when they can still be won.
+- The scripted player never takes a trade deal that a rival offers, so its effect on balance is not measured (ISS-293).
+- Early endings leave less time for the ice: two sea routes open in about two matches of three (ISS-294).
+- Rivals still attack the player rarely: 0.6 to 1.2 announced attacks a match on Diplomat, most of them called off (ISS-291).
+- No person has played the round yet.

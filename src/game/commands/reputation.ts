@@ -7,6 +7,9 @@ import type { DecisionType } from '../reputation';
 
 const POLICY_DECISIONS: Record<string, [DecisionType, number]> = {
   propose_treaty: ['treaty_signed', 1],
+  renew_treaty: ['treaty_signed', 0.1],
+  // Ending a treaty by its own clause: a fifth of what an attack on a partner costs.
+  give_notice: ['treaty_broken', 0.2],
   arctic_council_motion: ['diplomatic_success', 0.5],
   diplomatic_protest: ['diplomatic_failure', 0.4],
   resource_extraction: ['environmental_exploitation', 0.5],

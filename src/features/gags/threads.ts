@@ -12,6 +12,8 @@ export interface Memory {
   who: FactionId;
   other?: FactionId;
   zoneId?: string;
+  /** The name of a treaty. */
+  paper?: string;
 }
 
 /** The names a line may use. `who` and `other` are ready for the middle of a sentence. */
@@ -22,6 +24,7 @@ export interface Names {
   whose: string;
   other: string;
   zone: string;
+  paper: string;
 }
 
 type Line = (n: Names) => string;
@@ -34,6 +37,8 @@ export interface Thread {
   starts?: (evt: GameEvt) => Memory | null;
   /** The line names the event, so the joke is on whoever is in it. */
   onWho?: boolean;
+  /** Speaks on the day it starts and then after this many turns each time, before all others. The lines are counted from the start. */
+  every?: number;
   /** World events that tell the same joke. On such a turn the thread keeps quiet. */
   rests?: string[];
   /** Said in this order, at most one in each third of the match. Where there are two of a kind, the match picks one. */
@@ -56,6 +61,7 @@ export const namesFor = (memory: Memory, me: FactionId): Names => {
     turn: memory.turn, who, whose: `${who}'s`,
     other: memory.other ? name(memory.other).replace('your government', 'you') : 'a rival',
     zone: memory.zoneId ? spokenZone(ZONES[memory.zoneId]?.name ?? memory.zoneId) : 'the High Arctic',
+    paper: memory.paper ?? 'treaty',
   };
 };
 
@@ -159,6 +165,29 @@ export const STANDING: readonly Thread[] = [
 /** Jokes that this match has to earn. Every line names what started them. */
 export const EARNED: readonly Thread[] = [
   {
+    // The emergency session: the emergency ends, the session does not.
+    id: 'session', butt: null, every: 3,
+    starts: evt => (evt.kind === 'world' && evt.data.eventId === 'emergency_session' && evt.actor !== 'world'
+      ? { turn: evt.turn, who: evt.actor, other: evt.target } : null),
+    lines: [
+      [
+        n => `The emergency session about ${n.other} on turn ${n.turn} is over. The delegates agree on one point: the biscuits were not the emergency.`,
+        n => `${n.who} called the emergency session of turn ${n.turn}. It began four hours late, because nobody wanted to seem alarmed.`,
+      ],
+      [
+        n => `Two delegates to the emergency session of turn ${n.turn} are still in the room. They were told to wait until it was urgent.`,
+        n => `The minutes of the emergency session of turn ${n.turn} are out. They spell "urgent" in five ways and define it in none.`,
+      ],
+      [
+        n => `The emergency session of turn ${n.turn} is to become permanent. An emergency session has been called to prevent this.`,
+        n => `The emergency exit of the Arctic Council, in use since turn ${n.turn}, now has a queue, a ticket machine and a permanent representative.`,
+      ],
+      [
+        n => `The emergency of turn ${n.turn} has been promoted. It is a department now, with a deputy emergency and its own car park.`,
+      ],
+    ],
+  },
+  {
     id: 'ours', butt: null, onWho: true,
     starts: evt => (evt.kind === 'capture' && evt.data.peaceful && evt.data.previousOwner && evt.actor !== 'world'
       ? { turn: evt.turn, who: evt.data.previousOwner, other: evt.actor, zoneId: evt.zoneId } : null),
@@ -234,6 +263,25 @@ export const EARNED: readonly Thread[] = [
       [n => `${n.whose} sanctions of turn ${n.turn} are the toughest in history. They do not apply on days ending in y.`],
       [n => `The waiver for ${n.whose} sanctions of turn ${n.turn} has been extended. It now also covers people who have not heard of the sanctions.`],
       [n => `${n.whose} sanctions against ${n.other} have been in full force since turn ${n.turn}, in a binder. The binder is on a shelf. The shelf has a waiver.`],
+    ],
+  },
+  {
+    // A treaty has a date now, so somebody has to keep saving it.
+    id: 'renewal', butt: null, onWho: true,
+    starts: evt => (evt.kind === 'policy' && evt.data.actionId === 'renew_treaty' && isGreat(evt.actor)
+      ? { turn: evt.turn, who: evt.actor, other: evt.target, paper: / renews the (.+) with /.exec(evt.title)?.[1] } : null),
+    lines: [
+      [
+        n => `On turn ${n.turn} ${n.who} renewed the ${n.paper} with ${n.other}. Both sides had meant to read it this time.`,
+        n => `The ${n.paper} that ${n.who} renewed on turn ${n.turn} was signed in the usual hall. The caterers know it better than the lawyers.`,
+      ],
+      [
+        n => `The ${n.paper}, saved by ${n.who} on turn ${n.turn}, has been found to contain a recipe. It is the only part that anybody has carried out.`,
+        n => `Since ${n.who} renewed the ${n.paper} on turn ${n.turn}, two ministers have retired from the working group. They were waiting for the working group.`,
+      ],
+      [
+        n => `School classes now visit the ${n.paper}, which ${n.who} renewed on turn ${n.turn}. It has not been opened since. The guide says that this is why it holds.`,
+      ],
     ],
   },
 ];

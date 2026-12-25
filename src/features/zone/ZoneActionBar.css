@@ -23,14 +23,18 @@
 .zone-ice .zone-icon { flex: none; margin-top: 2px; }
 .zone-ice.is-shut { color: var(--warn); font-weight: 600; }
 .zone-fact { margin: 0; font: italic 13px/1.3 var(--font-ui); color: var(--text-dim); text-wrap: pretty; }
-/* On a phone: one line, so that the orders stay where they were. The whole height of the touch area is not laid out. */
-.zone-fact.is-fold {
-  position: relative; display: block; width: 100%; padding: 0; text-align: left; background: none; border: 0; cursor: pointer;
+.zone-closed { margin: 0; font-size: 13px; line-height: 1.3; color: var(--warn); }
+/* Phones: one line and the rest on a tap. The whole height of the touch area is not laid out. */
+.zone-bar .is-fold {
+  position: relative; display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 0; text-align: left; background: none; border: 0; cursor: pointer;
 }
-.zone-fact.is-fold::after { content: ''; position: absolute; inset: -6px 0; }
-.zone-fact.is-fold > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zone-fact.is-fold.is-open > span { white-space: normal; }
-.zone-fact.is-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zone-bar .is-fold::after { content: ''; position: absolute; inset: -14px 0; }
+.zone-bar .is-fold > .zone-icon { flex: none; margin-top: 1px; transition: transform var(--dur-fast); }
+.zone-bar .is-fold.is-open > .zone-icon { transform: rotate(180deg); }
+.zone-bar .is-fold .zone-icon:first-child { display: inline; vertical-align: -2px; }
+.zone-bar .is-fold > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone-bar .is-fold.is-open > span { white-space: normal; }
+.zone-bar .is-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .zone-owner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; }
 .zone-owner { font-weight: 700; color: var(--zone-owner); }
 .zone-type { color: var(--text-dim); }
@@ -83,6 +87,12 @@
   background: var(--bg-deep); border-radius: var(--radius); scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .zone-report strong { color: var(--accent); }
+/* The folded report is a button: it looks like the box it was, one line high, with a full touch target. */
+.zone-bar .zone-report.is-fold { min-height: 44px; align-items: center; overflow: visible; border: 0; font-family: var(--font-ui); color: var(--text); background: var(--bg-deep); }
+.zone-bar .zone-report.is-fold::after { content: none; }
+.zone-bar .zone-report.is-fold.is-open { align-items: flex-start; }
+.zone-report-more { display: block; }
+.zone-report-slot { grid-column: 1 / -1; }
 .zone-report ul { margin: 3px 0 0; padding: 0; list-style: none; }
 .zone-report li { animation: zone-type-in 360ms both ease-out; }
 .zone-report li:nth-child(2) { animation-delay: 120ms; }
@@ -98,7 +108,9 @@
 /* Narrow containers: phones, or a map squeezed between open panels. */
 @container (max-width: 640px) {
   .zone-bar-layout { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 6px; }
-  .zone-info { gap: 3px; }
+  /* The owner, the riches and the forces share lines where they fit: that pays for the whole of the zone's fact. */
+  .zone-info { flex-flow: row wrap; gap: 3px 14px; }
+  .zone-title-row, .zone-ice, .zone-fact { flex: 0 0 100%; }
   .zone-orders { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .zone-report { max-height: none; }
 }
@@ -108,8 +120,23 @@
   .zone-order, .zone-order:not(:disabled):hover, .zone-order:not(:disabled):active { transition: none; transform: none; }
 }
 
+/*
+ * Phones: the first order comes right under the name, the ice and the fact. The meters of a campaign, the owner and
+ * the riches follow it, so that nothing has to be scrolled to give the first order.
+ */
+@media (max-width: 767px), (max-height: 500px) {
+  .zone-bar-layout { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px 14px; }
+  .zone-info, .zone-orders { display: contents; }
+  .zone-title-row, .zone-ice, .zone-closed, .zone-fact { order: 0; flex: 0 0 100%; }
+  .zone-spent, .zone-report, .zone-report-slot { order: 1; flex: 0 0 100%; }
+  .zone-orders > .zone-order { order: 3; flex: 1 1 150px; min-height: 0; gap: 2px; padding-block: 5px; }
+  .zone-orders > .zone-order:first-of-type { order: 2; flex-basis: 100%; }
+  .zone-orders > .zone-support, .zone-orders > .zone-pointless { order: 3; flex: 0 0 100%; }
+  .zone-owner-row, .zone-stats, .zone-units { order: 4; }
+}
+
 /* A phone on its side has no height to spare: the line under the name is paid for out of the spacing. */
 @media (max-height: 500px) {
   .zone-bar-layout { gap: 4px; padding-top: 2px; }
-  .zone-info { gap: 2px; }
+  .zone-info { gap: 2px 14px; }
 }

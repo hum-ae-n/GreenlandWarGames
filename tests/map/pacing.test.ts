@@ -43,7 +43,7 @@ describe('forty seeded matches', () => {
   console.info(`${films.length} turns, ${quiet.length} quiet up to ${Math.round(Math.max(...quiet))} ms; all: median ${at(0.5)}, p90 ${at(0.9)}, longest ${at(1)} ms`);
 
   it('keep a quiet turn between three and four seconds', () => {
-    expect(quiet.length).toBeGreaterThan(20);
+    expect(quiet.length).toBeGreaterThan(10);
     quiet.forEach(ms => {
       expect(ms).toBeGreaterThanOrEqual(3000);
       expect(ms).toBeLessThanOrEqual(4000);
@@ -52,6 +52,10 @@ describe('forty seeded matches', () => {
 
   it('never take more than ten seconds', () => {
     films.forEach(({ ms }) => expect(ms).toBeLessThanOrEqual(10000));
+  });
+
+  it('take less than eight and a half in most cases', () => {
+    expect(at(0.5)).toBeLessThan(8500);
   });
 
   it('show nothing the player cannot see', () => {

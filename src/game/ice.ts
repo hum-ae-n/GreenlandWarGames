@@ -8,6 +8,7 @@ import { ZONES } from '../data/zones';
 import type { FactionId, GameState, Season } from '../types/game';
 import { emit } from './events';
 import type { GameEvt } from './events';
+import { seasonOfShipping } from './modifiers';
 import { MAJOR_FACTIONS } from './rules';
 import { meltIce } from './state';
 
@@ -94,7 +95,7 @@ export interface IceView {
   have: number;
   /** Locked for this power. */
   shut: boolean;
-  /** One short sentence for a button or a bar. Empty when open. */
+  /** One short line for a button or a bar: why it is shut, or that it is not. Empty when open. */
   text: string;
 }
 
@@ -107,8 +108,12 @@ const SHUT_LINES = [
   'Your admiral suggests binoculars.',
   'Strongly worded letters bounce off.',
   'It has never lost a staring contest.',
+  'It recognises no flag, yours included.',
+  'It does not do deadlines.',
 ];
-const PASS_LINES = ['Carry on.', 'The ice was informed.', 'It will grumble.', 'Mind the paint.'];
+const PASS_LINES = [
+  'Carry on.', 'The ice was informed.', 'It will grumble.', 'Mind the paint.', 'Crunch responsibly.', 'The ice will lodge a protest.',
+];
 
 /** The same line for the same zone all turn long, so that a button does not change its mind. */
 const lineFor = (lines: readonly string[], state: GameState, zoneId: string): string =>
@@ -119,17 +124,19 @@ export const iceView = (state: GameState, faction: FactionId, zoneId: string): I
   const have = icebreakersOf(state, faction);
   if (needed === 0) return { level: 'open', needed, have, shut: false, text: '' };
   const shut = isLockedFor(state, faction, zoneId);
-  const until = state.season === 'winter' && breakersNeeded(state, zoneId, 'summer') === 0 ? 'until summer' : 'all year';
   const you = faction === state.playerFaction;
-  if (!shut && needed > have) {
-    const whose = you ? 'your' : `${state.factions[faction].shortName}'s`;
-    return { level: 'locked', needed, have, shut, text: `Frozen ${until}, but ${whose} armed icebreaker keeps it open. It is very proud.` };
+  const { shortName } = state.factions[faction];
+  if (!shut) {
+    // The good news first: nothing is closed here.
+    const text = needed > have
+      ? `Ice, but ${you ? 'your' : `${shortName}'s`} armed icebreaker keeps it open. It is very proud.`
+      : `Ice, but ${you ? 'your' : `${shortName}'s`} ${have === 1 ? 'icebreaker is' : `${have} icebreakers are`} enough (${needed} needed).`
+        + (you ? ` ${lineFor(PASS_LINES, state, zoneId)}` : '');
+    return { level: 'locked', needed, have, shut, text };
   }
-  const count = `Needs ${needed} ${needed === 1 ? 'icebreaker' : 'icebreakers'}, ${you ? 'you have' : `${state.factions[faction].shortName} has`} ${have}.`;
-  return {
-    level: 'locked', needed, have, shut,
-    text: `Frozen ${until}. ${count}${you ? ` ${lineFor(shut ? SHUT_LINES : PASS_LINES, state, zoneId)}` : ''}`,
-  };
+  const until = state.season === 'winter' && breakersNeeded(state, zoneId, 'summer') === 0 ? 'until summer' : 'all year';
+  const count = `Needs ${needed} ${needed === 1 ? 'icebreaker' : 'icebreakers'}, ${you ? 'you have' : `${shortName} has`} ${have}.`;
+  return { level: 'locked', needed, have, shut, text: `Frozen ${until}. ${count}${you ? ` ${lineFor(SHUT_LINES, state, zoneId)}` : ''}` };
 };
 
 // ---------------------------------------------------------------- sea routes
@@ -184,12 +191,16 @@ const isYearRound = (state: GameState, route: SeaRoute): boolean =>
 
 /**
  * What shipping in this zone pays this power, as a share of the usual: nothing under ice it cannot break,
- * more on an open route.
+ * more on an open route, and whatever the season of a match with Forty days makes of it.
  */
 export const shippingFactor = (state: GameState, faction: FactionId, zoneId: string): number => {
   if (ICE.stops.shipping && isLockedFor(state, faction, zoneId)) return 0;
-  return openRoutes(state).some(r => r.zones.includes(zoneId)) ? ICE.routes.shipping : 1;
+  return (openRoutes(state).some(r => r.zones.includes(zoneId)) ? ICE.routes.shipping : 1) * seasonOfShipping(state);
 };
+
+/** Said wherever shipping money is named while the season is closed. Empty while it pays. */
+export const closedSeasonLine = (state: GameState): string =>
+  seasonOfShipping(state) === 0 ? 'Forty days: shipping pays nothing this winter. The ships were not consulted.' : '';
 
 /** True when the power has a treaty or a running venture with somebody else who holds a zone of the route. */
 export const isRoutePartner = (state: GameState, faction: FactionId, route: SeaRoute): boolean =>
@@ -214,7 +225,9 @@ const openRoute = (state: GameState, route: SeaRoute): void => {
   emit(state, {
     kind: 'world', actor: 'world', importance: 3, zoneId: route.zones[0],
     title: `The ${route.name} opens for good`,
-    text: `${ROUTE_NEWS[route.id] ?? 'Ice-free in winter too.'} Shipping there pays ${Math.round((shipping - 1) * 100)}% more. `
+    text: `${ROUTE_NEWS[route.id] ?? 'Ice-free in winter too.'} Shipping there pays ${Math.round((shipping - 1) * 100)}% more`
+      // With Forty days the winter pays nothing, whatever is open.
+      + `${seasonOfShipping(state) === 1 ? '' : ' in summer, and in winter, by order of Forty days, nothing'}. `
       + `A great power with a treaty or a venture along it earns ${partnerIncome} economy a turn.`
       + (rushTurns > 0 ? ` For ${rushTurns} turns everybody wants a piece.` : ''),
     data: { eventId: `route_${route.id}` },

@@ -103,6 +103,74 @@ describe('the 18 readings', () => {
   });
 });
 
+describe('the race, as the epilogue tells it', () => {
+  const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
+  /** Everything told about this match over many seeds, because each telling has room for three facts. */
+  const tales = (session: GameSession, kind: Claim['kind']): Set<string> => {
+    const found = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      session.game.rng!.seed = seed * 97;
+      tell(session).lines.filter(l => l.claim.kind === kind).forEach(l => found.add(l.text));
+    }
+    return found;
+  };
+  const match = (reading: Parameters<typeof sampleOf>[0], power: FactionId): GameSession => {
+    const session = structuredClone(sampleOf(reading, { power }));
+    delete session.game.ambitions;
+    delete session.game.sessions;
+    return session;
+  };
+
+  it('remembers the ambition, whatever became of it', { timeout: 60_000 }, () => {
+    for (const power of POWERS) {
+      const lost = match({ type: 'points', side: 'theirs' }, power);
+      const seen = [0, 1, 3].map(stepsDone => {
+        lost.game.ambitions = { [power]: { id: 'diplomatic', declaredTurn: 8, stepsDone } };
+        const told = tales(lost, 'ambition');
+        expect(told.size).toBeGreaterThanOrEqual(2);
+        told.forEach(text => expect(text).toMatch(/^On turn 8 you declared Grand Alliance/));
+        return [...told];
+      });
+      expect(new Set(seen.flat()).size).toBe(seen.flat().length);
+      const won = match({ type: 'economic', side: 'mine' }, power);
+      won.game.ambitions = { [power]: { id: 'economic', declaredTurn: 7, stepsDone: 3 } };
+      expect(tales(won, 'ambition').size).toBeGreaterThanOrEqual(2);
+      const rival = match({ type: 'economic', side: 'theirs' }, power);
+      rival.game.ambitions = { [rival.game.outcome!.winner!]: { id: 'economic', declaredTurn: 7, stepsDone: 3 } };
+      tales(rival, 'ambition').forEach(text => expect(text).toContain('had declared Economic Leadership on turn 7'));
+    }
+  });
+
+  it('and the emergency sessions, about you or about whoever won in spite of them', { timeout: 60_000 }, () => {
+    const session = match({ type: 'diplomatic', side: 'theirs' }, 'usa');
+    session.game.sessions = { russia: 2 };
+    const told = tales(session, 'sessions');
+    expect(told.size).toBeGreaterThanOrEqual(2);
+    told.forEach(text => expect(text).toMatch(/two emergency sessions.*Russia/i));
+    session.game.sessions = { russia: 1, usa: 3 };
+    tales(session, 'sessions').forEach(text => expect(text).toMatch(/three emergency sessions.*you|You were.*three emergency sessions/));
+  });
+
+  it('and what was signed for ever or let go', { timeout: 60_000 }, () => {
+    const session = match({ type: 'points', side: 'theirs' }, 'usa');
+    const { game } = session;
+    const relation = game.relations.find(r => r.factions.includes('usa') && r.factions.includes('norway'))!;
+    relation.tensionLevel = 'cooperation';
+    relation.treaties.push('Fisheries Accord of the Test');
+    game.treatyTerms = [{ between: ['usa', 'norway'], name: 'Fisheries Accord of the Test', signedTurn: 5, endsTurn: null }];
+    const forever = tales(session, 'forever');
+    expect(forever.size).toBeGreaterThanOrEqual(2);
+    forever.forEach(text => expect(text).toMatch(/one treaty/i));
+    const over = { id: 'o', turn: 9, kind: 'deal', actor: 'usa', target: 'norway', scope: 'you', importance: 2, text: '',
+      title: 'The Arctic Security Pact with Norway has ended', data: { dealName: 'Arctic Security Pact', status: 'expired' } } as unknown as GameEvt;
+    game.treatyTerms = [];
+    game.log = [...game.log!.slice(0, 100).filter(e => !/ has ended$/.test(e.title)), over, { ...over, id: 'p' }];
+    const lapsed = tales(session, 'lapsed');
+    expect(lapsed.size).toBeGreaterThanOrEqual(2);
+    lapsed.forEach(text => expect(text).toMatch(/two treaties/i));
+  });
+});
+
 describe('the music', () => {
   it('has a piece for every reading that keeps to its scene, 8 to 14 seconds', () => {
     for (const reading of READINGS) {
@@ -174,10 +242,22 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
     case 'project': return game.grandProjects!.some(p => p.id === claim.projectId && p.owner === claim.by && p.finishedTurn === claim.turn)
       && game.grandProjects!.filter(p => p.owner === claim.by).length === claim.total && (done(claim.by) === 0 || done(claim.by) >= 1);
     case 'treaties': return newTreaties(game, claim.by) === claim.total;
+    case 'ambition': return game.ambitions?.[claim.by]?.id === claim.id && events.some(e => e.kind === 'world' && e.actor === claim.by
+      && e.turn === claim.turn && e.data.eventId === 'ambition_declared') && game.ambitions[claim.by]!.stepsDone === claim.steps
+      && claim.won === (game.outcome!.winner === claim.by && game.outcome!.type === claim.id);
+    case 'sessions': return events.filter(e => e.kind === 'world' && e.data.eventId === 'emergency_session' && e.target === claim.about).length === claim.total;
+    case 'forever': return events.filter(e => e.kind === 'policy' && [e.actor, e.target].includes(game.playerFaction) && / drop the end date of /.test(e.title)).length >= claim.total;
+    case 'lapsed': return events.filter(e => e.kind === 'deal' && e.actor === game.playerFaction && / has ended$/.test(e.title)).length === claim.total
+      && events.filter(e => e.kind === 'policy' && e.actor === game.playerFaction && e.data.actionId === 'give_notice').length === claim.notices;
     case 'crisis': return events.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').at(-1)?.turn === claim.turn
       && events.some(e => e.kind === 'crisis_resolved' && e.turn === claim.turn && (claim.choice === '' || e.title.includes(claim.choice)));
     case 'base': return game.crisisMarks?.base?.zoneId === claim.zoneId && game.crisisMarks.base.since === claim.turn && !game.crisisMarks.base.settled;
-    case 'cafe': return game.crisisMarks?.cafe?.owner === claim.owner && game.crisisMarks.cafe.turn === claim.turn;
+    case 'kept_base': return events.some(e => e.kind === 'crisis_resolved' && e.data.crisisId.startsWith('crisis_base') && e.data.choiceId === claim.answer)
+      && !!game.crisisMarks?.base?.settled && game.crisisMarks.base.since === claim.turn;
+    case 'ship': return events.some(e => e.kind === 'crisis_resolved' && e.data.crisisId.startsWith('crisis_ship')
+      && e.turn === claim.turn && e.target === claim.owner && e.data.choiceId === claim.answer);
+    case 'story': return events.some(e => e.kind === 'world' && e.data.eventId === `story_${claim.id}_${claim.end}`);
+    case 'pipeline': return events.filter(e => e.kind === 'world' && e.data.eventId === 'pipeline_toast').length === claim.toasts;
     case 'peak': return history.every(h => h.player.legitimacy <= claim.legitimacy);
     case 'fallen': return events.some(e => e.kind === 'capture' && e.zoneId === claim.zoneId && e.turn === claim.turn && e.actor === claim.to)
       && count(game.playerFaction) === 0;

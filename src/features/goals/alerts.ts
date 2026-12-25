@@ -3,7 +3,7 @@ import { crisisPending, crisisTurnsLeft } from '../../game/commands/crisis';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
 import type { TrayGoal } from '../../game/goals';
 import { openOffers, turnsLeft } from '../../game/opportunities';
-import { RULES, apOf } from '../../game/rules';
+import { RULES, apOf, onceKey, wasUsed } from '../../game/rules';
 import type { ActionCost } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { SUPPORT, campaignsAgainst, checkAnswer, voteOutlook } from '../../game/support';
@@ -21,10 +21,15 @@ export interface HudAlert {
   /** This turn decides it. */
   last: boolean;
   title: string;
+  /** One short line. */
   text: string;
-  /** Only for a vote: whose campaign it is, how far it is, and whether it can be answered now. */
-  vote?: { by: FactionId; support: number; turn: number; ok: boolean; reason?: string; cost: ActionCost };
+  /** The rest of the story, for whoever asks. */
+  more?: string;
+  /** Only for a vote: whose campaign it is, how far it is, and whether it can be answered now. `why` is what stands on the button when it cannot. */
+  vote?: { by: FactionId; support: number; turn: number; ok: boolean; why?: string; cost: ActionCost };
   zoneId?: string;
+  /** Others of the same kind that share this line, the most urgent first. */
+  others?: HudAlert[];
 }
 
 /** "the USA", "China": as it stands inside a sentence. */
@@ -35,9 +40,10 @@ const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' :
 
 /** Something nobody can change any more gives way to what can still be saved. */
 const TOO_LATE = 30;
+const ANSWERED = 12;
 
-/** What can wait only fills the list up to here. Ten alarms at once are none. */
-const MOST = 5;
+/** Never more lines than this. Ten alarms at once are none. */
+export const MOST_LINES = 4;
 
 /** How a campaign in one of the player's zones can still be stopped. "Nothing" is only said when no answer would help, however rich the player. */
 const wayOut = (state: GameState, look: VoteOutlook, noActions: boolean): string => {
@@ -49,6 +55,17 @@ const wayOut = (state: GameState, look: VoteOutlook, noActions: boolean): string
   return noActions ? 'An answer would still help, but there is nobody left to send.' : 'An answer would still help, but the treasury has other plans.';
 };
 
+/** Why the answer cannot be given, in the few words a button has room for. */
+const whyNot = (state: GameState, zoneId: string, support: number, { ap, ip = 0, eo = 0 }: ActionCost): string => {
+  const me = state.playerFaction;
+  const { influencePoints, economicOutput } = state.factions[me].resources;
+  if (support >= SUPPORT.needed) return 'Too late, they have made up their minds';
+  if (wasUsed(state, onceKey(me, 'answer', zoneId))) return 'Answered this turn';
+  if (apOf(state, me) < ap) return 'No actions left';
+  if (economicOutput < eo) return `${eo} economy, you have ${Math.floor(economicOutput)}`;
+  return influencePoints < ip ? `${ip} influence, you have ${Math.floor(influencePoints)}` : 'Not under these rules';
+};
+
 const votes = (state: GameState): HudAlert[] =>
   campaignsAgainst(state, state.playerFaction).flatMap((campaign): HudAlert[] => {
     const { zoneId, by } = campaign;
@@ -57,13 +74,16 @@ const votes = (state: GameState): HudAlert[] =>
     if (turn > RULES.maxTurns || state.zones[zoneId]?.controller !== state.playerFaction) return [];
     const last = turn <= state.turn;
     const support = Math.round(campaign.support);
-    const { ok, reason, cost } = checkAnswer(state, state.playerFaction, zoneId);
+    const { ok, cost } = checkAnswer(state, state.playerFaction, zoneId);
     return [{
       id: `vote:${zoneId}:${by}`, kind: 'vote', zoneId, last,
-      urgency: (last ? 100 : turn === state.turn + 1 ? 84 : 66) + support / 20 - (support >= SUPPORT.needed ? TOO_LATE : 0),
-      title: `${state.zones[zoneId].name} votes ${last ? 'when this turn ends' : `on turn ${turn}`}: ${state.factions[by].shortName} ${support}%`,
-      text: `At ${SUPPORT.needed} the zone is ${inText(state, by)}'s. ${wayOut(state, look, apOf(state, state.playerFaction) < cost.ap)}`,
-      vote: { by, support, turn, ok, reason, cost },
+      urgency: (last ? 100 : turn === state.turn + 1 ? 84 : 66) + support / 20 - (support >= SUPPORT.needed ? TOO_LATE : 0)
+        // Said and done for this turn: a zone that still waits for an answer goes first.
+        - (wasUsed(state, onceKey(state.playerFaction, 'answer', zoneId)) ? ANSWERED : 0),
+      title: state.zones[zoneId].name,
+      text: `Votes ${last ? 'when this turn ends' : `on turn ${turn}`}. ${state.factions[by].shortName} at ${support} of ${SUPPORT.needed}.`,
+      more: `At ${SUPPORT.needed} the zone is ${inText(state, by)}'s. ${wayOut(state, look, apOf(state, state.playerFaction) < cost.ap)}`,
+      vote: { by, support, turn, ok, ...(ok ? {} : { why: whyNot(state, zoneId, campaign.support, cost) }), cost },
     }];
   });
 
@@ -78,12 +98,15 @@ const watchers = (state: GameState, zoneIds: { zoneId: string; by: FactionId }[]
   }];
 };
 
-/** True for what this turn or the next one decides. Everything else is good to know. */
-const needsAnEye = (alert: HudAlert, turn: number): boolean =>
-  alert.last || alert.kind === 'attack' || alert.kind === 'crisis' || (alert.vote !== undefined && alert.vote.turn <= turn + 1);
+/** One line for each kind: the most urgent of them speaks, and the others wait behind it. */
+const inLines = (alerts: HudAlert[]): HudAlert[] =>
+  alerts.filter((alert, i) => alerts.findIndex(a => a.kind === alert.kind) === i).map(alert => {
+    const others = alerts.filter(a => a.kind === alert.kind && a !== alert);
+    return others.length > 0 ? { ...alert, others } : alert;
+  });
 
 /**
- * What needs an eye this turn or next, all of it, and then whatever else fits into five lines, the most urgent first.
+ * What needs an eye, the most urgent first, one line for each kind and never more than four in all.
  * Offers that can wait stay out: they have a badge and a place of their own under Actions.
  * `asked` is the goal for this turn: what it already asks for is not said twice. `soon` is the one for the next turns.
  */
@@ -121,7 +144,5 @@ export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGo
       .filter(o => turnsLeft(game, o) <= 1 && !(task?.kind === 'offer' && task.offerId === o.id))
       .map((o): HudAlert => ({ id: `offer:${o.id}`, kind: 'offer', last: true, urgency: 64, title: o.title, text: 'Last turn to take it' })),
   ].sort((a, b) => b.urgency - a.urgency || a.id.localeCompare(b.id));
-  const room = Math.max(0, MOST - all.filter(a => needsAnEye(a, game.turn)).length);
-  const waiting = all.filter(a => !needsAnEye(a, game.turn)).slice(0, room);
-  return all.filter(a => needsAnEye(a, game.turn) || waiting.includes(a));
+  return inLines(all).slice(0, MOST_LINES);
 };

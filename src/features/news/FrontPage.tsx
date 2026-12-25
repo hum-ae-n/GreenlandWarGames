@@ -4,9 +4,10 @@ import { MAJOR_POWERS } from '../../game/victory';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { dateOf, dateText, lastFinishedTurn, openingState } from './calendar';
-import { editionFor } from './edition';
+import { editionFor, press } from './edition';
 import type { Story } from './edition';
 import { HexEmblem } from './HexEmblem';
+import { useLate } from './late';
 import { newsName } from './newsworthy';
 import type { Owners } from './newsworthy';
 import { OUTLETS } from './outlets';
@@ -41,6 +42,8 @@ export const FrontPage: React.FC<{ session: GameSession; turn: number; onTurn(tu
   session, turn, onTurn,
 }) => {
   const { game } = session;
+  // Drawn again when the headlines arrive.
+  useLate(press);
   const newest = lastFinishedTurn(game);
   if (newest < 1) {
     return (

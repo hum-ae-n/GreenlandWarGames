@@ -21,7 +21,7 @@ export const ZONE_FACTS: Readonly<Record<string, string>> = {
   beaufort_ca: 'Oil drilling is banned. There is now a budget for thinking about it.',
   canadian_archipelago: 'Over C$40 billion announced for the north. Delivery of the billions is weather permitting.',
   nwp_west: 'Twenty-two ships made it through in 2026. One of them came back to apologise for running aground.',
-  nwp_east: 'Twenty-two ships made it through in 2026. One of them came back to apologise for running aground.',
+  nwp_east: "Canada's next two polar icebreakers are due in 2030 and 2032. The ice has been asked to wait.",
 
   greenland_north: 'Home of Pituffik Space Base. The neighbours are 57,000 people and one very firm no.',
   greenland_south: 'A rare-earth mine has a plan until 2050 and no permit to dig. The permit office is not in a hurry.',

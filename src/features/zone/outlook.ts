@@ -6,6 +6,7 @@ import type { ActionCost, ZoneActionId } from '../../game/rules';
 import type { GameCommand, GameSession } from '../../game/session';
 import { tensionPercent, tensionStep } from '../../game/drama';
 import { updateTension } from '../../game/state';
+import { closedSeasonLine } from '../../game/ice';
 import { answerCampaigns, describeAnswer, describeCampaign, runCampaign } from '../../game/support';
 import { checkZoneAction, describeZoneAction, performZoneAction } from '../../game/zoneActions';
 import type { FactionId, GameState, Resources, TensionLevel } from '../../types/game';
@@ -130,6 +131,9 @@ export const zoneOutlook = (session: GameSession, command: ZoneCommand): OrderOu
   const text = describeZoneAction(game, game.playerFaction, command.actionId, command.zoneId);
   const roll = /(\d+)% chance of (.*)/.exec(text);
   const base = { ok, reason, cost, chips: [], relations: [], chance: roll ? { percent: Number(roll[1]), risk: false } : null };
+  // A toll booth with the season closed would take the order and pay nothing.
+  const closed = command.actionId === 'toll' ? closedSeasonLine(game) : '';
+  if (closed) return { ...base, ok: false, reason: reason ?? closed, text: '' };
   if (!ok || roll) return { ...base, text: roll ? roll[2][0].toUpperCase() + roll[2].slice(1) : text };
   const after = tryOut(game, command);
   if (!after) return { ...base, text };

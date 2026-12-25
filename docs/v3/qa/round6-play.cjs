@@ -79,7 +79,7 @@ const compact = width < 768 || height < 500;
     if (await isOver(page)) break;
     await pressEndTurn(page);
     await page.waitForFunction(() => !document.querySelector('.playback')
-      && document.querySelector('.ending, .dlg, .act-card, .act-pact, .slip'), null, { timeout: 60000 })
+      && document.querySelector('.ending, .dlg, .act-card, .act-pact, .cd, .slip'), null, { timeout: 60000 })
       .catch(() => problems.push(`turn ${turn}: nothing followed it`));
     if (await isOver(page)) break;
     screens.push(await pass());

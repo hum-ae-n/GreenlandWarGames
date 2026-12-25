@@ -114,7 +114,7 @@ describe('one order for each power (ISS-126)', () => {
     campaign(state, 'china', 'canada', 'nwp_east', 95);
     performPolicy(state, 'china', 'silk_loan');
     const { resources } = state.factions.china;
-    expect([resources.economicOutput, resources.influencePoints]).toEqual([110, 130]);
+    expect([resources.economicOutput, resources.influencePoints]).toEqual([110, 135]);
     expect(state.campaigns!.map(c => c.support)).toEqual([70, SUPPORT.needed]);
     expect(eventsOf(state, 'support').map(e => [e.data.status, e.data.before, e.data.support])).toEqual([['grew', 60, 70], ['grew', 95, 100]]);
   });

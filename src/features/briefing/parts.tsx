@@ -1,6 +1,6 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { TONE_MOODS, aboutLine } from '../../app/leaderLines';
-import type { LeaderLine as Line } from '../../app/moments';
+import { TONE_MOODS } from '../../app/leaderLines';
 import { FactionIcon, LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
 import type { FactionIconId } from '../../components/PixelArt';
 import type { BattleReport } from '../../game/events';
@@ -9,9 +9,10 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { CountUp } from '../juice';
-import type { BriefingCard, Note } from './cards';
+import type { BriefingCard } from './cards';
 import type { RivalMove } from './rivals';
 import type { Change, PlaceRow } from './summary';
+import type { Item, Telling } from './told';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : `${n}`);
 
@@ -83,45 +84,46 @@ export const Powers = ({ session, places, moves }: { session: GameSession; place
   );
 };
 
-export const Cards = ({ cards, onShowBattle }: { cards: BriefingCard[]; onShowBattle(battle: BattleReport): void }) => (
-  <ul className="cards">
-    {cards.map(({ id, tone, icon, label, title, text, battle }) => (
-      <li key={id} className={`cards__item is-${tone}`}>
-        <Icon name={icon} size={22} />
-        <div>
-          <span className="cards__label">{label}</span>
-          <h4>{title}</h4>
-          <p>{text}</p>
-          {battle && (
-            <button type="button" className="ui-btn" onClick={() => onShowBattle(battle)}>See battle report</button>
-          )}
-        </div>
-      </li>
-    ))}
-  </ul>
+const Card: React.FC<{ card: BriefingCard; onShowBattle(battle: BattleReport): void }> = ({ card: { tone, icon, label, title, text, battle }, onShowBattle }) => (
+  <li className={`cards__item is-${tone}`}>
+    <Icon name={icon} size={20} />
+    <div>
+      <span className="cards__label">{label}</span>
+      <h4>{title}</h4>
+      <p>{text}</p>
+      {battle && <button type="button" className="ui-btn" onClick={() => onShowBattle(battle)}>See battle report</button>}
+    </div>
+  </li>
 );
 
-const MAX_NOTES = 3;
-
-/** One line each. The log has the numbers. */
-export const Notes = ({ notes }: { notes: Note[] }) => (
-  <ul className="notes">
-    {notes.slice(0, MAX_NOTES).map(({ id, icon, title, text }) => (
-      <li key={id}><Icon name={icon} size={16} /><span>{title}{text && <em>{text}</em>}</span></li>
-    ))}
-    {notes.length > MAX_NOTES && <li className="notes__more">{notes.length - MAX_NOTES} more in the log</li>}
-  </ul>
-);
-
-export const LeaderLine = ({ leaderId, message, tone }: Line) => {
-  const about = aboutLine(message);
+/** What else happened, the most important first. The rest is one tap away, and the log has it all. */
+export const Also = ({ items, most, onShowBattle }: { items: Item[]; most: number; onShowBattle(battle: BattleReport): void }) => {
+  const [all, setAll] = useState(false);
+  // One more than fits is shown rather than counted: the button would be as high.
+  const shown = all || items.length <= most + 1 ? items : items.slice(0, most);
   return (
-    <figure className="line">
-      <PixelPortrait leader={leaderId} size={56} mood={TONE_MOODS[tone]} />
-      <div>
-        <figcaption>{LEADER_NAMES[leaderId]}{about && <small>{about}</small>}</figcaption>
-        <blockquote>{message}</blockquote>
-      </div>
-    </figure>
+    <>
+      <ul className="cards">
+        {shown.map(({ id, card, note }) => (card ? <Card key={id} card={card} onShowBattle={onShowBattle} /> : (
+          <li key={id} className="cards__note"><Icon name={note.icon} size={16} /><span>{note.title}{note.text && <em>{note.text}</em>}</span></li>
+        )))}
+      </ul>
+      {shown.length < items.length && (
+        <button type="button" className="cards__more" onClick={() => setAll(true)}>
+          And {items.length - shown.length} more<Icon name="chevronDown" size={16} />
+        </button>
+      )}
+    </>
   );
 };
+
+export const LeaderLine = ({ leaderId, message, tone, about, effect }: NonNullable<Telling['leader']>) => (
+  <figure className="line">
+    <PixelPortrait leader={leaderId} size={52} mood={TONE_MOODS[tone]} />
+    <div>
+      <figcaption>{LEADER_NAMES[leaderId]}{about && <small>{about}</small>}</figcaption>
+      <blockquote>{message}</blockquote>
+      {effect && <p className="line__effect">{effect}</p>}
+    </div>
+  </figure>
+);
