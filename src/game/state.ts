@@ -26,17 +26,30 @@ const USUAL_OPENING = { level: 'competition', tension: 50 } as const;
  * A name here is an alliance to the rules: units may pass, partners defend and lend ice pilots. Truces do not belong here.
  */
 const OPENING_RELATIONS: readonly Opening[] = [
-  ['usa', 'russia', 'confrontation', 60],
-  ['usa', 'china', 'confrontation', 55],
-  ['russia', 'china', 'cooperation', 30, 'Strategic Partnership'],
-  ['usa', 'canada', 'cooperation', 20, 'NORAD', 'NATO Ally'],
-  ['usa', 'norway', 'cooperation', 15, 'NATO Ally'],
-  ['usa', 'denmark', 'cooperation', 25, 'NATO Ally', 'Greenland Defence Agreement 1951'],
-  ['usa', 'eu', 'cooperation', 30, 'NATO Partner', 'Transatlantic Accord'],
-  ['eu', 'russia', 'confrontation', 65],
-  ['eu', 'china', 'competition', 45],
+  ['usa', 'denmark', 'competition', 25, 'NATO Ally', 'Greenland Defence Agreement 1951', 'New York Agreement 2026'],
+  ['usa', 'canada', 'cooperation', 55, 'NORAD', 'NATO Ally'],
+  ['usa', 'norway', 'cooperation', 45, 'NATO Ally'],
+  // One bad week from falling a level.
+  ['usa', 'eu', 'cooperation', 75, 'NATO Partner', 'Transatlantic Accord'],
+  ['usa', 'russia', 'confrontation', 40],
+  ['usa', 'china', 'confrontation', 25],
+  ['usa', 'nato', 'cooperation', 65],
+
+  ['russia', 'eu', 'confrontation', 75],
+  ['russia', 'norway', 'confrontation', 25],
+  ['russia', 'nato', 'confrontation', 65],
+  ['russia', 'china', 'cooperation', 35, 'Strategic Partnership'],
+
+  ['eu', 'china', 'competition', 60],
+  // Friends on paper. The paper is long: any easier and an EU led by the computer has its ninth treaty in no time.
+  ['eu', 'canada', 'cooperation', 90, 'Northern Neighbourhood'],
   ['eu', 'norway', 'cooperation', 20, 'EEA Agreement'],
   ['eu', 'denmark', 'cooperation', 15, 'EU Member'],
+
+  ['nato', 'canada', 'cooperation', 20],
+  ['nato', 'norway', 'cooperation', 20],
+  ['nato', 'denmark', 'cooperation', 20],
+  ['nato', 'eu', 'cooperation', 20],
 
   ...(['usa', 'russia', 'china', 'eu', 'canada', 'denmark', 'norway', 'nato'] as const)
     .map((id): Opening => [id, 'indigenous', 'cooperation', 40]),
