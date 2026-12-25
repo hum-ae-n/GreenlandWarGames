@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: rounds 1 to 6 are built, rounds 7 to 9 are to come. Of 60 requirements 41 are verified, 9 done but not confirmed, 8 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: rounds 1 to 6 are built, round 7 is nearly built but not committed, rounds 8 and 9 are to come. Of 60 requirements 41 are verified, 9 done but not confirmed, 10 partial. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **60 requirements: 27 P0, 26 P1, 7 P2, delivered in 9 rounds.**
 
@@ -224,7 +224,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-017: Undo a safe action
 
-**P2** · size **S** · round 7 · status: **todo** (in round 7, ISS-134)
+**P2** · size **S** · round 7 · status: **partial** (built in the working tree, one order back, key U. To be confirmed after integration, ISS-134)
 
 - An Undo button reverses the last action in the current turn when it rolled no dice and revealed nothing.
 - When undo is not available, the button says why.
@@ -547,7 +547,7 @@ Added on the owner's request.
 
 #### REQ-060: A finish line
 
-**P0** · size **L** · round 7 · status: **todo** (ISS-276, ISS-277)
+**P0** · size **L** · round 7 · status: **partial** (countdown, emergency session and ambitions are built in the working tree and seen in the browser. Missing: matches that do not end by Grand Alliance on turn 10, a goal of hegemony and peace that can be won, the choice one click away: ISS-281, ISS-284, ISS-289)
 
 Added after the playtest of round 6. Every whole match in the browser ends on points at turn 20, and until then the goal for the match says "Overtake EU on points", even with 83 points against 459.
 

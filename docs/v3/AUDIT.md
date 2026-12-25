@@ -8,6 +8,8 @@ The state of the game at commit `08fee9a`, after round 5. Requirements are in [P
 
 > **Update, 25 December 2026, round 6 is audited.** The playtest and this audit confirm nearly all of round 6. Build and lint pass, 1031 of 1031 tests pass, 160 matches were simulated again with results like those reported, and one more whole match with China was played at 1440x900. Fun reaches the target for the first time (8). Wanting one more turn does not yet (7.5), and visuals lost half a point to a board and a briefing that do not fit. Round 7 answers that first. With the new REQ-060 there are 60 requirements: 41 verified, 9 done but not confirmed, 8 partial, 2 not started.
 
+> **Update, 25 December 2026, round 7 is under way.** Its unfinished files were joined and tried before going on: see "Round 7, taking stock" in the [CHANGELOG.md](CHANGELOG.md). REQ-017 and REQ-060 go from not started to partial, so of 60 requirements 41 are verified, 9 done but not confirmed and 10 partial. The committed game is still that of round 6.
+
 ## In short (after round 5)
 
 - **57 requirements: 39 verified, 9 done but not confirmed, 7 partial, 2 not started.** Of the 24 with the highest priority, 18 are verified, 4 done but not confirmed and 2 partial.
@@ -56,7 +58,7 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-014 | P0 | Plays well on a phone | Done, unconfirmed | A: whole matches at three phone sizes, by script. No real phone, no real touch (ISS-152) |
 | REQ-015 | P1 | Keyboard, screen reader, colour | Done, unconfirmed | A: `round5-keys` plays a turn. No real screen reader, contrast not measured |
 | REQ-016 | P0 | Comfort and audio settings | Verified | A: `features`; T |
-| REQ-017 | P2 | Undo a safe action | **Not started** | ISS-134 |
+| REQ-017 | P2 | Undo a safe action | **Partial** | Built in round 7, not integrated yet (ISS-134) |
 | REQ-018 | P0 | Action points | Verified | T, P |
 | REQ-019 | P0 | Goals that end the game | Verified | T: every victory and defeat. Round 6: 20-42% of competent matches end on something other than points, but none of the five in the browser did (ISS-217) |
 | REQ-020 | P0 | Military operations that work | Verified | A: `ground` takes a zone from order to report; T |
@@ -99,7 +101,7 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-057 | P0 | Ground that changes hands without war | **Partial** | Round 6: economy pays for missing influence (ISS-241). The zone count stands still on 60, 60, 67 and 74% of turns, target 65% (ISS-216) |
 | REQ-058 | P0 | The Arctic as it is today | Verified | T `tests/world`, `tests/leaders/cast`, `tests/crises`; P round 6. The EU leader has no name yet (ISS-280). Nobody outside the project has read it for tone |
 | REQ-059 | P0 | Comedy that remembers | Verified | T `tests/gags`; P and A round 6: 13 to 16 jokes a match, none told twice. The flattest lines are ISS-278 |
-| REQ-060 | P0 | A finish line | **Not started** | Added for round 7 (ISS-276, ISS-277) |
+| REQ-060 | P0 | A finish line | **Partial** | Built in round 7, not integrated yet. The EU wins too often and too early (ISS-281) |
 
 ## Scores
 

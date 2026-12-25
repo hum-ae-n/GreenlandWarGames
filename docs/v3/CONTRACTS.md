@@ -1775,3 +1775,21 @@ An order can be taken back in the same turn while it is the last one, when it di
 
 The tree changes under you. Copy it once (`cp -r` without `node_modules`, `dist` and `docs/v3/qa`, with a link to `node_modules`) to a scratch folder outside the repository, put only your own changes there, and simulate in that copy. The integrator simulates the merged tree and has the last word on numbers.
 
+### Changes on taking the round up again
+
+The files above exist and work together. What follows overrides the text before it.
+
+**Owners.** One stream owns every number, so that nobody tunes against anybody else: **balance** takes the files of ground and, from finish, `rules.ts`, `ambitions.ts` and `victory.ts` with their tests. Everything else keeps its owner. hud also looks after the browser scripts, `docs/v3/qa/*.cjs`.
+
+**`call_session`.** `{ type: 'call_session'; target: FactionId }`, the emergency session. `sessionCost(state, target)`, `checkSession(state, actor, target)` and `callSession(...)` in `finishLine.ts`, numbers in `RULES.session`. Once a turn, only while a clock of the target has counted a turn. It sets every running clock of the target back by one and gets dearer each time.
+
+**`finishLinesOf` (finish, first step).** For everything that draws:
+
+```ts
+/** finishLines, worked out once for each session that the store has published. Rules must not use it: they change a session in place. */
+export const finishLinesOf: (session: GameSession) => FinishLine[];
+```
+
+**The three modifiers.** `treatyWorth(state, usual)`, `sanctionShame(state, usual)`, `sanctionEnds(state, usual?)` and `seasonOfShipping(state)` in `modifiers.ts` have to be called where the points of a treaty, the price and length of a sanction and the income from shipping are worked out.
+
+**Undo.** An order that brought a rival great power's zone into view cannot be taken back. Sight of neutral ships or of a smaller power's garrison does not count: nearly every claim shows some, and then undo would hardly ever work.

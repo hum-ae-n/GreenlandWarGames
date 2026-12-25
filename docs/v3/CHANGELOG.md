@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 6 built, rounds 7 to 9 to come, not yet merged into `main`)
+## v3 (rounds 1 to 6 built, round 7 under way, rounds 8 and 9 to come, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -714,3 +714,23 @@ What the playtest and a second look at the running game found. Nothing in the ga
 - **Humour:** it survived and grew. Best: "Russia calls it piracy. The judge calls it Wednesday." and "It has been there long enough to receive post." Flattest: "A little quicker to move against you." and "Achievement: Ice Legs. Finish a match." The flattest are rewritten in round 7 (ISS-278).
 - **Not checked:** a person playing, the sound, other browsers, real phones. Bots gave all orders, so the scores for fun are read off the screens.
 - **Round 7, "A finish line":** a countdown when a win is near, ambitions declared in Act II, treaties that end and pay, rivals that offer deals and impose sanctions, a choice between two technologies, undo, and a board and a briefing that fit. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 9.
+
+### Round 7, taking stock
+
+Round 7 was stopped in the middle and then taken up again. Before planning the rest, its unfinished files were put together and tried. Nothing in this step is in the game yet.
+
+- **How far it is:** all six parts are nearly there. Build and lint pass, 1225 of 1233 tests pass, 3 are skipped and 5 fail (ISS-282). Ten whole matches in the browser, with all four powers and at four sizes, ran without a page error.
+- **Seen working:** the countdown as strip, card and first line of the briefing, and matches that end on the turn it says. Ambitions of all four powers. The Contracts tab. Undo, with an identical save afterwards. A left column and a briefing that fit. A map that can still be read on turn 15.
+- **What is left, most serious first:** the EU wins too often and as early as turn 10 (ISS-281), three modifiers promise more than they do (ISS-283), the choice of an ambition is hidden one click behind the race (ISS-284), the first turn is 479 KB (ISS-286).
+- **Added for round 8:** rivals hardly ever attack the player, before round 7 and after it (ISS-291).
+
+Simulated on Diplomat, 100 matches a row, competent player, round 6 against the joined files of round 7:
+
+| | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Wins | 48 > 57% | 57 > 41% | 44 > 40% | 36 > **64%** | 35-60% |
+| Not decided on points | 25 > 56% | 27 > **32%** | 34 > **22%** | 38 > **67%** | 35-60% |
+| Turns from turn 8 without a change in zones | 60 > 53% | 61 > 59% | 66 > 58% | 74 > 65% | 65% or less |
+| Grand projects finished | 0.1 > 0.4 | 0.4 > 0.7 | 0.5 > 0.5 | 0.4 > 0.8 | 0.4 or more |
+
+Passive players win 0% and claiming players at most 1%. Observer gives 62, 55, 49 and 65% wins, Commander 49, 24, 18 and 55%. No unwarned invasion, no vote with too little warning and no error in 2,000 matches.
