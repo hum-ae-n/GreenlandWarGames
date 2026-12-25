@@ -1,0 +1,135 @@
+.save-panel {
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  color: var(--text, #e6eef8);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  text-align: left;
+}
+
+.save-heading {
+  margin: 0 0 12px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+
+.save-off,
+.save-bad {
+  color: var(--warn, #ffc93c);
+}
+
+.save-off {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn, #ffc93c);
+  border-radius: var(--radius, 8px);
+  font-size: 13px;
+}
+
+.save-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.save-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #2b4365);
+  border-radius: var(--radius, 8px);
+  background: var(--bg-raised, #1a2940);
+}
+
+.save-info {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.save-info h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.save-info p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.save-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.save-turn {
+  text-transform: capitalize;
+}
+
+.save-faction {
+  padding: 0 6px;
+  border-left: 4px solid;
+  font-weight: 700;
+}
+
+.save-empty,
+.save-when {
+  color: var(--text-dim, #9fb3cc);
+}
+
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.save-actions button,
+.save-done {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 12px;
+  border: 1px solid var(--line, #2b4365);
+  border-radius: var(--radius, 8px);
+  background: var(--bg-panel, #101b2d);
+  color: var(--text, #e6eef8);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.save-actions button:hover:not(:disabled),
+.save-done:hover {
+  border-color: var(--accent, #6cc6ff);
+}
+
+.save-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.save-actions button:focus-visible,
+.save-done:focus-visible {
+  outline: 2px solid var(--accent, #6cc6ff);
+  outline-offset: 2px;
+}
+
+.save-actions .save-danger {
+  border-color: var(--bad, #ff6b61);
+  color: var(--bad, #ff6b61);
+}
+
+.save-message {
+  min-height: 1.4em;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--accent, #6cc6ff);
+}
+
+.save-done { width: 100%; }

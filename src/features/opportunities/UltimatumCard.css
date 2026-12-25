@@ -1,0 +1,64 @@
+/* An ultimatum looks like nothing else on the desk: a letter with a warning tape along its edge. */
+.ult-card {
+  position: relative; display: grid; gap: 10px; padding: 14px 14px 12px 22px; overflow: hidden; min-width: 0;
+  background: radial-gradient(120% 80% at 0 0, color-mix(in srgb, var(--bad) 20%, transparent), transparent 60%), var(--bg-panel);
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, var(--line)); border-radius: var(--radius-large, 14px);
+  animation: ult-in 420ms both cubic-bezier(.2, 1.2, .3, 1);
+}
+.ult-card::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 8px;
+  background: repeating-linear-gradient(-45deg, var(--ult-accent) 0 9px, var(--bg-deep) 9px 18px); background-size: 100% 25.46px;
+  animation: ult-tape 2.4s linear infinite;
+}
+@keyframes ult-in { from { opacity: 0; transform: translateY(-10px) rotate(-.6deg); } }
+@keyframes ult-tape { to { background-position-y: 25.46px; } }
+
+.ult-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.ult-head h3 { margin: 0; font: 750 16px/1.25 var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
+.ult-stamp { margin: 0; font: 800 12px/1.2 var(--font-ui); color: var(--bad); }
+.ult-clock { padding: 3px 9px; font-weight: 650; font-size: 13px; color: var(--bg-deep); background: var(--warn); border-radius: 999px; }
+.ult-demand { margin: 0; padding: 8px 10px; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--ult-accent) 16%, var(--bg-raised)); border-radius: var(--radius); }
+.ult-demand span { color: var(--text-dim); }
+.ult-letter, .ult-other, .ult-off { margin: 0; max-width: 60ch; color: var(--text-dim); }
+.ult-other { font-size: 13px; }
+.ult-off { display: flex; align-items: flex-start; gap: 6px; color: var(--good); }
+.ult-off svg { flex: none; margin-top: 2px; }
+
+.ult-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 14px; }
+.ult-meter { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; color: var(--text-dim); }
+.ult-meter strong { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--ult-tone); }
+.ult-meter i { grid-column: 1 / -1; height: 6px; overflow: hidden; background: var(--bg-deep); border-radius: 3px; }
+.ult-meter b { display: block; height: 100%; background: var(--ult-tone); border-radius: 3px; transition: width 500ms cubic-bezier(.2, 1, .3, 1); }
+.ult-meter-bad { --ult-tone: var(--bad); }
+.ult-meter-warn { --ult-tone: var(--warn); }
+
+.ult-answers { display: grid; gap: 7px; }
+@container (min-width: 640px) { .ult-answers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ult-answer {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: start; gap: 3px 8px; min-height: 48px; padding: 9px 11px;
+  font: inherit; text-align: left; color: var(--text); cursor: pointer;
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent); border: 1px solid var(--line); border-radius: var(--radius);
+  transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast);
+}
+.ult-answer:not(:disabled):hover { border-color: var(--ult-accent); background: color-mix(in srgb, var(--ult-accent) 16%, var(--bg-raised)); }
+.ult-answer:not(:disabled):active { transform: scale(.985); }
+.ult-answer:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ult-answer-name { font-weight: 700; font-size: 15px; }
+.ult-answer-cost { color: var(--warn); font-variant-numeric: tabular-nums; }
+.ult-answer-detail { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; }
+.ult-answer-reason { display: flex; align-items: center; gap: 6px; color: var(--bad); }
+.ult-answer:disabled { cursor: not-allowed; background: transparent; border-style: dashed; color: var(--text-dim); }
+
+.ult-strip { padding-block: 10px; }
+
+@container (max-width: 340px) {
+  .ult-card { gap: 8px; padding: 10px 10px 8px 17px; }
+  .ult-head { grid-template-columns: auto minmax(0, 1fr); }
+  .ult-clock { grid-column: 2; justify-self: start; }
+  .ult-answer-name { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ult-card, .ult-card::before { animation: none; }
+  .ult-meter b, .ult-answer { transition: none; }
+}

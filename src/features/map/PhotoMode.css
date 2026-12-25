@@ -1,0 +1,127 @@
+.photo {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  color: var(--text);
+  /* The map under it is dragged and pinched. Only the buttons take the pointer. */
+  pointer-events: none;
+  animation: photo-in 220ms var(--ease);
+}
+.photo:focus { outline: none; }
+
+.photo__bar {
+  position: absolute;
+  /* Low, where the map is mostly land, and clear of the line on the picture. */
+  bottom: 42px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  padding: 6px;
+  background: rgba(8, 17, 31, 0.92);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.photo__bar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--touch);
+  min-width: var(--touch);
+  white-space: nowrap;
+}
+
+.photo__toggles { display: flex; gap: 4px; }
+
+.photo__toggle {
+  padding: 0 12px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  color: var(--text-dim);
+  font: 600 var(--text-m) var(--font-ui);
+  cursor: pointer;
+}
+.photo__toggle:hover { background: var(--bg-raised); }
+.photo__toggle[aria-pressed='true'] { background: var(--bg-raised); border-color: var(--line); color: var(--text); }
+.photo__toggle[aria-pressed='true'] svg { color: var(--good); }
+.photo__bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.photo__help {
+  position: absolute;
+  bottom: 110px;
+  left: 50%;
+  margin: 0;
+  padding: 4px 10px;
+  background: rgba(8, 17, 31, 0.86);
+  border-radius: var(--radius-small);
+  font-size: var(--text-s);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: photo-help 6s linear forwards;
+}
+
+.photo__caption { position: absolute; left: 0; bottom: 0; width: 100%; }
+
+.photo__print-slot { position: absolute; right: 16px; bottom: 46px; }
+
+.photo__print {
+  display: grid;
+  gap: 8px;
+  max-width: 232px;
+  margin: 0;
+  padding: 8px 8px 10px;
+  background: #f2f6fa;
+  color: #0b1626;
+  box-shadow: var(--shadow);
+  transform: rotate(-2deg);
+  animation: photo-print 420ms var(--ease);
+}
+.photo__print img { display: block; justify-self: center; max-width: 100%; max-height: 180px; }
+.photo__print figcaption { font-size: var(--text-s); line-height: 1.35; }
+.photo__print strong { display: block; }
+.photo__print.is-still { animation: none; }
+
+.photo__failed {
+  max-width: 260px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+  font-size: var(--text-m);
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+  .photo__bar { bottom: 38px; gap: 4px; padding: 4px; }
+  .photo__toggle { padding: 0 9px; }
+  .photo__save, .photo__close { padding: 0 12px; }
+  .photo__long { display: none; }
+  .photo__help { bottom: 100px; font-size: var(--text-xs); }
+  .photo__print { max-width: 160px; }
+  .photo__print img { max-height: 130px; }
+}
+
+/* Upright phones have no room beside the buttons. */
+@media (max-width: 767px) {
+  .photo__print-slot { bottom: 134px; }
+}
+
+/* A phone on its side: a column on the left, where the board does not reach. */
+@media (max-height: 500px) {
+  .photo__bar { top: 12px; bottom: auto; left: calc(10px + var(--safe-left)); flex-direction: column; transform: none; }
+  .photo__toggles { flex-direction: column; }
+  .photo__help { bottom: 38px; }
+}
+
+@keyframes photo-in { from { opacity: 0; } }
+@keyframes photo-print { from { opacity: 0; transform: translateY(40px) rotate(6deg); } }
+@keyframes photo-help { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+.living-map.is-still .photo,
+.living-map.is-still .photo__help { animation: none !important; }

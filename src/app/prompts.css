@@ -1,0 +1,36 @@
+.prompt h2 {
+  margin-bottom: 8px;
+  font-size: var(--text-xl);
+  line-height: 1.25;
+}
+
+.prompt p {
+  color: var(--text-dim);
+}
+
+.prompt__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch);
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.prompt__check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.prompt__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (max-width: 480px) {
+  .prompt__actions > * { flex: 1; }
+}

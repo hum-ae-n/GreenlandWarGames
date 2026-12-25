@@ -1,366 +1,164 @@
-import React, { useState } from 'react';
-import { GameState, FactionId, MilitaryUnitState } from '../types/game';
-import {
-  UNIT_SPECS,
-  OPERATION_SPECS,
-  OperationType,
-  UnitType,
-} from '../game/military';
-import { FACTIONS } from '../data/factions';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { READINESS_GAIN, SHOW_OF_FORCE_LOSS, policyById } from '../game/actions';
+import { readinessNote, readinessPercent } from '../game/military';
+import { legalTargetZones, moveTargets, unitsOf } from '../game/operations';
+import type { GameCommand, PanelProps } from '../game/session';
+import { Build } from './MilitaryPanelBuild';
+import { Forces } from './MilitaryPanelForces';
+import { Planner } from './MilitaryPanelPlanner';
+import './MilitaryPanel.css';
 
-interface MilitaryPanelProps {
-  gameState: GameState;
+export { UnitGlyph } from './MilitaryPanelParts';
+
+export type MilitaryPanelProps = PanelProps & {
   selectedZone: string | null;
-  onStartOperation: (
-    operation: OperationType,
-    units: string[],
-    targetZone: string,
-    targetFaction?: FactionId
-  ) => void;
-  onBuildUnit: (unitType: UnitType, location: string) => void;
-}
+  planTarget: string | null;
+  onPlanTargetChange(zoneId: string | null): void;
+  onValidTargets(zoneIds: string[]): void;
+};
 
-export const MilitaryPanel: React.FC<MilitaryPanelProps> = ({
-  gameState,
-  selectedZone,
-  onStartOperation,
-  onBuildUnit,
-}) => {
-  const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
-  const [selectedOperation, setSelectedOperation] = useState<OperationType | null>(null);
-  const [targetFaction, setTargetFaction] = useState<FactionId | null>(null);
-  const [showBuildMenu, setShowBuildMenu] = useState(false);
+type Tab = 'plan' | 'forces' | 'build';
 
-  const playerUnits = gameState.militaryUnits.filter(
-    u => u.owner === gameState.playerFaction && u.status !== 'destroyed'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'plan', label: 'Operations' },
+  { id: 'forces', label: 'Forces' },
+  { id: 'build', label: 'Build' },
+];
+
+/** "Naval patrol +6, Military exercise +10, Expand base +15" */
+const RAISES = Object.entries(READINESS_GAIN).map(([id, gain]) => `${policyById(id)?.name} +${gain}`).join(', ');
+
+const NO_ZONES: string[] = [];
+
+export const MilitaryPanel = ({
+  session, dispatch, onClose, selectedZone, planTarget, onPlanTargetChange, onValidTargets,
+}: MilitaryPanelProps) => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const [tab, setTab] = useState<Tab>('plan');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [destination, setDestination] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** The zone the planner was closed on, so the same map selection does not reopen it. */
+  const [dismissed, setDismissed] = useState<string | null>(null);
+
+  const targets = useMemo(() => legalTargetZones(game, me), [game, me]);
+  const moving = tab === 'forces' && selected.length > 0;
+  const marked = useMemo(
+    () => (moving ? moveTargets(game, me, selected) : tab === 'plan' ? targets : NO_ZONES),
+    [moving, tab, game, me, selected, targets],
   );
 
-  const unitsInZone = selectedZone
-    ? playerUnits.filter(u => u.location === selectedZone)
-    : [];
+  // The callbacks may be new functions on every render, so effects only follow the values.
+  const callbacks = useRef({ onPlanTargetChange, onValidTargets });
+  useEffect(() => { callbacks.current = { onPlanTargetChange, onValidTargets }; });
+  const markedKey = marked.join('|');
+  useEffect(() => {
+    callbacks.current.onValidTargets(markedKey ? markedKey.split('|') : []);
+  }, [markedKey]);
+  useEffect(() => () => callbacks.current.onValidTargets([]), []);
 
-  const selectedUnitObjects = playerUnits.filter(u => selectedUnits.includes(u.id));
+  const isMoving = useRef(moving);
+  isMoving.current = moving;
 
-  const toggleUnitSelection = (unitId: string) => {
-    setSelectedUnits(prev =>
-      prev.includes(unitId)
-        ? prev.filter(id => id !== unitId)
-        : [...prev, unitId]
-    );
+  // A tap on the map while units are chosen names their destination; otherwise it names a target.
+  useEffect(() => {
+    if (!planTarget) return;
+    if (isMoving.current) {
+      setDestination(planTarget);
+      callbacks.current.onPlanTargetChange(null);
+    } else {
+      setTab('plan');
+      setDismissed(null);
+    }
+  }, [planTarget]);
+
+  const lastSelected = useRef(selectedZone);
+  useEffect(() => {
+    if (lastSelected.current === selectedZone) return;
+    lastSelected.current = selectedZone;
+    setDismissed(null);
+    if (isMoving.current) setDestination(selectedZone);
+    // A tap outside the legal targets still answers: the planner says what is missing there.
+    else if (planTarget && selectedZone && selectedZone !== planTarget) callbacks.current.onPlanTargetChange(null);
+  }, [selectedZone, planTarget]);
+
+  const send = (command: GameCommand): boolean => {
+    const result = dispatch(command);
+    const last = result.events.filter(e => e.scope === 'you' && e.kind !== 'achievement').pop();
+    setNotice(result.ok
+      ? last ? { ok: true, text: `${last.title}. ${last.text}` } : null
+      : { ok: false, text: result.reason ?? 'That is not possible now.' });
+    return result.ok;
   };
 
-  const canExecuteOperation = (): boolean => {
-    if (!selectedOperation || !selectedZone) return false;
-    if (selectedUnits.length === 0) return false;
-
-    const spec = OPERATION_SPECS[selectedOperation];
-    if (selectedUnits.length < spec.minUnits) return false;
-
-    // Check if we have required unit types
-    const hasRequiredType = selectedUnitObjects.some(
-      u => spec.requiredUnits.includes(u.type as UnitType)
-    );
-    if (!hasRequiredType) return false;
-
-    // Check legitimacy
-    const faction = gameState.factions[gameState.playerFaction];
-    if (faction.resources.legitimacy < spec.legitimacyCost) return false;
-
-    return true;
+  const pick = (zoneId: string | null): void => {
+    setDismissed(zoneId ? null : selectedZone);
+    setNotice(current => (zoneId ? null : current));
+    onPlanTargetChange(zoneId);
   };
 
-  const handleExecute = () => {
-    if (!selectedOperation || !selectedZone || !canExecuteOperation()) return;
+  const units = unitsOf(game, me);
+  const ready = units.filter(u => !u.acted && u.status !== 'damaged').length;
+  const zoneId = planTarget ?? (selectedZone && selectedZone !== dismissed && game.zones[selectedZone] ? selectedZone : null);
+  const blockades = (game.blockades ?? []).filter(b => b.by === me || b.target === me);
+  const shared = { game, me, send };
 
-    onStartOperation(
-      selectedOperation,
-      selectedUnits,
-      selectedZone,
-      targetFaction || undefined
-    );
-
-    // Reset selection
-    setSelectedUnits([]);
-    setSelectedOperation(null);
-    setTargetFaction(null);
-  };
-
-  const handleBuildUnit = (unitType: UnitType) => {
-    if (!selectedZone) return;
-
-    const zone = gameState.zones[selectedZone];
-    if (zone?.controller !== gameState.playerFaction) return;
-
-    onBuildUnit(unitType, selectedZone);
-    setShowBuildMenu(false);
-  };
-
-  const otherFactions: FactionId[] = ['usa', 'russia', 'china'].filter(
-    f => f !== gameState.playerFaction
-  ) as FactionId[];
-
-  const operations: OperationType[] = [
-    'patrol', 'blockade', 'strike', 'defense', 'intercept'
-  ];
+  /** A target is chosen: on a small screen the head of the panel makes room for the decision. */
+  const aimed = tab === 'plan' && zoneId !== null;
 
   return (
-    <div className="military-panel">
-      <div className="panel-header">
-        <h3>Military Operations</h3>
-        <span className="unit-count">{playerUnits.length} units</span>
-      </div>
-
-      {/* Units List */}
-      <div className="units-section">
-        <div className="section-header">
-          <h4>Your Forces</h4>
-          {selectedZone && gameState.zones[selectedZone]?.controller === gameState.playerFaction && (
-            <button
-              className="build-btn"
-              onClick={() => setShowBuildMenu(!showBuildMenu)}
-            >
-              + Build
-            </button>
-          )}
+    <section className={`mil-panel${aimed ? ' mil-panel--aimed' : ''}`} aria-label="Military">
+      <header className="mil-head">
+        <div>
+          <p><b>{ready}</b> of {units.length} units ready</p>
+          <p>{readinessNote(game, me)}</p>
         </div>
-
-        {showBuildMenu && (
-          <div className="build-menu">
-            {Object.entries(UNIT_SPECS).map(([type, spec]) => {
-              const faction = gameState.factions[gameState.playerFaction];
-              const canAfford = faction.resources.economicOutput >= spec.costEO;
-
-              return (
-                <div
-                  key={type}
-                  className={`build-option ${canAfford ? '' : 'disabled'}`}
-                  onClick={() => canAfford && handleBuildUnit(type as UnitType)}
-                >
-                  <span className="unit-icon">{spec.icon}</span>
-                  <div className="build-info">
-                    <span className="build-name">{spec.name}</span>
-                    <span className="build-cost">EO: {spec.costEO}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {selectedZone ? (
-          <div className="zone-units">
-            <div className="zone-label">
-              Units in {gameState.zones[selectedZone]?.name || selectedZone}:
-            </div>
-            {unitsInZone.length === 0 ? (
-              <div className="no-units">No units in this zone</div>
-            ) : (
-              unitsInZone.map(unit => (
-                <UnitCard
-                  key={unit.id}
-                  unit={unit}
-                  selected={selectedUnits.includes(unit.id)}
-                  onClick={() => toggleUnitSelection(unit.id)}
-                />
-              ))
-            )}
-          </div>
-        ) : (
-          <div className="all-units">
-            {playerUnits.slice(0, 6).map(unit => (
-              <UnitCard
-                key={unit.id}
-                unit={unit}
-                selected={selectedUnits.includes(unit.id)}
-                onClick={() => toggleUnitSelection(unit.id)}
-                showLocation
-                zones={gameState.zones}
-              />
-            ))}
-            {playerUnits.length > 6 && (
-              <div className="more-units">+{playerUnits.length - 6} more units</div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Operations */}
-      {selectedUnits.length > 0 && (
-        <div className="operations-section">
-          <h4>Select Operation</h4>
-          <div className="operation-grid">
-            {operations.map(op => {
-              const spec = OPERATION_SPECS[op];
-              return (
-                <div
-                  key={op}
-                  className={`operation-type ${selectedOperation === op ? 'selected' : ''}`}
-                  onClick={() => setSelectedOperation(op)}
-                >
-                  <div className="op-name">{spec.name}</div>
-                  <div className={`risk-indicator ${spec.riskLevel}`}>
-                    {spec.riskLevel}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Target Selection */}
-      {selectedOperation && OPERATION_SPECS[selectedOperation].tensionCost > 10 && (
-        <div className="target-section">
-          <h4>Target Faction</h4>
-          <div className="faction-buttons">
-            {otherFactions.map(fid => (
-              <button
-                key={fid}
-                className={`faction-btn ${targetFaction === fid ? 'selected' : ''}`}
-                style={{
-                  borderColor: targetFaction === fid ? FACTIONS[fid].color : '#444',
-                  color: FACTIONS[fid].color,
-                }}
-                onClick={() => setTargetFaction(fid)}
-              >
-                {FACTIONS[fid].shortName}
+        {onClose && <button className="mil-close" onClick={onClose} aria-label="Close military panel">×</button>}
+      </header>
+      <details className="mil-more mil-readiness">
+        <summary>What changes readiness</summary>
+        <ul>
+          <li>At 50% units fight at full strength. At 100% they fight at {readinessPercent(100)}%, at 0% at {readinessPercent(0)}%.</li>
+          <li>Up: {RAISES}. Some technologies and stories help too.</li>
+          <li>Down: a rival's show of force -{SHOW_OF_FORCE_LOSS}, and some crises and world events.</li>
+        </ul>
+      </details>
+      {blockades.length > 0 && (
+        <ul className="mil-blockades">
+          {blockades.map(b => (
+            <li key={b.id} className={b.by === me ? 'mil-ours' : 'mil-theirs'}>
+              <button onClick={() => { setTab('plan'); pick(b.zoneId); }}>
+                {b.by === me
+                  ? `Blockading ${game.zones[b.zoneId].name}, ${b.turnsLeft} left`
+                  : `${game.zones[b.zoneId].name} is blockaded: -${b.drain} economy a turn`}
               </button>
-            ))}
-          </div>
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
-
-      {/* Execute Button */}
-      {selectedOperation && (
-        <div className="execute-section">
-          <div className="operation-summary">
-            <div className="summary-row">
-              <span>Operation:</span>
-              <span>{OPERATION_SPECS[selectedOperation].name}</span>
-            </div>
-            <div className="summary-row">
-              <span>Units:</span>
-              <span>{selectedUnits.length}</span>
-            </div>
-            <div className="summary-row">
-              <span>Tension Cost:</span>
-              <span className="tension-cost">+{OPERATION_SPECS[selectedOperation].tensionCost}</span>
-            </div>
-            {OPERATION_SPECS[selectedOperation].legitimacyCost > 0 && (
-              <div className="summary-row">
-                <span>Legitimacy Cost:</span>
-                <span className="legitimacy-cost">-{OPERATION_SPECS[selectedOperation].legitimacyCost}</span>
-              </div>
-            )}
-          </div>
-
+      <div className="mil-tabs" role="tablist" aria-label="Military sections">
+        {TABS.map(({ id, label }) => (
           <button
-            className="execute-operation-btn"
-            disabled={!canExecuteOperation()}
-            onClick={handleExecute}
+            key={id} role="tab" aria-selected={tab === id}
+            onClick={() => { setTab(id); setNotice(null); if (id !== 'plan') onPlanTargetChange(null); }}
           >
-            Launch Operation
+            {label}
           </button>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Unit Card Component
-interface UnitCardProps {
-  unit: MilitaryUnitState;
-  selected: boolean;
-  onClick: () => void;
-  showLocation?: boolean;
-  zones?: Record<string, { name: string }>;
-}
-
-const UnitCard: React.FC<UnitCardProps> = ({
-  unit,
-  selected,
-  onClick,
-  showLocation,
-  zones,
-}) => {
-  const spec = UNIT_SPECS[unit.type as UnitType];
-  const strengthClass = unit.strength > 60 ? '' : unit.strength > 30 ? 'low' : 'critical';
-
-  return (
-    <div
-      className={`unit-card ${selected ? 'selected' : ''} ${unit.status === 'damaged' ? 'damaged' : ''}`}
-      onClick={onClick}
-    >
-      <span className="unit-icon">{spec?.icon || '?'}</span>
-      <div className="unit-info">
-        <div className="unit-name">{spec?.name || unit.type}</div>
-        <div className="unit-stats">
-          {showLocation && zones && (
-            <span className="unit-location">{zones[unit.location]?.name || unit.location}</span>
-          )}
-          <span>STR: {unit.strength}%</span>
-        </div>
+        ))}
       </div>
-      <div className="unit-strength">
-        <div
-          className={`unit-strength-bar ${strengthClass}`}
-          style={{ width: `${unit.strength}%` }}
+      <div className="mil-notice" role="status">
+        {notice && <p className={notice.ok ? 'mil-good' : 'mil-bad'}>{notice.text}</p>}
+      </div>
+      {tab === 'plan' && <Planner {...shared} zoneId={zoneId} targets={targets} onPick={pick} />}
+      {tab === 'forces' && (
+        <Forces
+          {...shared} selected={selected} onSelect={setSelected}
+          destination={destination} onDestination={setDestination} onBuild={() => setTab('build')}
         />
-      </div>
-    </div>
-  );
-};
-
-// Combat Result Modal
-interface CombatResultModalProps {
-  result: {
-    success: boolean;
-    attackerFaction: FactionId;
-    defenderFaction: FactionId;
-    zoneName: string;
-    casualties: { unitId: string; unitName: string; damage: number }[];
-    description: string;
-    worldReaction: string;
-  };
-  onClose: () => void;
-}
-
-export const CombatResultModal: React.FC<CombatResultModalProps> = ({
-  result,
-  onClose,
-}) => {
-  return (
-    <div className="combat-modal-overlay">
-      <div className={`combat-result ${result.success ? 'victory' : 'defeat'}`}>
-        <h3>{result.success ? 'OPERATION SUCCESS' : 'OPERATION FAILED'}</h3>
-
-        <div className="combat-zone">{result.zoneName}</div>
-
-        <p className="combat-description">{result.description}</p>
-
-        {result.casualties.length > 0 && (
-          <div className="casualties-list">
-            <h4>Casualties</h4>
-            {result.casualties.map((c, i) => (
-              <div key={i} className="casualty-item">
-                <span>{c.unitName}</span>
-                <span className="casualty-damage">-{c.damage}%</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {result.worldReaction !== 'ignored' && (
-          <div className={`world-reaction reaction-${result.worldReaction}`}>
-            World Reaction: {result.worldReaction.toUpperCase()}
-          </div>
-        )}
-
-        <button className="dismiss-btn" onClick={onClose}>
-          Continue
-        </button>
-      </div>
-    </div>
+      )}
+      {tab === 'build' && <Build {...shared} selectedZone={selectedZone} />}
+    </section>
   );
 };
 

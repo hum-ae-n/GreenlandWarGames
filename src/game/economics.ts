@@ -1,6 +1,20 @@
 // Economics System - Trade deals, sanctions, and supply chains
-import { GameState, FactionId } from '../types/game';
+import type { FactionId, GameState, MapZone, Resources } from '../types/game';
+import { adjust } from './commands/effects';
+import { createStartingSupplyChains, createStartingTradeDeals, DEAL_WORDS, LIFTED_WORDS } from './commands/economyData';
+import { tickProjects } from './commands/projects';
+import { emit } from './events';
+import { routeIncome, shippingFactor } from './ice';
+import { priceFactors, sanctionShame } from './modifiers';
+import { random } from './rng';
+import { RULES } from './rules';
+import { standardFactor } from './signatures';
 import { getTensionBetween, updateTension } from './state';
+import { techBonuses } from './technology';
+import type { TechBonuses } from './technology';
+import { nextLine } from './treaties';
+
+export { SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES } from './commands/economyData';
 
 // Trade deal types
 export type TradeDealType =
@@ -69,6 +83,17 @@ export interface Sanction {
     legitimacyEffect: number;    // Per turn change
   };
   worldReaction: 'supported' | 'controversial' | 'opposed';
+  /** Why a rival imposed it: something that happened in this match. */
+  reason?: string;
+  /** The last turn it is in force. Without it, it stays until it is lifted. */
+  untilTurn?: number;
+}
+
+declare module '../types/game' {
+  interface GameState {
+    /** Deals signed on the desk and not yet in the books. An answer to an offer cannot reach the books by itself. */
+    dealsToFile?: TradeDeal[];
+  }
 }
 
 // Supply chain dependency
@@ -109,582 +134,180 @@ export const createInitialEconomicState = (): EconomicState => ({
   globalTradeIndex: 75,
 });
 
-// Starting trade deals (2030 baseline)
-const createStartingTradeDeals = (): TradeDeal[] => [
-  {
-    id: 'nato_defense_sharing',
-    type: 'military_access',
-    factions: ['usa', 'norway'],
-    name: 'NATO Nordic Defense Agreement',
-    description: 'US bases in Norway, joint Arctic exercises',
-    turnsRemaining: -1,
-    effects: {
-      faction1Gains: { zoneAccess: ['barents_north', 'norwegian_sea'], militarySupport: 10 },
-      faction2Gains: { militarySupport: 25, economicOutput: 5 },
-    },
-    isActive: true,
-    signedOnTurn: 0,
-  },
-  {
-    id: 'china_russia_energy',
-    type: 'energy_contract',
-    factions: ['russia', 'china'],
-    name: 'Power of Siberia II',
-    description: 'Russian gas to China, long-term contract',
-    turnsRemaining: -1,
-    effects: {
-      faction1Gains: { economicOutput: 15, influencePoints: 5 },
-      faction2Gains: { economicOutput: 5, tensionReduction: 5 },
-    },
-    isActive: true,
-    signedOnTurn: 0,
-  },
-  {
-    id: 'eu_norway_energy',
-    type: 'energy_contract',
-    factions: ['norway', 'eu'],
-    name: 'North Sea Gas Supply',
-    description: 'Norwegian energy exports to EU',
-    turnsRemaining: -1,
-    effects: {
-      faction1Gains: { economicOutput: 20, influencePoints: 3 },
-      faction2Gains: { economicOutput: 5, tensionReduction: 3 },
-    },
-    isActive: true,
-    signedOnTurn: 0,
-  },
-  {
-    id: 'us_canada_norad',
-    type: 'military_access',
-    factions: ['usa', 'canada'],
-    name: 'NORAD Arctic Defense',
-    description: 'Joint air defense and monitoring',
-    turnsRemaining: -1,
-    effects: {
-      faction1Gains: { zoneAccess: ['beaufort_ca', 'northwest_passage'], militarySupport: 15 },
-      faction2Gains: { militarySupport: 30, influencePoints: 5 },
-    },
-    isActive: true,
-    signedOnTurn: 0,
-  },
-  {
-    id: 'denmark_greenland_dev',
-    type: 'joint_development',
-    factions: ['denmark', 'eu'],
-    name: 'Greenland Development Fund',
-    description: 'EU investment in Greenland infrastructure',
-    turnsRemaining: -1,
-    effects: {
-      faction1Gains: { economicOutput: 10, influencePoints: 5 },
-      faction2Gains: { zoneAccess: ['greenland_east', 'greenland_north'], economicOutput: 3 },
-    },
-    isActive: true,
-    signedOnTurn: 0,
-  },
-];
+export const isDealBetween = (deal: TradeDeal, a: FactionId, b: FactionId): boolean =>
+  deal.isActive && deal.factions.includes(a) && deal.factions.includes(b);
 
-// Starting supply chain dependencies
-const createStartingSupplyChains = (): SupplyChainDependency[] => [
-  {
-    type: 'energy_import',
-    faction: 'eu',
-    dependsOn: ['norway', 'russia'],
-    vulnerabilityLevel: 65,
-    disrupted: false,
-    economicImpact: 25,
-  },
-  {
-    type: 'energy_import',
-    faction: 'china',
-    dependsOn: ['russia'],
-    vulnerabilityLevel: 40,
-    disrupted: false,
-    economicImpact: 15,
-  },
-  {
-    type: 'rare_earth_minerals',
-    faction: 'usa',
-    dependsOn: ['china'],
-    vulnerabilityLevel: 70,
-    disrupted: false,
-    economicImpact: 20,
-  },
-  {
-    type: 'rare_earth_minerals',
-    faction: 'eu',
-    dependsOn: ['china'],
-    vulnerabilityLevel: 75,
-    disrupted: false,
-    economicImpact: 25,
-  },
-  {
-    type: 'shipping_services',
-    faction: 'china',
-    dependsOn: ['russia'],
-    vulnerabilityLevel: 50,
-    disrupted: false,
-    economicImpact: 10,
-  },
-  {
-    type: 'food_supplies',
-    faction: 'russia',
-    dependsOn: ['canada', 'usa'],
-    vulnerabilityLevel: 30,
-    disrupted: false,
-    economicImpact: 10,
-  },
-  {
-    type: 'military_equipment',
-    faction: 'norway',
-    dependsOn: ['usa', 'eu'],
-    vulnerabilityLevel: 45,
-    disrupted: false,
-    economicImpact: 15,
-  },
-  {
-    type: 'shipping_services',
-    faction: 'eu',
-    dependsOn: ['norway', 'denmark'],
-    vulnerabilityLevel: 35,
-    disrupted: false,
-    economicImpact: 10,
-  },
-];
-
-// Trade deal templates
-export const TRADE_DEAL_TEMPLATES: Record<TradeDealType, {
-  name: string;
-  description: string;
-  defaultDuration: number;
-  baseCost: number;
-  legitimacyRequired: number;
-  tensionRequirement: 'cooperation' | 'competition' | 'any';
-}> = {
-  resource_exchange: {
-    name: 'Resource Exchange Agreement',
-    description: 'Mutual exchange of natural resources',
-    defaultDuration: 8,
-    baseCost: 25,
-    legitimacyRequired: 40,
-    tensionRequirement: 'competition',
-  },
-  shipping_rights: {
-    name: 'Shipping Rights Agreement',
-    description: 'Access to shipping lanes and ports',
-    defaultDuration: 12,
-    baseCost: 35,
-    legitimacyRequired: 50,
-    tensionRequirement: 'competition',
-  },
-  technology_sharing: {
-    name: 'Technology Cooperation Pact',
-    description: 'Sharing of Arctic technology and expertise',
-    defaultDuration: 10,
-    baseCost: 40,
-    legitimacyRequired: 55,
-    tensionRequirement: 'cooperation',
-  },
-  joint_development: {
-    name: 'Joint Development Zone',
-    description: 'Shared resource extraction in contested area',
-    defaultDuration: -1,
-    baseCost: 50,
-    legitimacyRequired: 60,
-    tensionRequirement: 'cooperation',
-  },
-  military_access: {
-    name: 'Military Access Agreement',
-    description: 'Base access and military cooperation',
-    defaultDuration: -1,
-    baseCost: 60,
-    legitimacyRequired: 65,
-    tensionRequirement: 'cooperation',
-  },
-  energy_contract: {
-    name: 'Long-term Energy Contract',
-    description: 'Guaranteed energy supply agreement',
-    defaultDuration: 16,
-    baseCost: 45,
-    legitimacyRequired: 45,
-    tensionRequirement: 'any',
-  },
+/** Puts deals from the desk into the books. One of a kind for each pair, like everywhere else. */
+export const fileDeals = (state: GameState, economics: EconomicState): void => {
+  (state.dealsToFile ?? []).forEach(deal => {
+    if (!economics.tradeDeals.some(d => d.type === deal.type && isDealBetween(d, ...deal.factions))) economics.tradeDeals.push(deal);
+  });
+  delete state.dealsToFile;
 };
 
-// Sanction templates
-export const SANCTION_TEMPLATES: Record<SanctionType, {
-  name: string;
-  description: string;
-  effects: Sanction['effects'];
-  legitimacyCost: number;
-  tensionIncrease: number;
-}> = {
-  trade_embargo: {
-    name: 'Full Trade Embargo',
-    description: 'Complete ban on trade with target',
-    effects: {
-      economicPenalty: 40,
-      influencePenalty: 5,
-      tradeBanned: [],
-      techAccess: false,
-      legitimacyEffect: -3,
-    },
-    legitimacyCost: 20,
-    tensionIncrease: 35,
-  },
-  sector_sanctions: {
-    name: 'Sector Sanctions',
-    description: 'Targeted restrictions on key industries',
-    effects: {
-      economicPenalty: 20,
-      influencePenalty: 3,
-      tradeBanned: [],
-      techAccess: true,
-      legitimacyEffect: -1,
-    },
-    legitimacyCost: 10,
-    tensionIncrease: 20,
-  },
-  financial_sanctions: {
-    name: 'Financial Sanctions',
-    description: 'Restrictions on banking and finance',
-    effects: {
-      economicPenalty: 30,
-      influencePenalty: 4,
-      tradeBanned: [],
-      techAccess: true,
-      legitimacyEffect: -2,
-    },
-    legitimacyCost: 15,
-    tensionIncrease: 25,
-  },
-  technology_ban: {
-    name: 'Technology Export Ban',
-    description: 'Block high-tech and military exports',
-    effects: {
-      economicPenalty: 15,
-      influencePenalty: 2,
-      tradeBanned: [],
-      techAccess: false,
-      legitimacyEffect: 0,
-    },
-    legitimacyCost: 8,
-    tensionIncrease: 15,
-  },
-  shipping_ban: {
-    name: 'Shipping Lane Exclusion',
-    description: 'Ban from international shipping routes',
-    effects: {
-      economicPenalty: 25,
-      influencePenalty: 3,
-      tradeBanned: [],
-      techAccess: true,
-      legitimacyEffect: -2,
-    },
-    legitimacyCost: 12,
-    tensionIncrease: 30,
-  },
-};
+/** Every running deal of this power, those on their way to the books included. */
+export const runningDeals = (state: GameState, economics: EconomicState, faction: FactionId): TradeDeal[] =>
+  [...economics.tradeDeals, ...(state.dealsToFile ?? [])].filter(d => d.isActive && d.factions.includes(faction));
 
-// Create a new trade deal
-export const createTradeDeal = (
-  state: GameState,
-  economics: EconomicState,
-  type: TradeDealType,
-  partner: FactionId
-): { success: boolean; deal?: TradeDeal; reason?: string } => {
-  const template = TRADE_DEAL_TEMPLATES[type];
-  const playerFaction = state.playerFaction;
-  const relation = getTensionBetween(state, playerFaction, partner);
-
-  if (!relation) {
-    return { success: false, reason: 'No diplomatic relations exist' };
-  }
-
-  // Check legitimacy
-  if (state.factions[playerFaction].resources.legitimacy < template.legitimacyRequired) {
-    return { success: false, reason: `Requires ${template.legitimacyRequired} legitimacy` };
-  }
-
-  // Check influence cost
-  if (state.factions[playerFaction].resources.influencePoints < template.baseCost) {
-    return { success: false, reason: `Requires ${template.baseCost} influence points` };
-  }
-
-  // Check tension requirements
-  const tensionOk = template.tensionRequirement === 'any' ||
-    (template.tensionRequirement === 'cooperation' && relation.tensionLevel === 'cooperation') ||
-    (template.tensionRequirement === 'competition' &&
-      (relation.tensionLevel === 'cooperation' || relation.tensionLevel === 'competition'));
-
-  if (!tensionOk) {
-    return { success: false, reason: `Relations too hostile for this deal type` };
-  }
-
-  // Check for sanctions blocking trade
-  const sanctionBlock = economics.activeSanctions.find(
-    s => (s.targetFaction === playerFaction || s.targetFaction === partner) &&
-         s.effects.tradeBanned.includes(playerFaction === s.targetFaction ? partner : playerFaction)
-  );
-
-  if (sanctionBlock) {
-    return { success: false, reason: `Sanctions prevent this trade` };
-  }
-
-  // Create the deal
-  const deal: TradeDeal = {
-    id: `deal_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    type,
-    factions: [playerFaction, partner],
-    name: `${template.name} with ${state.factions[partner].shortName}`,
-    description: template.description,
-    turnsRemaining: template.defaultDuration,
-    effects: calculateDealEffects(type, playerFaction, partner),
-    isActive: true,
-    signedOnTurn: state.turn,
+/** What a deal gives one side each turn, as resource changes. */
+export const dealIncome = (deal: TradeDeal, faction: FactionId): Partial<Resources> => {
+  const gains = deal.factions[0] === faction ? deal.effects.faction1Gains : deal.effects.faction2Gains;
+  return {
+    ...(gains.economicOutput ? { economicOutput: gains.economicOutput } : {}),
+    ...(gains.influencePoints ? { influencePoints: gains.influencePoints } : {}),
+    ...(gains.militarySupport ? { militaryReadiness: gains.militarySupport * 0.1 } : {}),
   };
-
-  return { success: true, deal };
 };
 
-// Calculate deal effects based on type and factions
-const calculateDealEffects = (
-  type: TradeDealType,
-  faction1: FactionId,
-  _faction2: FactionId
-): TradeDeal['effects'] => {
-  // Base effects vary by deal type
-  switch (type) {
-    case 'resource_exchange':
-      return {
-        faction1Gains: { economicOutput: 8, tensionReduction: 2 },
-        faction2Gains: { economicOutput: 8, tensionReduction: 2 },
-      };
-    case 'shipping_rights':
-      return {
-        faction1Gains: { economicOutput: 5, zoneAccess: [] }, // Populated based on partner's zones
-        faction2Gains: { economicOutput: 10, influencePoints: 2 },
-      };
-    case 'technology_sharing':
-      return {
-        faction1Gains: { icebreakerAccess: true, economicOutput: 3 },
-        faction2Gains: { icebreakerAccess: true, economicOutput: 3 },
-      };
-    case 'joint_development':
-      return {
-        faction1Gains: { economicOutput: 12, tensionReduction: 5 },
-        faction2Gains: { economicOutput: 12, tensionReduction: 5 },
-      };
-    case 'military_access':
-      return {
-        faction1Gains: { militarySupport: 15, zoneAccess: [] },
-        faction2Gains: { militarySupport: 10, influencePoints: 5 },
-      };
-    case 'energy_contract':
-      // Energy exporter vs importer
-      const exporters: FactionId[] = ['russia', 'norway', 'canada', 'usa'];
-      const isExporter = exporters.includes(faction1);
-      return {
-        faction1Gains: isExporter
-          ? { economicOutput: 15, influencePoints: 3 }
-          : { economicOutput: 5, tensionReduction: 3 },
-        faction2Gains: isExporter
-          ? { economicOutput: 5, tensionReduction: 3 }
-          : { economicOutput: 15, influencePoints: 3 },
-      };
-    default:
-      return {
-        faction1Gains: { economicOutput: 5 },
-        faction2Gains: { economicOutput: 5 },
-      };
-  }
+/** How much a deal calms relations each turn. */
+export const dealCalm = (deal: TradeDeal): number =>
+  Math.max(deal.effects.faction1Gains.tensionReduction ?? 0, deal.effects.faction2Gains.tensionReduction ?? 0);
+
+/** Losses that scale with the economy never push a poor faction to nothing, and never raise it either. */
+const loseShare = (state: GameState, faction: FactionId, share: number): void => {
+  const stock = state.factions[faction].resources.economicOutput;
+  if (stock <= 10) return;
+  state.factions[faction].resources.economicOutput = Math.max(10, stock - Math.round(stock * share));
 };
 
-// Impose sanctions
-export const imposeSanction = (
-  state: GameState,
-  _economics: EconomicState,
-  type: SanctionType,
-  target: FactionId
-): { success: boolean; sanction?: Sanction; reason?: string } => {
-  const template = SANCTION_TEMPLATES[type];
-  const playerFaction = state.playerFaction;
+/** What a power's income from its zones is multiplied by: its technologies, and a green standard set by someone else. */
+interface ZoneFactors { extraction: number; shipping: number }
 
-  // Can't sanction allies in cooperation
-  const relation = getTensionBetween(state, playerFaction, target);
-  if (relation?.tensionLevel === 'cooperation') {
-    return { success: false, reason: 'Cannot sanction nations in cooperation' };
-  }
-
-  // Check legitimacy cost
-  if (state.factions[playerFaction].resources.legitimacy < template.legitimacyCost) {
-    return { success: false, reason: `Requires ${template.legitimacyCost} legitimacy` };
-  }
-
-  // Calculate world reaction based on target's standing
-  const targetRep = state.factions[target].resources.legitimacy;
-  let worldReaction: Sanction['worldReaction'];
-  if (targetRep < 40) {
-    worldReaction = 'supported';
-  } else if (targetRep < 60) {
-    worldReaction = 'controversial';
-  } else {
-    worldReaction = 'opposed';
-  }
-
-  // Create sanction
-  const sanction: Sanction = {
-    id: `sanction_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    type,
-    imposedBy: [playerFaction],
-    targetFaction: target,
-    name: `${template.name} against ${state.factions[target].shortName}`,
-    description: template.description,
-    turnsActive: 0,
-    effects: {
-      ...template.effects,
-      tradeBanned: [playerFaction], // Target can't trade with imposer
-    },
-    worldReaction,
-  };
-
-  return { success: true, sanction };
+const zoneFactors = (state: GameState, faction: FactionId, tech: TechBonuses = techBonuses(state, faction)): ZoneFactors => {
+  const standard = standardFactor(state, faction);
+  return { extraction: (1 + tech.extraction / 100) * standard, shipping: (1 + tech.shipping / 100) * standard };
 };
 
-// Apply economic effects each turn
-export const applyEconomicEffects = (
-  state: GameState,
-  economics: EconomicState
-): void => {
-  const factionIds = Object.keys(state.factions) as FactionId[];
+/** The same for one zone: ice stops its shipping, and an open route brings more of it. */
+const factorsIn = (state: GameState, faction: FactionId, zone: MapZone, by: ZoneFactors): ZoneFactors =>
+  ({ ...by, shipping: by.shipping * shippingFactor(state, faction, zone.id) });
 
-  // Apply trade deal benefits
+/** Income from one zone at fixed prices. */
+const zoneBase = (zone: MapZone, by: ZoneFactors): number =>
+  (zone.resources.oil + zone.resources.gas) * 0.5 * by.extraction + zone.resources.shipping * 0.3 * by.shipping;
+
+/** Income from one zone at today's market prices, on top of its base income. */
+const zoneMarket = (zone: MapZone, prices: EconomicState['marketPrices'], by: ZoneFactors): number => {
+  const { oil, gas, minerals, shipping } = zone.resources;
+  return (oil * prices.oil * 0.5 + gas * prices.gas * 0.5 + minerals * prices.minerals * 0.3) * by.extraction +
+    shipping * prices.shipping * 0.4 * by.shipping;
+};
+
+const zonesOf = (state: GameState, faction: FactionId): MapZone[] =>
+  Object.values(state.zones).filter(zone => zone.controller === faction);
+
+/** The part of the zones' income that does not follow the market. The turn pays it first. */
+export const zoneBaseIncome = (state: GameState, faction: FactionId): number => {
+  const by = zoneFactors(state, faction);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, factorsIn(state, faction, zone, by)), 0);
+};
+
+const zoneMarketIncome = (state: GameState, prices: EconomicState['marketPrices'], faction: FactionId): number => {
+  const by = zoneFactors(state, faction);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneMarket(zone, prices, factorsIn(state, faction, zone, by)), 0);
+};
+
+/** All that a power's zones pay in a turn at these prices. Give `tech` to ask what other technologies would bring. */
+export const zoneIncome = (
+  state: GameState, prices: EconomicState['marketPrices'], faction: FactionId, tech?: TechBonuses,
+): number => {
+  const by = zoneFactors(state, faction, tech);
+  return zonesOf(state, faction).reduce((sum, zone) => {
+    const here = factorsIn(state, faction, zone, by);
+    return sum + zoneBase(zone, here) + zoneMarket(zone, prices, here);
+  }, 0);
+};
+
+/** Share of its economy that a power loses each turn while this chain is broken, 0 to 1. */
+export const chainLoss = (
+  state: GameState, chain: SupplyChainDependency, tech: TechBonuses = techBonuses(state, chain.faction),
+): number =>
+  (chain.economicImpact / 100) * (chain.vulnerabilityLevel / 100) * (1 - Math.min(90, tech.resilience) / 100);
+
+/** A sanction with a date runs out by itself after its last turn: no order, no talks, and nobody is any calmer for it. */
+const lapseSanctions = (state: GameState, economics: EconomicState): void => {
+  const over = economics.activeSanctions.filter(s => s.untilTurn !== undefined && s.untilTurn <= state.turn);
+  if (over.length === 0) return;
+  economics.activeSanctions = economics.activeSanctions.filter(s => !over.includes(s));
+  over.forEach(sanction => {
+    const [actor] = sanction.imposedBy;
+    const mine = [actor, sanction.targetFaction].includes(state.playerFaction);
+    emit(state, {
+      kind: 'sanction', actor, target: sanction.targetFaction, importance: mine ? 2 : 1,
+      title: `${state.factions[actor].shortName} lets its ${sanction.name} run out`,
+      text: `Nobody signed the extension.${mine ? ` ${nextLine(state, 'lifted', LIFTED_WORDS)}` : ''}`,
+      data: { sanctionId: sanction.id, sanctionName: sanction.name, status: 'lifted' },
+    });
+  });
+};
+
+/** Deals, projects, sanctions, supply chains and market income. Once per turn; the engine applies caps after it. */
+export const applyEconomicEffects = (state: GameState, economics: EconomicState): void => {
+  fileDeals(state, economics);
   economics.tradeDeals.forEach(deal => {
     if (!deal.isActive) return;
-
     const [f1, f2] = deal.factions;
+    adjust(state, f1, dealIncome(deal, f1));
+    adjust(state, f2, dealIncome(deal, f2));
+    const calm = dealCalm(deal);
+    if (calm) updateTension(state, f1, f2, -calm);
 
-    // Apply gains to faction 1
-    if (deal.effects.faction1Gains.economicOutput) {
-      state.factions[f1].resources.economicOutput += deal.effects.faction1Gains.economicOutput;
-    }
-    if (deal.effects.faction1Gains.influencePoints) {
-      state.factions[f1].resources.influencePoints += deal.effects.faction1Gains.influencePoints;
-    }
-    if (deal.effects.faction1Gains.militarySupport) {
-      state.factions[f1].resources.militaryReadiness = Math.min(100,
-        state.factions[f1].resources.militaryReadiness + deal.effects.faction1Gains.militarySupport * 0.1
-      );
-    }
-    if (deal.effects.faction1Gains.tensionReduction) {
-      updateTension(state, f1, f2, -deal.effects.faction1Gains.tensionReduction);
-    }
-
-    // Apply gains to faction 2
-    if (deal.effects.faction2Gains.economicOutput) {
-      state.factions[f2].resources.economicOutput += deal.effects.faction2Gains.economicOutput;
-    }
-    if (deal.effects.faction2Gains.influencePoints) {
-      state.factions[f2].resources.influencePoints += deal.effects.faction2Gains.influencePoints;
-    }
-    if (deal.effects.faction2Gains.militarySupport) {
-      state.factions[f2].resources.militaryReadiness = Math.min(100,
-        state.factions[f2].resources.militaryReadiness + deal.effects.faction2Gains.militarySupport * 0.1
-      );
-    }
-
-    // Decrement duration for temporary deals
     if (deal.turnsRemaining > 0) {
       deal.turnsRemaining--;
       if (deal.turnsRemaining === 0) {
         deal.isActive = false;
+        if (deal.factions.includes(state.playerFaction)) {
+          const partner = f1 === state.playerFaction ? f2 : f1;
+          emit(state, {
+            kind: 'deal', actor: state.playerFaction, target: partner, importance: 2,
+            title: `${deal.name} has expired`,
+            text: `Its payments stop. You can propose it again. ${nextLine(state, `ended ${deal.type}`, DEAL_WORDS[deal.type].ended)}`,
+            data: { dealId: deal.id, dealName: deal.name, status: 'expired' },
+          });
+        }
       }
     }
   });
 
-  // Apply sanction penalties
+  tickProjects(state);
+
   economics.activeSanctions.forEach(sanction => {
     const target = sanction.targetFaction;
-    const targetFaction = state.factions[target];
-
-    // Economic penalty (percentage of output)
-    const economicLoss = Math.round(
-      targetFaction.resources.economicOutput * (sanction.effects.economicPenalty / 100)
-    );
-    targetFaction.resources.economicOutput = Math.max(10,
-      targetFaction.resources.economicOutput - economicLoss
-    );
-
-    // Influence penalty
-    targetFaction.resources.influencePoints = Math.max(0,
-      targetFaction.resources.influencePoints - sanction.effects.influencePenalty
-    );
-
-    // Legitimacy effect
-    targetFaction.resources.legitimacy = Math.max(0, Math.min(100,
-      targetFaction.resources.legitimacy + sanction.effects.legitimacyEffect
-    ));
-
-    // Counter-effect: Opposed sanctions hurt imposer's legitimacy
-    if (sanction.worldReaction === 'opposed') {
-      sanction.imposedBy.forEach(imposer => {
-        state.factions[imposer].resources.legitimacy = Math.max(0,
-          state.factions[imposer].resources.legitimacy - 2
-        );
-      });
-    }
-
+    loseShare(state, target, sanction.effects.economicPenalty / 100);
+    adjust(state, target, {
+      influencePoints: -sanction.effects.influencePenalty,
+      legitimacy: sanction.effects.legitimacyEffect,
+    });
+    if (sanction.worldReaction === 'opposed')
+      sanction.imposedBy.forEach(imposer => adjust(state, imposer, { legitimacy: -sanctionShame(state, 2) }));
     sanction.turnsActive++;
   });
 
-  // Check supply chain disruptions
   economics.supplyChains.forEach(chain => {
-    // Check if any dependency is hostile or sanctioned
-    const isDisrupted = chain.dependsOn.some(dep => {
-      const relation = getTensionBetween(state, chain.faction, dep);
-      if (relation?.tensionLevel === 'conflict' || relation?.tensionLevel === 'crisis') {
-        return true;
-      }
-      // Check for sanctions blocking this supply chain
-      return economics.activeSanctions.some(
-        s => (s.targetFaction === chain.faction || s.targetFaction === dep) &&
-             s.effects.tradeBanned.includes(chain.faction === s.targetFaction ? dep : chain.faction)
+    chain.disrupted = chain.dependsOn.some(dep => {
+      const level = getTensionBetween(state, chain.faction, dep)?.tensionLevel;
+      return level === 'conflict' || level === 'crisis' || economics.activeSanctions.some(
+        s => (s.targetFaction === chain.faction && s.imposedBy.includes(dep)) ||
+          (s.targetFaction === dep && s.imposedBy.includes(chain.faction))
       );
     });
-
-    chain.disrupted = isDisrupted;
-
-    if (isDisrupted) {
-      // Apply economic impact
-      const penalty = Math.round(
-        state.factions[chain.faction].resources.economicOutput *
-        (chain.economicImpact / 100) *
-        (chain.vulnerabilityLevel / 100)
-      );
-      state.factions[chain.faction].resources.economicOutput = Math.max(10,
-        state.factions[chain.faction].resources.economicOutput - penalty
-      );
-    }
+    if (chain.disrupted)
+      loseShare(state, chain.faction, chainLoss(state, chain));
   });
 
-  // Update market prices based on events and control
   updateMarketPrices(state, economics);
+  lapseSanctions(state, economics);
 
-  // Apply market price effects to zone income
-  factionIds.forEach(factionId => {
-    const faction = state.factions[factionId];
-    let resourceBonus = 0;
-
-    Object.values(state.zones).forEach(zone => {
-      if (zone.controller === factionId) {
-        resourceBonus += zone.resources.oil * economics.marketPrices.oil * 0.5;
-        resourceBonus += zone.resources.gas * economics.marketPrices.gas * 0.5;
-        resourceBonus += zone.resources.minerals * economics.marketPrices.minerals * 0.3;
-        resourceBonus += zone.resources.shipping * economics.marketPrices.shipping * 0.4;
-      }
-    });
-
-    faction.resources.economicOutput += Math.round(resourceBonus);
+  (Object.keys(state.factions) as FactionId[]).forEach(id => {
+    state.factions[id].resources.economicOutput +=
+      Math.round(zoneMarketIncome(state, economics.marketPrices, id)) + routeIncome(state, id);
   });
+};
+
+/** This turn's gas demand, 0.9 to 1.1. Drawn from the match seed and the turn alone, so a forecast can know it. */
+const gasDemand = (state: GameState): number => {
+  const seed = (Math.imul(state.turn, 0x9e3779b1) ^ (state.rng?.seed ?? 1)) >>> 0;
+  return 0.9 + random({ rng: { seed, cursor: seed, nextId: 1 } } as GameState) * 0.2;
 };
 
 // Update market prices based on game state
@@ -706,7 +329,7 @@ const updateMarketPrices = (state: GameState, economics: EconomicState): void =>
 
   // Gas price follows oil but more volatile
   economics.marketPrices.gas = Math.max(0.4, Math.min(2.5,
-    economics.marketPrices.oil * (0.9 + Math.random() * 0.2)
+    economics.marketPrices.oil * gasDemand(state)
   ));
 
   // Minerals price based on China's situation
@@ -723,63 +346,20 @@ const updateMarketPrices = (state: GameState, economics: EconomicState): void =>
   economics.marketPrices.shipping = Math.max(0.5, Math.min(2.0,
     1.0 + iceModifier - conflictModifier
   ));
+
+  // What a modifier says comes on top of the usual limits.
+  const { fuel, rest } = priceFactors(state);
+  const prices = economics.marketPrices;
+  prices.oil *= fuel;
+  prices.gas *= fuel;
+  prices.minerals *= rest;
+  prices.shipping *= rest;
 };
 
-// Cancel a trade deal
-export const cancelTradeDeal = (
-  state: GameState,
-  economics: EconomicState,
-  dealId: string
-): { success: boolean; reason?: string; tensionIncrease?: number } => {
-  const deal = economics.tradeDeals.find(d => d.id === dealId);
-  if (!deal) {
-    return { success: false, reason: 'Deal not found' };
-  }
-
-  if (!deal.factions.includes(state.playerFaction)) {
-    return { success: false, reason: 'Not party to this deal' };
-  }
-
-  deal.isActive = false;
-
-  // Calculate tension increase
-  const [f1, f2] = deal.factions;
-  const otherFaction = f1 === state.playerFaction ? f2 : f1;
-  const tensionIncrease = deal.type === 'military_access' ? 25 : 15;
-
-  updateTension(state, state.playerFaction, otherFaction, tensionIncrease);
-
-  return { success: true, tensionIncrease };
-};
-
-// Lift sanctions
-export const liftSanction = (
-  state: GameState,
-  economics: EconomicState,
-  sanctionId: string
-): { success: boolean; reason?: string } => {
-  const sanctionIndex = economics.activeSanctions.findIndex(s => s.id === sanctionId);
-  if (sanctionIndex === -1) {
-    return { success: false, reason: 'Sanction not found' };
-  }
-
-  const sanction = economics.activeSanctions[sanctionIndex];
-  if (!sanction.imposedBy.includes(state.playerFaction)) {
-    return { success: false, reason: 'You did not impose this sanction' };
-  }
-
-  // Remove player from imposers
-  sanction.imposedBy = sanction.imposedBy.filter(f => f !== state.playerFaction);
-
-  // If no imposers left, remove sanction entirely
-  if (sanction.imposedBy.length === 0) {
-    economics.activeSanctions.splice(sanctionIndex, 1);
-  }
-
-  // Improve relations with target
-  updateTension(state, state.playerFaction, sanction.targetFaction, -15);
-
-  return { success: true };
+/** The prices on the first day. Without a modifier they are the usual ones, so nothing changes. */
+export const openMarket = (state: GameState, economics: EconomicState): void => {
+  const { fuel, rest } = priceFactors(state);
+  if (fuel !== 1 || rest !== 1) updateMarketPrices(state, economics);
 };
 
 // Get economic summary for a faction
@@ -795,9 +375,7 @@ export const getEconomicSummary = (
   economicPower: number;
   vulnerabilityScore: number;
 } => {
-  const activeDeals = economics.tradeDeals.filter(
-    d => d.isActive && d.factions.includes(faction)
-  );
+  const activeDeals = runningDeals(state, economics, faction);
 
   const affectingSanctions = economics.activeSanctions.filter(
     s => s.targetFaction === faction || s.imposedBy.includes(faction)
@@ -816,7 +394,7 @@ export const getEconomicSummary = (
   const dealBonus = activeDeals.length * 5;
   const sanctionPenalty = affectingSanctions.filter(s => s.targetFaction === faction).length * 15;
   const economicPower = Math.max(0, Math.min(100,
-    (baseEconomy / 150) * 100 + dealBonus - sanctionPenalty
+    (baseEconomy / RULES.economyCap) * 100 + dealBonus - sanctionPenalty
   ));
 
   // Calculate vulnerability (0-100)
@@ -833,137 +411,5 @@ export const getEconomicSummary = (
     tradePartners,
     economicPower,
     vulnerabilityScore,
-  };
-};
-
-// AI decision helper: Should faction accept trade deal?
-export const aiWouldAcceptDeal = (
-  state: GameState,
-  economics: EconomicState,
-  proposer: FactionId,
-  target: FactionId,
-  dealType: TradeDealType
-): { accept: boolean; reason: string } => {
-  const relation = getTensionBetween(state, proposer, target);
-  if (!relation) {
-    return { accept: false, reason: 'No relations' };
-  }
-
-  // Base acceptance on relation level
-  let baseChance = 0;
-  switch (relation.tensionLevel) {
-    case 'cooperation': baseChance = 80; break;
-    case 'competition': baseChance = 50; break;
-    case 'confrontation': baseChance = 20; break;
-    case 'crisis': baseChance = 5; break;
-    case 'conflict': baseChance = 0; break;
-  }
-
-  // Modify based on deal type
-  if (dealType === 'military_access' && baseChance < 70) {
-    baseChance -= 30; // Very sensitive
-  }
-  if (dealType === 'resource_exchange' || dealType === 'energy_contract') {
-    baseChance += 15; // Economic deals are easier
-  }
-
-  // Check for existing sanctions
-  const hasSanctions = economics.activeSanctions.some(
-    s => s.targetFaction === target && s.imposedBy.includes(proposer)
-  );
-  if (hasSanctions) {
-    return { accept: false, reason: 'Cannot negotiate while under sanctions' };
-  }
-
-  // Random factor
-  const roll = Math.random() * 100;
-  if (roll < baseChance) {
-    return { accept: true, reason: 'Terms acceptable' };
-  } else {
-    if (relation.tensionLevel === 'confrontation' || relation.tensionLevel === 'crisis') {
-      return { accept: false, reason: 'Relations too hostile' };
-    }
-    return { accept: false, reason: 'Not in our interests at this time' };
-  }
-};
-
-// Get available economic actions for player
-export const getAvailableEconomicActions = (
-  state: GameState,
-  economics: EconomicState
-): {
-  possibleDeals: { faction: FactionId; types: TradeDealType[] }[];
-  possibleSanctions: { faction: FactionId; types: SanctionType[] }[];
-  liftableSanctions: Sanction[];
-  cancelableDeals: TradeDeal[];
-} => {
-  const playerFaction = state.playerFaction;
-  const playerResources = state.factions[playerFaction].resources;
-
-  const possibleDeals: { faction: FactionId; types: TradeDealType[] }[] = [];
-  const possibleSanctions: { faction: FactionId; types: SanctionType[] }[] = [];
-
-  const otherFactions = (Object.keys(state.factions) as FactionId[])
-    .filter(f => f !== playerFaction && f !== 'indigenous');
-
-  otherFactions.forEach(faction => {
-    const relation = getTensionBetween(state, playerFaction, faction);
-    if (!relation) return;
-
-    // Check possible deals
-    const availableDeals: TradeDealType[] = [];
-    (Object.keys(TRADE_DEAL_TEMPLATES) as TradeDealType[]).forEach(dealType => {
-      const template = TRADE_DEAL_TEMPLATES[dealType];
-      if (playerResources.legitimacy >= template.legitimacyRequired &&
-          playerResources.influencePoints >= template.baseCost) {
-        const tensionOk = template.tensionRequirement === 'any' ||
-          (template.tensionRequirement === 'cooperation' && relation.tensionLevel === 'cooperation') ||
-          (template.tensionRequirement === 'competition' &&
-            ['cooperation', 'competition'].includes(relation.tensionLevel));
-        if (tensionOk) {
-          availableDeals.push(dealType);
-        }
-      }
-    });
-    if (availableDeals.length > 0) {
-      possibleDeals.push({ faction, types: availableDeals });
-    }
-
-    // Check possible sanctions
-    if (relation.tensionLevel !== 'cooperation') {
-      const availableSanctions: SanctionType[] = [];
-      (Object.keys(SANCTION_TEMPLATES) as SanctionType[]).forEach(sanctionType => {
-        const template = SANCTION_TEMPLATES[sanctionType];
-        if (playerResources.legitimacy >= template.legitimacyCost) {
-          // Check not already sanctioned with this type
-          const alreadySanctioned = economics.activeSanctions.some(
-            s => s.targetFaction === faction && s.type === sanctionType && s.imposedBy.includes(playerFaction)
-          );
-          if (!alreadySanctioned) {
-            availableSanctions.push(sanctionType);
-          }
-        }
-      });
-      if (availableSanctions.length > 0) {
-        possibleSanctions.push({ faction, types: availableSanctions });
-      }
-    }
-  });
-
-  // Get liftable sanctions (ones player imposed)
-  const liftableSanctions = economics.activeSanctions.filter(
-    s => s.imposedBy.includes(playerFaction)
-  );
-
-  // Get cancelable deals (ones player is party to)
-  const cancelableDeals = economics.tradeDeals.filter(
-    d => d.isActive && d.factions.includes(playerFaction)
-  );
-
-  return {
-    possibleDeals,
-    possibleSanctions,
-    liftableSanctions,
-    cancelableDeals,
   };
 };

@@ -1,0 +1,297 @@
+.world {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--text-m);
+}
+
+.world h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--text-dim);
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.world ul,
+.world ol { list-style: none; }
+
+.level-0 { color: var(--level-0); }
+.level-1 { color: var(--level-1); }
+.level-2 { color: var(--level-2); }
+.level-3 { color: var(--level-3); }
+.level-4 { color: var(--level-4); }
+
+/* One row for each power that can win. The table has a fixed place at the top of the column and never scrolls. */
+.world__table { flex: none; }
+
+.world__heads,
+.world__power {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 40px 38px 36px;
+  align-items: center;
+  column-gap: 6px;
+  padding: 2px 6px;
+}
+
+.world__heads { padding: 0 6px; }
+.world__heads h2 { grid-column: 1 / 3; margin: 0; white-space: nowrap; }
+
+.world__heads span {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: right;
+}
+
+.world__power {
+  width: 100%;
+  min-height: 26px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  color: inherit;
+  font: inherit;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.world__power strong { white-space: nowrap; }
+
+button.world__power,
+.world__relation { cursor: pointer; }
+
+button.world__power:hover,
+.world__relation:hover {
+  background: var(--bg-raised);
+  border-color: var(--line);
+}
+
+.world__power.is-me { background: var(--bg-raised); }
+.world__rank { color: var(--text-dim); }
+.world__power .world__steps { grid-column: 2 / 4; }
+.world__power .world__level { grid-column: 4 / -1; margin-left: -20px; }
+
+/* The same tension as one dot, where the second line has no room. */
+.world__mood {
+  display: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+.world__trend,
+.world__zones {
+  color: var(--text-dim);
+  font: 600 var(--text-xs)/1.3 var(--font-mono);
+  text-align: right;
+}
+
+.world__trend.is-up { color: var(--good); }
+.world__trend.is-down { color: var(--bad); }
+.world__zones { color: var(--text); font-size: var(--text-m); }
+
+.world__pact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-top: 3px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.world__pact.is-on-you { background: color-mix(in srgb, var(--bad) 18%, transparent); border-color: var(--bad); }
+.world__pact svg { flex: none; color: var(--accent); }
+.world__pact.is-on-you svg { color: var(--bad); }
+.world__pact span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.world__rest {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.world__points {
+  font: 700 var(--text-m)/1.3 var(--font-mono);
+  text-align: right;
+}
+
+.world__level {
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  text-align: right;
+}
+
+.world__steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+}
+
+.world__steps i {
+  height: 6px;
+  background: var(--bg-track);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.world__steps b {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform var(--dur) ease-out;
+}
+
+.world__climate {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.world__climate h2 { margin: 0; }
+.world__climate > span { font: 600 var(--text-s)/1 var(--font-mono); }
+
+.world__ice-bar {
+  height: 8px;
+  background: color-mix(in srgb, var(--accent) 26%, var(--bg-deep));
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.world__ice-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--ice));
+  transform-origin: left;
+  transition: transform var(--dur-slow) ease-out;
+}
+
+.world__fold summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--text-dim);
+  font-size: var(--text-s);
+  font-weight: 600;
+  list-style: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.world__fold summary::-webkit-details-marker { display: none; }
+
+.world__nuclear summary { color: inherit; }
+.world__nuclear summary span { overflow: hidden; color: var(--text-dim); font-weight: 400; text-overflow: ellipsis; }
+.world__nuclear[open] summary span { visibility: hidden; }
+.world__nuclear p { padding: 0 0 4px 22px; font-size: var(--text-s); line-height: 1.35; }
+.world__smaller summary:hover { color: var(--text); }
+.world__fold summary svg { flex: none; }
+.world__smaller summary svg { transition: transform var(--dur-fast); }
+.world__smaller[open] summary svg { transform: rotate(90deg); }
+
+.world__smaller summary span {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.world__relation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 84px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.world__relation strong {
+  font-size: var(--text-s);
+  line-height: 1.3;
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+  .world__power,
+  .world__relation,
+  .world__fold summary { min-height: var(--touch); }
+
+  .world__heads,
+  .world__power { grid-template-columns: 14px minmax(0, 1fr) 52px 52px 48px; }
+  .world__relation { grid-template-columns: minmax(0, 1fr) 110px 90px; }
+}
+
+/*
+ * The column beside the map. The table and the alert keep their place, and only what lies below them scrolls.
+ * data-fit is set by the component. It lists the steps taken to make room, least missed first:
+ * 1 the advisor folds, unless the player opened it, 2 tension is a dot, 3 the closed list of smaller powers goes,
+ * 4 the goals that can wait lose their second lines, 5 this turn's goal as well, 6 the sea ice and the heading go,
+ * 7 a warning is its title, and the nuclear alert is left to the top bar, 8 the advisor is a name.
+ * The line to win by gives up its remark at 4, the name of the goal at 5 and a size of type at 6, never its order.
+ * The title of a goal is never cut, and a warning the player opened stays open.
+ */
+@media (min-width: 1100px) and (min-height: 501px) {
+  .shell__left > .world { gap: 8px; }
+  .shell__left .world__rest { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .shell__left .world__rest > * { flex: none; }
+  .shell__left .world h2 { margin-bottom: 2px; }
+  .shell__left .world__fold summary { min-height: 24px; }
+
+  .shell__left .world[data-fit~='2'] :is(.world__power .world__steps, .world__power .world__level) { display: none; }
+  .shell__left .world[data-fit~='2'] .world__mood { display: inline-block; }
+
+  .shell__left .world[data-fit~='3'] .world__smaller:not([open]) { display: none; }
+
+  .shell__left .world[data-fit~='4'] .gt-list { gap: 4px; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step),
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) { grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 30px; padding: 3px 8px; }
+
+  /* The arrow gives its width to the title: the whole line is the button anyway. */
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) > svg,
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) > svg { display: none; }
+
+  /* The count stands at the right of the first line, and the title runs beside it. */
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) .gt-when,
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) .gt-when { float: right; margin-left: 8px; line-height: 1.25rem; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) :is(.gt-text, .gt-bar, .gt-time, .gt-reward),
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) :is(.gt-text, .gt-bar, .gt-time, .gt-reward) { display: none; }
+
+  /* The line to win by keeps its title, its number, its order and the price of it. The remark goes first, then the name of the goal. */
+  .shell__left .world[data-fit~='4'] .gt-next__remark { display: none; }
+  .shell__left .world[data-fit~='5'] .gt-step .gt-when { display: none; }
+  .shell__left .world[data-fit~='6'] .gt-step .gt-copy > strong { font-size: var(--text-m); }
+  .shell__left .world[data-fit~='7'] .gt-next__btn { padding-block: 3px; }
+  .shell__left .world[data-fit~='7'] :is(.gt-next__gain, .gt-next__price) { display: inline; }
+  .shell__left .world[data-fit~='7'] .gt-next__price::before { content: ' '; }
+
+  .shell__left .world[data-fit~='6'] :is(.world__climate, .gt > h2, .gt-lost) { display: none; }
+
+  .shell__left .world[data-fit~='7'] .world__nuclear:not([open]) { display: none; }
+  .shell__left .world[data-fit~='7'] .gt-goal.is-danger:not(.is-opened) { align-items: center; padding-block: 3px; }
+  .shell__left .world[data-fit~='7'] .gt-goal.is-danger:not(.is-opened) :is(.gt-text, .gt-when) { display: none; }
+
+  /* The advisor stands next to the column in the page, so it reads the same steps. */
+  .shell__left:has(.world[data-fit~='1']) .advisor:not(.is-by-hand) :is(.advisor__body, .advisor__title) { display: none; }
+  .shell__left:has(.world[data-fit~='1']) .advisor:not(.is-by-hand) .advisor__head .advisor__short { display: -webkit-box; }
+  .shell__left:has(.world[data-fit~='8']) .advisor:not(.is-by-hand) .advisor__head { min-height: 36px; padding-block: 2px; }
+  .shell__left:has(.world[data-fit~='8']) .advisor:not(.is-by-hand) .advisor__head > svg:first-child { width: 28px; height: 28px; }
+  .shell__left:has(.world[data-fit~='8']) .advisor:not(.is-by-hand) .advisor__head .advisor__short { display: none; }
+}

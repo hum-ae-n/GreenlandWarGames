@@ -1,0 +1,54 @@
+.match-rules {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-rules li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-size: var(--text-m);
+  line-height: 1.4;
+}
+
+.match-rules svg {
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.match-rules strong {
+  display: block;
+  color: var(--text);
+}
+
+.match-rules-title {
+  margin: 0 44px 14px 0;
+  font-size: var(--text-xl);
+}
+
+.match-rules-chip {
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: 600 var(--text-s)/1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.match-rules-chip:hover { border-color: var(--accent); }
+.match-rules-chip svg { flex: none; color: var(--accent); }

@@ -1,153 +1,213 @@
-import { GameState, TensionLevel } from '../types/game';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { FactionId } from '../types/game';
+import { LEVEL_COUNT, nuclearStatus, pactLine, powerTable, relationsOf } from '../app/hud';
+import type { PowerRow, RelationView } from '../app/hud';
+import type { GameSession } from '../game/session';
+import { trayGoals } from '../game/goals';
+import { finishLinesOf } from '../game/finishLine';
+import { MAJOR_POWERS } from '../game/victory';
 import { FACTIONS } from '../data/factions';
+import { AlertSlot, GoalTray, alertsFor } from '../features/goals';
+import type { GoalPlace } from '../features/goals';
+import { openPanel, useApp } from '../app/store';
+import { factionColor } from '../ui/factionVisuals';
+import { Icon } from '../ui/Icon';
+import '../app/Dashboard.css';
 
 interface DashboardProps {
-  gameState: GameState;
+  session: GameSession;
+  /** Opens that power's file: what it wants, remembers and does next. */
+  onRival: (faction: FactionId) => void;
+  onShowZone: (zoneId: string) => void;
+  onOpenOffers: () => void;
+  /** True while the column is so full that the advisor under it has folded. */
+  onFull?: (full: boolean) => void;
 }
 
-const TENSION_COLORS: Record<TensionLevel, string> = {
-  cooperation: '#22c55e',
-  competition: '#eab308',
-  confrontation: '#f97316',
-  crisis: '#ef4444',
-  conflict: '#dc2626',
+const openRace = (): void => openPanel('objectives');
+
+/** Five steps from calm to war, the current one filled as far as it has got. */
+const TensionMeter: React.FC<{ relation: RelationView }> = ({ relation: { step, filled } }) => (
+  <span className={`world__steps level-${step}`} aria-hidden="true">
+    {Array.from({ length: LEVEL_COUNT }, (_, i) => (
+      <i key={i}>
+        <b style={{ transform: `scaleX(${i < step ? 1 : i === step ? Math.max(0.12, filled) : 0})` }} />
+      </i>
+    ))}
+  </span>
+);
+
+const rivalTitle = (name: string): string => `${name}: what they want, remember and do next`;
+
+const spoken = ({ name, level, value }: RelationView): string =>
+  `${name}: ${level}, ${value} of 100. Open their file.`;
+
+const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? String(n) : '±0');
+
+/**
+ * How much is put away before the column has to scroll, in fine steps, so that little room is given away for
+ * nothing. The advisor under it gives way first. Each entry lists every step taken so far. Dashboard.css says what each one does.
+ */
+const STEPS = Array.from({ length: 9 }, (_, taken) => Array.from({ length: taken }, (_, i) => i + 1).join(' '));
+
+/** Puts one thing away at a time until the rest of the column fits under the table. Tells whether the advisor had to fold. */
+const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>, onFull?: (full: boolean) => void): void => {
+  const tell = useRef(onFull);
+  tell.current = onFull;
+  // After every render, because every order may change what there is to say.
+  useLayoutEffect(() => {
+    const [frame, body] = [root.current, rest.current];
+    if (!frame || !body) return;
+    const fit = (): void => {
+      const fits = (step: string): boolean => {
+        frame.dataset.fit = step;
+        return body.scrollHeight <= body.clientHeight + 1;
+      };
+      const step = STEPS.find(fits);
+      // On the fullest of evenings the last step stands, and the edge that fades out says that there is more below.
+      if (step === undefined) frame.dataset.fit = STEPS[STEPS.length - 1];
+      else {
+        // The smaller powers are one short row: what the later steps freed may be enough to have them back.
+        const withThem = step.replace(' 3', '');
+        if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
+      }
+      tell.current?.(frame.dataset.fit !== '');
+    };
+    fit();
+    let waiting = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(waiting);
+      waiting = requestAnimationFrame(fit);
+    });
+    [frame, ...body.children].forEach(element => observer.observe(element));
+    return () => {
+      cancelAnimationFrame(waiting);
+      observer.disconnect();
+    };
+  });
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({ gameState }) => {
-  const playerFaction = gameState.factions[gameState.playerFaction];
-  const playerColor = FACTIONS[gameState.playerFaction].color;
-
+const Power: React.FC<{ row: PowerRow; relation?: RelationView; onRival: (faction: FactionId) => void }> = ({ row, relation, onRival }) => {
+  const { faction, place, points, zones, trend } = row;
+  const facts = `Place ${place}, ${points} points, ${trend === null ? '' : `${signed(trend)} last turn, `}${zones} ${zones === 1 ? 'zone' : 'zones'}`;
   return (
-    <div className="dashboard">
-      <div className="game-status">
-        <div className="turn-info">
-          <span className="year">{gameState.year}</span>
-          <span className="season">{gameState.season.toUpperCase()}</span>
-          <span className="turn">Turn {gameState.turn}/20</span>
-        </div>
-        <div className="ice-status">
-          <span>Ice Extent</span>
-          <div className="ice-bar">
-            <div
-              className="ice-fill"
-              style={{ width: `${gameState.globalIceExtent}%` }}
-            />
-          </div>
-          <span>{gameState.globalIceExtent}%</span>
-        </div>
-      </div>
-
-      <div className="faction-status" style={{ borderColor: playerColor }}>
-        <h3 style={{ color: playerColor }}>{playerFaction.name}</h3>
-        <div className="victory-points">
-          VP: <span className="vp-value">{playerFaction.victoryPoints}</span>
-        </div>
-
-        <div className="resources">
-          <div className="resource">
-            <span className="label">Influence</span>
-            <span className="value">{Math.round(playerFaction.resources.influencePoints)}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Economy</span>
-            <span className="value">{Math.round(playerFaction.resources.economicOutput)}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Icebreakers</span>
-            <span className="value">{playerFaction.resources.icebreakerCapacity}</span>
-          </div>
-          <div className="resource">
-            <span className="label">Military</span>
-            <div className="stat-bar">
-              <div
-                className="stat-fill military"
-                style={{ width: `${playerFaction.resources.militaryReadiness}%` }}
-              />
-            </div>
-            <span className="value">{playerFaction.resources.militaryReadiness}%</span>
-          </div>
-          <div className="resource">
-            <span className="label">Legitimacy</span>
-            <div className="stat-bar">
-              <div
-                className="stat-fill legitimacy"
-                style={{ width: `${playerFaction.resources.legitimacy}%` }}
-              />
-            </div>
-            <span className="value">{playerFaction.resources.legitimacy}%</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="relations-panel">
-        <h4>Relations</h4>
-        {gameState.relations
-          .filter(r => r.factions.includes(gameState.playerFaction))
-          .map(relation => {
-            const otherFactionId = relation.factions.find(f => f !== gameState.playerFaction)!;
-            const otherFaction = FACTIONS[otherFactionId];
-
-            return (
-              <div key={otherFactionId} className="relation-row">
-                <span style={{ color: otherFaction.color }}>{otherFaction.shortName}</span>
-                <span
-                  className="tension-badge"
-                  style={{ backgroundColor: TENSION_COLORS[relation.tensionLevel] }}
-                >
-                  {relation.tensionLevel}
-                </span>
-                <div className="tension-bar">
-                  <div
-                    className="tension-fill"
-                    style={{
-                      width: `${relation.tensionValue}%`,
-                      backgroundColor: TENSION_COLORS[relation.tensionLevel],
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-      </div>
-
-      <div className="leaderboard">
-        <h4>Victory Points</h4>
-        {Object.values(gameState.factions)
-          .filter(f => ['usa', 'russia', 'china'].includes(f.id))
-          .sort((a, b) => b.victoryPoints - a.victoryPoints)
-          .map((faction, index) => (
-            <div
-              key={faction.id}
-              className={`leaderboard-row ${faction.id === gameState.playerFaction ? 'player' : ''}`}
-            >
-              <span className="rank">{index + 1}</span>
-              <span style={{ color: FACTIONS[faction.id].color }}>{faction.shortName}</span>
-              <span className="vp">{faction.victoryPoints}</span>
-            </div>
-          ))}
-      </div>
-    </div>
+    <li>
+      <button
+        className={`world__power${relation ? '' : ' is-me'}`}
+        onClick={() => (relation ? onRival(faction) : openRace())}
+        title={relation ? rivalTitle(relation.name) : 'See the race'}
+        aria-label={relation ? `${facts}. ${spoken(relation)}` : `You. ${facts}. See the race.`}
+      >
+        <span className="world__rank">{place}</span>
+        <strong style={{ color: factionColor(faction) }}>
+          {FACTIONS[faction].shortName}
+          {relation && <i className={`world__mood level-${relation.step}`} aria-hidden="true" />}
+        </strong>
+        <b className="world__points">{points}</b>
+        <span className={`world__trend${trend ? (trend > 0 ? ' is-up' : ' is-down') : ''}`}>{trend === null ? '' : signed(trend)}</span>
+        <span className="world__zones">{zones}</span>
+        {relation && (
+          <>
+            <TensionMeter relation={relation} />
+            <span className={`world__level level-${relation.step}`}>{relation.level}</span>
+          </>
+        )}
+      </button>
+    </li>
   );
 };
 
-interface EventLogProps {
-  gameState: GameState;
-}
+/** How the match stands. The four great powers and what is urgent never move; only what lies below them scrolls. */
+export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZone, onOpenOffers, onFull }) => {
+  const { game } = session;
+  const root = useRef<HTMLDivElement>(null);
+  const rest = useRef<HTMLDivElement>(null);
+  useFit(root, rest, onFull);
+  const openPlace = (place: GoalPlace): void => (place === 'actions' ? onOpenOffers() : openPanel(place));
+  // A reward should land where it can be seen, not behind the briefing.
+  const covered = useApp(app => app.presenting !== null || app.moment !== null || app.panel !== null);
+  const [now, soon] = useMemo(() => trayGoals(session), [session]);
+  const alerts = useMemo(() => alertsFor(session, now, soon), [session, now, soon]);
+  // A countdown is the one thing that may shout.
+  const near = finishLinesOf(session).length > 0;
+  const relations = relationsOf(game);
+  const smaller = relations.filter(r => !MAJOR_POWERS.includes(r.faction));
+  const worst = smaller[0];
+  const nuclear = nuclearStatus(game);
+  // The goal at the top of the list says it already.
+  const nuclearGoal = now.task.kind === 'survive' && now.task.threat === 'nuclear_apocalypse';
+  const pact = pactLine(game);
 
-export const EventLog: React.FC<EventLogProps> = ({ gameState }) => {
   return (
-    <div className="event-log">
-      <h4>Recent Events</h4>
-      {gameState.pendingEvents.length === 0 ? (
-        <div className="no-events">No events this turn</div>
-      ) : (
-        gameState.pendingEvents.map((event, index) => (
-          <div key={index} className="event-item">
-            <div className="event-name">{event.name}</div>
-            <div className="event-desc">{event.description}</div>
+    <div className="world" ref={root}>
+      <section className="world__table" aria-label="Great powers">
+        <div className="world__heads" aria-hidden="true">
+          <h2><Icon name="crown" size={16} />Great powers</h2>
+          <span>Points</span><span>Trend</span><span>Zones</span>
+        </div>
+        <ol className="world__powers">
+          {powerTable(game).map(row => (
+            <Power key={row.faction} row={row} relation={relations.find(r => r.faction === row.faction)} onRival={onRival} />
+          ))}
+        </ol>
+        {pact && (
+          <p className={`world__pact${pact.onYou ? ' is-on-you' : ''}`} title={pact.full}>
+            <Icon name="handshake" size={16} />
+            <span>{pact.text}</span>
+          </p>
+        )}
+      </section>
+
+      <AlertSlot alerts={alerts} turn={game.turn} quiet={near} onShowZone={onShowZone} onOpenOffers={onOpenOffers} />
+
+      <div className="world__rest" ref={rest}>
+        <GoalTray session={session} hold={covered} onShowZone={onShowZone} onOpenRace={openRace} onOpenPlace={openPlace} />
+
+        {nuclear.step > 0 && !nuclearGoal && (
+          <details className={`world__fold world__nuclear level-${Math.min(4, nuclear.step + 1)}`} key={game.nuclearReadiness}>
+            <summary title={`${nuclear.label}: ${nuclear.cause}`}>
+              <Icon name="nuclear" size={16} />
+              <strong>{nuclear.label}</strong>
+              <span>{nuclear.short}</span>
+            </summary>
+            <p>{nuclear.cause}</p>
+          </details>
+        )}
+
+        <section className="world__climate" title="Less ice opens more water, and too little ends the match for everyone">
+          <h2><Icon name="ice" size={16} />Sea ice</h2>
+          <div className="world__ice-bar">
+            <i style={{ transform: `scaleX(${game.globalIceExtent / 100})` }} />
           </div>
-        ))
-      )}
+          <span>{Math.round(game.globalIceExtent)}%</span>
+        </section>
+
+        {worst && (
+          <details className="world__fold world__smaller">
+            <summary>
+              <Icon name="chevronRight" size={16} />
+              Smaller powers
+              <span className={`level-${worst.step}`} title={`Worst: ${worst.name}`}>{worst.step === 0 ? 'All calm' : worst.level}</span>
+            </summary>
+            <ul>
+              {smaller.map(relation => (
+                <li key={relation.faction}>
+                  <button
+                    className="world__relation"
+                    onClick={() => onRival(relation.faction)}
+                    title={rivalTitle(relation.name)}
+                    aria-label={spoken(relation)}
+                  >
+                    <strong style={{ color: factionColor(relation.faction) }}>{relation.name}</strong>
+                    <TensionMeter relation={relation} />
+                    <span className={`world__level level-${relation.step}`}>{relation.level}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
     </div>
   );
 };

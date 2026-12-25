@@ -1,0 +1,228 @@
+.living-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--map-deep, var(--bg-deep, #060d18));
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+  isolation: isolate;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  color: var(--text, #e6eef8);
+}
+
+.living-map.is-over-zone { cursor: pointer; }
+.living-map.is-dragging { cursor: grabbing; }
+.living-map.is-playing { cursor: default; }
+.living-map:focus { outline: none; }
+.living-map:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: 3px solid var(--accent, #6cc6ff);
+  pointer-events: none;
+}
+
+.living-map__stage,
+.living-map__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.living-map__canvas { pointer-events: none; transform-origin: 0 0; }
+/* One picture stands in for all the others while the camera moves on a slow machine. */
+.living-map__flat { position: absolute; top: 0; left: 0; display: none; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+.living-map__stage.is-flat > .living-map__flat { display: block; }
+.living-map__stage.is-flat > :not(.living-map__flat, .living-map__canvas--fx) { display: none; }
+.living-map__stage.is-flat + .living-map__vignette { display: none; }
+
+.living-map__world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+  image-rendering: pixelated;
+  transition: opacity 900ms linear;
+}
+.living-map__world--sky, .living-map__world--soft { image-rendering: auto; }
+.living-map__canvas--live { image-rendering: pixelated; }
+
+.living-map__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--map-glass, radial-gradient(ellipse at center, transparent 58%, rgba(3, 8, 16, 0.5) 100%));
+}
+
+/* Hover card */
+.living-map__tip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  text-align: center;
+  width: max-content;
+  text-wrap: balance;
+  pointer-events: none;
+  background: rgba(8, 17, 31, 0.9);
+  border: 1px solid var(--line, #2b4365);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.living-map__tip span { color: var(--text-dim, #9fb3cc); font-size: 12px; }
+.living-map__tip em { color: var(--warn, #ffc93c); font-size: 12px; font-style: normal; }
+.living-map__tip i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+}
+
+/* Zoom buttons */
+.living-map__zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(8, 17, 31, 0.88);
+  border: 1px solid var(--line, #2b4365);
+  border-radius: 6px;
+}
+.living-map__zoom button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.living-map__zoom button + button { border-top: 1px solid var(--line, #2b4365); }
+.living-map__zoom button:hover { background: var(--bg-raised, #1a2940); }
+.living-map__zoom button:focus-visible,
+.map-legend__toggle:focus-visible { outline: 2px solid var(--accent, #6cc6ff); outline-offset: -2px; }
+.living-map__zoom svg { width: 16px; height: 16px; fill: currentColor; }
+.living-map__zoom svg[fill='none'] { width: 20px; height: 20px; fill: none; }
+
+/* Legend */
+.map-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 3;
+  max-width: calc(100% - 70px);
+  background: rgba(8, 17, 31, 0.88);
+  border: 1px solid var(--line, #2b4365);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: default;
+}
+.map-legend__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  margin: 0;
+  color: var(--text, #e6eef8);
+  font: 700 12px/1 var(--font-ui, system-ui, sans-serif);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.map-legend__chevron {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateY(2px) rotate(-45deg);
+}
+.map-legend.is-open .map-legend__chevron { transform: translateY(-2px) rotate(135deg); }
+.map-legend__body {
+  display: grid;
+  gap: 8px;
+  width: min(256px, 100vw - 110px);
+  max-height: min(46vh, 410px);
+  padding: 2px 10px 10px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.map-legend ul { display: grid; gap: 3px; padding: 0; margin: 0; list-style: none; }
+.map-legend li { display: flex; align-items: center; gap: 7px; }
+.map-legend__owners li span { flex: 1; }
+.map-legend__owners b { font-variant-numeric: tabular-nums; }
+.map-legend__owners img { width: 20px; height: 20px; flex: none; margin: -1px 0; }
+.map-legend__owners i { width: 14px; height: 14px; margin: 0 3px; flex: none; }
+.map-legend__owners i.is-free { border: 2px dashed; background: none; }
+.map-legend__owners .is-you { font-weight: 700; }
+/* Plates and discs share one column, so that the words line up. */
+.map-legend__signs { gap: 4px !important; padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); }
+.map-legend__pic { flex: none; display: grid; place-items: center; width: 58px; }
+.map-legend__symbols { grid-template-columns: repeat(3, auto); justify-content: start; column-gap: 14px !important; padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); color: var(--text-dim, #9fb3cc); }
+.map-legend__mark { width: 16px; height: 16px; flex: none; }
+.map-legend__mark polygon { fill: none; stroke-width: 2; }
+.map-legend__mark.is-claim polygon { stroke-dasharray: 3.4 2.2; }
+.map-legend__mark.is-watch polygon { stroke: #ffb52e; stroke-width: 1.3; }
+.map-legend__mark.is-winner polygon { stroke-width: 2.6; fill: rgba(255, 255, 255, 0.2); }
+.map-legend__mark path { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.map-legend__mark.is-ice polygon { fill: #dcf1f8; stroke: #ffffff; stroke-width: 1.2; }
+.map-legend__mark.is-ice polygon + polygon { fill: none; stroke: #143e5a; }
+.map-legend__mark.is-lead polygon { fill: #86a9bb; stroke: #b9d9e8; stroke-width: 1.2; }
+.map-legend__mark.is-lead path { stroke: #0f3a58; stroke-width: 3; }
+.map-legend__mark.is-next path { stroke-width: 2.8; stroke-linejoin: miter; }
+.map-legend__mark.is-route path { stroke: #7ef0e8; stroke-width: 1.6; }
+.map-legend__symbols img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
+
+/* The turn film has the map to itself. Its bars and captions are in app/Playback. */
+.living-map.is-playing .map-legend,
+.living-map.is-playing .living-map__zoom { opacity: 0; visibility: hidden; }
+/* A picture has no buttons on it. No fade, or the camera button could not take the focus back at once. */
+.living-map.is-photo > .map-legend,
+.living-map.is-photo > .living-map__zoom,
+.living-map.is-photo > .living-map__zones { display: none; }
+.living-map.is-photo:focus-visible::after { content: none; }
+.map-legend, .living-map__zoom { transition: opacity 200ms, visibility 200ms; }
+
+/* Zone buttons for keyboard and screen reader users; the map itself shows the focus. */
+.living-map__zones {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  list-style: none;
+}
+
+/* Fingers need bigger targets. */
+@media (pointer: coarse), (max-width: 767px), (max-height: 500px) {
+  .living-map__zoom button { width: 44px; height: 44px; }
+  .living-map__zoom svg { width: 20px; height: 20px; }
+  .living-map__zoom svg[fill='none'] { width: 24px; height: 24px; }
+  .map-legend__toggle { min-width: 44px; min-height: 44px; }
+}

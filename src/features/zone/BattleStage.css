@@ -1,0 +1,45 @@
+.bstage {
+  --bstage-tone: var(--accent);
+  position: relative; height: clamp(230px, 40vh, 430px); overflow: hidden; background: var(--bg-deep);
+  color: var(--text); font-family: var(--font-ui);
+}
+.bstage-won { --bstage-tone: var(--good); }
+.bstage-lost { --bstage-tone: var(--bad); }
+.bstage-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+
+.bstage-names { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; padding: 10px 14px; text-shadow: 0 1px 3px #000, 0 0 10px rgba(4, 10, 20, .9); }
+.bstage-names > div { display: grid; }
+.bstage-names > div:last-child { text-align: right; }
+.bstage-names strong { font-size: 18px; line-height: 1.2; color: var(--bstage-side); }
+.bstage-names span { font-size: 14px; line-height: 1.3; }
+.bstage-names em { margin-left: 8px; padding: 1px 7px; font: 700 14px/1.2 var(--font-mono); color: var(--text); background: rgba(6, 13, 24, .8); border: 1px solid var(--bstage-side); border-radius: 999px; }
+
+.bstage-surprise {
+  position: absolute; top: 24%; left: 0; right: 0; padding: 7px 20px; font-size: clamp(20px, 5vw, 28px); font-weight: 900; text-align: center; letter-spacing: .02em;
+  color: var(--bg-deep); background: var(--warn); transform: rotate(-2deg) scaleX(1.05); animation: bstage-sweep 300ms cubic-bezier(.2, 1, .3, 1);
+}
+.bstage-stamp {
+  position: absolute; top: 22%; left: 50%; padding: 6px 22px; font: 900 clamp(26px, 8vw, 46px)/1.1 var(--font-ui); letter-spacing: .03em; white-space: nowrap;
+  color: var(--bstage-tone); background: rgba(6, 13, 24, .84); border: 4px solid currentColor; border-radius: 6px;
+  transform: translate(-50%, -50%) rotate(-4deg); animation: bstage-slam 300ms cubic-bezier(.3, 1.5, .5, 1);
+}
+.bstage-done .bstage-stamp { animation: none; }
+.bstage-stamp.is-room { visibility: hidden; animation: none; }
+
+@keyframes bstage-sweep { from { opacity: 0; transform: translateX(-100%) rotate(-2deg) scaleX(1.05); } }
+@keyframes bstage-slam { from { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(2.2); } }
+
+@media (max-width: 480px) {
+  .bstage { height: clamp(220px, 37vh, 330px); }
+  .bstage-names strong { font-size: 16px; }
+  .bstage-names span { font-size: 13px; }
+  .bstage-stamp { top: 28%; }
+}
+/* On its side the scene takes the full height beside the report, see BattleReportModal.css. */
+@media (max-height: 500px) and (min-width: 620px) {
+  .bstage { height: 100%; min-height: 230px; }
+  .bstage-stamp { font-size: clamp(24px, 4.4vw, 40px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bstage * { animation: none !important; }
+}

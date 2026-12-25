@@ -1,0 +1,112 @@
+/* The bar at the bottom keeps this free. A message lies on nothing the player can press or has to read. */
+.message-slot {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.fb-toasts {
+  display: flex;
+  width: min(460px, 100%);
+  min-width: 0;
+  font-family: var(--font-ui, system-ui, sans-serif);
+}
+
+/* Only on pages without the bar, such as the development page. */
+.fb-toasts.is-loose { position: fixed; right: 12px; bottom: 12px; }
+
+.fb-toast {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--line, #2b4365);
+  border-left: 5px solid var(--fb-edge);
+  border-radius: var(--radius, 8px);
+  background: var(--bg-raised, #1a2940);
+  color: var(--text, #e6eef8);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: fb-toast-in var(--dur, 250ms) var(--ease, ease-out);
+}
+
+.fb-toast-warning {
+  border-color: var(--warn, #ffc93c);
+  background: #2b2410;
+}
+
+.fb-toast-body { display: block; min-width: 0; }
+
+.fb-toast-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.fb-toast-title {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fb-toast-warning .fb-toast-title { color: var(--warn, #ffc93c); }
+
+.fb-toast-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-dim, #9fb3cc);
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.fb-toast-text:empty { display: none; }
+.fb-toast svg { flex: none; color: var(--text-dim, #9fb3cc); }
+.fb-toast:hover svg { color: var(--text, #e6eef8); }
+.fb-toast:focus-visible { outline: 2px solid var(--accent, #6cc6ff); outline-offset: -2px; }
+
+/* A narrow bar has room for the title, or for the reason of a refusal. The Log has the rest. */
+@media (max-width: 1239px), (max-height: 500px) {
+  .fb-toast:not(.fb-toast-warning) .fb-toast-text,
+  .fb-toast-warning .fb-toast-title { display: none; }
+  .fb-toast-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
+  .fb-toast-text { -webkit-line-clamp: 3; color: var(--text, #e6eef8); }
+}
+
+/* Phones: over the count of actions, which End turn repeats, and never over Undo, which is wanted most right after an order. */
+@media (max-width: 767px), (max-height: 500px) {
+  .message-slot {
+    position: absolute;
+    inset: 6px calc(var(--endturn-width) + 70px) 6px 10px;
+    z-index: var(--z-raised);
+    padding: 0;
+    pointer-events: none;
+  }
+  .fb-toasts { width: 100%; }
+  .fb-toast { grid-template-columns: minmax(0, 1fr); padding: 0 6px 0 8px; pointer-events: auto; }
+  /* A tap anywhere on it puts it away. */
+  .fb-toast svg { display: none; }
+  .fb-toast-title, .fb-toast-text { font-size: 13px; line-height: 15px; }
+}
+
+@keyframes fb-toast-in {
+  from { opacity: 0; transform: scale(.96); }
+}
+
+.is-presenting .message-slot { visibility: hidden; }
+.fb-still .fb-toast { animation: none; }
+@media (prefers-reduced-motion: reduce) { .fb-toast { animation: none; } }

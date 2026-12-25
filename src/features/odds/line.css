@@ -1,0 +1,36 @@
+/* One line of slate: the player's odds, and what the bookmaker says about them. */
+.odds-line {
+  --tone: var(--text-dim);
+  display: flex;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.odds-line.is-shorter { --tone: var(--good); }
+.odds-line.is-longer { --tone: var(--bad); }
+.odds-line p { margin: 0; }
+
+.odds-line__price { flex: none; white-space: nowrap; }
+.odds-line__price > span { color: var(--text-dim); }
+.odds-line__price b { margin: 0 4px; padding: 1px 7px 2px; background: var(--bg-deep); border: 1px dashed var(--line); border-radius: 4px; font: 700 16px/1.2 var(--font-mono); color: var(--text); }
+.odds-line__price em { font-style: normal; color: var(--tone); }
+.odds-line__price svg { margin-right: 1px; vertical-align: -3px; }
+
+.odds-line__remark { min-width: 0; color: var(--text); text-wrap: pretty; }
+.odds-line cite { white-space: nowrap; color: var(--text-dim); font-size: 13px; font-style: normal; }
+.odds-line cite::before { content: '— '; }
+
+/* A defeat that can still be seen coming is not a joke in small print. */
+.odds-line.is-warning { --tone: var(--warn); align-items: flex-start; padding: 8px 12px; background: color-mix(in srgb, var(--warn) 10%, var(--bg-panel)); border-left: 4px solid var(--warn); border-radius: 4px; }
+.odds-line__warning { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.odds-line__warning strong { color: var(--warn); }
+.odds-line__warning button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); color: var(--accent); cursor: pointer; }
+.odds-line__warning button:hover { border-color: var(--accent); }
+.odds-line__warning button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.odds-line--narrow { display: block; }
+.odds-line--narrow .odds-line__remark { margin-top: 2px; font-size: 13px; }
+.odds-line--narrow .odds-line__warning { margin-top: 6px; }
+@media (pointer: coarse) { .odds-line__warning button { width: 44px; height: 44px; } }

@@ -1,0 +1,58 @@
+.crash {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 0%, #14304a 0%, var(--bg-deep) 60%);
+}
+
+.crash__card {
+  max-width: 520px;
+  padding: 32px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--bad);
+  border-radius: var(--radius);
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.crash__code {
+  color: var(--bad);
+  font: 600 13px/1 var(--font-mono);
+}
+
+.crash h1 {
+  margin: 10px 0 8px;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.crash__message {
+  margin-top: 12px;
+  color: var(--warn);
+}
+
+.crash__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 16px;
+}
+
+.crash details {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.crash summary {
+  cursor: pointer;
+}
+
+.crash pre {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--font-mono);
+}

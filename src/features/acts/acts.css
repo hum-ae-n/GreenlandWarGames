@@ -1,0 +1,97 @@
+/* The title card of an act and the card of a pact. Both cover the whole window. */
+.act-card, .act-pact { position: fixed; inset: 0; z-index: var(--z-moment); overflow: hidden; background: #040a16; color: #fff; cursor: pointer; font-family: var(--font-ui); }
+.act-card:focus, .act-pact:focus { outline: none; }
+.act-card { --power: var(--accent); animation: act-dark 420ms ease-out; }
+.act-card--2 { --power: var(--warn); }
+.act-card--3 { --power: var(--bad); }
+.act-picture { position: absolute; inset: 0; overflow: hidden; }
+.act-picture canvas { display: block; image-rendering: pixelated; }
+.act-card .act-picture { animation: act-push var(--act-ms) linear both; }
+.act-shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(4, 10, 22, 0.94) 18%, rgba(4, 10, 22, 0.6) 44%, transparent 62%); }
+
+.act-words {
+  position: absolute; bottom: 0; left: 0; right: 0; padding: 0 calc(clamp(20px, 7vw, 120px) + var(--safe-right)) calc(clamp(24px, 9vh, 96px) + var(--safe-bottom)) calc(clamp(20px, 7vw, 120px) + var(--safe-left));
+}
+.act-heading { margin: 0; line-height: 1; }
+.act-label {
+  display: inline-block; padding: 6px 12px 7px; font: 800 clamp(18px, 2vw, 28px)/1 var(--font-ui); color: #06101e; background: var(--power);
+  animation: act-in 420ms 120ms var(--ease) backwards;
+}
+.act-title {
+  display: block; margin-top: 12px; font-size: clamp(40px, 7.4vw, 112px); font-weight: 800; letter-spacing: -0.025em; line-height: 0.98; text-wrap: balance;
+  text-shadow: 0 4px 0 #040a16; animation: act-rise 560ms 260ms var(--ease) backwards;
+}
+.act-mood { margin: 14px 0 0; font-size: clamp(17px, 1.8vw, 25px); line-height: 1.35; animation: act-rise 480ms 620ms var(--ease) backwards; }
+.act-rule {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; width: fit-content; max-width: min(720px, 100%); margin: 20px 0 0; padding: 12px 18px 12px 14px;
+  font-size: clamp(16px, 1.3vw, 19px); line-height: 1.4; background: rgba(10, 21, 38, 0.92); border-left: 6px solid var(--power);
+  animation: act-in 480ms 940ms var(--ease) backwards;
+}
+.act-rule svg { color: var(--power); }
+.act-rule strong { display: block; color: var(--power); font-size: 1.12em; }
+
+.act-go {
+  position: relative; overflow: hidden; min-width: 96px; min-height: 44px; padding: 0 18px; font: 650 15px/1 var(--font-ui); color: #fff; cursor: pointer;
+  background: rgba(6, 14, 28, 0.86); border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 3px;
+}
+.act-go:hover { background: #fff; color: #06101e; }
+.act-go:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.act-card > .act-go { position: absolute; top: calc(14px + var(--safe-top)); right: calc(16px + var(--safe-right)); }
+.act-time { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--power); transform-origin: left; animation: act-time var(--act-ms) linear both; }
+
+/* The pact */
+.act-pact { display: grid; overflow-y: auto; animation: act-dark 420ms ease-out; }
+.act-pact .act-picture { position: fixed; opacity: 0.3; }
+.act-pact__body { position: relative; display: grid; justify-items: center; align-content: center; gap: clamp(16px, 3.4vh, 34px); padding: 24px calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left)); }
+.act-pact h2 { margin: 0; font-size: clamp(32px, 5vw, 68px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; text-align: center; text-wrap: balance; text-shadow: 0 3px 0 #040a16; animation: act-rise 480ms 80ms var(--ease) backwards; }
+.act-sides { display: flex; align-items: center; }
+.act-sides ul { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.act-sides li { display: grid; grid-template-columns: 5.2em auto clamp(48px, 12vw, 170px); align-items: center; gap: 16px; font-size: clamp(16px, 1.6vw, 21px); animation: act-in 420ms calc(260ms + var(--i) * 170ms) var(--ease) backwards; }
+.act-sides li b { grid-column: 1; grid-row: 1; text-align: right; }
+.act-sides li .act-emblem { grid-column: 2; }
+.act-line { grid-column: 3; height: 6px; background: repeating-linear-gradient(90deg, var(--power) 0 12px, transparent 12px 18px); transform-origin: left; animation: act-line 380ms calc(620ms + var(--i) * 170ms) var(--ease) backwards; }
+.act-target { display: grid; justify-items: center; gap: 12px; margin-left: 18px; font-size: clamp(18px, 1.9vw, 25px); animation: act-hit 420ms 1160ms var(--ease) backwards; }
+.act-facts { display: grid; gap: 2px; width: min(680px, 100%); margin: 0; }
+.act-facts > div { display: grid; grid-template-columns: 24px 7.4em minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 10px 16px; font-size: 16px; line-height: 1.4; background: rgba(10, 21, 38, 0.92); animation: act-rise 380ms calc(1240ms + var(--i) * 120ms) var(--ease) backwards; }
+.act-facts svg { align-self: center; color: var(--warn); }
+.act-facts dt { font-weight: 700; }
+.act-facts dd { margin: 0; }
+
+@keyframes act-dark { from { opacity: 0; } }
+@keyframes act-push { to { transform: scale(1.05); } }
+@keyframes act-rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes act-in { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes act-line { from { transform: scaleX(0); } }
+@keyframes act-hit { 0% { opacity: 0; transform: scale(1.5); } 60% { opacity: 1; transform: scale(0.95); } }
+@keyframes act-time { from { transform: scaleX(0); } }
+
+@media (max-width: 620px) {
+  .act-facts > div { grid-template-columns: 24px minmax(0, 1fr); gap: 2px 12px; }
+  .act-facts svg { grid-row: 1 / 3; }
+  .act-sides { flex-direction: column; gap: 0; }
+  .act-sides ul { grid-auto-flow: column; gap: 20px; }
+  .act-sides li { grid-template-columns: auto; justify-items: center; gap: 10px; }
+  .act-sides li b { grid-row: 2; }
+  .act-sides li .act-emblem { grid-column: 1; }
+  .act-line { grid-column: 1; width: 6px; height: 34px; background: repeating-linear-gradient(180deg, var(--power) 0 8px, transparent 8px 12px); }
+  .act-target { margin: 12px 0 0; }
+}
+/* A phone on its side */
+@media (max-height: 500px) {
+  .act-words { padding-bottom: calc(18px + var(--safe-bottom)); }
+  .act-title { margin-top: 8px; font-size: clamp(34px, 5.6vw, 52px); }
+  .act-mood { margin-top: 6px; }
+  .act-rule { margin-top: 10px; padding: 8px 14px; }
+  .act-pact__body { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 24px; padding-block: 12px; }
+  .act-pact h2 { grid-column: 1 / 3; font-size: 30px; }
+  .act-sides ul { gap: 10px; }
+  .act-sides li { grid-template-columns: 4.4em auto 36px; gap: 10px; }
+  .act-sides .act-emblem { --size: 48px !important; }
+  .act-target { gap: 8px; margin-left: 12px; }
+  .act-facts > div { grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; padding: 6px 12px; font-size: 15px; line-height: 1.3; }
+  .act-facts svg { grid-row: 1 / 3; }
+  .act-pact .act-go { grid-column: 1 / 3; }
+}
+
+.calm .act-card *, .calm .act-card, .calm .act-pact *, .calm .act-pact { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .act-card, .act-card *, .act-pact, .act-pact * { animation: none !important; } }

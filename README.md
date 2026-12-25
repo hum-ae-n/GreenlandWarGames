@@ -4,6 +4,25 @@
 
 ---
 
+## What's new in v3
+
+*The play link has v3 once this branch is merged into `main` and deployed.*
+
+- **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
+- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line always names the next order.
+- **Something is always at stake.** Rivals send ultimatums, and mean most of them. A boat owner in Nuuk changes your odds after every turn.
+- **Rivals have faces.** They have plans, secrets and a memory, and show their next move on the map.
+- **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
+- **More to play for:** three acts, grand projects, contested zones, stories in chapters, pacts, and zones won or lost by a vote.
+- **Endings worth watching.** Animated endings, a film of your match, and a picture or video to share.
+- **Reasons to come back:** four short scenarios, a daily operation, 20 modifiers, 38 career achievements, three looks for the map and a ladder.
+- **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
+- **Gone:** the 3D view and the street map view.
+
+Still open: tested only in Chromium, the sound has not been checked by ear, and most matches are decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
+
+---
+
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
@@ -21,7 +40,7 @@
 │    ░▒████▓ ░ ████▓▒░▒██▒   ░██▒░██░▒██░   ▓██░░██░░ ████▓▒░▒██░   ▓██░      │
 │                                                                              │
 │                    ══════════════════════════════════                        │
-│                       WAR GAMES SIMULATOR 2030-2050                          │
+│                       WAR GAMES SIMULATOR 2027-2036                          │
 │                    ══════════════════════════════════                        │
 │                                                                              │
 │                      The ice is melting.                                     │
@@ -34,7 +53,8 @@
 ## ❄️ OVERVIEW
 
 **Arctic Dominion** is a turn-based geopolitical strategy simulator set in the
-rapidly transforming Arctic region from 2030 to 2050. As climate change opens
+rapidly transforming Arctic region. A match is 20 turns of half a year each, from
+summer 2027 to winter 2036. As climate change opens
 new shipping routes and reveals untapped resources, the world's great powers
 converge on the High North in a dangerous game of diplomacy, economics, and
 military brinkmanship.
@@ -66,45 +86,67 @@ military brinkmanship.
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Strategic Gameplay
-- **20 turns** spanning a decade of Arctic competition
-- **4 playable factions** (USA, Russia, China, EU) with unique abilities
-- **Hex-based polar map** with realistic Arctic geography
-- **Dynamic tension system** from cooperation to all-out conflict
-- **Active AI opponents** that expand, build military, and react to your moves
-- **Territory control legend** showing real-time faction percentages
+### Before the match
+- **Animated title and intro**, drawn in code and different for each power
+- **Three difficulty levels**, with everything they change written on the screen
+- **Guided first turns** on the real map: skip them or replay them at any time
 
-### Diplomacy & Politics
-- **Civ V-style leader interactions** - World leaders react to your moves
-- **Diplomatic message system** - Receive threats, proposals, and warnings
-- **Legitimacy mechanics** - Your international standing matters
-- **Crisis events** - Navigate territorial disputes and incidents
-- **Reputation system** - Your decisions affect how the world perceives you across 6 dimensions
+### Rivals with faces
+- **A cast in office**: the leaders of December 2026, as pixels, as satire. Greenland speaks for itself, and it has notes
+- **Agendas**: every rival has a public plan and a secret one. Two intelligence reports reveal the secret
+- **Memory**: rivals remember favours and slights, and answer them in words and deeds
+- **Next moves** shown on the map, and a file on every power
 
-### Economic System (NEW in v0.13)
-- **Trade Deals** - 6 types: Resource Exchange, Shipping Rights, Technology Sharing, Joint Development, Military Access, Energy Contracts
-- **Sanctions** - 5 types: Trade Embargo, Sector Sanctions, Financial Sanctions, Technology Ban, Shipping Ban
-- **Supply Chains** - Dependencies and vulnerabilities that can be exploited
-- **Dynamic Market Prices** - Oil, gas, minerals, and shipping prices fluctuate based on world events
+### Things to play for
+- **7 grand projects**, paid in stages. The first power to finish one owns it
+- **Contested zones** with a date and a prize
+- **Three acts**: the rules change on turns 7 and 15, for you and your rivals alike
+- **Campaigns and votes**: win over the people of a stronger power's zone, or answer a campaign against yours
+- **Pacts**: rivals can join against whoever is far ahead, and there are three ways out
+- **Stories in chapters**, the future of Greenland among them, that remember what you chose
+- **An ambition**: from turn 7 every great power says what it wants to win by, and is held to it
+- **One countdown** when somebody is about to win early, with the orders that would stop it
+- **Three goals** always open, and a race view that compares every power's way to win
 
-### Technology Research (NEW in v0.14)
-- **24 technologies** across 4 categories with 3 tiers of progression
-- **Military Tech** - Arctic Warfare, Submarines, Missile Defense, Hypersonic Weapons, Drones
-- **Economic Tech** - Offshore Drilling, Deep Sea Mining, LNG Infrastructure, Nuclear Icebreakers
-- **Diplomatic Tech** - Arctic Council Influence, Intelligence Networks, Treaty Frameworks
-- **Infrastructure** - Research Stations, Arctic Ports, Satellite Networks, Megastructures
+### The turn
+- **20 turns**, from summer 2027 to winter 2036, with 3 action points each
+- **End Turn plays as a film**: the camera follows each rival's move, battle and claim on the map. Step through it, speed it up or skip it
+- **One briefing per turn**: what changed, where you rank, what every rival did, and one true warning of what comes next
+- **The news**: three invented outlets report the same events in their own way, with a front page for every turn
+- **Time-limited offers**: 22 kinds of opportunity turn up during a match, each with two or three answers
+- **Announced attacks**: a rival that wants your zone masses next to it a turn ahead, so you can fortify, talk it down or strike first
 
-### Military Operations
-- **Naval units** - Icebreakers, submarines, patrol vessels, carriers
-- **Special operations** - Covert missions, freedom of navigation patrols
-- **Combat resolution** with tactical surprises and world reactions
-- **Nuclear escalation ladder** - Push too far and face Armageddon
+### The map
+- **Animated polar map** of 26 zones with moving sea ice, winter aurora and summer light
+- Marks for zones you can claim, rivals in reach, attacks to expect, votes under way and zones closed by weather
+- **Photo mode**: frame the map without the interface and save it as a picture
 
-### Immersive Experience
-- **16 pixel art world leader portraits** in retro 16x16 style
-- **Procedural chiptune soundtrack** that adapts to tension levels
-- **Strategic advisor** providing contextual guidance
-- **Achievement system** and dramatic discoveries
+### Diplomacy and politics
+- **4 playable powers**: USA, Russia, China and the EU, each with an order of its own and a weakness. Five smaller powers act too
+- **Treaties with an end date**: they pay both sides while they hold, and can be renewed, made permanent or walked out of. Rivals offer them too, and impose sanctions with a reason
+- **Tension** from cooperation to open conflict, on one scale of 0 to 100
+- **14 crises** with the odds and known effects shown before you choose, among them a base with no date and an arrested ship that could use a café
+- **Legitimacy and reputation**: how you act decides who will deal with you
+- **Nuclear readiness** that always names its cause. A standoff lasts three turns at most, and you can always step back for a price
+
+### Economy and technology
+- **Trade deals, sanctions and joint ventures**, with a forecast of next turn's income
+- **28 technologies** in 4 categories and 3 tiers, each with its gain for your position today. Two pairs exclude each other, so a match has room for 26
+
+### Operations
+- Invade, strike, blockade, intercept and more, on land, at sea and in the air
+- **Honest odds**: every order shows its chance, likely losses and the reasons before you commit
+- **Three stances**: cautious, standard and all-out trade losses against odds
+- **Fog**: forces you cannot see are given as a range until you scout them
+- A short battle scene and a report for every fight of yours
+
+### Comfort
+- Works on phones, tablets and desktops
+- Autosave after every order, 3 save slots, and resuming tells you where you left off
+- Settings for reduced motion, shake, flashes, speed, music and effects
+- **Undo** the last order, as long as it told you nothing you did not know
+- Playable by keyboard: press ? in a match for the list
+- Procedural chiptune soundtrack in layers that follow the tension, a theme for each power, and synthesised effects
 
 ---
 
@@ -113,7 +155,7 @@ military brinkmanship.
 ```
 ╔═══════════════════════════════════════════════════════════════════════════╗
 ║                                                                           ║
-║    [1] SELECT FACTION     Choose your superpower or regional player       ║
+║    [1] START A MATCH      Choose a power, a difficulty and the guide      ║
 ║                                                                           ║
 ║    [2] MANAGE RESOURCES   Balance economy, influence, and military        ║
 ║                                                                           ║
@@ -121,7 +163,9 @@ military brinkmanship.
 ║                                                                           ║
 ║    [4] NAVIGATE TENSIONS  Every action has consequences                   ║
 ║                                                                           ║
-║    [5] ACHIEVE VICTORY    Dominate through power, wealth, or points       ║
+║    [5] END THE TURN       Watch the rivals move, then read the briefing   ║
+║                                                                           ║
+║    [6] ACHIEVE VICTORY    Dominate through power, wealth, or points       ║
 ║                                                                           ║
 ╚═══════════════════════════════════════════════════════════════════════════╝
 ```
@@ -148,9 +192,20 @@ military brinkmanship.
 
 ### Victory Conditions
 
-1. **Hegemonic Victory** - Control 60%+ of Arctic zones
-2. **Economic Victory** - Amass 500+ economic output
-3. **Points Victory** - Highest victory points after 20 turns
+1. **Arctic Hegemony** - Control 9 zones for 2 turns in a row
+2. **Economic Leadership** - Earn at least 160 economy a turn (China 126), more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 9 treaties during the match (the EU 7) and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 40%) for 4 turns
+5. **Climate Science Leadership** - Complete 2 final-tier technologies (the USA 1, held for 4 turns) with legitimacy at 85 or more
+6. **Arctic Peace** - Stay at cooperation with every major power for 4 turns
+7. **Arctic Leadership** - Have the most points of the major powers after turn 20
+
+The first six count from turn 12. From turn 7 you can declare one of them, once and out loud, and it gets a little
+nearer. Rivals declare too, and win by the same goals. When somebody is about to, a countdown says who, when, and
+which of your orders would spoil it.
+
+You lose if your legitimacy reaches zero, if you have no zones and no forces left, or if the ice or the
+nuclear peace does not last.
 
 ---
 
@@ -192,30 +247,34 @@ military brinkmanship.
 
 ## 👥 WORLD LEADERS
 
+Nobody ever said any of this. Leaders as of December 2026. The ice is allowed to change. They are not.
+
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                         CAST OF CHARACTERS                                 │
 ├────────────────────────────────────────────────────────────────────────────┤
 │                                                                            │
-│   🇺🇸 TRUMP          "We're gonna make the Arctic great again!"           │
-│   🇷🇺 PUTIN          "The Northern Sea Route is Russia's destiny."        │
-│   🇨🇳 XI             "China's Polar Silk Road extends to all nations."    │
-│   🇰🇵 KIM            "Even the Arctic trembles before our might!"         │
+│   🇺🇸 TRUMP                "Which means we won. Ask the map, I drew it."    │
+│   🇷🇺 PUTIN                "I wrote it down. I never lose a notebook."      │
+│   🇨🇳 XI                   "There will be a port, then a second port."      │
+│   🇪🇺 VON DER LEYEN        "One comma is still in dispute."                 │
 │                                                                            │
-│   🇬🇧 STARMER        "Britain maintains interests in polar regions."      │
-│   🇫🇷 MACRON         "Europe must speak with one voice here."             │
-│   🇩🇪 SCHOLZ         "Let us approach this systematically."               │
-│   🇨🇦 CARNEY         "The Northwest Passage is Canadian. Period."         │
+│   🇬🇱 NIELSEN              "The hotel is full, so everybody is on deck."    │
+│   🇩🇰 FREDERIKSEN          "There is cake, and we do not joke about cake."  │
+│   🇨🇦 CARNEY               "I apologised first, so it is legal."            │
+│   🇳🇴 STØRE                "The fund did not like it."                      │
+│   🏛️ NATO CHIEF           "The budget is a surprise, also for us."         │
+│   🏔️ PARTICIPANT          "I write the minutes. Since 1996."               │
 │                                                                            │
-│   🏛️ NATO CHIEF      "Article 5 applies even in the Arctic."              │
-│   🇪🇺 EU PRESIDENT   "Environmental protection must come first."          │
-│   🇩🇰 FREDERIKSEN    "Greenland is not for sale."                         │
-│   🇳🇴 STORE          "Norway has centuries of Arctic experience."         │
+│   🇬🇧 BURNHAM              "I am worried about the bus connections."        │
+│   🇧🇾 LUKASHENKO           "Mine is at eighty percent. I count it myself."  │
+│   🇰🇵 KIM                  "My spies are everywhere! Both of them!"         │
+│   🇫🇮 STUBB                "I ran round it this morning. Nobody."           │
 │                                                                            │
-│   🇫🇮 STUBB          "Nordic cooperation remains essential."              │
-│   🇮🇳 MODI           "1.4 billion people have Arctic interests."          │
-│   🇹🇷 ERDOGAN        "Do not underestimate Ankara's reach."               │
-│   🏔️ INDIGENOUS      "Our ancestors walked this ice for millennia."       │
+│   🇫🇷 MACRON               "We must have a very long dinner."               │
+│   🇩🇪 MERZ                 "I have a position. My partners have two others."│
+│   🇮🇳 MODI                 "We watched with a very large telescope."        │
+│   🇹🇷 ERDOĞAN              "I send you the catalogue."                      │
 │                                                                            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -257,6 +316,11 @@ npm run dev
 
 # Build for production
 npm run build
+
+# Checks: rules and interface tests, simulated matches, lint
+npm test
+npm run sim
+npm run lint
 ```
 
 ### Requirements
@@ -272,51 +336,35 @@ npm run build
 GreenlandWarGames/
 │
 ├── src/
-│   ├── audio/
-│   │   └── ChiptuneEngine.ts    # Procedural music generator
-│   │
-│   ├── components/
-│   │   ├── Advisor.tsx          # Strategic advisor system
-│   │   ├── ArcticMap.tsx        # Polar hex map with territory legend
-│   │   ├── CrisisModal.tsx      # Crisis event dialogs
-│   │   ├── Dashboard.tsx        # Resource & status display
-│   │   ├── EconomicsPanel.tsx   # Trade, sanctions, supply chains (NEW)
-│   │   ├── FactionSelect.tsx    # Faction selection screen
-│   │   ├── GameOver.tsx         # Victory/defeat celebration
-│   │   ├── LeaderDialog.tsx     # Leader conversation popups
-│   │   ├── LeaderPopup.tsx      # Civ V-style random popups
-│   │   ├── MilitaryPanel.tsx    # Unit management & combat
-│   │   ├── ObjectivesPanel.tsx  # Objectives tracking
-│   │   ├── PixelArt.tsx         # 16x16 leader portraits
-│   │   ├── ReputationPanel.tsx  # Reputation display (NEW)
-│   │   ├── TechPanel.tsx        # Technology research tree (NEW)
-│   │   └── Tutorial.tsx         # New player onboarding
-│   │
-│   ├── data/
-│   │   ├── factions.ts          # Faction definitions
-│   │   └── zones.ts             # Arctic zone data
-│   │
-│   ├── game/
-│   │   ├── actions.ts           # Action execution logic
-│   │   ├── ai.ts                # AI opponent decision engine
-│   │   ├── drama.ts             # Events & achievements
-│   │   ├── economics.ts         # Trade deals, sanctions (NEW)
-│   │   ├── leaders.ts           # Leader AI & reactions
-│   │   ├── military.ts          # Combat resolution
-│   │   ├── reputation.ts        # Player reputation system
-│   │   ├── state.ts             # Game state management
-│   │   ├── technology.ts        # Tech tree system (NEW)
-│   │   ├── turns.ts             # Turn progression
-│   │   └── victory.ts           # Victory conditions
-│   │
-│   ├── types/
-│   │   └── game.ts              # TypeScript definitions
-│   │
-│   └── utils/
-│       └── polar.ts             # Hex & projection math
+│   ├── app/            # Screens, layout, store, dialogs, turn playback
+│   ├── audio/          # Procedural music and sound effects
+│   ├── components/     # Panels, dialogs, portraits, end screen
+│   ├── data/           # Factions and zones
+│   ├── features/
+│   │   ├── acts/          # Title cards of the acts and of a pact
+│   │   ├── briefing/      # The account of a finished turn
+│   │   ├── feedback/      # Toasts and the turn log
+│   │   ├── goals/         # Goal tray and victory race
+│   │   ├── guide/         # The guided first turns
+│   │   ├── intro/         # The scene before a match
+│   │   ├── juice/         # Counting numbers, bursts and shake
+│   │   ├── leaders/       # The file on each power
+│   │   ├── map/           # The animated 2D polar map and the turn director
+│   │   ├── news/          # Outlets, headlines, ticker and front page
+│   │   ├── opportunities/ # Time-limited offers
+│   │   ├── projects/      # Grand projects and contested zones
+│   │   ├── save/          # Autosave and save slots
+│   │   ├── settings/      # Comfort and sound settings
+│   │   ├── shortcuts/     # Keys and their list
+│   │   ├── title/         # Title screen and new game
+│   │   └── zone/          # Zone orders, previews and the battle stage
+│   ├── game/           # Rules only: no React, no browser. Commands, turns, rivals, victory
+│   ├── types/          # Shared types
+│   └── ui/             # Design tokens, icons, small hooks
 │
-└── public/
-    └── index.html
+├── tests/              # Vitest suites
+├── scripts/sim.ts      # Plays seeded matches and prints balance figures
+└── docs/v3/            # Requirements, issues, code contracts, changelog, browser checks
 ```
 
 ---
@@ -336,7 +384,7 @@ GreenlandWarGames/
 │                                                                             │
 │  ► Each faction has unique strengths - play to yours                        │
 │                                                                             │
-│  ► The advisor provides contextual guidance - listen to them                │
+│  ► Your advisor's facts are always right. The opinions are their own        │
 │                                                                             │
 │  ► Nuclear escalation has no winners - avoid DEFCON 1                       │
 │                                                                             │
@@ -357,12 +405,14 @@ GreenlandWarGames/
 
 | Achievement | Description |
 |-------------|-------------|
-| 🩸 **First Blood** | Win your first military engagement |
-| 🌊 **Ice Breaker** | Control 5 zones simultaneously |
-| 🕊️ **Peacekeeper** | Complete a game without any conflicts |
-| ☢️ **On The Brink** | Reach DEFCON 2 and survive |
-| 🏆 **Arctic Hegemon** | Achieve hegemonic victory |
-| 💰 **Resource Baron** | Control zones with 50+ total resources |
+| **First Blood** | Win your first battle. The general will want a statue |
+| **Zone Conqueror** | Capture 3 zones from other powers, who will want them back |
+| **Arctic Hegemon** | Control more than half of the Arctic |
+| **Peacemaker** | Keep cooperation with every power for 5 turns. The prize goes to somebody else |
+| **Nuclear Brinksman** | Reach crisis and step back from it |
+| **Shadow Hunter** | Follow a submarine without being noticed |
+
+Five more are won in crises.
 
 ---
 
@@ -372,7 +422,7 @@ GreenlandWarGames/
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
 │                          ARCTIC DOMINION                                     │
-│                      War Games Simulator 2030-2050                           │
+│                      War Games Simulator 2027-2036                           │
 │                                                                              │
 │                              * * *                                           │
 │                                                                              │

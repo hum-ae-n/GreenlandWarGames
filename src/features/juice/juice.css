@@ -1,0 +1,100 @@
+/* Moving numbers, bursts and the shared press, entrance and pop helpers. */
+
+.juice-host { position: relative; }
+
+.juice-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.juice-count__digits { display: inline-block; text-align: right; }
+
+.juice-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.juice-delta {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 10;
+  translate: -50% 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 800 15px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 0 var(--bg-deep), 0 0 6px var(--bg-deep);
+  animation: juice-rise 1.5s ease-out forwards;
+}
+.juice-delta.is-up { color: var(--good); }
+.juice-delta.is-down { color: var(--bad); animation-name: juice-fall; }
+.juice-delta.is-still { animation-name: juice-fade; }
+
+@keyframes juice-rise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+  15% { opacity: 1; transform: translateY(-4px) scale(1.25); }
+  30% { transform: translateY(-9px) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-24px); }
+}
+/* Losses drop, so direction tells them apart as well as colour and sign. They stay within their parent: the news runs below it. */
+@keyframes juice-fall {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.6); }
+  15% { opacity: 1; transform: translateY(-8px) scale(1.25); }
+  30% { transform: translateY(-5px) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(6px); }
+}
+@keyframes juice-fade {
+  0%, 100% { opacity: 0; }
+  15%, 70% { opacity: 1; }
+}
+
+/* A tag that lands and fades where it stands. The top bar uses it: see TopBar.css. */
+@keyframes juice-tag {
+  0% { opacity: 0; transform: scale(0.6); }
+  12% { opacity: 1; transform: scale(1.18); }
+  25%, 100% { transform: none; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.juice-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 9;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+/* Press and hover: use on buttons and clickable cards. */
+.juice-press {
+  transition:
+    translate var(--dur-fast) ease-out,
+    scale var(--dur-fast) ease-out,
+    filter var(--dur-fast) ease-out;
+}
+@media (hover: hover) {
+  .juice-press:hover:not(:disabled) { translate: 0 -2px; filter: brightness(1.12); }
+}
+.juice-press:active:not(:disabled) { translate: 0 1px; scale: 0.96; }
+
+/* Entrance for panels and cards. Delay siblings with animation-delay to stagger them. */
+.juice-enter { animation: juice-enter var(--dur) cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+@keyframes juice-enter {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+/* A badge or result landing. */
+.juice-pop { animation: juice-pop 300ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes juice-pop {
+  from { opacity: 0; transform: scale(0.6); }
+}
+
+/* The game puts .calm on the root element when reduced motion is on. */
+.calm .juice-press { transition: none; translate: none; scale: none; }
+.calm .juice-enter,
+.calm .juice-pop { animation: none; }

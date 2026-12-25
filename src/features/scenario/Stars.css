@@ -1,0 +1,31 @@
+.scn-stars { display: inline-flex; flex: none; gap: 2px; line-height: 0; }
+.scn-stars > span { position: relative; }
+.scn-stars path { fill: var(--bg-track); stroke: var(--line); stroke-width: 1; }
+.scn-stars .on path { fill: var(--warn); stroke: #fff1b0; }
+
+/* At the end of the match each star drops in, and the light goes on underneath. */
+.scn-stars.is-landing .on svg { animation: scn-land 460ms calc(var(--n) * 380ms) cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.scn-stars.is-landing .on::after {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 220, 130, 0.75), transparent 65%);
+  opacity: 0;
+  animation: scn-flash 620ms calc(var(--n) * 380ms + 220ms) ease-out;
+  pointer-events: none;
+}
+
+@keyframes scn-land {
+  from { opacity: 0; transform: translateY(-26px) scale(2.4) rotate(-50deg); }
+}
+
+@keyframes scn-flash {
+  30% { opacity: 1; }
+  from, to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scn-stars.is-landing .on svg, .scn-stars.is-landing .on::after { animation: none; }
+}
+.calm .scn-stars.is-landing .on svg, .calm .scn-stars.is-landing .on::after { animation: none; }

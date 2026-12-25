@@ -1,0 +1,155 @@
+/* A cold, pale sheet of newsprint: the one bright surface in a dark game. */
+.paper {
+  --ink: #17233a;
+  --ink-dim: #45546c;
+  --rule: #8a97a8;
+  padding: 20px 28px 20px;
+  background:
+    radial-gradient(120% 80% at 80% 0%, rgba(255, 255, 255, 0.55), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(23, 35, 58, 0.025) 3px 4px),
+    #dfe6ea;
+  color: var(--ink);
+  border-radius: 4px;
+  font-family: Georgia, 'Times New Roman', serif;
+  text-align: left;
+}
+
+.paper h2,
+.paper h3,
+.paper p,
+.paper figure,
+.paper blockquote { margin: 0; }
+
+.paper--blank {
+  padding: 56px 24px;
+  text-align: center;
+}
+.paper--blank p { margin-top: 8px; font-size: 16px; }
+
+.paper__head { text-align: center; }
+.paper__motto { font-size: 14px; font-style: italic; color: var(--ink-dim); }
+.paper__name {
+  font-size: clamp(26px, 5.4vw, 44px);
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.paper__date {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px !important;
+  padding: 5px 2px;
+  border-block: 1px solid var(--rule);
+  border-top: 3px double var(--ink);
+  font-size: 14px;
+}
+
+.paper__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 18px 24px;
+  margin-top: 16px;
+}
+
+.paper__lead > h3 {
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.1;
+}
+.paper__lead > p { margin-top: 10px; font-size: 16px; line-height: 1.5; }
+.paper__lead blockquote {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 15px;
+  line-height: 1.4;
+  font-style: italic;
+}
+.paper__lead blockquote b { font-style: normal; font-size: 14px; }
+
+.paper__picture { align-self: start; }
+.emblem {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  padding: 8px;
+  background: #12233c;
+  border: 1px solid var(--ink);
+}
+.emblem__mark { animation: emblem-mark 1.6s ease-in-out infinite; }
+.paper figcaption { margin-top: 5px; font-size: 14px; line-height: 1.35; color: var(--ink-dim); }
+
+.paper__more {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 14px;
+  border-top: 2px solid var(--ink);
+}
+.paper__small h3 {
+  padding-top: 6px;
+  border-top: 4px solid var(--story);
+  font-size: 18px;
+  line-height: 1.2;
+}
+.paper__small p { margin-top: 6px; font-size: 14px; line-height: 1.45; }
+.paper__small span { display: block; margin-top: 6px; font-size: 14px; font-style: italic; color: var(--ink-dim); }
+
+.paper__foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 20px;
+  padding: 8px 2px;
+  border-block: 1px solid var(--rule);
+  font-size: 14px;
+}
+.paper__foot svg { vertical-align: -3px; }
+.paper__table { display: flex; flex-wrap: wrap; gap: 2px 14px; font-variant-numeric: tabular-nums; }
+.paper__table i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 5px;
+  border: 1px solid var(--ink);
+}
+
+.paper__nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  font-family: var(--font-ui);
+}
+.paper__nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.paper__nav button:disabled { opacity: 0.35; cursor: default; }
+.paper :focus-visible { outline: 3px solid #1f6fb5; outline-offset: 2px; }
+
+@keyframes emblem-mark { 50% { opacity: 0.45; } }
+
+@media (max-width: 767px), (max-height: 500px) {
+  .paper { padding: 14px 14px 16px; }
+  .paper__body { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .paper__more { grid-auto-flow: row; }
+  .emblem { max-height: 210px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emblem__mark { animation: none; }
+}

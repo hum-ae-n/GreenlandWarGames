@@ -1,0 +1,255 @@
+.shell {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  /* Follows the browser's own bars as they slide in and out. */
+  height: 100dvh;
+  overscroll-behavior: none;
+  /* Two quick taps are two taps, never a page zoom. */
+  touch-action: manipulation;
+  display: grid;
+  grid-template: 58px minmax(0, 1fr) 64px / 268px minmax(0, 1fr) 312px;
+  grid-template-areas:
+    'top top top'
+    'left stage dock'
+    'bar bar bar';
+  background: var(--bg-deep);
+}
+
+.shell--narrow {
+  grid-template-columns: minmax(0, 1fr) 312px;
+  grid-template-areas:
+    'top top'
+    'stage dock'
+    'bar bar';
+}
+
+.shell > .topbar { grid-area: top; }
+.shell > .stage { grid-area: stage; }
+.shell > .cmdbar,
+.shell > .tabbar { grid-area: bar; }
+
+.shell__left {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 8px 8px;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--line);
+}
+
+.shell__left > .world {
+  flex: 1;
+  min-height: 0;
+  padding: 0 4px;
+}
+
+.shell__dock {
+  grid-area: dock;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+}
+
+.shell__tabs {
+  display: flex;
+  flex: none;
+}
+
+.shell__tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  background: var(--bg-deep);
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  color: var(--text-dim);
+  font: 600 var(--text-m)/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.shell__tabs button:hover { color: var(--text); }
+
+.shell__tabs button[aria-selected='true'] {
+  background: var(--bg-panel);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Stacked tabs have no room beside the label. */
+.shell--narrow .shell__tabs button { position: relative; }
+
+.shell--narrow .shell__tabs .offer-count {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+}
+
+.shell--narrow .shell__tabs button {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 50px;
+  padding: 0 2px;
+  font-size: var(--text-xs);
+}
+
+.shell__section {
+  --fb-log-height: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shell__briefing { flex: none; justify-content: center; }
+
+.shell__loading {
+  color: var(--text-dim);
+}
+
+/* While something plays, the map has the whole width and nothing beside it gives the result away. */
+.is-presenting .shell__left,
+.is-presenting .shell__dock,
+.is-presenting .shell__sheet {
+  visibility: hidden;
+  overflow: hidden;
+}
+
+.is-presenting:not(.shell--compact) > .stage { grid-column: 1 / -1; }
+
+/* Messages have a place of their own beside End turn (MessageSlot). This is only where they are mounted. */
+.shell__toasts { display: contents; }
+
+/* Phones: the map fills the screen, sections slide up over its lower part. */
+.shell--compact {
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: 'top' 'stage' 'bar';
+}
+
+.shell__sheet {
+  grid-area: stage;
+  align-self: end;
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  max-height: 78%;
+  min-height: 0;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--line);
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+  animation: sheet-in 220ms var(--ease);
+}
+
+.shell__sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 6px 6px 0 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shell__sheet-head::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-dim);
+  opacity: 0.6;
+}
+
+.shell__sheet-head h2 {
+  font-size: 18px;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(60%); opacity: 0; }
+}
+
+/* A phone on its side: the sheet stands beside the map. */
+@media (max-height: 500px) {
+  .shell--compact { padding: 0 var(--safe-right) 0 var(--safe-left); }
+
+  .shell__sheet {
+    align-self: stretch;
+    justify-self: end;
+    width: min(58%, 460px);
+    max-height: 100%;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .shell__sheet-head { padding-top: 0; }
+  .shell__sheet .shell__section { padding-top: 4px; }
+  .shell__sheet-head::before { display: none; }
+
+  @keyframes sheet-in {
+    from { transform: translateX(40%); opacity: 0; }
+  }
+}
+
+/*
+ * A sheet must not hide what it is about. On a phone on its side the board gives up the sheet's width and refits itself
+ * into the rest. Upright, choosing a target makes the map stop where the sheet begins, so the target can be seen.
+ */
+@media (max-height: 500px) {
+  .shell--compact:not(.is-presenting):has(> .shell__sheet) > .stage { margin-right: min(58%, 460px); }
+}
+
+@media (min-height: 501px) {
+  .shell--compact:not(.is-presenting):has(.mil-panel--aimed) > .stage { align-self: start; height: 24%; }
+  .shell--compact:has(.mil-panel--aimed) > .shell__sheet { height: 76%; max-height: 76%; }
+}
+
+/*
+ * A column with more to it than fits fades out at that edge. The amount follows the scroll position, so the fade is gone
+ * at either end, and a column that fits has none. An order bar that sticks to the bottom is an edge of its own.
+ */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+@supports (animation-timeline: scroll(self)) {
+  .shell__left .world__rest,
+  .shell__section {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self);
+  }
+
+  .shell__section:has(.mil-confirm) { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top)); }
+}
+
+@keyframes edge-fade {
+  0% { --fade-top: 0px; --fade-bottom: 44px; }
+  12% { --fade-top: 28px; }
+  88% { --fade-bottom: 44px; }
+  100% { --fade-top: 28px; --fade-bottom: 0px; }
+}
+
+/*
+ * In a low window and on phones a decision fills the height, and its note would lie on End turn or the bar below.
+ * That it is required is said only when the player tries to leave it, and then at the top.
+ */
+@media (max-height: 820px), (max-width: 767px) {
+  .dlg__note:not(.dlg__note--loud) { display: none; }
+  .dlg__note--loud { position: absolute; top: 2px; margin: 0; z-index: var(--z-raised); }
+}

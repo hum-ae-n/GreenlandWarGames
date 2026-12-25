@@ -1,195 +1,158 @@
-import { useState } from 'react';
-import { GameState, GameAction, FactionId, ActionCategory } from '../types/game';
-import { getAvailableActions } from '../game/actions';
-import { FACTIONS } from '../data/factions';
+import { useMemo, useState } from 'react';
+import type { ActionCategory, FactionId } from '../types/game';
+import { describePolicy, nextTreaty, policiesOf, policyInForce } from '../game/actions';
+import type { PolicyAction } from '../game/actions';
+import { relationOf, signed } from '../game/commands/effects';
+import { diplomacyPrice, tensionReasons, treatyOdds } from '../game/reputation';
+import type { PanelProps } from '../game/session';
+import { treatyTerms } from '../game/treaties';
+import { EndingTreaties } from '../features/contracts';
+import { ProjectCards } from '../features/projects';
+import { ActionPips, CostTags, FactionPicker, OrderNoteBox, isSpent } from '../features/zone/OrderBits';
+import { OrderIcon } from '../features/zone/OrderIcon';
+import { OutlookRow } from '../features/zone/OutlookBits';
+import { policyOutlook } from '../features/zone/outlook';
+import { useOrder } from '../features/zone/useOrder';
+import './ActionPanel.css';
 
-interface ActionPanelProps {
-  gameState: GameState;
+export interface ActionPanelProps extends PanelProps {
   selectedZone: string | null;
-  onExecuteAction: (action: GameAction, targetFaction?: FactionId, targetZone?: string) => void;
-  onEndTurn: () => void;
+  /** Brings a zone into view on the map. */
+  onShowZone?: (zoneId: string) => void;
 }
 
-const CATEGORY_ICONS: Record<ActionCategory, string> = {
-  diplomatic: '🏛',
-  economic: '📈',
-  military: '⚔',
-  covert: '🕵',
-};
+const CATEGORIES: { id: ActionCategory; name: string }[] = [
+  { id: 'diplomatic', name: 'Diplomacy' },
+  { id: 'economic', name: 'Economy' },
+  { id: 'military', name: 'Military' },
+  { id: 'covert', name: 'Covert' },
+];
 
-const CATEGORY_COLORS: Record<ActionCategory, string> = {
-  diplomatic: '#60a5fa',
-  economic: '#34d399',
-  military: '#f87171',
-  covert: '#a78bfa',
-};
+/** "Seen as warlike +8%. Technology -12%." */
+const listed = (reasons: { label: string; percent: number }[]): string =>
+  reasons.map(({ label, percent }) => `${label} ${signed(percent)}%`).join('. ');
 
-export const ActionPanel: React.FC<ActionPanelProps> = ({
-  gameState,
-  selectedZone,
-  onExecuteAction,
-  onEndTurn,
-}) => {
-  const [selectedCategory, setSelectedCategory] = useState<ActionCategory | null>(null);
-  const [selectedAction, setSelectedAction] = useState<GameAction | null>(null);
-  const [targetFaction, setTargetFaction] = useState<FactionId | null>(null);
+export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onClose, selectedZone, onShowZone }) => {
+  const { game } = session;
+  const player = game.playerFaction;
+  const [category, setCategory] = useState<ActionCategory>('diplomatic');
+  const [target, setTarget] = useState<FactionId | null>(null);
+  const { note, send, clear } = useOrder(dispatch, game.turn);
 
-  const availableActions = getAvailableActions(gameState);
-  const playerFaction = gameState.factions[gameState.playerFaction];
+  const factions = (Object.keys(game.factions) as FactionId[]).filter(id => id !== player && relationOf(game, player, id));
+  const all = policiesOf(player);
+  const own = all.find(action => action.only);
+  const actions = all.filter(action => action.category === category);
+  const zone = selectedZone ? game.zones[selectedZone] : null;
 
-  const categories: ActionCategory[] = ['diplomatic', 'economic', 'military', 'covert'];
+  const orders = useMemo(
+    () => policiesOf(player).filter(action => action.category === category).map(action => {
+      const command = {
+        type: 'policy', actionId: action.id,
+        target: action.needsTarget ? target ?? undefined : undefined,
+        zoneId: action.needsOwnZone ? selectedZone ?? undefined : undefined,
+      } as const;
+      return { action, command, outlook: policyOutlook(session, command) };
+    }),
+    [session, player, category, target, selectedZone],
+  );
 
-  const handleActionSelect = (action: GameAction) => {
-    setSelectedAction(action);
-    // Auto-select target for tension-affecting actions
-    if (action.effects.tensionChange) {
-      setTargetFaction(null); // Require manual selection
-    } else {
-      setTargetFaction(null);
-    }
+  /** Orders that wait for a partner all say the same thing. It is said once, by the question. */
+  const waiting = target ? [] : orders.flatMap(({ action, outlook }) =>
+    action.needsTarget && !outlook.ok && outlook.reason && !isSpent(game, outlook.reason) ? [outlook.reason] : []);
+  const ask = waiting.sort((a, b) => waiting.filter(r => r === b).length - waiting.filter(r => r === a).length)[0];
+
+  /** The treaty they would sign next. */
+  const next = target ? nextTreaty(game, player, target) : null;
+
+  /** What this order is aimed at. */
+  const aim = (action: PolicyAction): string | null => {
+    if (action.needsOwnZone) return zone && zone.controller === player ? `In ${zone.name}` : null;
+    if (!action.needsTarget || !target) return null;
+    const name = game.factions[target].shortName;
+    if (action.id !== 'propose_treaty') return `Aimed at ${name}`;
+    return next && `${name}: ${next}`;
   };
 
-  const handleExecute = () => {
-    if (selectedAction) {
-      onExecuteAction(
-        selectedAction,
-        targetFaction || undefined,
-        selectedZone || undefined
-      );
-      setSelectedAction(null);
-      setTargetFaction(null);
-    }
-  };
+  /** Why the numbers below are not the usual ones. */
+  const price = category === 'diplomatic' ? diplomacyPrice(game, player) : 0;
+  const tense = category === 'economic' ? [] : tensionReasons(game, player, category === 'military');
+  const why = [
+    price ? `Your name for diplomacy changes the influence price of orders to others by ${signed(price)}%.` : '',
+    tense.length > 0 ? `Tension from these orders: ${listed(tense)}.` : '',
+  ].filter(Boolean);
 
-  const canExecute = () => {
-    if (!selectedAction) return false;
-    // If action affects tension, need a target faction
-    if (selectedAction.effects.tensionChange && !targetFaction) return false;
-    // If action requires zone control, need a selected zone we control
-    if (selectedAction.requirements.controlsZone === 'any') {
-      if (!selectedZone) return false;
-      if (gameState.zones[selectedZone]?.controller !== gameState.playerFaction) return false;
-    }
-    return true;
-  };
-
-  const otherFactions: FactionId[] = ['usa', 'russia', 'china'].filter(
-    f => f !== gameState.playerFaction
-  ) as FactionId[];
+  /** What moves the chance of a treaty besides relations. */
+  const treatyParts = target && category === 'diplomatic' ? treatyOdds(game, player, target).parts : [];
 
   return (
-    <div className="action-panel">
-      <div className="action-header">
-        <h3>Actions</h3>
-        <div className="action-budget">
-          <span>IP: {Math.round(playerFaction.resources.influencePoints)}</span>
-          <span>EO: {Math.round(playerFaction.resources.economicOutput)}</span>
-        </div>
-      </div>
+    <>
+    <ProjectCards session={session} dispatch={dispatch} onShowZone={onShowZone} />
+    <section className="act-panel" aria-label="National policy">
+      <header className="act-header">
+        <h2>National policy</h2>
+        <ActionPips game={game} />
+        {onClose && (
+          <button type="button" className="act-close" onClick={onClose} aria-label="Close policies">
+            <OrderIcon name="close" />
+          </button>
+        )}
+      </header>
 
-      <div className="category-tabs">
-        {categories.map(cat => (
+      <div className="act-tabs" role="group" aria-label="Policy categories">
+        {CATEGORIES.map(({ id, name }) => (
           <button
-            key={cat}
-            className={`category-tab ${selectedCategory === cat ? 'active' : ''}`}
-            style={{
-              borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : 'transparent',
-              color: selectedCategory === cat ? CATEGORY_COLORS[cat] : '#888',
-            }}
-            onClick={() => setSelectedCategory(selectedCategory === cat ? null : cat)}
+            key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}
+            className={`act-tab ${category === id ? 'act-tab-on' : ''}`}
           >
-            <span className="icon">{CATEGORY_ICONS[cat]}</span>
-            <span className="label">{cat}</span>
+            <OrderIcon name={id} />{name}
+            {own?.category === id && <i className="act-star" title={`Only you: ${own.name}`}><span>Your own order is here</span></i>}
           </button>
         ))}
       </div>
 
-      {selectedCategory && (
-        <div className="action-list">
-          {availableActions
-            .filter(a => a.category === selectedCategory)
-            .map(action => (
-              <div
-                key={action.id}
-                className={`action-item ${selectedAction?.id === action.id ? 'selected' : ''}`}
-                onClick={() => handleActionSelect(action)}
+      {actions.some(action => action.needsTarget) && (
+        <div className="act-block">
+          <h3>Who is it about?</h3>
+          {ask && <p className="act-ask" id="act-ask">{ask}</p>}
+          <FactionPicker game={game} factions={factions} value={target} onChange={setTarget} label="Target faction" />
+        </div>
+      )}
+
+      <OrderNoteBox note={note} onDismiss={clear} />
+      {category === 'diplomatic' && <EndingTreaties session={session} send={send} />}
+      {why.map(line => <p key={line} className="act-why">{line}</p>)}
+
+      <ul className="act-list" key={category}>
+        {orders.map(({ action, command, outlook }) => {
+          const subject = aim(action);
+          const until = policyInForce(game, player, action);
+          return (
+            <li key={action.id}>
+              <button
+                type="button" className={`act-order ${action.only ? 'act-own' : ''}`} disabled={!outlook.ok} onClick={() => send(command)}
+                aria-describedby={ask && outlook.reason === ask ? 'act-ask' : undefined}
               >
-                <div className="action-name">{action.name}</div>
-                <div className="action-cost">
-                  {action.cost.influencePoints && <span>IP: {action.cost.influencePoints}</span>}
-                  {action.cost.economicOutput && <span>EO: {action.cost.economicOutput}</span>}
-                </div>
-                <div className="action-desc">{action.description}</div>
-              </div>
-            ))}
-          {availableActions.filter(a => a.category === selectedCategory).length === 0 && (
-            <div className="no-actions">No available actions in this category</div>
-          )}
-        </div>
-      )}
-
-      {selectedAction && (
-        <div className="action-config">
-          <h4>Configure: {selectedAction.name}</h4>
-
-          {selectedAction.effects.tensionChange && (
-            <div className="target-select">
-              <label>Target Faction:</label>
-              <div className="faction-buttons">
-                {otherFactions.map(fid => (
-                  <button
-                    key={fid}
-                    className={`faction-btn ${targetFaction === fid ? 'selected' : ''}`}
-                    style={{
-                      borderColor: targetFaction === fid ? FACTIONS[fid].color : '#444',
-                      color: FACTIONS[fid].color,
-                    }}
-                    onClick={() => setTargetFaction(fid)}
-                  >
-                    {FACTIONS[fid].shortName}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {selectedAction.requirements.controlsZone && (
-            <div className="zone-requirement">
-              {selectedZone ? (
-                <span>Target Zone: {gameState.zones[selectedZone]?.name || selectedZone}</span>
-              ) : (
-                <span className="warning">Select a zone you control on the map</span>
-              )}
-            </div>
-          )}
-
-          <div className="action-effects">
-            <h5>Effects:</h5>
-            {selectedAction.effects.tensionChange && (
-              <div className={selectedAction.effects.tensionChange > 0 ? 'negative' : 'positive'}>
-                Tension: {selectedAction.effects.tensionChange > 0 ? '+' : ''}{selectedAction.effects.tensionChange}
-              </div>
-            )}
-            {selectedAction.effects.resourceChanges && Object.entries(selectedAction.effects.resourceChanges).map(([key, val]) => (
-              <div key={key} className={val > 0 ? 'positive' : 'negative'}>
-                {key}: {val > 0 ? '+' : ''}{val}
-              </div>
-            ))}
-          </div>
-
-          <button
-            className="execute-btn"
-            disabled={!canExecute()}
-            onClick={handleExecute}
-          >
-            Execute Action
-          </button>
-        </div>
-      )}
-
-      <button className="end-turn-btn" onClick={onEndTurn}>
-        End Turn →
-      </button>
-    </div>
+                {action.only && <span className="act-only">Only {game.factions[player].shortName} has this order</span>}
+                <span className="act-name">{action.name}</span>
+                <CostTags cost={outlook.cost} />
+                {subject && <span className="act-aim">{subject}</span>}
+                <OutlookRow game={game} outlook={outlook} />
+                {action.id === 'propose_treaty' && outlook.ok && treatyParts.length > 0 && (
+                  <span className="act-parts">
+                    In that chance: {treatyParts.map(({ label, points }) => `${label} ${signed(Math.round(points))}`).join('. ')}.
+                  </span>
+                )}
+                {action.id === 'propose_treaty' && next && <span className="act-terms">{treatyTerms(game, next)}</span>}
+                <span className="act-effect">{describePolicy(game, player, action)}</span>
+                {until !== null && <span className="act-force">In force until the end of turn {until}.</span>}
+                {!outlook.ok && outlook.reason !== ask && !isSpent(game, outlook.reason) && <span className="act-reason">{outlook.reason}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+    </>
   );
 };

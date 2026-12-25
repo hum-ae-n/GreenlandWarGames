@@ -1,0 +1,103 @@
+.pick-mods {
+  margin-top: 20px;
+}
+
+.pick-mods header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.pick-mods h3 { font-size: 16px; }
+
+.pick-mods header p {
+  flex: 1 1 160px;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.pick-mods header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--text);
+  font: 600 14px var(--font-ui);
+  cursor: pointer;
+}
+
+.pick-mods header button:hover:not(:disabled) { border-color: var(--accent); }
+.pick-mods header button:disabled { opacity: 0.5; cursor: default; }
+
+.pick-mods ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick-mod {
+  --tone: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 4px;
+  color: #c3d3e5;
+  font: 13px / 1.4 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+}
+
+.pick-mod--easier { --tone: var(--good); }
+.pick-mod--harder { --tone: var(--alert); }
+
+.pick-mod:hover:not([aria-disabled='true']) {
+  border-color: var(--tone);
+  transform: translateY(-2px);
+}
+
+.pick-mod[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--tone) 20%, var(--bg-panel));
+  border-color: var(--tone);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--tone);
+}
+
+.pick-mod[aria-disabled='true'] {
+  border-style: dashed;
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.pick-mod__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.pick-mod__head svg { flex: none; color: var(--tone); }
+.pick-mod__head strong { flex: 1; font-size: 15px; }
+.pick-mod__head em { color: var(--tone); font-size: 12px; font-style: normal; font-weight: 700; }
+.pick-mod.is-locked .pick-mod__head { color: var(--text-dim); }
+.pick-mod small { color: var(--warn); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pick-mod { transition: none; }
+}

@@ -1,0 +1,208 @@
+/* .dlg is an open dialog. .dlg-gone is one that has just closed and is fading out (see Dialog.tsx). */
+.dlg,
+.dlg-gone {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-shade);
+}
+
+.dlg { animation: dlg-fade var(--dur-fast) ease-out; }
+
+.dlg-gone {
+  opacity: 0;
+  pointer-events: none;
+  animation: dlg-gone 170ms ease-in;
+}
+
+/* A picture of what was there: nothing inside it starts again. */
+.dlg-gone * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.dlg-gone .dlg-gone__body { animation: dlg-sink 170ms ease-in forwards !important; }
+
+[data-look='moment'],
+[data-look='scene'] {
+  z-index: var(--z-moment);
+  flex-direction: column;
+}
+
+[data-look='scene'] {
+  justify-content: flex-end;
+  padding: 24px 24px 40px;
+  background: linear-gradient(180deg, rgba(3, 8, 16, 0.25) 0%, rgba(3, 8, 16, 0.5) 45%, rgba(3, 8, 16, 0.95) 66%);
+}
+
+.dlg__body,
+.dlg-gone__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  outline: none;
+}
+
+[data-look='panel'] > [role] {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.dlg--panel .dlg__body { animation: dlg-rise 220ms var(--ease); }
+
+.dlg__content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* --dlg-foot is the room under the content. A bar that sticks to the foot reaches down through it. */
+[data-look='panel'] .dlg__content { --dlg-foot: 24px; padding: 24px 24px var(--dlg-foot); }
+
+/* The close button has a strip of its own inside the frame, so it can never cover what a panel puts at the top. */
+.dlg__close + .dlg__content {
+  margin-top: 44px;
+  padding-top: 0 !important;
+}
+
+[data-look='moment'] .dlg__content,
+[data-look='scene'] .dlg__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* One page of several in the same frame. */
+.dlg__page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.dlg .dlg__page.is-turned > * { animation: dlg-turn 240ms var(--ease); }
+.calm .dlg .dlg__page.is-turned > * { animation: none; }
+
+.dlg__close {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.dlg__close:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.dlg__note {
+  position: relative;
+  margin-top: 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font-size: var(--text-s);
+}
+
+.dlg__note--loud {
+  color: var(--bg-deep);
+  background: var(--warn);
+  font-weight: 600;
+}
+
+.dlg .dlg__body--nudge { animation: dlg-nudge 320ms ease-out; }
+
+.dlg__loading {
+  padding: 48px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+@keyframes dlg-turn {
+  from { opacity: 0; transform: translateX(36px); }
+}
+
+@keyframes dlg-fade {
+  from { opacity: 0; }
+}
+
+@keyframes dlg-gone {
+  from { opacity: 1; }
+}
+
+@keyframes dlg-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+
+@keyframes dlg-sink {
+  to { transform: translateY(10px) scale(0.985); }
+}
+
+@keyframes dlg-nudge {
+  25% { transform: translateX(-8px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-3px); }
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+  .dlg,
+  .dlg-gone {
+    padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom));
+  }
+
+  [data-look='panel'] {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  [data-look='panel'] > [role] {
+    max-width: none !important;
+    max-height: calc(96dvh - var(--safe-top));
+    border-radius: var(--radius-large) var(--radius-large) 0 0;
+    border-width: 1px 0 0;
+  }
+
+  .dlg--panel .dlg__body { animation-name: dlg-sheet; }
+
+  [data-look='panel'] .dlg__content {
+    --dlg-foot: calc(20px + var(--safe-bottom));
+    padding: 0 calc(16px + var(--safe-right)) var(--dlg-foot) calc(16px + var(--safe-left));
+  }
+
+  [data-look='scene'] { padding: 12px 12px calc(16px + var(--safe-bottom)); }
+}
+
+/* The laboratory's button stays at the thumb (TechPanel.css). It stands on the foot too, or the card shows under it. */
+@media (max-width: 900px) {
+  [data-look='panel'] .dlg__content .tech__action { bottom: calc(-1 * var(--dlg-foot)); }
+}
+
+@keyframes dlg-sheet {
+  from { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlg,
+  .dlg .dlg__page.is-turned > *,
+  .dlg .dlg__body { animation: none; }
+}

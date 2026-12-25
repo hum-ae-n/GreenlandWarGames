@@ -1,0 +1,41 @@
+.look-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.look-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; font: 600 14px/1.35 var(--font-ui); }
+.look-good { color: var(--good); }
+.look-warn { color: var(--warn); }
+.look-bad { color: var(--bad); }
+.look-relations { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; }
+.look-label { font-weight: 400; color: var(--text-dim); }
+.look-power { color: var(--look-faction); white-space: nowrap; }
+
+.look-chance { display: inline-grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 5px; color: var(--accent); }
+.look-chance > b { font-family: var(--font-mono); }
+.look-chance > i { grid-column: 1 / -1; height: 4px; overflow: hidden; background: var(--bg-deep); border-radius: 2px; }
+.look-chance > i > i { display: block; height: 100%; background: currentColor; }
+.look-risk { color: var(--warn); }
+
+/* --- odds --- */
+.look-odds { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 6px 10px; }
+.look-odds strong { font: 800 34px/1 var(--font-mono); letter-spacing: -.05em; }
+.look-odds > span { font: 600 14px/1.2 var(--font-ui); color: var(--text-dim); }
+.look-bar { position: relative; height: 8px; overflow: hidden; background: var(--bg-raised); border-radius: 4px; }
+.look-odds .look-bar { grid-column: 1 / -1; height: 12px; border-radius: 6px; }
+.look-bar i { position: absolute; inset: 0 auto 0 0; background: currentColor; transition: width 360ms cubic-bezier(.2, .9, .3, 1.15), left 360ms cubic-bezier(.2, .9, .3, 1.15); }
+.look-bar .look-maybe { background: repeating-linear-gradient(-55deg, currentColor 0 4px, transparent 4px 8px); opacity: .75; }
+/* The even line. */
+.look-bar b { position: absolute; inset: 0 auto 0 50%; width: 2px; background: var(--bg-deep); }
+
+.look-reasons { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font: 14px/1.35 var(--font-ui); }
+.look-reasons li { display: grid; grid-template-columns: 34px 1fr; align-items: baseline; }
+.look-reasons b { font: 700 15px/1.3 var(--font-mono); }
+.look-reasons span { color: var(--text); }
+
+.look-loss { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 8px; min-width: 0; font: 14px/1.3 var(--font-ui); color: var(--look-faction); }
+.look-loss > span { font-weight: 600; }
+.look-loss > b { font: 700 14px/1.3 var(--font-mono); color: var(--text); }
+.look-loss .look-bar { grid-column: 1 / -1; height: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .look-bar i { transition: none; }
+}
+:root.calm .look-bar i { transition: none; }

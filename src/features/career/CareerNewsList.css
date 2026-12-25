@@ -1,0 +1,112 @@
+.career-news {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.career-news__item {
+  --tone: var(--line);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  overflow: hidden;
+  padding: 8px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  animation: career-news-in 460ms var(--ease) backwards;
+  animation-delay: calc(var(--n) * 140ms);
+}
+
+.career-news__item.is-gold { --tone: var(--warn); }
+.career-news__item.is-ice { --tone: var(--accent); }
+
+.career-news__item svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.career-news__item strong,
+.career-news__item small {
+  display: block;
+}
+
+.career-news__item strong { font-size: var(--text-m); }
+
+.career-news__item small {
+  color: var(--text-dim);
+  font-size: var(--text-s);
+  line-height: 1.4;
+}
+
+/* One sweep of light across each gold line as it lands. */
+.career-news__item.is-gold::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 220, 130, 0.28) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: career-news-shine 900ms ease-out forwards;
+  animation-delay: calc(var(--n) * 140ms + 300ms);
+  pointer-events: none;
+}
+
+.career-news__none {
+  color: var(--text-dim);
+  font-size: var(--text-m);
+}
+
+/* The stars of a scenario, before everything else. */
+.career-stars {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 16px 14px;
+  background: radial-gradient(ellipse at 50% 0, rgba(255, 201, 60, 0.18), transparent 65%), var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.career-stars h3 { font-size: 18px; line-height: 1.25; }
+
+.career-stars h3 em {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--warn);
+  font: 700 13px var(--font-mono);
+}
+
+.career-stars p { max-width: 52ch; font-size: 15px; line-height: 1.45; text-wrap: balance; }
+
+.career-stars ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.career-stars li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; color: var(--text-dim); font-size: 14px; line-height: 1.35; }
+.career-stars li svg { margin-top: 2px; color: var(--bad); }
+.career-stars li.is-done { color: var(--text); }
+.career-stars li.is-done svg { color: var(--good); }
+
+.career-stars__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@keyframes career-news-in {
+  from { opacity: 0; transform: translateX(-18px); }
+}
+
+@keyframes career-news-shine {
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .career-news__item { animation: none; }
+  .career-news__item.is-gold::after { display: none; }
+}
+
+.calm .career-news__item { animation: none; }
+.calm .career-news__item.is-gold::after { display: none; }

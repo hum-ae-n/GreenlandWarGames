@@ -1,335 +1,205 @@
-/* Objectives Panel Styles */
-
-.objectives-panel {
-  background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
-  border: 2px solid #4a90d9;
-  border-radius: 8px;
-  padding: 16px;
-  color: #fff;
-  max-height: 80vh;
-  overflow-y: auto;
+.goals {
+  color: var(--text);
+  font-family: var(--font-ui);
 }
 
-.objectives-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #4a90d9;
+.goals__title {
+  margin: 28px 0 10px;
+  font-size: var(--text-xl);
 }
 
-.objectives-header h2 {
+.goals__title:first-child {
+  margin-top: 0;
+}
+
+.goals__intro {
+  margin: 0 0 16px;
+  color: var(--text-dim);
+}
+
+.goals ul {
   margin: 0;
-  font-size: 1.4rem;
-  color: #ffd700;
+  padding: 0;
+  list-style: none;
 }
 
-.close-btn {
-  background: none;
-  border: none;
-  color: #aaa;
-  font-size: 24px;
-  cursor: pointer;
-  padding: 0 8px;
+.goals h3 {
+  margin: 0;
+  font-size: var(--text-l);
 }
 
-.close-btn:hover {
-  color: #fff;
+.goals__body p,
+.goals__dangers p {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: var(--text-m);
+  line-height: 1.45;
 }
 
-.objectives-intro {
-  color: #aaa;
-  font-size: 0.9rem;
-  margin-bottom: 16px;
+.goals__item {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
 }
 
-.victory-paths h3,
-.danger-section h3,
-.objectives-tips h3 {
-  font-size: 1rem;
-  margin: 16px 0 8px;
-  color: #ffd700;
+.goals__item > svg {
+  margin-top: 2px;
+  color: var(--text-dim);
 }
 
-/* Objective Cards */
-.objective-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid #333;
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  transition: all 0.2s ease;
+.goals__item.is-lead > svg,
+.goals__item.is-held > svg {
+  color: var(--you);
 }
 
-.objective-card:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: #4a90d9;
+.goals__item.is-held {
+  margin: 0 -12px;
+  padding: 14px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--you) 14%, var(--bg-panel));
 }
 
-.objective-card.unlikely {
-  opacity: 0.6;
-}
+/* The one goal that asks less of this power than of the others. */
+.goals__item.is-own > svg { color: var(--you); }
 
-.objective-card.expanded {
-  border-color: #ffd700;
-  background: rgba(255, 215, 0, 0.1);
-}
-
-.objective-main {
-  display: flex;
+.goals__own {
+  display: inline-flex;
   align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--you) 60%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--you) 16%, transparent);
+  color: var(--text);
+  font-size: var(--text-s);
+  font-weight: 600;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+
+.goals__own svg { color: var(--you); }
+
+.goals p.goals__why {
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--you) 55%, var(--line));
+  color: var(--text);
+}
+
+.goals__item.is-gone { opacity: .72; }
+.goals__item.is-gone .goals__bar span { background: var(--text-dim); }
+
+.goals p.goals__chance { margin-top: 6px; color: var(--text); font-size: var(--text-s); }
+
+.goals__title--step { margin-top: 20px; }
+.goals__step { max-width: 460px; }
+
+.goals__choose {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--touch);
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--you);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--you) 18%, var(--bg-panel));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-m);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.goals__choose:hover { background: color-mix(in srgb, var(--you) 28%, var(--bg-panel)); }
+.goals__choose strong { display: block; font-size: var(--text-l); }
+.goals__choose svg { color: var(--you); }
+
+.goals__percent {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.goals p.goals__note {
+  margin-top: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.goals p.goals__now {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+
+.goals__now strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.goals__item.is-held .goals__now span {
+  color: var(--you);
+  font-weight: 600;
+}
+
+.goals__bar {
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--line) 70%, var(--bg-deep));
+}
+
+.goals__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--you);
+  transform: scaleX(var(--value));
+  transform-origin: left;
+  transition: transform var(--dur-slow) var(--ease);
+}
+
+.goals__dangers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px 24px;
+}
+
+.goals__dangers li {
+  display: flex;
   gap: 12px;
 }
 
-.objective-icon {
-  font-size: 2rem;
-  min-width: 40px;
-  text-align: center;
+.goals__dangers svg {
+  flex: none;
+  color: var(--text-dim);
 }
 
-.objective-info {
-  flex: 1;
+.goals__dangers .is-rising svg,
+.goals__dangers .is-rising strong {
+  color: var(--warn);
 }
 
-.objective-info h4 {
-  margin: 0 0 4px;
-  font-size: 1rem;
-  color: #fff;
+.goals__dangers .is-high svg,
+.goals__dangers .is-high strong {
+  color: var(--bad);
 }
 
-.objective-desc {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #aaa;
+@media (max-width: 560px) {
+  .goals__item { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; }
+  .goals__item > svg { width: 22px; height: 22px; }
 }
 
-/* Progress Circle */
-.progress-circle {
-  width: 50px;
-  height: 50px;
+@media (prefers-reduced-motion: reduce) {
+  .goals__bar span { transition: none; }
 }
 
-.progress-circle svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.progress-bg {
-  fill: none;
-  stroke: #333;
-  stroke-width: 3;
-}
-
-.progress-fill {
-  fill: none;
-  stroke-width: 3;
-  stroke-linecap: round;
-  transition: stroke-dasharray 0.3s ease;
-}
-
-.progress-text {
-  fill: #fff;
-  font-size: 8px;
-  text-anchor: middle;
-  transform: rotate(90deg);
-  transform-origin: center;
-}
-
-/* Objective Details */
-.objective-details {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed #444;
-  font-size: 0.85rem;
-}
-
-.how-to-win {
-  color: #4caf50;
-  margin-bottom: 6px;
-}
-
-.current-progress {
-  color: #2196f3;
-}
-
-.unlikely-warning {
-  color: #ff9800;
-  margin-top: 8px;
-  padding: 6px;
-  background: rgba(255, 152, 0, 0.1);
-  border-radius: 4px;
-}
-
-/* Danger Section */
-.danger-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-
-.danger-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid #333;
-  border-radius: 6px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.danger-card.warning {
-  border-color: #ff9800;
-  background: rgba(255, 152, 0, 0.1);
-}
-
-.danger-card.danger {
-  border-color: #f44336;
-  background: rgba(244, 67, 54, 0.15);
-  animation: pulse-danger 1s ease-in-out infinite;
-}
-
-@keyframes pulse-danger {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.8; }
-}
-
-.danger-icon {
-  font-size: 1.5rem;
-}
-
-.danger-info h4 {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #fff;
-}
-
-.danger-info p {
-  margin: 0;
-  font-size: 0.75rem;
-  color: #aaa;
-}
-
-.danger-bar {
-  height: 4px;
-  background: #333;
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.danger-fill {
-  height: 100%;
-  transition: width 0.3s ease;
-}
-
-/* Tips Section */
-.objectives-tips ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.objectives-tips li {
-  padding: 6px 0;
-  font-size: 0.85rem;
-  color: #ccc;
-  border-bottom: 1px dotted #333;
-}
-
-.objectives-tips li:last-child {
-  border-bottom: none;
-}
-
-.objectives-tips strong {
-  color: #ffd700;
-}
-
-/* Mini Objectives (Sidebar) */
-.objectives-mini {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid #4a90d9;
-  border-radius: 6px;
-  padding: 10px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.objectives-mini:hover {
-  background: rgba(74, 144, 217, 0.2);
-  border-color: #ffd700;
-}
-
-.mini-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.8rem;
-  color: #aaa;
-  margin-bottom: 6px;
-}
-
-.danger-indicator {
-  animation: blink 1s ease-in-out infinite;
-}
-
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-
-.mini-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mini-icon {
-  font-size: 1.3rem;
-}
-
-.mini-info {
-  flex: 1;
-}
-
-.mini-name {
-  font-size: 0.9rem;
-  font-weight: bold;
-  color: #fff;
-}
-
-.mini-progress {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.mini-bar {
-  flex: 1;
-  height: 6px;
-  background: #333;
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.mini-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #4caf50, #8bc34a);
-  transition: width 0.3s ease;
-}
-
-.mini-pct {
-  font-size: 0.8rem;
-  color: #4caf50;
-  min-width: 35px;
-  text-align: right;
-}
-
-.mini-hint {
-  font-size: 0.7rem;
-  color: #666;
-  margin-top: 6px;
-  text-align: center;
-}
+.calm .goals__bar span { transition: none; }
