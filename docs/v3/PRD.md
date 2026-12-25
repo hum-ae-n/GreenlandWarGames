@@ -1,8 +1,8 @@
 # Arctic Dominion v3: product requirements
 
-Status: rounds 1 to 7 are built, rounds 8 and 9 are to come. Of 60 requirements 49 are verified, 9 done but not confirmed, 2 partial. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: rounds 1 to 8 are built, round 9 is the last. Of 62 requirements 49 are verified, 11 done but not confirmed, 2 partial (REQ-006 and REQ-061). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**60 requirements: 27 P0, 26 P1, 7 P2, delivered in 9 rounds.**
+**62 requirements: 28 P0, 27 P1, 7 P2, delivered in 9 rounds.**
 
 ## 1. Vision
 
@@ -118,7 +118,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-006: Fast load and smooth play
 
-**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 429-433 KB after round 7, against 300; frame rates never measured on real hardware: ISS-196, ISS-263, ISS-082)
+**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 449 KB after round 8, against 300; frame rates never measured on real hardware: ISS-196, ISS-263, ISS-082)
 
 - Three.js code is not downloaded until the 3D view is opened (check the Network tab).
 - Initial JavaScript for the title screen is at most 150 KB gzip; the whole game excluding 3D is at most 300 KB gzip. Baseline: 377 KB gzip in the main file.
@@ -561,7 +561,7 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 
 #### REQ-061: One line to win by
 
-**P0** · size **M** · round 8 · status: **verified** (ISS-304; whoever only follows it wins too often: ISS-308)
+**P0** · size **M** · round 8 · status: **partial** (the line, the mark and the orders given at once are verified. Its "Open" can lead to the wrong offer, ISS-316; it goes on after the goal is met, ISS-317; whoever only follows it wins too often, ISS-308)
 
 Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
 
@@ -571,6 +571,9 @@ Added after the playtest of round 7, which calls it the most useful single chang
 - It stands above offers, projects and the other goals on every screen size, and what it pushes down is folded, not lost.
 - When a countdown runs, the countdown has the place, and the line comes back after it.
 - A scripted player who only follows this line from turn 7 on does better than one who gives sensible orders at random.
+- *Added in round 9:* the line carries one order a turn. When it is given, or the goal is met, the line says so and names two different uses for the rest of the turn.
+- *Added in round 9:* a rival works against a declared goal every few turns. What it does is named with its number, and there are two ways to meet it, each with a price of another kind. Doing nothing sets the goal back.
+- *Added in round 9:* repeating the same order in one turn costs more each time, for every power. Whoever only presses the button wins 15-45% of matches on Diplomat, and whoever repeats the order of the goal by hand no more than 70%.
 
 #### REQ-062: The odds on you
 
@@ -693,7 +696,7 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%**. After round 7: 54, 62, 59 and 62%. After round 8: 55, 61, 58 and 64% | 65% or less for each |
 | Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5. After round 7: 46, 41, 47 and 45%. After round 8: 35, 35, 51 and 43% | 35-60% for each (15% until round 6) |
 | Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16. After round 7: all | All |
-| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308) | More than random orders, and no more than about two thirds on Diplomat |
+| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308) | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
 | New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
@@ -712,7 +715,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 6 | Tomorrow's news, faster turns | The match opens on the news of today with a cast that is in office. The turn hands back control at once, money can defend a zone, ice opens routes, and the jokes remember. | REQ-058 (P0), REQ-059 (P0), REQ-008 (P0), REQ-041 (P1), REQ-042 (P1), REQ-019 (P0), REQ-057 (P0), REQ-028 (P1) |
 | 7 | A finish line | Act II asks what you want to win by, and a countdown says who is about to. Treaties end, pay and can be broken; rivals propose deals and impose sanctions. One of two technologies. Undo. A board and a briefing that fit. Balance on all three levels. | REQ-060 (P0), REQ-019 (P0), REQ-057 (P0), REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-041 (P1), REQ-042 (P1), REQ-012 (P1), REQ-027 (P1) |
 | 8 | Something at stake every turn | One line to win by, with its next order marked on the map. A bookmaker whose odds move every turn. Rivals that make demands and mean them. Four short scenarios, map styles and daily headlines. Phones that show everything. | REQ-061 (P0), REQ-062 (P1), REQ-022 (P0), REQ-046 (P2), REQ-045 (P1), REQ-014 (P0), REQ-013 (P1), REQ-059 (P0) |
-| 9 | Polish and proof | No new systems. A smaller first turn (ISS-263, ISS-196), what the playtests of rounds 6 to 8 liked least, the last look at pictures and sound, and a final audit. | All |
+| 9 | Polish and proof | The line carries one order a turn, and rivals work against a declared goal, so that winning takes decisions and not one button. The balance is set again for it. Then only repairs: offers that open where they should, phones, the flattest lines, a smaller first turn, the measurements that were never made, and a final audit. | REQ-061 (P0), REQ-022 (P0), REQ-012 (P1), REQ-027 (P1), REQ-006 (P0), REQ-014 (P0), REQ-059 (P0), REQ-004 (P0), REQ-009 (P0), REQ-015 (P1), REQ-036 (P1) |
 
 Rounds 7 to 9 are a direction. Each audit may change them.
 

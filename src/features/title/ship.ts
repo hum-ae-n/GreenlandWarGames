@@ -28,7 +28,8 @@ export const shipSprite = (colors: ShipColors): HTMLCanvasElement => {
   if (hit) return hit;
 
   const body = makeCanvas(SHIP_W, SHIP_H);
-  const c = body.getContext('2d')!;
+  // Kept in memory, not on the graphics card: some phones drop parts of small card-backed pictures.
+  const c = body.getContext('2d', { willReadFrequently: true })!;
   const box = (x: number, y: number, w: number, h: number, fill: string): void => {
     c.fillStyle = fill;
     c.fillRect(x, y, w, h);
@@ -103,7 +104,7 @@ export const shipSprite = (colors: ShipColors): HTMLCanvasElement => {
 
   // One dark line around everything
   const sprite = makeCanvas(SHIP_W, SHIP_H);
-  const s = sprite.getContext('2d')!;
+  const s = sprite.getContext('2d', { willReadFrequently: true })!;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) s.drawImage(body, dx, dy);
   s.globalCompositeOperation = 'source-in';
   s.fillStyle = OUTLINE;

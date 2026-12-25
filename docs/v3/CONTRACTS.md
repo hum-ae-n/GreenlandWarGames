@@ -1972,3 +1972,76 @@ Everything above holds, with these changes and additions.
 **Attention.** `AlertSlot` takes `quiet`: with a countdown on the screen it keeps its words and loses its colour. On phones the countdown stands above the goal strip.
 
 **Late files.** The ultimatum card, the log and the pages Daily operation, Scenarios and Credits of the title load when they are needed (`preloadUltimatum` with the first order or turn).
+
+## 11. Round 9 interfaces
+
+The last round. Six streams: **stakes**, **balance**, **desk**, **phone**, **words** and **proof**. `src/game/countermoves.ts` is new and is created by its owner **as the very first step**, with the signatures below and an answer that changes nothing, so that the others can import it. New fields on `GameState` are optional and declared in the owner's file with `declare module`. Old saves lack them and must play on.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator. No new event kind. No new window: everything new is a card under Actions, a line in the left column or a headline. How to simulate while others build is in section 9.
+
+| Place | Owner |
+|---|---|
+| `src/game/countermoves.ts` *(new)*, `src/game/nextStep.ts`, `src/game/opportunities.ts`, `src/game/commands/offerEffects.ts`, `tests/spine/spine.test.ts`, `tests/countermoves` *(new)* | stakes |
+| Every other file in `src/game`, `scripts/sim.ts`, `tests/engine`, `tests/spine/followers.ts`, and the test folders of the rules | balance |
+| `src/features/goals`, `src/features/opportunities`, `src/app/MapStage.tsx`, `src/app/hud.ts`, `src/components/ActionPanel.*`, `ObjectivesPanel.*`, `MilitaryPanelBuild.tsx`, `tests/goals`, `tests/hud` | desk |
+| `src/app/GameLayout.*`, `src/features/map`, `src/features/briefing`, `src/features/title`, `tests/map`, `tests/briefing`, `tests/title` | phone |
+| `src/features/news`, `leaders`, `odds`, `gags`, `finish`, `src/features/ending/epilogue.ts`, `src/features/scenario/remarks.ts`, `src/app/leaderLines.ts`, `src/app/advisorTips.ts`, `tests/news`, `tests/leaders`, `tests/gags`, `tests/ending` | words |
+| `docs/v3/qa` as it is, `tests/proof` *(new)* | proof |
+
+A new browser script is called `docs/v3/qa/round9-<stream>.cjs` and belongs to its stream.
+
+### `src/game/countermoves.ts` (owner: stakes)
+
+```ts
+/** A move of a rival against the goal that the player has declared, waiting for an answer. */
+export interface Countermove {
+  by: FactionId;
+  goal: AmbitionId;
+  /** The offer in which the player answers. Its kind is 'counter'. */
+  offerId: string;
+  /** "Norway tears up its treaty with you". What happens if nobody answers, with its number. */
+  threat: string;
+  zoneId?: string;
+  target?: FactionId;
+}
+/** The one that waits for an answer, or null. Pure. */
+export const counterOf: (state: GameState) => Countermove | null;
+/** Called by resolveTurn after stepStories, only while the match goes on. */
+export const stepCountermoves: (session: GameSession) => void;
+```
+
+`OfferKind` gets `'counter'`. Such an offer has two answers with prices of different kinds, and `silence` with the set-back. News of it are `world` events with `data.eventId` `'counter_raised'` (`actor` the rival, `target` the player) and `'counter_settled'`.
+
+### `src/game/nextStep.ts` (owner: stakes)
+
+```ts
+export interface NextStep {
+  /* as in section 10, and: */
+  /** 'order': today's order is still to be given. 'answer': a rival works against the goal and waits. 'given': the order of this turn is given. 'safe': the goal is met, nothing to add. */
+  state: 'order' | 'answer' | 'given' | 'safe';
+  /** For 'given' and 'safe', one dry sentence with the facts. Stands where the order stood. */
+  note?: string;
+  /** For 'given' and 'safe': at most two other uses of the actions that are left, of different kinds. */
+  ideas?: StepOrder[];
+}
+```
+
+`order` is null for `given` and `safe`, and `zones` is empty then. For `answer` it is a `take_opportunity`, which never goes through at once.
+
+### Rules (owner: balance)
+
+```ts
+/** How many orders of this kind the power has given this turn. Kinds: 'build_unit', 'propose_treaty', 'negotiate', 'arctic_council_motion', 'propose_deal'. */
+export const repeatsOf: (state: GameState, faction: FactionId, kind: string) => number;
+/** "Second treaty today: half as dear again." Null for the first. */
+export const repeatNote: (state: GameState, faction: FactionId, kind: string) => string | null;
+```
+
+Both in `rules.ts`, there from the first step on (0 and null until the rule is in). `DifficultyInfo` gets `points: readonly string[]`: the rules of the level one by one, `summary` stays the same in one sentence.
+
+### Limits
+
+- The first turn of a match stays under 445 KB (449 now), the title under 80.
+- Diplomat, 200 matches a row: competent player 35-60% for each power, 35-60% not decided on points, 0.4 projects or more, zone count unchanged on 65% of turns or less from turn 8. Observer 55-80%, Commander 25-45%. Passive and claiming players under 5%.
+- From turn 7 on, 24 matches a power, the three ambitions in turn: one order of the line a turn wins 15-45% on Diplomat, whoever repeats the order of the goal as often as the turn allows no more than 70%, on Commander no more than 50%. The line does better than any legal order.
+- At most three screens after a turn, at most two on 85% of turns.

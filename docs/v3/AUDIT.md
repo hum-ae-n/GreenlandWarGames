@@ -16,6 +16,8 @@ The state of the game at commit `08fee9a`, after round 5. Requirements are in [P
 
 > **Update, 25 December 2026, round 8 is integrated.** The table of requirements, the balance table and the list of open bugs below are brought up to date. Of 62 requirements 50 are verified, 11 done but not confirmed and 1 partial (REQ-006, the size of the first turn). The scores wait for the playtest. The finding that matters most: a player who only presses the button of the new line wins nearly every match (ISS-308).
 
+> **Update, 25 December 2026, round 8 is audited.** The playtest and one more whole match confirm the scenarios, the odds, the ultimatums, the late board and the phones. Build and lint pass, 1383 of 1383 tests pass, and 800 matches simulated again agree with the report. REQ-061 is partial again: the line can open the wrong offer and does not notice when the goal is met. Of 62 requirements 49 are verified, 11 done but not confirmed and 2 partial. Fun and playability lost half a point, because a button wins the match. Round 9, the last, answers that first.
+
 ## In short (after round 5)
 
 - **57 requirements: 39 verified, 9 done but not confirmed, 7 partial, 2 not started.** Of the 24 with the highest priority, 18 are verified, 4 done but not confirmed and 2 partial.
@@ -108,21 +110,21 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-058 | P0 | The Arctic as it is today | Verified | T `tests/world`, `tests/leaders/cast`, `tests/crises`; P round 6. Nobody outside the project has read it for tone |
 | REQ-059 | P0 | Comedy that remembers | Verified | T `tests/gags`; P and A round 6: 13 to 16 jokes a match, none told twice. Round 7 rewrote the flattest |
 | REQ-060 | P0 | A finish line | Verified | Round 7: whole matches with all four powers; no early win without a countdown. Round 8: peace can be won by whoever works on it (ISS-292, ISS-311) |
-| REQ-061 | P0 | One line to win by | Verified | Round 8: `round8-spine` at five sizes, T `tests/spine`. Follows too well: ISS-308 |
+| REQ-061 | P0 | One line to win by | **Partial** | Round 8: `round8-spine` at five sizes, T `tests/spine`. P: "Open" leads to the wrong offer (ISS-316), the line goes on after the goal is met (ISS-317), and it wins too well (ISS-308) |
 | REQ-062 | P1 | The odds on you | Done, unconfirmed | Round 8: `round8-desk`, T `tests/odds`. The favourite of turn 16: ISS-312 |
 
 ## Scores
 
 Given by the playtest of each round, out of 10. One scripted tester, so read the direction rather than the decimals.
 
-| | Baseline | R1 | R2 | R3 | R4 | R5 | R6 | R7 | Change | Target 8 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Playability | 3 | 6 | 7.5 | 8 | 8 | 8 | 8 | **8** | +5 | Met |
-| Depth | 5 | 6 | 6 | 7.5 | 8 | 8.5 | 8.5 | **8.5** | +3.5 | Met |
-| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | 8.5 | 8 | **8** | +3 | Met |
-| Fun | 4 | 5 | 6 | 6.5 | 7 | 7.5 | 8 | **8** | +4 | Met |
-| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | 9 | 9 | **8** | +6 | Met |
-| One more turn | not scored | 4 | 5 | 6 | 6.5 | 7 | 7.5 | **7.5** | +3.5 since R1 | Missed |
+| | Baseline | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | Change | Target 8 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Playability | 3 | 6 | 7.5 | 8 | 8 | 8 | 8 | 8 | **7.5** | +4.5 | Missed |
+| Depth | 5 | 6 | 6 | 7.5 | 8 | 8.5 | 8.5 | 8.5 | **8.5** | +3.5 | Met |
+| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | 8.5 | 8 | 8 | **8.5** | +3.5 | Met |
+| Fun | 4 | 5 | 6 | 6.5 | 7 | 7.5 | 8 | 8 | **7.5** | +3.5 | Missed |
+| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | 9 | 9 | 8 | **8.5** | +6.5 | Met |
+| One more turn | not scored | 4 | 5 | 6 | 6.5 | 7 | 7.5 | 7.5 | **7.5** | +3.5 since R1 | Missed |
 
 Balance on Diplomat, 200 matches a row, run again for this audit:
 
