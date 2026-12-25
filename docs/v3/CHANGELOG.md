@@ -818,3 +818,17 @@ Passive players win 0% and claiming players at most 1%. Observer gives 62, 55, 4
 - Early endings leave less time for the ice: two sea routes open in about two matches of three (ISS-294).
 - Rivals still attack the player rarely: 0.6 to 1.2 announced attacks a match on Diplomat, most of them called off (ISS-291).
 - No person has played the round yet.
+
+### Round 7 audit
+
+What the playtest and a second look at the running game found. Nothing in the game changed in this step.
+
+- **Holds up:** build, lint and all 1270 tests pass. No page errors in the playtest or in one more whole match (China, 1440x900): countdown on turn 15, two emergency sessions, a treaty signed and renewed, one order taken back without a trace, at most two screens on 95% of turns. The playtest simulated Diplomat again, 200 matches a row, with the same results as reported.
+- **Best of the round:** the countdown. "The USA wins this turn", "One order still helps: the emergency session" and an End turn button that reads "The USA wins when you do" give the last turns a tension they never had.
+- **Reopened:** the late map is still crowded on turns 16 to 19 (ISS-275, in part). REQ-013 goes back to partial: a card of the guide stays on the map for the whole match when its step is ignored (ISS-298).
+- **New, most serious first:** card text shows below the button that declares an ambition on small phones (ISS-297), the guide never lets go (ISS-298), the button that launches an attack is under End turn at 360x640 (ISS-299), the military sheet covers the board at 844x390 (ISS-300), and between the declaration and the countdown nothing leads the player (ISS-304). 11 issues were added, ISS-297 to ISS-307.
+- **Playtest scores out of 10:** playability 8, depth 8.5, visuals 8, fun 8, one more turn 7.5 (target 8), cinematic feel 8 (9 in round 6; the playtest gives no reason, so it is something to watch).
+- **Weak play** ran to turn 20 and lost on points three times of three, without much warning. The odds of round 8 answer that (ISS-305).
+- **Humour:** still sharp. Best: "Officially it never happened. Unofficially there is a T-shirt." and "I hear China is near-Arctic now. By that rule I am near-tall." Flattest: the towel in the very first advice, "There is always another count, and it begins at zero." and "The invoices are in the post." They are rewritten in round 8 (ISS-307).
+- **Not checked:** eighteen rows of round 7 one by one, the levels Observer and Commander in the browser, the daily operation, and as ever a person playing, the sound, other browsers and real phones.
+- **Round 8, "Something at stake every turn":** one line to win by with its order marked on the map, a bookmaker whose odds move every turn, ultimatums and rivals that mean them, four short scenarios, map styles, and phones that show everything. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 10. The smaller first turn moves to round 9.

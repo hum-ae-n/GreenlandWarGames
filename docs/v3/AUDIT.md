@@ -12,6 +12,8 @@ The state of the game at commit `08fee9a`, after round 5. Requirements are in [P
 
 > **Update, 25 December 2026, round 7 is integrated.** The table of requirements, the balance table and the list of open bugs below are brought up to date. Of 60 requirements 49 are verified, 9 done but not confirmed and 2 partial (REQ-006, the size of the first turn, and REQ-046, unlocks). The scores wait for the playtest.
 
+> **Update, 25 December 2026, round 7 is audited.** The playtest and one more whole match confirm the finish line, the contracts, undo and the briefing. Build and lint pass, 1270 of 1270 tests pass. No bug that stops a match was found, but the guide does not let go of a player who ignores it, and three dialogs and sheets do not fit small phones. REQ-013 is partial again. Two requirements are new, REQ-061 (one line to win by) and REQ-062 (the odds on you), which makes 62: 48 verified, 9 done but not confirmed, 3 partial, 2 not started. Wanting one more turn stays at 7.5, so round 8 answers that first.
+
 ## In short (after round 5)
 
 - **57 requirements: 39 verified, 9 done but not confirmed, 7 partial, 2 not started.** Of the 24 with the highest priority, 18 are verified, 4 done but not confirmed and 2 partial.
@@ -56,7 +58,7 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-010 | P0 | A HUD that shows the game | Verified | Round 7: `round5-hud` at six sizes and `round7-fit`: the left column fits on busy turns |
 | REQ-011 | P0 | Save and resume | Verified | A: `edges`, `features`; T |
 | REQ-012 | P1 | Difficulty levels | Verified | P: New Game screen; T. Round 7: competent players win 54-79% on Observer, 39-45% on Commander |
-| REQ-013 | P1 | Learn by doing | Verified | A: `opening`. Round 6: the card leaves the top bar free on phones (ISS-236) |
+| REQ-013 | P1 | Learn by doing | **Partial** | A: `opening`. Audit of round 7: an ignored step stays on the map for the whole match (ISS-298) |
 | REQ-014 | P0 | Plays well on a phone | Done, unconfirmed | A: whole matches at three phone sizes, by script. No real phone, no real touch (ISS-152) |
 | REQ-015 | P1 | Keyboard, screen reader, colour | Done, unconfirmed | A: `round5-keys` plays a turn. No real screen reader, contrast not measured |
 | REQ-016 | P0 | Comfort and audio settings | Verified | A: `features`; T |
@@ -104,19 +106,21 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-058 | P0 | The Arctic as it is today | Verified | T `tests/world`, `tests/leaders/cast`, `tests/crises`; P round 6. Nobody outside the project has read it for tone |
 | REQ-059 | P0 | Comedy that remembers | Verified | T `tests/gags`; P and A round 6: 13 to 16 jokes a match, none told twice. Round 7 rewrote the flattest |
 | REQ-060 | P0 | A finish line | Verified | Round 7: whole matches with all four powers; no early win without a countdown. Peace never ends a competent match (ISS-292) |
+| REQ-061 | P0 | One line to win by | **Not started** | Round 8 (ISS-304) |
+| REQ-062 | P1 | The odds on you | **Not started** | Round 8 (ISS-305) |
 
 ## Scores
 
 Given by the playtest of each round, out of 10. One scripted tester, so read the direction rather than the decimals.
 
-| | Baseline | R1 | R2 | R3 | R4 | R5 | R6 | Change | Target 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| Playability | 3 | 6 | 7.5 | 8 | 8 | 8 | **8** | +5 | Met |
-| Depth | 5 | 6 | 6 | 7.5 | 8 | 8.5 | **8.5** | +3.5 | Met |
-| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | 8.5 | **8** | +3 | Met |
-| Fun | 4 | 5 | 6 | 6.5 | 7 | 7.5 | **8** | +4 | Met |
-| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | 9 | **9** | +7 | Met |
-| One more turn | not scored | 4 | 5 | 6 | 6.5 | 7 | **7.5** | +3.5 since R1 | Missed |
+| | Baseline | R1 | R2 | R3 | R4 | R5 | R6 | R7 | Change | Target 8 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Playability | 3 | 6 | 7.5 | 8 | 8 | 8 | 8 | **8** | +5 | Met |
+| Depth | 5 | 6 | 6 | 7.5 | 8 | 8.5 | 8.5 | **8.5** | +3.5 | Met |
+| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | 8.5 | 8 | **8** | +3 | Met |
+| Fun | 4 | 5 | 6 | 6.5 | 7 | 7.5 | 8 | **8** | +4 | Met |
+| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | 9 | 9 | **8** | +6 | Met |
+| One more turn | not scored | 4 | 5 | 6 | 6.5 | 7 | 7.5 | **7.5** | +3.5 since R1 | Missed |
 
 Balance on Diplomat, 200 matches a row, run again for this audit:
 
@@ -152,7 +156,7 @@ In baseline a USA or Russia that claimed on two turns and then waited won every 
 
 ## Known bugs still open
 
-After round 7. No bug that stops or spoils a match is known. The five bugs that stood here are fixed. All rows, with places and pictures, are in [ISSUES.md](ISSUES.md).
+After the audit of round 7. No bug that stops a match is known. The five bugs that stood here are fixed, and four that a player will notice are new: text under the button of the ambition choice on small phones (ISS-297), a guide that never lets go (ISS-298), and a military sheet that hides its own button at 360x640 (ISS-299) or its own map at 844x390 (ISS-300). All rows, with places and pictures, are in [ISSUES.md](ISSUES.md).
 
 Balance and weight:
 
@@ -171,7 +175,7 @@ Balance and weight:
 
 ## Next up
 
-Round 7 built the finish line (REQ-060), treaties as contracts, the choice between two technologies, undo, and a board and a briefing that fit. Rounds 8 and 9 are in [PRD.md](PRD.md), section 7.
+Round 7 built the finish line (REQ-060), treaties as contracts, the choice between two technologies, undo, and a board and a briefing that fit. Round 8 is "Something at stake every turn": one line to win by, odds that move, ultimatums, scenarios and map styles. Rounds 8 and 9 are in [PRD.md](PRD.md), section 7.
 
 The list below was written after round 5 and ranks by what a player gains for the work: 1, 2, 3, 5, 7 and 8 were built in round 6, and 6 in part.
 

@@ -1823,3 +1823,132 @@ Everything above holds, with these changes and additions.
 **Goals.** `features/goals/firstSeen.ts` says when a goal is new and what a press on it opens.
 
 **Browser scripts.** `round7-play.cjs` plays a whole match with an ambition, sessions, a treaty and one undo. `round7-fit.cjs` measures the left column and the briefing. `.cd` is the card of the countdown.
+
+## 10. Round 8 interfaces
+
+Six streams build against these: **spine**, **rivals**, **scenarios**, **map**, **desk** and **phone**. Files marked *new* are created by their owner **as the very first step**, with these signatures and an answer that changes nothing (null, an empty list, no change), so that the others can import them. Nobody else writes them. New fields on `GameState` are optional and declared in the owner's file with `declare module`. Old saves lack them and must play on.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator. No new event kind: use the ones there are.
+
+| File | Owner | What it holds | Used by |
+|---|---|---|---|
+| `src/game/nextStep.ts` *(new)* | spine | The one order that brings the player's goal closer | map |
+| `src/game/goals.ts`, `firstGoals` *(new function)* | spine | Goals for a match that does not start on turn 1 | scenarios |
+| `src/game/ultimatum.ts` *(new)* | rivals | The demand behind an announced attack | spine, desk |
+| `src/game/scenarios.ts` *(new)* | scenarios | Short matches with a start and three orders of their own | integrator |
+| `src/features/scenario/index.ts` *(new)* | scenarios | The three orders on screen | integrator |
+| `src/features/map/styles.ts` *(new)* | map | Looks for the map and how they are opened | scenarios (career page) |
+| `src/game/odds.ts` *(new)* | desk | The odds of the four powers | integrator (`turns.ts`) |
+| `src/features/odds/index.ts` *(new)* | desk | The odds on screen | integrator (`ObjectivesPanel.tsx`) |
+
+**Owners of shared places.** All numbers of the rules, `turns.ts`, `session` commands and the simulation: rivals. `session.ts`, `app/store.ts` and `app/moments.ts`: scenarios. `app/GameLayout.*`, `app/ModalHost.tsx` and the browser scripts that exist: phone. `app/MapStage.*` and `features/settings/*`: map. A stream that writes a browser script of its own calls it `docs/v3/qa/round8-<stream>.cjs`.
+
+### `src/game/nextStep.ts` (owner: spine)
+
+```ts
+export interface StepOrder {
+  /** "Win support in Fram Strait". */
+  label: string;
+  /** "1 AP, 15 influence". */
+  price?: string;
+  /** What it adds to the goal: "+45 of 100 support", "+12 economy a turn". */
+  gain: string;
+  ok: boolean;
+  /** Set when ok is false: what is missing and when it will not be. */
+  reason?: string;
+  /** Given at once when the line is pressed. Without it the zone or the panel opens. */
+  command?: GameCommand;
+  zoneId?: string;
+  panel?: 'economy' | 'tech' | 'reputation' | 'objectives' | 'actions';
+}
+export interface NextStep {
+  goal: AmbitionId | 'points';
+  declared: boolean;
+  /** "Arctic Hegemony". */
+  name: string;
+  /** "Hold 7 zones". */
+  title: string;
+  have: number; need: number;
+  /** "+40 influence", when this step pays. */
+  pays?: string;
+  /** Step 2 of 3 of a declared ambition. */
+  at?: { step: number; of: number };
+  order: StepOrder | null;
+  /** The zones to mark, the best first, three at most. Empty when the order has no place. */
+  zones: string[];
+}
+/** For drawing: worked out once per published session, like finishLinesOf. Null before Act II, after the match, and while a countdown has the place. */
+export const nextStepOf: (session: GameSession) => NextStep | null;
+```
+
+In `goals.ts`: `firstGoals(session: GameSession): void` picks and stores the two short goals of a match that begins later than turn 1. Changes only `trayGoals` and `spareGoals`.
+
+### `src/game/ultimatum.ts` (owner: rivals)
+
+```ts
+export interface Ultimatum { by: FactionId; zoneId: string;
+  /** "60 economy", "that you give notice to Norway". In words, with the number. */
+  demand: string;
+  /** The offer in which the player answers. */
+  offerId: string;
+  /** 0-100: how likely it comes if the player does nothing. As shown to the player, and true in simulation within 10 points. */
+  odds: number;
+  answered: 'open' | 'paid' | 'refused' }
+/** The demand that is on the table now, or null. */
+export const ultimatumOf: (state: GameState) => Ultimatum | null;
+```
+
+An answer is given with the command `take_opportunity`. An attack still needs a full turn of warning.
+
+### `src/game/scenarios.ts` (owner: scenarios)
+
+```ts
+export type ScenarioId = string;
+export interface ScenarioInfo { id: ScenarioId; name: string; faction: FactionId; difficulty: DifficultyId; startTurn: number; startYear: number; brief: string; orders: readonly string[] }
+/** Light enough for the title screen: `src/data/scenarios.ts`, text and numbers only. */
+export const SCENARIOS: readonly ScenarioInfo[];
+/** Called once by createSession, before rivals choose their first plans. */
+export const applyScenario: (session: GameSession, id: ScenarioId) => void;
+export interface ScenarioOrder { text: string; have: number; need: number; state: 'open' | 'done' | 'lost' }
+/** The three orders as they stand. Empty in an ordinary match. Pure. */
+export const scenarioOrders: (session: GameSession) => ScenarioOrder[];
+/** Orders fulfilled when the match is over, 0-3. */
+export const scenarioStars: (session: GameSession) => number;
+```
+
+`MatchOptions` and `NewMatch` get `scenario?: ScenarioId`, `GameState` gets `scenario?: ScenarioId`. A scenario is an ordinary match that begins on a later turn: the rules, the judge and the turn limit are the same. It changes no number of the rules.
+
+`src/features/scenario/index.ts`: `ScenarioCard: React.FC<{ session: GameSession }>`, lazy, null without a scenario.
+
+### `src/features/map/styles.ts` (owner: map)
+
+```ts
+export interface MapStyleInfo { id: MapStyleId; name: string; how: string; goal: number; value(profile: Profile): number }
+export const MAP_STYLES: readonly MapStyleInfo[];
+export const mapStyleOpen: (profile: Profile, id: MapStyleId) => boolean;
+```
+
+The choice is `mapStyle` in the settings. `LivingMapProps` gets `nextZones?: string[]`. `MapStage` passes `nextStepOf(session)?.zones`.
+
+### `src/game/odds.ts` (owner: desk)
+
+```ts
+export interface Odds { faction: FactionId;
+  /** Chance of winning in percent. The four add up to 100. */
+  percent: number;
+  /** "7-2", "evens", "1-6". */
+  text: string }
+/** All four great powers, the favourite first. Pure and free of dice. */
+export const oddsOf: (session: GameSession) => Odds[];
+/** Called by resolveTurn right before recordTurn. Writes one line into `oddsHistory`: the turn and four numbers. */
+export const stepOdds: (session: GameSession) => void;
+```
+
+`src/features/odds/index.ts`: `OddsBoard: React.FC<{ session: GameSession }>`, all four powers with their movement and one remark, for the Objectives panel. The briefing and the slip have a line of their own.
+
+### Limits
+
+- The first turn of a match stays under 450 KB (433 now), the title under 80. Whatever is not needed for the first turn loads late.
+- Simulated on Diplomat, 200 matches a row, competent player: wins 35-60% for each power, 35-60% not decided on points, the zone count unchanged on 65% of turns or less from turn 8, 0.4 projects or more, no early win before turn 13. Observer 55-80%, Commander 25-45%. Passive and claiming players win under 5%.
+- At most three screens after a turn, at most two on 85% of turns.
+- Simulating while others build: work in a copy, as in section 9.

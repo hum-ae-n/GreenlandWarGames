@@ -118,7 +118,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-006: Fast load and smooth play
 
-**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 394-399 KB and everything 552 KB, against 300; frame rates never measured on real hardware: ISS-196, ISS-082)
+**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 429-433 KB after round 7, against 300; frame rates never measured on real hardware: ISS-196, ISS-263, ISS-082)
 
 - Three.js code is not downloaded until the 3D view is opened (check the Network tab).
 - Initial JavaScript for the title screen is at most 150 KB gzip; the whole game excluding 3D is at most 300 KB gzip. Baseline: 377 KB gzip in the main file.
@@ -186,17 +186,17 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-013: Learn by doing
 
-**P1** · size **M** · round 3 · status: **verified**
+**P1** · size **M** · round 3 · status: **partial** (reopened by the audit of round 7: a card stays for the whole match when its step is ignored, ISS-298)
 
 - First-time players get a guided first three turns on the real map: claim a zone, read a rival's move, answer a small crisis, set a goal. Each step completes by doing it.
-- No step has more than 30 words. The guide can be skipped at any time and replayed from the menu.
+- No step has more than 30 words. The guide can be skipped at any time and replayed from the menu. A step that is ignored leaves after two turns.
 - Returning players do not see it automatically. (The baseline bug that shows the tutorial on every load is fixed in round 1.)
 - Later systems introduce themselves with one short tip the first time they matter.
 - All text matches the real rules: match length, dates, features.
 
 #### REQ-014: Plays well on a phone
 
-**P0** · size **L** · round 2 · status: **done** (whole matches at 360x640, 390x844 and 844x390 by script; never on a real phone or by touch: ISS-152)
+**P0** · size **L** · round 2 · status: **done** (whole matches at 360x640, 390x844 and 844x390 by script; never on a real phone or by touch: ISS-152. Three faults of dialogs and sheets on small phones: ISS-297, ISS-299, ISS-300)
 
 - At 360x640, 390x844 and 844x390 a full match can be finished by touch. There is no horizontal page scroll and nothing is clipped.
 - Below 768 px the map fills the screen, zone details open as a bottom sheet, sections sit in a bottom tab bar and End Turn is always within thumb reach.
@@ -486,11 +486,13 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-046: Unlocks that widen, and an opt-in ladder
 
-**P2** · size **M** · round 4 · status: **partial** (ladder, modifiers and frames are in; map styles, music tracks and scenarios are not: ISS-220)
+**P2** · size **M** · rounds 4 and 8 · status: **in progress** (ladder, modifiers and frames are in; map styles and scenarios are being built, music tracks are left out: ISS-220)
 
 - Playing unlocks modifiers, map styles, portrait frames, music tracks and scenarios. None gives a rules advantage.
 - Locked items show how to unlock them. All factions and difficulty levels are available from the start.
 - Winning at the top difficulty opens a ladder of at least 8 ranks, each adding one named rule. Failing never loses a rank.
+- Four scenarios, one for each power, start in the middle of a situation and last at most ten turns. Each has three orders from above, readable at any time, and its result is one to three stars in the career. All four are open from the start.
+- At least three looks for the map besides the usual one, opened by playing, with the owner of every zone as easy to tell as before.
 
 #### REQ-047: Three acts and a contested ending
 
@@ -556,6 +558,30 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 - In Act II every great power declares an ambition: the goal it wants to win by. The player chooses from three, with numbers. A declared ambition has steps with rewards, and rivals can see it, react to it and help to bring it down. The rules are the same for all four.
 - The goal for the match is always one that can still be reached, or says plainly that the match is lost on points and what else is open.
 - In simulation 35-60% of competent matches on Diplomat end on something other than points for each power, at least five of the seven ways to win come up in 800 matches, no win rate leaves 35-60%, and no passive win rate rises by more than 2 points.
+
+#### REQ-061: One line to win by
+
+**P0** · size **M** · round 8 · status: **in progress** (ISS-304)
+
+Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
+
+- From the declaration on, the goal for the match shows one line of progress with its number and its reward ("5 of 7 zones, next step +40 influence"), and under it the one order that brings it closer now, with its price and what it adds.
+- That order is one press away: it is given, or its zone or panel opens. It can always be carried out, or the line says in one sentence what is missing and when it will not be.
+- The zone it is about is marked on the map in a way no other mark uses, and never more than three zones at once.
+- It stands above offers, projects and the other goals on every screen size, and what it pushes down is folded, not lost.
+- When a countdown runs, the countdown has the place, and the line comes back after it.
+- A scripted player who only follows this line from turn 7 on does better than one who gives sensible orders at random.
+
+#### REQ-062: The odds on you
+
+**P1** · size **M** · round 8 · status: **in progress** (ISS-305)
+
+Added after the playtest of round 7: weak play only feels lost at the very end.
+
+- After every turn an invented bookmaker names the odds of all four powers, and says what moved them and whether yours got longer or shorter.
+- They are worked out from the match alone: points, trend, running clocks, turns left. The same match gives the same odds. In simulation the favourite of turn 10 wins more often than chance, the favourite of turn 16 at least 60% of the time.
+- A player who is losing knows it by turn 12 at the latest, together with one way back or the plain statement that there is none.
+- The ending recalls the worst odds the winner ever had. It stays a joke about forecasters: no money, no bets by the player, no real firm.
 
 ### Cinematic
 
@@ -653,8 +679,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: **7.5, missed** | 8 or more |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9. After round 7: 8 / 8.5 / 8 / 8 / 8 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: 7.5. After round 7: **7.5, missed** | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs. After round 5: 0 | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
@@ -684,8 +710,8 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 5 | Depth and reach | What is shown counts, the four powers play differently, the match has three acts, a vote can be fought off, and the rough edges go. | REQ-010 (P0), REQ-015 (P1), REQ-026 (P1), REQ-027 (P1), REQ-030 (P2, in part), REQ-038 (P2), REQ-047 (P2), REQ-053 (P1), REQ-055 (P2), REQ-056 (P0), REQ-057 (P0) |
 | 6 | Tomorrow's news, faster turns | The match opens on the news of today with a cast that is in office. The turn hands back control at once, money can defend a zone, ice opens routes, and the jokes remember. | REQ-058 (P0), REQ-059 (P0), REQ-008 (P0), REQ-041 (P1), REQ-042 (P1), REQ-019 (P0), REQ-057 (P0), REQ-028 (P1) |
 | 7 | A finish line | Act II asks what you want to win by, and a countdown says who is about to. Treaties end, pay and can be broken; rivals propose deals and impose sanctions. One of two technologies. Undo. A board and a briefing that fit. Balance on all three levels. | REQ-060 (P0), REQ-019 (P0), REQ-057 (P0), REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-041 (P1), REQ-042 (P1), REQ-012 (P1), REQ-027 (P1) |
-| 8 | More ways to play | Scenarios, map styles and other unlocks, daily headlines, epilogues that quote the match, a smaller first turn. | REQ-046 (P2), REQ-045 (P1), REQ-052 (P1), REQ-006 (P0) |
-| 9 | Polish and proof | No new systems. What the playtests of rounds 6 to 8 liked least, the last look at pictures and sound, and a final audit. | All |
+| 8 | Something at stake every turn | One line to win by, with its next order marked on the map. A bookmaker whose odds move every turn. Rivals that make demands and mean them. Four short scenarios, map styles and daily headlines. Phones that show everything. | REQ-061 (P0), REQ-062 (P1), REQ-022 (P0), REQ-046 (P2), REQ-045 (P1), REQ-014 (P0), REQ-013 (P1), REQ-059 (P0) |
+| 9 | Polish and proof | No new systems. A smaller first turn (ISS-263, ISS-196), what the playtests of rounds 6 to 8 liked least, the last look at pictures and sound, and a final audit. | All |
 
 Rounds 7 to 9 are a direction. Each audit may change them.
 
