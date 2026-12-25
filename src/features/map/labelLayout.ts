@@ -1,37 +1,109 @@
 import { clamp } from './util';
 
-/** Where names and the marks on the rim of a zone stand, in screen pixels from its middle. `r` is the radius of a hex. */
+/**
+ * Where everything on a zone stands, in screen pixels from its middle. `r` is the radius of a hex.
+ * Every zone has the same fixed places, all of them inside its own hex, so nothing can lie on a neighbour's name:
+ * the name on top, units in the middle, one sign in the right corner, the count of what is folded away in the left one,
+ * and one plate at the foot.
+ */
 
 /** Below this radius a zone shows a short name, one unit and the garrison. */
 export const LOW = 50;
+/** Below this one there is room for the name and the one thing that matters most. */
+export const TINY = 25.6;
+/** From here on every zone has room for all it has. */
+export const CLOSE = 105;
 /** Space between two lines of a name, in font sizes. */
 export const LINE = 1.12;
 
+const HALF = Math.sqrt(3) / 2;
+
 export const nameSize = (r: number): number => (r < LOW ? clamp(r * 0.29, 8.5, 11) : clamp(r * 0.158, 9.5, 19));
 export const nameMiddle = (r: number): number => -r * (r < LOW ? 0.38 : 0.44);
+/** Longer names are set smaller. */
+export const nameRoom = (r: number): number => r * (r < LOW ? 1.56 : 1.46);
 
-/** Upper edge of a name, with its dark outline. */
-export const nameTop = (r: number, lines: number): number => {
+const nameHalf = (r: number, lines: number): number => {
   const size = nameSize(r);
-  return nameMiddle(r) - ((r < LOW ? 1 : lines) - 1) / 2 * size * LINE - size * 0.6;
+  return ((r < LOW ? 1 : lines) - 1) / 2 * size * LINE + size * 0.6;
+};
+/** Upper and lower edge of a name, with its dark outline. */
+export const nameTop = (r: number, lines: number): number => nameMiddle(r) - nameHalf(r, lines);
+export const nameBottom = (r: number, lines: number): number => nameMiddle(r) + nameHalf(r, lines);
+
+/** A box around its middle. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Half the width of the hex at this height. */
+export const halfWidth = (r: number, y: number): number => r - Math.abs(y) / Math.sqrt(3);
+
+export const plateHeight = (r: number): number =>
+  (r < TINY ? 11 : r < LOW ? clamp(r * 0.4, 11.5, 16) : clamp(r * 0.235, 15.5, 27));
+
+/** The plate at the foot. `w` is the most it may take; its text shrinks to fit. */
+export const plateBox = (r: number): Box => {
+  const h = plateHeight(r);
+  const y = HALF * r - h / 2 - Math.max(1, r * 0.055);
+  return { x: 0, y, h, w: r < LOW ? r * 1.24 : halfWidth(r, y + h / 2) * 2 };
 };
 
-export const clockHeight = (r: number): number => clamp(r * 0.17, 12, 20) * 1.55;
-export const plateHeight = (r: number): number => clamp(r * 0.15, 10, 17) * 1.55;
+export const signRadius = (r: number): number => (r < LOW ? clamp(r * 0.235, 6.2, 10.5) : clamp(r * 0.2, 10, 24));
 
-/** Middle of the clock of a contest: on the upper edge, and never on the name below it. */
-export const clockY = (r: number, lines: number): number =>
-  Math.min(-r * (r < LOW ? 0.98 : 0.84), nameTop(r, lines) - 2 - clockHeight(r) / 2);
+/** The middle of a disc inside a corner. On a small map it keeps its distance from the name that begins behind the border. */
+const corner = (r: number, radius: number, y: number): number => r * (r < LOW ? 0.9 : 0.96) - radius / HALF - Math.abs(y) / Math.sqrt(3);
 
-/** Middle of the plate of a campaign: on the lower edge, and never on the name in the zone below. */
-export const plateY = (r: number): number =>
-  Math.min(r * (r < LOW ? 0.62 : 0.84), Math.sqrt(3) * r + nameTop(r, 2) - 2 - plateHeight(r) / 2);
+/** The sign in the right corner. On a tiny map it takes the place of the plate. */
+export const signAt = (r: number, lines: number): { x: number; y: number; radius: number } => {
+  const radius = signRadius(r);
+  if (r < TINY) return { x: 0, y: plateBox(r).y - (radius - plateHeight(r) / 2), radius };
+  const y = Math.max(r * 0.04, nameBottom(r, lines) + 1.2 + radius);
+  return { x: corner(r, radius, y), y, radius };
+};
+
+/** The number of things folded away, in the left corner. */
+export const countAt = (r: number, lines: number): { x: number; y: number; radius: number } => {
+  const radius = r < LOW ? clamp(r * 0.155, 4.6, 6.5) : clamp(r * 0.1, 6.2, 11);
+  const y = Math.max(r * 0.04, nameBottom(r, lines) + 1.2 + radius);
+  return { x: -corner(r, radius, y), y, radius };
+};
 
 /**
- * How far the two stand from the middle line when a plate and the clock of the zone below share one edge.
- * The storm sign keeps the right corner of a closed zone.
+ * The rows between units and plate that hold what a zone in full has besides its plate and its sign. The lowest is number 0.
+ * Each keeps clear of the sign, and of the count where there may still be one.
  */
-export const sharedEdge = (r: number, stormy: boolean): { clock: number; plate: number } => {
-  const side = stormy ? -1 : 1;
-  return { clock: side * r * 0.44, plate: -side * r * 0.52 };
+export const rowBox = (r: number, lines: number, nth: number, beside: { sign: boolean; count: boolean }): Box => {
+  const plate = plateBox(r);
+  const sign = signAt(r, lines);
+  const count = countAt(r, lines);
+  const between = (y: number, h: number, edge: number): Box => {
+    const meets = (d: { y: number; radius: number }): boolean => Math.abs(d.y - y) < d.radius + h / 2 + 1;
+    const right = beside.sign && meets(sign) ? Math.min(edge, sign.x - sign.radius - 1.5) : edge;
+    const left = beside.count && meets(count) ? Math.max(-edge, count.x + count.radius + 1.5) : -edge;
+    return { x: (left + right) / 2, y, w: right - left, h };
+  };
+  if (r < LOW) {
+    // No room for a row of its own: it stands where the units were.
+    const h = Math.min(13, plate.y - plate.h / 2 - 1.5 - nameBottom(r, lines) - 1);
+    return between(nameBottom(r, lines) + 1 + h / 2, h, r * 0.69);
+  }
+  const h = clamp(r * 0.24, 12, 25);
+  const y = plate.y - plate.h / 2 - 2 - h / 2 - nth * (h + 2);
+  return between(y, h, halfWidth(r, y + h / 2) - r * 0.05);
+};
+
+/** Middle and size of the units, between the name and whatever stands under them. */
+export const unitsBox = (r: number, lines: number, beside: boolean, row: Box | undefined): Box => {
+  const top = nameBottom(r, lines) + 1;
+  const under = row ?? plateBox(r);
+  const foot = under.y - under.h / 2 - 1;
+  const sign = signAt(r, lines);
+  const right = beside ? sign.x - sign.radius - 1.5 : r * 0.8;
+  const left = beside ? -r * (r < LOW ? 0.66 : 0.72) : -r * 0.8;
+  const y = Math.min((top + foot) / 2, top + r * 0.32);
+  return { x: (left + right) / 2, y, w: right - left, h: foot - top };
 };

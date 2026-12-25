@@ -4,6 +4,7 @@
  * Anything a player may never open is loaded when it is first needed.
  */
 import { lazy } from 'react';
+import { preloadFinish } from '../features/finish';
 
 export { LivingMap } from '../features/map';
 export { ZoneActionBar } from '../features/zone/ZoneActionBar';
@@ -14,6 +15,7 @@ export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
 export { FlashpointCard, ProjectDone } from '../features/projects';
 export { GoalTray } from '../features/goals';
+export { AmbitionPanel, CountdownCard } from '../features/finish';
 export { replayGuide } from '../features/guide/progress';
 
 // Every match needs these, but not for its first picture.
@@ -36,9 +38,10 @@ export const preloadBattle = (): void => {
 
 const importCards = () => import('../features/acts');
 
-/** Fetches the full-screen cards for acts and pacts, shortly before the first of them is due. */
+/** Fetches the full-screen cards for acts, pacts and countdowns, shortly before the first of them is due. */
 export const preloadCards = (): void => {
   importCards().catch(() => undefined);
+  preloadFinish();
 };
 
 export const ActCard = lazy(() => importCards().then(m => ({ default: m.ActCard })));

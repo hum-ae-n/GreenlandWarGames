@@ -54,6 +54,10 @@ describe('forty seeded matches', () => {
     films.forEach(({ ms }) => expect(ms).toBeLessThanOrEqual(10000));
   });
 
+  it('take less than eight and a half in most cases', () => {
+    expect(at(0.5)).toBeLessThan(8500);
+  });
+
   it('show nothing the player cannot see', () => {
     expect(leaks).toEqual([]);
   });

@@ -177,7 +177,12 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
     case 'crisis': return events.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').at(-1)?.turn === claim.turn
       && events.some(e => e.kind === 'crisis_resolved' && e.turn === claim.turn && (claim.choice === '' || e.title.includes(claim.choice)));
     case 'base': return game.crisisMarks?.base?.zoneId === claim.zoneId && game.crisisMarks.base.since === claim.turn && !game.crisisMarks.base.settled;
-    case 'cafe': return game.crisisMarks?.cafe?.owner === claim.owner && game.crisisMarks.cafe.turn === claim.turn;
+    case 'kept_base': return events.some(e => e.kind === 'crisis_resolved' && e.data.crisisId.startsWith('crisis_base') && e.data.choiceId === claim.answer)
+      && !!game.crisisMarks?.base?.settled && game.crisisMarks.base.since === claim.turn;
+    case 'ship': return events.some(e => e.kind === 'crisis_resolved' && e.data.crisisId.startsWith('crisis_ship')
+      && e.turn === claim.turn && e.target === claim.owner && e.data.choiceId === claim.answer);
+    case 'story': return events.some(e => e.kind === 'world' && e.data.eventId === `story_${claim.id}_${claim.end}`);
+    case 'pipeline': return events.filter(e => e.kind === 'world' && e.data.eventId === 'pipeline_toast').length === claim.toasts;
     case 'peak': return history.every(h => h.player.legitimacy <= claim.legitimacy);
     case 'fallen': return events.some(e => e.kind === 'capture' && e.zoneId === claim.zoneId && e.turn === claim.turn && e.actor === claim.to)
       && count(game.playerFaction) === 0;

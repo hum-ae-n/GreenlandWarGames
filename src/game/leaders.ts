@@ -219,22 +219,22 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
   eu_president: {
     id: 'eu_president',
     factionId: 'eu',
-    name: 'EU Commission President',
-    title: 'Speaks for twenty-seven members',
+    name: 'Ursula von der Leyen',
+    title: 'President of the European Commission',
     greetings: [
-      "The European Union seeks a stable Arctic.",
-      "Europe has significant Arctic interests.",
-      "We promote sustainable development and cooperation.",
+      "Welcome. Please take a seat, a badge and twenty-four copies of the agenda.",
+      "Europe speaks with one voice. It is a choir, so do give us a moment.",
+      "I have read your strategy. I have also read ours, which took longer.",
     ],
     threats: [
-      "The EU will use all tools at its disposal.",
-      "European unity provides significant leverage.",
-      "We are prepared to act decisively.",
+      "We shall use every tool in the box. We are currently harmonising the box.",
+      "Do not mistake our procedures for patience. There is a separate procedure for patience.",
+      "I have twenty-seven signatures and one very sharp pencil.",
     ],
     negotiations: [
-      "The EU favors multilateral solutions.",
-      "Europe is ready to engage constructively.",
-      "We can find common interests.",
+      "Let us find common ground. We have a map of it, with stars around the edge.",
+      "I can offer you a compromise. It has already disappointed everybody equally.",
+      "We agree in principle. In practice we agree on Thursday.",
     ],
   },
 

@@ -7,14 +7,18 @@
 }
 .eco-close:hover { color: var(--text); }
 
-.eco-tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+.eco-tabs { display: flex; }
 .eco-tab {
-  min-height: 44px; padding: 4px; font: 600 var(--text-m)/1.2 var(--font-ui); color: var(--text-dim); cursor: pointer;
+  flex: 1 1 auto; min-height: 44px; padding: 4px 2px; font: 600 var(--text-m)/1.2 var(--font-ui); color: var(--text-dim); cursor: pointer;
   background: none; border: 0; border-bottom: 2px solid var(--line);
   transition: color var(--dur-fast), border-color var(--dur-fast);
 }
 .eco-tab:hover { color: var(--text); }
 .eco-tab-on { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* Something in here is about to end. */
+.eco-mark { position: relative; display: inline-block; margin-left: 5px; vertical-align: middle; width: 8px; height: 8px; background: var(--warn); border-radius: 50%; }
+.eco-mark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .eco-content { display: flex; flex-direction: column; gap: 16px; animation: eco-in var(--dur) ease-out; }
 @keyframes eco-in { from { opacity: 0; transform: translateY(8px); } }
@@ -74,8 +78,6 @@
 }
 .eco-btn:not(:disabled):hover { border-color: var(--accent); }
 .eco-btn:disabled { color: var(--text-dim); cursor: not-allowed; border-style: dashed; }
-.eco-btn-bad { border-color: var(--bad); color: var(--bad); }
-.eco-confirm { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .eco-close:focus-visible, .eco-tab:focus-visible, .eco-offer:focus-visible, .eco-btn:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;

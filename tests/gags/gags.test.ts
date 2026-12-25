@@ -39,6 +39,22 @@ describe('the running jokes', () => {
     expect(new Set(STANDING.map(t => t.butt))).toEqual(new Set(['usa', 'russia', 'china', 'eu', null]));
   });
 
+  it('laugh at each great power about as often as at the others', () => {
+    const lines = (id: FactionId): number => STANDING.filter(t => t.butt === id).reduce((sum, t) => sum + t.lines.flat().length, 0);
+    const counts = POWERS.map(lines);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(2 * Math.min(...counts));
+  });
+
+  it('remember a treaty that somebody keeps renewing, by its name', () => {
+    const renewal = EARNED.find(t => t.id === 'renewal')!;
+    const event = { id: 'r', turn: 8, actor: 'usa', target: 'norway', scope: 'you', importance: 2, title: 'USA renews the Arctic Security Pact with Norway', text: '',
+      kind: 'policy', data: { actionId: 'renew_treaty', accepted: true } } as GameEvt;
+    const memory = renewal.starts!(event)!;
+    expect(memory).toEqual({ turn: 8, who: 'usa', other: 'norway', paper: 'Arctic Security Pact' });
+    renewal.lines.flat().forEach(line => expect(line(namesFor(memory, 'usa'))).toContain('Arctic Security Pact'));
+    expect(renewal.starts!({ ...event, data: { actionId: 'propose_treaty', accepted: true } } as GameEvt)).toBeNull();
+  });
+
   it('name the turn that started them in every line', () => {
     const names = namesFor({ turn: 37, who: 'usa', other: 'china', zoneId: 'kara' }, 'eu');
     EARNED.forEach(t => t.lines.flat().forEach(line => expect(line(names), t.id).toContain('turn 37')));

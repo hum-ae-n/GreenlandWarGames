@@ -111,8 +111,15 @@ const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number):
   ctx.setLineDash([]);
 };
 
-/** Fill, inner glow and outer border of an owned zone. Also used by the capture and claim effects. */
+/** Fill, inner glow and outer border of an owned zone. Used by the capture and claim effects. */
 export const drawOwned = (
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+): void => {
+  drawFill(ctx, geo, color, edges, isPlayer, px);
+  drawBorder(ctx, geo, color, edges, isPlayer, px);
+};
+
+const drawFill = (
   ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
 ): void => {
   hexPath(ctx, geo.c, 1.002);
@@ -120,20 +127,25 @@ export const drawOwned = (
   ctx.fill();
   ctx.fillStyle = rgba(color, isPlayer ? 0.42 : 0.34);
   ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.lineCap = 'round';
-  [[46, 0.1], [28, 0.14], [14, 0.2]].forEach(([w, a]) => {
-    ctx.lineWidth = w;
-    ctx.strokeStyle = rgba(color, a * (isPlayer ? 1.5 : 1));
-    strokeEdges(ctx, geo, edges, 0);
+  // Bands along the outer sides, one inside the other. Plain shapes: clipped strokes took most of the time of the whole map.
+  [[23, 0.1], [14, 0.14], [7, 0.2]].forEach(([depth, a]) => {
+    ctx.fillStyle = rgba(color, a * (isPlayer ? 1.5 : 1));
+    ctx.beginPath();
+    edges.forEach(i => {
+      const [p, q] = [CORNERS[i], CORNERS[(i + 1) % 6]];
+      const k = 1 - depth / 86.6;
+      ctx.moveTo(geo.c.x + p.x, geo.c.y + p.y);
+      ctx.lineTo(geo.c.x + q.x, geo.c.y + q.y);
+      ctx.lineTo(geo.c.x + q.x * k, geo.c.y + q.y * k);
+      ctx.lineTo(geo.c.x + p.x * k, geo.c.y + p.y * k);
+      ctx.closePath();
+    });
+    ctx.fill();
   });
-  ctx.restore();
   // Thin seam between two zones of the same owner
   ctx.strokeStyle = rgba(color, 0.3);
   ctx.lineWidth = Math.max(1, 0.8 * px);
   strokeEdges(ctx, geo, [0, 1, 2, 3, 4, 5].filter(i => !edges.includes(i)), 0);
-  drawBorder(ctx, geo, color, edges, isPlayer, px);
 };
 
 export const drawBorder = (
@@ -211,13 +223,22 @@ const NO_SIGNS: Shown = { names: true, marks: false };
 
 /** Zones, borders, place names and, with `marks`, the emblem of every owner. The terrain lies on its own canvas underneath. */
 export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, show: Shown = NO_SIGNS): void => {
+  drawSurroundings(ctx, cam, dpr, show);
+  drawBoard(ctx, scene, cam.z, show);
+};
+
+/** Clears the layer and draws what lies around the zones. */
+export const drawSurroundings = (ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, show: Shown): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   worldTransform(ctx, cam, dpr);
-  const px = 1 / cam.z;
-  drawGraticule(ctx, px);
+  drawGraticule(ctx, 1 / cam.z);
   if (show.names) drawPlaces(ctx, cam.z);
+};
 
+/** The zones and the open sea routes, in world units. `z` is how large they are on screen. */
+export const drawBoard = (ctx: CanvasRenderingContext2D, scene: Scene, z: number, show: Shown): void => {
+  const px = 1 / z;
   // A replay knows who owned what, but not what was frozen.
   const iced = show !== NO_SIGNS;
   const freeze = (v: ZoneView): void => {
@@ -233,15 +254,16 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     drawBlocked(ctx, v);
   });
   // Player zones last, so their brighter border is never covered.
-  views
-    .filter(v => v.owner)
-    .sort((a, b) => Number(a.owner === me) - Number(b.owner === me))
-    .forEach(v => {
-      drawOwned(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
-      freeze(v);
-      if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, cam.z);
-      drawContest(ctx, v);
-      drawBlocked(ctx, v);
-    });
+  const owned = views.filter(v => v.owner).sort((a, b) => Number(a.owner === me) - Number(b.owner === me));
+  owned.forEach(v => {
+    drawFill(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+    freeze(v);
+  });
   if (iced) drawRoutes(ctx, scene, px);
+  owned.forEach(v => {
+    drawBorder(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+    if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, z);
+    drawContest(ctx, v);
+    drawBlocked(ctx, v);
+  });
 };

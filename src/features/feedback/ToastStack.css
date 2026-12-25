@@ -87,18 +87,20 @@
   .fb-toast-text { -webkit-line-clamp: 3; color: var(--text, #e6eef8); }
 }
 
-/* Phones: over the count of actions, which End turn repeats. */
+/* Phones: over the count of actions, which End turn repeats, and never over Undo, which is wanted most right after an order. */
 @media (max-width: 767px), (max-height: 500px) {
   .message-slot {
     position: absolute;
-    inset: 6px calc(var(--endturn-width) + 20px) 6px 10px;
+    inset: 6px calc(var(--endturn-width) + 70px) 6px 10px;
     z-index: var(--z-raised);
     padding: 0;
     pointer-events: none;
   }
   .fb-toasts { width: 100%; }
-  .fb-toast { padding: 0 6px 0 8px; gap: 4px; pointer-events: auto; }
-  .fb-toast-title, .fb-toast-text { line-height: 15px; }
+  .fb-toast { grid-template-columns: minmax(0, 1fr); padding: 0 6px 0 8px; pointer-events: auto; }
+  /* A tap anywhere on it puts it away. */
+  .fb-toast svg { display: none; }
+  .fb-toast-title, .fb-toast-text { font-size: 13px; line-height: 15px; }
 }
 
 @keyframes fb-toast-in {

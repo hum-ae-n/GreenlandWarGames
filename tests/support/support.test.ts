@@ -12,16 +12,17 @@ import { runCommand } from '../../src/game/commands';
 import { factionIntel, zoneIntel } from '../../src/game/commands/intel';
 import { addProject } from '../../src/game/commands/projects';
 import { drainEvents } from '../../src/game/events';
+import { trackOf } from '../../src/game/history';
 import type { GameEvt } from '../../src/game/events';
 import { REPORTS_TO_REVEAL, chooseIntents, rivalView } from '../../src/game/rivalMind';
-import { RULES, apOf } from '../../src/game/rules';
+import { AMBITIONS, RULES, apOf } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import { SIGNATURE_NUMBERS } from '../../src/game/signatures';
 import type { GameSession } from '../../src/game/session';
 import { setZoneController } from '../../src/game/state';
 import {
-  SUPPORT, answerCampaigns, answerCost, campaignCost, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, describeAnswer, describeCampaign,
-  easeCampaigns, earliestVote, gainOf, openCampaigns, paidFor, runCampaign, stepCampaigns, voteOutlook,
+  SUPPORT, answerCampaigns, answerCost, campaignCost, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, describeAnswer, describeCampaign, describeUnrest,
+  describeVote, easeCampaigns, earliestVote, gainOf, isFoothold, isHeartland, isRestless, openCampaigns, paidFor, restlessZones, runCampaign, stepCampaigns, voteOutlook,
 } from '../../src/game/support';
 import type { FactionId, GameState } from '../../src/types/game';
 import { BOT_NAMES, playMatch } from '../engine/bots';
@@ -149,7 +150,7 @@ describe('an order', () => {
     expect(campaignOf(game, 'usa', 'chukchi_ru')!.support).toBe(UNDERDOG - SUPPORT.fade);
     let events: GameEvt[] = [];
     while (openCampaigns(game).length) events = endTurn();
-    expect(support(events).map(e => e.data.status)).toEqual(['faded']);
+    expect(support(events).filter(e => e.data.by === 'usa').map(e => e.data.status)).toEqual(['faded']);
   });
 });
 
@@ -193,8 +194,7 @@ describe('the vote', () => {
       game.campaigns = [['usa', usaBegan] as const, ['china', chinaBegan] as const].map(([by, startedTurn]) =>
         ({ zoneId: 'nsr_east', by, against: 'russia', support: 100, startedTurn, lastTurn: 5 }));
       const events = endTurn();
-      expect(support(events).map(e => e.data.status).sort()).toEqual(['faded', 'won']);
-      expect(openCampaigns(game)).toEqual([]);
+      expect(support(events).filter(e => e.data.by !== e.data.against).map(e => e.data.status).sort()).toEqual(['faded', 'won']);
       return game.zones.nsr_east.controller;
     };
     expect(race(1, 2)).toBe('usa');
@@ -561,6 +561,204 @@ describe('the rush for a new sea route (ISS-216)', () => {
     game.routesOpened = { nsr: 7 };
     const option = campaignOptions(game, 'usa').find(o => o.zoneId === 'nsr_east')!;
     expect(option.voteTurn - game.turn).toBeGreaterThanOrEqual(SUPPORT.warning);
+  });
+});
+
+describe('one set of ballot boxes (ISS-279)', () => {
+  const ZONE_IDS = ['nsr_east', 'kara', 'laptev'];
+  beforeEach(() => {
+    setUp('russia');
+    game.turn = 3;
+    game.campaigns = ZONE_IDS.map(zoneId => ({ zoneId, by: 'usa' as const, against: 'russia' as const, support: 100, startedTurn: 1, lastTurn: 3 }));
+  });
+
+  it('counts one vote a turn against each holder, and the others wait without losing support', () => {
+    const lost = ZONE_IDS.map(() => {
+      const before = ZONE_IDS.filter(id => game.zones[id].controller === 'russia').length;
+      endTurn();
+      return before - ZONE_IDS.filter(id => game.zones[id].controller === 'russia').length;
+    });
+    expect(lost).toEqual([1, 1, 1]);
+    expect(openCampaigns(game)).toEqual([]);
+  });
+
+  it('tells each of them the turn on which it really votes', () => {
+    const told = openCampaigns(game).map(c => ({ zoneId: c.zoneId, turn: earliestVote(game, c) }));
+    expect(told.map(t => t.turn).sort()).toEqual([3, 4, 5]);
+    const last = told.find(t => t.turn === 5)!;
+    expect(checkCampaign(game, 'usa', last.zoneId).reason).toMatch(/votes on turn 5/);
+    expect(describeVote(game, campaignOf(game, 'usa', last.zoneId)!)).toMatch(/turn 5/);
+    while (game.zones[last.zoneId].controller === 'russia') endTurn();
+    expect(game.turn - 1).toBe(5);
+  });
+
+  it('counts against two holders in the same turn', () => {
+    setZoneController(game, 'kara', 'eu');
+    game.campaigns![1].against = 'eu';
+    endTurn();
+    expect(game.zones.kara.controller).toBe('usa');
+    expect(ZONE_IDS.filter(id => game.zones[id].controller === 'usa')).toHaveLength(2);
+  });
+});
+
+describe('second place (ISS-216)', () => {
+  beforeEach(() => {
+    setUp('eu');
+    game.turn = 5;
+    game.campaigns = [
+      { zoneId: 'nsr_east', by: 'usa', against: 'russia', support: 100, startedTurn: 1, lastTurn: 5 },
+      { zoneId: 'nsr_east', by: 'china', against: 'russia', support: 81, startedTurn: 3, lastTurn: 5 },
+    ];
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+    // Two zones of its own, so that it is not on the way back from nowhere.
+    ['north_pole', 'lomonosov_ridge'].forEach(id => setZoneController(game, id, 'china'));
+  });
+
+  it('keeps half its support against the new holder, which has two full turns to answer', () => {
+    const events = support(endTurn());
+    const left = campaignOf(game, 'china', 'nsr_east')!;
+    expect(left).toMatchObject({ against: 'usa', support: 40, startedTurn: 5 });
+    expect(events.find(e => e.title.includes('comes second'))!.text).toMatch(/keeps 40 of its 81 support.*from turn 8/);
+    // The zone rests, and so does the campaign.
+    expect(checkCampaign(game, 'china', 'nsr_east').reason).toMatch(/just voted/);
+    expect(checkAnswer(game, 'usa', 'nsr_east').ok).toBe(true);
+    endTurn();
+    endTurn();
+    expect(campaignOf(game, 'china', 'nsr_east')!.support).toBe(40);
+    expect(game.turn).toBe(8);
+    expect(checkCampaign(game, 'china', 'nsr_east').ok).toBe(true);
+    expect(earliestVote(game, campaignOf(game, 'china', 'nsr_east')!) - 5).toBeGreaterThan(SUPPORT.warning);
+  });
+
+  it('is over when next to nothing is left', () => {
+    game.campaigns![1].support = SUPPORT.runnerUp.least * 2 - 2;
+    expect(support(endTurn()).find(e => e.data.by === 'china')!.text).toMatch(/has chosen the USA/);
+    expect(openCampaigns(game)).toEqual([]);
+  });
+});
+
+describe('overstretch (ISS-216)', () => {
+  const holdOnly = (faction: FactionId, zones: number): string[] => {
+    const own = Object.values(game.zones).filter(z => !isHeartland(z.id, faction) && z.type !== 'territorial').map(z => z.id);
+    Object.keys(game.zones).filter(id => game.zones[id].controller === faction).forEach(id => setZoneController(game, id, null));
+    return own.slice(0, zones).map(id => {
+      setZoneController(game, id, faction);
+      game.zones[id].militaryPresence[faction] = 20;
+      return id;
+    });
+  };
+  const LIMIT = SUPPORT.restless.zones;
+
+  beforeEach(() => {
+    setUp('usa');
+    game.turn = 8;
+  });
+
+  it('makes one zone restless, the one with the smallest garrison, and says so with its numbers', () => {
+    const zones = holdOnly('russia', LIMIT + 1);
+    game.zones[zones[2]].militaryPresence.russia = 3;
+    const told = support(endTurn()).filter(e => e.title.includes('restless'));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ zoneId: zones[2], data: { by: 'russia', against: 'russia' } });
+    expect(told[0].text).toContain(`Russia holds ${LIMIT + 1} zones`);
+    expect(told[0].text).toContain(describeUnrest(game, zones[2]));
+    expect(restlessZones(game).map(z => z.zoneId)).toEqual([zones[2]]);
+    expect(describeUnrest(game, zones[0])).toBe('');
+  });
+
+  it('leaves a power within the limit alone, and never touches a homeland', () => {
+    holdOnly('russia', LIMIT);
+    holdOnly('china', 0);
+    endTurn();
+    expect(restlessZones(game).filter(z => game.zones[z.zoneId].controller === 'russia')).toEqual([]);
+    setUp('usa');
+    game.turn = 8;
+    game.zones.murmansk.militaryPresence.russia = 0;
+    endTurn();
+    expect(restlessZones(game).some(z => z.zoneId === 'murmansk')).toBe(false);
+  });
+
+  it('lets a power that is ahead campaign there, with more behind each order and support that grows by itself', () => {
+    const [zone, other] = holdOnly('russia', LIMIT + 1);
+    game.zones[zone].militaryPresence.russia = 1;
+    game.militaryUnits.filter(u => u.owner === 'usa').slice(0, 1).forEach(u => { u.location = zone; });
+    game.factions.usa.victoryPoints = 900;
+    expect(campaignProblem(game, 'usa', zone)).toMatch(/behind/);
+    endTurn();
+    expect(isRestless(game, zone)).toBe(true);
+    expect(campaignProblem(game, 'usa', zone)).toBeNull();
+    expect(gainOf(game, 'usa', 'russia', zone) - gainOf(game, 'usa', 'russia', other)).toBe(SUPPORT.restless.gain);
+    expect(describeCampaign(game, 'usa', zone)).toMatch(/from a zone that is restless/);
+    const promised = campaignOptions(game, 'usa').find(o => o.zoneId === zone)!;
+    expect(promised.voteTurn - game.turn).toBeGreaterThanOrEqual(SUPPORT.warning);
+    order('usa', zone);
+    const before = campaignOf(game, 'usa', zone)!.support;
+    endTurn();
+    expect(campaignOf(game, 'usa', zone)!.support).toBe(before + SUPPORT.restless.drift);
+    win('usa', zone);
+    expect(game.turn - 1).toBe(promised.voteTurn);
+    expect(isRestless(game, zone)).toBe(false);
+  });
+
+  it('moves on when its time is up, but not while somebody is asking', () => {
+    const [zone] = holdOnly('russia', LIMIT + 1);
+    game.zones[zone].militaryPresence.russia = 1;
+    endTurn();
+    const until = game.restless!.russia!.untilTurn;
+    game.campaigns = [{ zoneId: zone, by: 'china', against: 'russia', support: 90, startedTurn: game.turn, lastTurn: game.turn, heldTurn: 99 }];
+    while (game.turn <= until) endTurn();
+    expect(isRestless(game, zone)).toBe(true);
+    game.campaigns = [];
+    endTurn();
+    expect(isRestless(game, zone)).toBe(false);
+    expect(restlessZones(game).some(z => game.zones[z.zoneId].controller === 'russia')).toBe(true);
+  });
+
+  it('announces nothing that no vote could follow', () => {
+    holdOnly('russia', LIMIT + 3);
+    game.turn = RULES.maxTurns - SUPPORT.warning;
+    expect(support(endTurn()).filter(e => e.title.includes('restless'))).toEqual([]);
+  });
+});
+
+describe('a power on the clock', () => {
+  it('wins others more support against it while the goal it declared is being held', () => {
+    setUp('usa');
+    game.turn = 9;
+    const usual = gainOf(game, 'usa', 'russia');
+    game.ambitions = { russia: { id: 'military', declaredTurn: 7, stepsDone: 0 } };
+    expect(gainOf(game, 'usa', 'russia')).toBe(usual);
+    trackOf(game).streaks.russia = { military: 1 };
+    expect(gainOf(game, 'usa', 'russia')).toBe(usual + AMBITIONS.exposed);
+    expect(describeCampaign(game, 'usa', 'chukchi_ru')).toMatch(/from the speech in which Russia said what it wants/);
+  });
+});
+
+describe('a foothold (ISS-248)', () => {
+  beforeEach(() => {
+    setUp('china');
+    game.militaryUnits = game.militaryUnits.filter(u => u.owner !== 'china');
+    game.turn = 10;
+  });
+
+  it('lets a power with next to nothing ask in any zone of whoever leads, and nobody else', () => {
+    expect(campaignProblem(game, 'china', 'kara')).toBeNull();
+    expect(campaignProblem(game, 'china', 'bering_us')).toMatch(/neighbouring zone, a unit/);
+    expect(describeCampaign(game, 'china', 'kara')).toMatch(/people who like a comeback/);
+    expect(gainOf(game, 'china', 'russia', 'kara')).toBe(gainOf(game, 'china', 'russia') + SUPPORT.foothold.gain);
+    expect(isFoothold(game, 'eu', 'kara')).toBe(true);
+    expect(isFoothold(game, 'usa', 'kara')).toBe(false);
+  });
+
+  it('ends with the second zone, and does not exist in the opening', () => {
+    const [first, second] = Object.keys(game.zones).filter(id => game.zones[id].controller === null);
+    setZoneController(game, first, 'china');
+    expect(isFoothold(game, 'china', 'kara')).toBe(true);
+    setZoneController(game, second, 'china');
+    expect(isFoothold(game, 'china', 'kara')).toBe(false);
+    setZoneController(game, second, null);
+    game.turn = SUPPORT.foothold.fromTurn - 1;
+    expect(isFoothold(game, 'china', 'kara')).toBe(false);
   });
 });
 

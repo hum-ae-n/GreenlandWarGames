@@ -2,8 +2,9 @@ import type { FactionId, GameState, TensionLevel } from '../types/game';
 import { LEADER_FACTIONS } from '../components/PixelArt';
 import type { LeaderId, PortraitMood } from '../components/PixelArt';
 import { ZONES } from '../data/zones';
-import { CRISIS_ANYONE, CRISIS_LINES, LINES, OPENINGS, STANCE, TALK } from '../features/leaders/lines';
+import { CRISIS_ANYONE, LINES, OPENINGS, STANCE, TALK } from '../features/leaders/lines';
 import type { Cause, CrisisTone } from '../features/leaders/lines';
+import { ambitionOf } from '../game/ambitions';
 import type { GameEvt } from '../game/events';
 import { GRAND_PROJECTS } from '../game/grandProjects';
 import { getLeaderForFaction, getLeaderReaction } from '../game/leaders';
@@ -18,6 +19,15 @@ import type { LeaderTone, Moment } from './moments';
  * What leaders say. Nobody speaks without a cause: every automatic line answers one event the player knows about,
  * names it, and is used once in a match. The words are in features/leaders/lines.ts.
  */
+
+type LateLines = typeof import('../features/leaders/lateLines');
+let lateLines: LateLines | null = null;
+
+/** Fetches what leaders can only say later in a match. Without it they keep quiet about those things. */
+export const loadLateLines = (): Promise<void> => (lateLines ? Promise.resolve()
+  : import('../features/leaders/lateLines').then(m => { lateLines = m; }).catch(() => undefined));
+
+const linesOf = (leader: LeaderId, cause: Cause): readonly string[] => LINES[leader][cause] ?? lateLines?.LATE_LINES[leader]?.[cause] ?? [];
 
 // ---------------------------------------------------------------- names as they are spoken
 
@@ -213,7 +223,7 @@ export const greetingFor = (faction: FactionId): Moment => {
 // ---------------------------------------------------------------- the two voices of Greenland
 
 /** Paper and money are Copenhagen's business. */
-const STATE_CAUSES: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting'];
+const STATE_CAUSES: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting', 'notice', 'expired'];
 
 /** At home the prime minister of Greenland speaks. For a fleet away from home, and for anything signed, it is Denmark's. */
 export const topicOf = (zoneId?: string): VoiceTopic =>
@@ -317,16 +327,17 @@ const TONES: Record<Cause, LeaderTone> = {
   massing: 'taunt', torn: 'defeat', quit: 'negotiation', treaty: 'greeting', hit: 'defeat', hitting: 'threat',
   raced: 'victory', outraced: 'defeat', prize: 'victory', outprized: 'defeat', closing: 'victory',
   watch: 'negotiation', fell: 'negotiation',
+  declares: 'taunt', delayed: 'threat', notice: 'defeat', expired: 'negotiation',
 };
 
 /** Most deserving first. An answer to what the player did comes before all else. */
 const RANK: Cause[] = [
-  'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'torn', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
-  'prize', 'outprized', 'closing', 'beaten', 'held', 'massing',
+  'delayed', 'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'torn', 'notice', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
+  'prize', 'outprized', 'closing', 'declares', 'expired', 'beaten', 'held', 'massing',
 ];
 
 /** What a leader answers on the spot, before the turn has ended. */
-const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced'];
+const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced', 'delayed', 'notice'];
 
 const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
   const me = game.playerFaction;
@@ -371,11 +382,16 @@ const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
       case 'deal':
         if (between && evt.data.status === 'cancelled')
           add(other, mine ? 'torn' : 'quit', spokenDeal(evt.data.dealName), evt.data.dealName);
+        // Deals run out as well, but only a treaty was meant to be looked after. The world warns of an end, and does not mourn it.
+        else if (mine && evt.data.status === 'expired' && evt.title.startsWith(`The ${evt.data.dealName} with `))
+          add(other, 'expired', evt.data.dealName, evt.data.dealName);
         break;
       case 'policy': {
         // The treaty is named in the headline only.
         const treaty = evt.data.actionId === 'propose_treaty' && evt.data.accepted && / sign the (.+)$/.exec(evt.title)?.[1];
         if (between && treaty) add(other, 'treaty', treaty, treaty);
+        const noticed = mine && evt.data.actionId === 'give_notice' && / gives notice on the (.+) with /.exec(evt.title)?.[1];
+        if (noticed) add(other, 'notice', noticed, noticed);
         break;
       }
       case 'sanction':
@@ -399,6 +415,14 @@ const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
       case 'goal':
         if (!mine) add(other, 'closing', endName(evt.data.endType), endName(evt.data.endType));
         break;
+      case 'world': {
+        // The goal is the ambition it declared. In a match without one there is nothing to name.
+        const { eventId } = evt.data;
+        const about = eventId === 'ambition_declared' ? evt.actor : eventId === 'emergency_session' && mine ? evt.target : undefined;
+        const aim = about && about !== 'world' && ambitionOf(game, about);
+        if (aim) add(about, eventId === 'ambition_declared' ? 'declares' : 'delayed', endName(aim.id), endName(aim.id));
+        break;
+      }
       case 'threat':
         if (evt.target === me) addZone(evt.data.by, 'massing', evt.data.zoneId);
         break;
@@ -429,11 +453,12 @@ export const automaticLine = (
   endedTurn: boolean,
 ): Moment | null => {
   if (game.outcome) return null;
+  if (endedTurn || game.turn > 1) void loadLateLines();
   if (game.turn - lastLineTurn < (atWar(game, events) ? WAR_GAP : LINE_GAP)) return null;
   const memory = memoryOf(game);
 
   const say = ({ leader, cause, x, about }: Occasion): Moment | null => {
-    const fresh = freshLine(memory, `${leader}.${cause}`, LINES[leader][cause] ?? []);
+    const fresh = freshLine(memory, `${leader}.${cause}`, linesOf(leader, cause));
     if (!fresh) return null;
     const { line, id } = fresh;
     remember(memory, id);
@@ -505,7 +530,9 @@ export const crisisLine = (
   const memory = memoryOf(session.game);
   const speaker = speakerFor(session, leaderId);
   const kind = CRISIS_TONES[tone] ?? 'negotiation';
-  const line = choose(memory, `${speaker}/crisis.${kind}`, CRISIS_LINES[speaker]?.[kind], CRISIS_ANYONE[kind]);
+  // Only a match resumed in the middle of a crisis can get here before them.
+  void loadLateLines();
+  const line = choose(memory, `${speaker}/crisis.${kind}`, lateLines?.CRISIS_LINES[speaker]?.[kind], CRISIS_ANYONE[kind]);
   save();
   const message = fill(line, spokenCrisis(crisisTitle)).replace(/\{y\}/g, choiceLabel);
   return speak(speaker, tone, message, `${crisisTitle}: ${choiceLabel}`);

@@ -71,29 +71,44 @@
 .powers .is-quiet .powers__copy span { color: var(--text-dim); }
 .powers__points { font: 700 16px/1 var(--font-mono); }
 
-.cards { display: grid; gap: 10px; list-style: none; }
-.cards__item { --tone: var(--accent); display: flex; gap: 12px; }
+.cards { display: grid; gap: 8px; list-style: none; }
+.cards__item { --tone: var(--accent); display: flex; gap: 10px; }
 .cards__item.is-good { --tone: var(--good); }
 .cards__item.is-bad { --tone: var(--bad); }
 .cards__item > svg { flex: none; margin-top: 2px; color: var(--tone); }
-.cards__label { display: block; font-size: 14px; line-height: 1.3; color: var(--text-dim); }
-.cards h4 { font-size: 16px; line-height: 1.3; color: var(--tone); }
-.cards p { font-size: 14px; line-height: 1.4; }
-.cards button { margin-top: 6px; font-size: 14px; }
+.cards__label { display: block; font-size: 13px; line-height: 1.25; color: var(--text-dim); }
+.cards h4 { font-size: 15px; line-height: 1.3; color: var(--tone); }
+.cards p { font-size: 14px; line-height: 1.35; }
+.cards .ui-btn { margin-top: 6px; font-size: 14px; }
 
-.notes { display: grid; gap: 6px; list-style: none; }
-.cards + .notes { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.notes li { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; }
-.notes svg { flex: none; margin: 2px 3px 0; color: var(--text-dim); }
-.notes em { display: block; font-style: normal; color: var(--text-dim); }
-.notes li.notes__more { padding-left: 32px; color: var(--text-dim); }
+/* One line each. The log has the numbers. */
+.cards__note { display: flex; gap: 12px; font-size: 14px; line-height: 1.35; }
+.cards__note svg { flex: none; margin: 2px 2px 0; color: var(--text-dim); }
+.cards__note em { display: block; font-style: normal; color: var(--text-dim); }
 
-.line { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; }
-.briefing__columns h3 + .line { margin-top: 0; }
+.cards__more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 0 0 30px;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+.cards__more:hover { text-decoration: underline; }
+
+.line { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .line .pixel-portrait { flex: none; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 6px; }
-.line figcaption { font-size: 14px; font-weight: 700; }
+.line figcaption { font-size: 14px; font-weight: 700; line-height: 1.3; }
 .line figcaption small { display: block; color: var(--text-dim); font-size: 13px; font-weight: 400; }
-.line blockquote { font-size: 15px; line-height: 1.4; }
+.line blockquote { font-size: 15px; line-height: 1.35; }
+.line__effect { color: var(--text-dim); font-size: 13px; line-height: 1.35; }
+
+@media (max-width: 767px), (max-height: 500px) { .cards__more { min-height: 44px; } }
 
 @media (max-width: 767px) {
   .changes { grid-template-columns: repeat(3, minmax(0, 1fr)); }

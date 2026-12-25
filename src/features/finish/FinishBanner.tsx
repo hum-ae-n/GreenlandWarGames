@@ -1,0 +1,97 @@
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { CSSProperties, FC } from 'react';
+import { finishLines } from '../../game/finishLine';
+import type { FinishHelp, FinishLine } from '../../game/finishLine';
+import type { Dispatch, GameSession } from '../../game/session';
+import { factionColor } from '../../ui/factionVisuals';
+import { Icon } from '../../ui/Icon';
+import './banner.css';
+
+export interface FinishBannerProps {
+  session: GameSession;
+  /** One line for phones. A tap opens the rest. */
+  compact?: boolean;
+  dispatch: Dispatch;
+  onShowZone(zoneId: string): void;
+  onOpen(panel: NonNullable<FinishHelp['panel']>): void;
+}
+
+const keyOf = (line: FinishLine): string => `${line.faction}:${line.type}`;
+
+/**
+ * Who is about to win early, in how many turns, and the order that stops it. Stands where the goal for the match would.
+ * Null when nobody is near. More than one power can be: the nearest comes first, and the others are one tap away.
+ */
+export const FinishBanner: FC<FinishBannerProps> = ({ session, compact = false, dispatch, onShowZone, onOpen }) => {
+  const lines = useMemo(() => finishLines(session), [session]);
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A new turn starts again with whoever is nearest.
+  useEffect(() => { setPicked(null); setOpen(false); }, [session.game.turn]);
+  const at = Math.max(0, lines.findIndex(line => keyOf(line) === picked));
+  const line = lines[at];
+  if (!line) return null;
+
+  const use = ({ ok, command, zoneId, panel }: FinishHelp): void => {
+    if (!ok) return;
+    if (command) dispatch(command);
+    else if (zoneId) onShowZone(zoneId);
+    else if (panel) onOpen(panel);
+  };
+  const { turnsLeft, title, text, help, running, mine } = line;
+  const look = `${mine ? 'is-mine' : 'is-rival'}${running ? '' : ' is-paused'}${turnsLeft === 1 && running ? ' is-last' : ''}`;
+  const count = (
+    <span className="fin__count" aria-hidden="true">
+      {/* The key replays the turn of the leaf each time the number changes. */}
+      <b key={turnsLeft}>{turnsLeft}</b>
+      <small>{turnsLeft === 1 ? 'turn' : 'turns'}</small>
+    </span>
+  );
+  const more = lines.length > 1 && (
+    <button
+      type="button" className="fin__next" onClick={() => setPicked(keyOf(lines[(at + 1) % lines.length]))}
+      aria-label={`${at + 1} of ${lines.length} countdowns. Show the next`}
+    >
+      {at + 1}/{lines.length}<Icon name="chevronRight" size={12} />
+    </button>
+  );
+  const rest = (
+    <>
+      <p className="fin__text" title={text}>{text}</p>
+      {help.length > 0 && (
+        <div className="fin__help">
+          {help.map(h => (
+            // It stays reachable when it cannot be given, so that the reason can be read.
+            <button key={h.label} type="button" className="fin__order" aria-disabled={!h.ok} title={h.reason ?? h.label} onClick={() => use(h)}>
+              <strong>{h.label}</strong>
+              <small>{h.ok ? h.price ?? 'Open' : h.reason ?? 'Not now'}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+  const style = { '--power': factionColor(line.faction) } as CSSProperties;
+
+  if (!compact) return (
+    <section className={`fin ${look}`} style={style} aria-label="Countdown to an early win">
+      <div className="fin__head">
+        {count}
+        <h3 title={title}>{title}</h3>
+        {more}
+      </div>
+      {rest}
+    </section>
+  );
+  return (
+    <section className={`fin fin--strip ${look}`} style={style} aria-label="Countdown to an early win">
+      <button type="button" className="fin__strip" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {count}
+        <strong>{title}</strong>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+      </button>
+      {open && <div id={id} className="fin__more">{rest}{more}</div>}
+    </section>
+  );
+};

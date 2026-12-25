@@ -36,6 +36,8 @@ export const placeCard = (
     alongX.forEach(left => spots.push([left, target.top - card.height - GAP], [left, target.top + target.height + GAP]));
     alongY.forEach(top => spots.push([target.left - card.width - GAP, top], [target.left + target.width + GAP, top]));
   }
+  // Right against the edge of what must stay free: on a small phone that gap is all there is, and the grid below would step over it.
+  never.forEach(({ top, height }) => [0, right / 2, right].forEach(left => spots.push([left, top - card.height - EDGE / 2], [left, top + height + EDGE / 2])));
   // A coarse grid finds a place even on a screen that is nearly full.
   for (let i = 0; i <= 4; i++) for (let j = 0; j <= 8; j++) spots.push([(right * i) / 4, (bottom * j) / 8]);
 

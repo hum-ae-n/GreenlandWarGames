@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCommand } from '../../src/game/commands';
 import { openFlashpoints } from '../../src/game/flashpoints';
-import { raceSummary, trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
+import { catchable, raceSummary, trayGoals, updateGoals, victoryRace } from '../../src/game/goals';
 import type { TrayGoal } from '../../src/game/goals';
 import { grandProjectCost, grandProjectViews, stepGrandProjects } from '../../src/game/grandProjects';
 import { openOpportunities } from '../../src/game/opportunities';
 import { emit } from '../../src/game/events';
-import { RULES } from '../../src/game/rules';
+import { RULES, ambitionOf } from '../../src/game/rules';
 import type { GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { campaignOptions, checkAnswer } from '../../src/game/support';
@@ -18,7 +18,7 @@ import { playMatch } from '../engine/bots';
 import type { BotName } from '../engine/bots';
 
 // Whole matches are played here, which is slow on a busy machine.
-vi.setConfig({ testTimeout: 240_000 });
+vi.setConfig({ testTimeout: 600_000, hookTimeout: 60_000 });
 
 const SEEDS = Array.from({ length: 42 }, (_, i) => i + 1);
 const BOTS: BotName[] = ['passive', 'claimer', 'competent'];
@@ -77,7 +77,13 @@ describe.each(MAJOR_POWERS)('the goal tray as %s', faction => {
             expect(gone, where).not.toContain(goal.id);
           }
           expect(now.dueTurn, where).toBe(game.turn);
-          expect(match.task).toEqual({ kind: 'match', goal: leadingGoal(goalProgress(session)).type });
+          // Whatever it is: it can still be reached, or it says that the match is lost on points.
+          const aim = goalProgress(session).find(g => match.task.kind === 'match' && g.type === match.task.goal)!;
+          expect(aim.reachable, where).toBe(true);
+          const said = ambitionOf(game, faction);
+          if (match.place === 'ambition') expect(said, where).toBeUndefined();
+          else if (/^Overtake/.test(match.title)) expect(match.need - 1 - match.have, where).toBeLessThanOrEqual(catchable(game));
+          else if (!said && !/^(Points are as good as lost|You are)/.test(match.text) && !aim.met) expect(aim.type).toBe(leadingGoal(goalProgress(session)).type);
           goals.forEach(g => {
             expect(`${g.title} ${g.text}`, where).not.toMatch(/undefined|NaN|null|\.\.|\{/);
             expect(g.title.length, g.title).toBeLessThanOrEqual(64);

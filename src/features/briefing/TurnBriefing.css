@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 860px;
+  max-width: 1080px;
   max-height: calc(100vh - 48px);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
@@ -37,6 +37,9 @@
 
 .briefing__head h2 { font-size: 28px; line-height: 1.1; font-weight: 800; }
 .briefing__head p { margin-top: 3px; font-size: 15px; color: #3d4c64; }
+
+.briefing__saved { margin-left: 8px; }
+.briefing__saved::before { content: '·'; margin-right: 8px; }
 
 .briefing__stamp {
   flex: none;
@@ -94,13 +97,18 @@
 
 .briefing__foot {
   flex: none;
-  padding: 12px 24px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 24px 12px;
   background: var(--bg-raised);
   border-top: 1px solid var(--line);
 }
 
 .briefing__hook {
   --tone: var(--accent);
+  flex: 1 1 360px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -110,16 +118,16 @@
 .briefing__hook.is-good { --tone: var(--good); }
 .briefing__hook > svg { flex: none; color: var(--tone); }
 .briefing__hook > div { flex: 1; min-width: 0; }
-.briefing__hook h3 { font-size: 17px; line-height: 1.25; color: var(--tone); }
-.briefing__hook p { font-size: 14px; line-height: 1.4; }
+.briefing__hook h3 { font-size: 16px; line-height: 1.25; color: var(--tone); text-wrap: pretty; }
+.briefing__hook p { font-size: 14px; line-height: 1.3; }
 
 .briefing__end {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 10px;
+  justify-content: flex-end;
+  flex: none;
 }
-.briefing__end p { flex: 1; font-size: 14px; color: var(--text-dim); }
 
 .briefing__continue {
   min-width: 190px;
@@ -135,7 +143,7 @@
 
 .briefing__gag { font-size: 14px; line-height: 1.4; color: var(--text-dim); text-wrap: pretty; }
 .briefing__gag strong { margin-right: 4px; color: var(--ice); font-weight: 700; }
-.briefing__foot > .briefing__gag { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.briefing__foot > .briefing__gag { flex: 1 0 100%; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 /* On a phone the powers come first, then this, then the rest. */
 .briefing__body > .briefing__gag { order: 1; }
 
@@ -153,6 +161,36 @@
 @keyframes briefing-stamp {
   from { opacity: 0; transform: scale(2.4) rotate(14deg); }
   70% { opacity: 1; transform: scale(0.94); }
+}
+
+/*
+ * Wide enough for two of everything: the numbers beside the headline, and the powers beside the rest. The powers, the player's own row,
+ * the numbers, the headline and the way on are always in view. Only what runs on below them has to be scrolled to.
+ */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .briefing__body { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px 24px; align-content: start; }
+  .briefing__columns { display: contents; }
+  .briefing__changes { grid-column: 1 / 6; }
+  .briefing__news { grid-column: 6 / -1; }
+  .briefing__news .third { height: 100%; min-height: 0; }
+  .briefing__powers { grid-column: 1 / 7; }
+  .briefing__also { grid-column: 7 / -1; }
+
+  /* No news, or nothing else to tell: the numbers take one line, and what there is uses both halves below it. */
+  .is-newsless .briefing__changes,
+  .is-calm .briefing__changes { grid-column: 1 / -1; }
+  .is-calm .briefing__news { grid-column: 7 / -1; grid-row: 2; }
+  .is-calm.is-newsless .briefing__powers { grid-column: 1 / -1; }
+  .briefing__body:not(.is-newsless, .is-calm) .changes { grid-template-columns: repeat(3, minmax(0, 1fr)); height: 100%; }
+  .briefing__body:not(.is-newsless, .is-calm) .changes__item:nth-child(3n + 1) { padding-left: 2px; border-left: 0; }
+  .briefing__body:not(.is-newsless, .is-calm) .changes__item:nth-child(n + 4) { border-top: 1px solid var(--line); }
+}
+
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 820px) {
+  .briefing__head { padding: 8px 24px 17px; }
+  .briefing__head h2 { font-size: 24px; }
+  .briefing__stamp { width: 66px; height: 66px; }
+  .briefing__body { gap: 10px 24px; padding-top: 6px; }
 }
 
 /* Completed early, or never started: everything is simply there. */
@@ -183,24 +221,22 @@
   .briefing__columns { display: contents; }
   .briefing__body > :first-child { order: 0; }
   .briefing__news { order: 2; }
-  .briefing__columns > .briefing__part:first-child { order: 1; }
-  .briefing__columns > .briefing__part { order: 3; flex: none; }
-  .briefing__foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .briefing__powers { order: 1; }
+  .briefing__also { order: 3; }
+  .briefing__foot { gap: 8px 10px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
   .briefing__hook { align-items: flex-start; gap: 10px; }
   .briefing__hook h3 { font-size: 16px; }
   .briefing__hook p { line-height: 1.3; }
-  .briefing__end { flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
-  .briefing__end p { flex: 1 0 100%; padding-left: 34px; line-height: 1.25; }
+  .briefing__end { flex: 1 0 100%; gap: 10px; }
   .briefing__end button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 8px; }
   .briefing__end .briefing__continue { flex-grow: 1.3; }
 }
 
 /* A phone on its side has width to spare and no height. */
 @media (max-height: 500px) and (min-width: 560px) {
-  .briefing__foot { display: flex; align-items: center; gap: 16px; }
+  .briefing__foot { flex-wrap: nowrap; gap: 16px; }
   .briefing__hook { flex: 1; align-items: center; }
-  .briefing__end { flex: none; margin: 0; max-width: 340px; }
-  .briefing__end p { padding: 0; }
+  .briefing__end { flex: none; max-width: 340px; }
   .briefing__end button { padding: 0 14px; }
 }
 

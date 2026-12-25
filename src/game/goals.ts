@@ -1,7 +1,9 @@
 // The three goals on show: one for this turn, one for the next few, one for the match.
 // Everything is read from the match as it stands, and only orders the player gives can complete a goal.
 import type { FactionId, GameState, Resources, TradeDealType } from '../types/game';
+import { ambitionSteps, mayChoose } from './ambitions';
 import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyById, policyCost } from './actions';
+import { actOf } from './acts';
 import { checkDeal, checkLiftSanction, dealOdds } from './commands/deals';
 import { deltaParts, garrisonOf, joinList, refuse, relationOf } from './commands/effects';
 import { nuclearToll } from './commands/nuclear';
@@ -19,7 +21,7 @@ import { banned, movePrice } from './modifiers';
 import { buildPrice, checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
 import { checkOpportunity, dropOvertaken, openOpportunities } from './opportunities';
 import { treatyOdds } from './reputation';
-import { RULES, apOf, canPay, endOf } from './rules';
+import { RULES, ambitionOf, apOf, canPay, needOf } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview, GameSession } from './session';
 import { createSession } from './session';
@@ -28,7 +30,7 @@ import { SUPPORT, campaignOf, campaignOptions, campaignsAgainst, checkAnswer, ch
 import { TECH_TREE, getAvailableTechs, turnsLeft, turnsToResearch } from './technology';
 import type { Technology } from './technology';
 import { claimableZones, threatsTo } from './threats';
-import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, pointParts, standings } from './victory';
+import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, pointParts, progressTo, standings } from './victory';
 import type { DefeatType, GoalProgress, PointSource, VictoryType } from './victory';
 import { canSee } from './visibility';
 import { checkZoneAction, zoneYield } from './zoneActions';
@@ -84,7 +86,7 @@ export interface TrayGoal {
   /** The first turn whose orders count. */
   fromTurn: number;
   /** The panel where it is done, when the task alone does not say. */
-  place?: 'actions' | 'economy';
+  place?: 'actions' | 'economy' | 'ambition';
   /** Set by trayGoals on a goal that is out of reach: what made it so, in a sentence about the player's own orders. */
   reason?: string;
   /** Set by trayGoals on a goal that is out of reach with nothing to take its place: when a new one comes. */
@@ -122,7 +124,7 @@ export interface RaceLine {
   parts: { source: PointSource; points: number }[];
   /** 0-100: how far along the track it stands, pending points included. */
   percent: number;
-  /** The victory it is closest to and can still reach, how far it is (0-100), and where it stands with numbers. */
+  /** The victory it has declared, or else the one it is closest to and can still reach, how far it is (0-100), and where it stands with numbers. */
   goal: EndType;
   goalPercent: number;
   detail: string;
@@ -714,39 +716,94 @@ const soonIdeas = (session: GameSession): Idea[] => {
 
 // --- The match goal ---
 
+/**
+ * The gap that good play can still close: this many points for each turn left, and what one lucky vote or prize brings on top.
+ * Measured in simulated matches: beyond it about one match in five was still won on points.
+ */
+const CATCH_UP = { perTurn: 20, luck: 100 } as const;
+
+/** The largest gap to the leader that is still worth naming as a goal. */
+export const catchable = (state: GameState): number => CATCH_UP.luck + CATCH_UP.perTurn * turnsToGo(state);
+
+/** "6 turns left", this one included. */
+const turnsToGo = (state: GameState): number => RULES.maxTurns - state.turn + 1;
+
+const holdOn = (goal: GoalProgress): Omit<TrayGoal, 'id' | 'span' | 'task' | 'fromTurn'> => ({
+  have: goal.held, need: goal.needed, title: `Hold on for ${count(goal.needed - goal.held, 'more turn')}`,
+  text: `${goal.name}: ${lower(goal.detail)}. Keep it up and you win.`,
+});
+
 const matchGoal = (session: GameSession): TrayGoal => {
   const { game } = session;
   const player = me(game);
-  const goal = leadingGoal(goalProgress(session));
-  const base = { id: `match:${goal.type}`, span: 'match' as const, task: { kind: 'match' as const, goal: goal.type }, fromTurn: 1, status: 'open' as const };
-  const held = goal.met && goal.type !== 'points' && goal.needed > 1;
-  if (held) {
-    const more = goal.needed - goal.held;
-    return {
-      ...base, have: goal.held, need: goal.needed, title: `Hold on for ${count(more, 'more turn')}`,
-      text: `${goal.name}: ${lower(goal.detail)}. Keep it up and you win.`,
-    };
+  const goals = goalProgress(session);
+  const lead = leadingGoal(goals);
+  const goalOf = (type: VictoryType, rest: Omit<TrayGoal, 'id' | 'span' | 'task' | 'fromTurn'>): TrayGoal =>
+    ({ id: `match:${type}`, span: 'match', task: { kind: 'match', goal: type }, fromTurn: 1, status: 'open', ...rest });
+
+  // A clock that runs comes first, whether anybody gave a speech about it or not.
+  const [running] = goals.filter(g => g.type !== 'points' && g.met && g.held > 0 && g.reachable).sort((a, b) => (a.needed - a.held) - (b.needed - b.held));
+  if (running) return goalOf(running.type, holdOn(running));
+
+  const said = ambitionOf(game, player);
+  const mine = said && progressTo(session, player, said.id);
+  if (said && mine?.reachable) {
+    const steps = ambitionSteps(session, player);
+    const next = steps.findIndex(step => !step.done);
+    // All three are paid when the clock has run once and was stopped. Then the goal itself is what is left.
+    const step = steps[next < 0 ? steps.length - 1 : next];
+    return goalOf(said.id, {
+      have: step.have, need: step.need, title: step.text,
+      text: `${mine.name}${next < 0 ? ', once more with feeling' : `, step ${next + 1} of ${steps.length}: ${step.pays}`}. ${mine.met ? 'Met now: the clock starts when you end the turn.'
+        : `Possible by turn ${mine.bestTurn}, if everybody else reads the speech instead of answering it.`}`,
+    });
   }
-  const { have, need, title } = matchTarget(session, goal);
-  if (goal.type !== 'points') return { ...base, have, need, title, text: `${goal.name}. ${goal.note ? `${goal.note}.` : goal.howToWin}` };
+
+  if (actOf(game.turn) === 2 && mayChoose(session)) return {
+    ...goalOf(lead.type, {
+      have: 0, need: 1, title: 'Choose what you want to win by', place: 'ambition',
+      text: 'Three goals, one speech, no action point. It makes one of them easier, and it cannot be taken back, only regretted.',
+    }), id: 'match:choose',
+  };
+
+  if (lead.type !== 'points') {
+    const { have, need, title } = matchTarget(session, lead);
+    return goalOf(lead.type, { have, need, title, text: `${lead.name}. ${lead.note ? `${lead.note}.` : lead.howToWin}` });
+  }
+
   const table = standings(game);
-  const leading = table[0].faction === player;
-  const other = leading ? table[1] : table[0];
   const own = pointsOf(game, player);
-  return leading
-    ? {
-      ...base, have: game.turn - 1, need: RULES.maxTurns, title: 'Stay first on points',
-      text: `You are ${count(own - other.points, 'point')} ahead of ${nameOf(game, other.faction)}. The most points after turn ${RULES.maxTurns} wins.`,
-    }
-    : {
-      ...base, have: Math.max(0, own), need: other.points + 1, title: `Overtake ${nameOf(game, other.faction)} on points`,
-      text: `You are ${count(other.points - own, 'point')} short of the lead. The most points after turn ${RULES.maxTurns} wins.`,
-    };
+  if (table[0].faction === player) return goalOf('points', {
+    have: game.turn - 1, need: RULES.maxTurns, title: 'Stay first on points',
+    text: `You are ${count(own - table[1].points, 'point')} ahead of ${nameOf(game, table[1].faction)}. The most points after turn ${RULES.maxTurns} wins.`,
+  });
+  const [first] = table;
+  const gap = first.points - own;
+  const left = turnsToGo(game);
+  if (gap <= catchable(game)) return goalOf('points', {
+    have: Math.max(0, own), need: first.points + 1, title: `Overtake ${nameOf(game, first.faction)} on points`,
+    text: `You are ${count(gap, 'point')} short of the lead. The most points after turn ${RULES.maxTurns} wins.`,
+  });
+
+  // Too far behind. That is said first and plainly, and only then what is left.
+  const lost = `Points are as good as lost: ${gap} behind ${nameOf(game, first.faction)} with ${count(left, 'turn')} left, and a good turn makes up ${CATCH_UP.perTurn}.`;
+  const [open] = goals.filter(g => g.type !== 'points' && g.reachable).sort((a, b) => b.progress - a.progress || (a.bestTurn ?? 0) - (b.bestTurn ?? 0));
+  if (open) {
+    const { have, need, title } = matchTarget(session, open);
+    return goalOf(open.type, {
+      have, need, title, ...(mayChoose(session) ? { place: 'ambition' as const } : {}),
+      text: `${lost} Still open: ${open.name}, by turn ${open.bestTurn}. It does not ask for points, or for dignity.`,
+    });
+  }
+  return goalOf('points', {
+    have: Math.max(0, own), need: first.points + 1, title: 'Decide who wins instead of you',
+    text: `${lost} No other way to win is open either. You are ${placeOf(game, player)}, with ${count(left, 'turn')} to make somebody else's victory speech shorter.`,
+  });
 };
 
 const matchTarget = ({ game, tech }: GameSession, goal: GoalProgress): { have: number; need: number; title: string } => {
   const player = me(game);
-  const end = { ...RULES.end, ...endOf(player) };
+  const end = needOf(game, player);
   switch (goal.type) {
     case 'hegemonic':
       return { have: Math.min(ownZones(game).length, end.hegemonicZones), need: end.hegemonicZones, title: `Hold ${end.hegemonicZones} zones` };
@@ -1245,7 +1302,10 @@ export const victoryRace = (session: GameSession): RaceLine[] => {
   const track = Math.max(USUAL_WIN, ...table.map(row => Math.max(row.points, live(game, row.faction)) / 0.94));
   const last = game.turnHistory?.[game.turnHistory.length - 2];
   return table.map(({ faction, points }): RaceLine => {
-    const goal = leadingGoal(goalProgress(session, faction));
+    // What a power has said comes before what it might do, for as long as it can still do it.
+    const said = ambitionOf(game, faction);
+    const declared = said && progressTo(session, faction, said.id);
+    const goal = declared?.reachable ? declared : leadingGoal(goalProgress(session, faction));
     const now = live(game, faction);
     return {
       faction, points, before: last?.points[faction] ?? null, pending: now - points,

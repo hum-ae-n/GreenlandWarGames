@@ -1,5 +1,5 @@
-import type { Season } from '../../types/game';
-import { breakersNeeded, routeOpenedOn } from '../../game/ice';
+import type { GameState, Season } from '../../types/game';
+import { SEA_ROUTES, breakersNeeded, isRoutePartner, routeOpenedOn, shippingFactor } from '../../game/ice';
 import type { Camera } from './camera';
 import { along, smoothPath } from './geometry';
 import { ROUTES, TOWNS } from './land';
@@ -21,6 +21,16 @@ interface Floe extends Vec {
   size: number;
   phase: number;
 }
+
+/** Ships under way on a named route: a busy lane when it earns the player something, otherwise one now and then. */
+const TRAFFIC = { pays: 4, open: 1, coast: 1 } as const;
+
+/** The player holds water on this route, or somebody it has papers with does. */
+export const routePays = (state: GameState, routeId: string): boolean => {
+  const route = SEA_ROUTES.find(r => r.id === routeId);
+  const me = state.playerFaction;
+  return !!route && (route.zones.some(z => state.zones[z]?.controller === me && shippingFactor(state, me, z) > 0) || isRoutePartner(state, me, route));
+};
 
 const AURORA_W = 120;
 const AURORA_H = 110;
@@ -87,11 +97,16 @@ export class Ambient {
       const k = Math.floor(hash(i, 13) * 3);
       this.floes.push({ x, y, sprite: kinds[k], size: [27, 18, 11][k], phase: hash(i, 14) });
     }
+    this.schedule(scene);
+  }
+
+  /** Who sails where. Runs with every new state, because a lane that starts to pay fills up at once. */
+  schedule(scene: Scene): void {
     this.lanes = ROUTES
       .map(r => ({ ...r, open: r.route !== undefined && routeOpenedOn(scene.state, r.route) !== undefined }))
       // The way across the pole has no traffic before it opens for good.
       .filter(r => r.open || (r.route !== 'pole' && r.zones.every(z => breakersNeeded(scene.state, z) === 0)))
-      .map(r => ({ path: smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10), ships: r.open ? 5 : 2, route: r.route }));
+      .map(r => ({ path: smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10), ships: !r.open ? TRAFFIC.coast : routePays(scene.state, r.route!) ? TRAFFIC.pays : TRAFFIC.open, route: r.route }));
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, now: number, still: boolean): void {

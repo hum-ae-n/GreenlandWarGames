@@ -2,6 +2,8 @@
 import type { GameState } from '../../types/game';
 import type {} from '../../game/opportunities';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
+import { finishLines } from '../../game/finishLine';
+import type { FinishLine } from '../../game/finishLine';
 import { grandProjectName, trayGoals } from '../../game/goals';
 import { grandProjectViews } from '../../game/grandProjects';
 import { rivalView } from '../../game/rivalMind';
@@ -16,7 +18,7 @@ import type { DangerLevel } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
 
 export type HookKind =
-  | 'over' | 'attack' | 'vote' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
+  | 'over' | 'finish' | 'attack' | 'vote' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
   | 'deal' | 'tray' | 'claim' | 'gap' | 'aim';
 
 export interface Hook {
@@ -115,14 +117,23 @@ const danger = ({ game }: GameSession): Candidate[] => {
 const heldZones = (game: GameState, faction: string): number =>
   Object.values(game.zones).filter(z => z.controller === faction).length;
 
+/** Somebody is within three turns of winning early. A clock that runs comes before everything, and a rival's before the player's own. */
+const finishes = (_: GameSession, lines: FinishLine[]): Candidate[] => lines.map((line, i): Candidate => ({
+  key: `finish:${line.faction}:${line.type}`, weight: (line.running ? 120 : line.mine ? 94 : 110) - i - (line.mine ? 5 : 0), once: true,
+  kind: 'finish', tone: line.mine ? 'good' : 'bad', icon: 'crown', title: line.title, text: line.text,
+  ...(line.help.find(help => help.zoneId) ? { zoneId: line.help.find(help => help.zoneId)!.zoneId } : {}),
+}));
+
 /** A win that needs one more turn, one more zone or one more treaty. Rivals first: they are the urgent ones. */
-const nearWins = (session: GameSession): Candidate[] => {
+const nearWins = (session: GameSession, lines: FinishLine[]): Candidate[] => {
   const { game } = session;
   const me = game.playerFaction;
+  // What the finish line says already is not said again in other words.
+  const told = lines.map(line => `${line.faction}:${line.type}`);
   return [...MAJOR_POWERS.filter(f => f !== me), me].flatMap((faction, order): Candidate[] => {
     const mine = faction === me;
     const name = mine ? 'You' : game.factions[faction].shortName;
-    const goals = goalProgress(session, faction).filter(g => g.type !== 'points' && g.reachable);
+    const goals = goalProgress(session, faction).filter(g => g.type !== 'points' && g.reachable && !told.includes(`${faction}:${g.type}`));
     const base = { kind: 'goal', tone: mine ? 'good' : 'bad', icon: 'crown' } as const;
     const last = goals.find(g => g.met && g.held > 0 && g.needed - g.held === 1);
     if (last) return [{
@@ -306,17 +317,20 @@ const PARITY: Record<string, number> = { standing: 0, aim: 1 };
 const parityOf = (key: string): number =>
   PARITY[key] ?? [...key].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 2;
 
-const SOURCES: ((session: GameSession) => Candidate[])[] = [
-  over, attacks, votes, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
+const SOURCES: ((session: GameSession, lines: FinishLine[]) => Candidate[])[] = [
+  over, finishes, attacks, votes, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
 ];
 
 /**
  * Why the next turn matters: the most urgent true thing that was not said last turn.
  * One of the last two sources is always there, so there is always an answer.
+ * `beside` is for the slip, which lies next to the banner of the finish line: it says what comes after that.
  */
-export const forwardHook = (session: GameSession): Hook => {
+export const forwardHook = (session: GameSession, beside = false): Hook => {
   const beat = session.game.turn % 2;
-  const [best] = SOURCES.flatMap(find => find(session))
+  const lines = finishLines(session);
+  const [best] = SOURCES.flatMap(find => find(session, lines))
+    .filter(c => !(beside && c.kind === 'finish'))
     .filter(c => c.once || parityOf(c.key) === beat)
     .sort((a, b) => b.weight - a.weight);
   const { kind, tone, icon, title, again, text, zoneId } = best;

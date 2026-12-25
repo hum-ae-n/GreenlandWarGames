@@ -1,16 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADVISORS, adviceFor, inVoice } from '../../src/app/advisorTips';
 import { battleLine } from '../../src/app/battleLine';
-import { aboutLine, automaticLine, greetingFor, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, greetingFor, loadLateLines, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
 import type { LeaderId } from '../../src/components/PixelArt';
 import { ADVISOR_WORDS } from '../../src/features/leaders/advisorWords';
 import { BATTLE_LINES } from '../../src/features/leaders/battleWords';
-import { LAST_OF_THE_ICE } from '../../src/features/leaders/lastWords';
-import { CRISIS_LINES, LINES, STANCE } from '../../src/features/leaders/lines';
-import type { Cause } from '../../src/features/leaders/lines';
+import { LAST_OF_THE_ICE, LAST_WORDS } from '../../src/features/leaders/lastWords';
+import { CRISIS_LINES, LATE_LINES } from '../../src/features/leaders/lateLines';
+import { LINES as EARLY_LINES, STANCE } from '../../src/features/leaders/lines';
+import type { Cause, Lines } from '../../src/features/leaders/lines';
 import { LEADER_IDS, portraitShapes } from '../../src/features/leaders/portrait';
 import { CAST } from '../../src/features/title/Credits';
 import type { BattleReport, GameEvt } from '../../src/game/events';
@@ -25,17 +26,18 @@ vi.mock('../../src/audio/ChiptuneEngine', () => ({ getChiptuneEngine: () => engi
 type Line = Extract<Moment, { kind: 'leader' }>;
 const IDS = Object.keys(LEADER_NAMES) as LeaderId[];
 const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
+const LINES = Object.fromEntries(IDS.map(id => [id, { ...EARLY_LINES[id], ...LATE_LINES[id] }])) as Record<LeaderId, Lines>;
 
-const PAPER: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting'];
+const PAPER: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting', 'notice', 'expired'];
 const GROUND: Cause[] = ['won', 'lost', 'beaten', 'held', 'massing'];
 const MOOD: Cause[] = ['angry', 'pleased'];
-const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing'];
+const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing', 'declares', 'delayed'];
 /** What can happen to whom. Smaller powers run no projects, win no prizes and are not asked for their votes; Greenland's zones can be given back. */
 const REACH: Partial<Record<LeaderId, Cause[]>> = {
   trump: GREAT, putin: GREAT, xi: GREAT, eu_president: GREAT,
   carney: [...PAPER, ...GROUND, ...MOOD], store: [...PAPER, ...GROUND, ...MOOD], frederiksen: [...PAPER, ...GROUND, ...MOOD],
   nielsen: [...PAPER, ...GROUND, ...MOOD, 'elected'],
-  nato_chief: ['torn', 'treaty', 'hit', 'lost', 'held', ...MOOD], indigenous_elder: ['torn', 'treaty', 'hit', 'lost', 'held', ...MOOD],
+  nato_chief: ['torn', 'treaty', 'hit', 'notice', 'expired', 'lost', 'held', ...MOOD], indigenous_elder: ['torn', 'treaty', 'hit', 'notice', 'expired', 'lost', 'held', ...MOOD],
 };
 
 const evt = (rest: Partial<GameEvt> & Pick<GameEvt, 'kind' | 'data'>): GameEvt =>
@@ -47,6 +49,7 @@ const at = (turn: number, faction: FactionId = 'usa', seed = 1): GameSession => 
 // Not at the end of a turn, when a guest may speak in their place.
 const said = (events: GameEvt[]): Line => automaticLine(at(9), events, 1, false) as Line;
 
+beforeAll(loadLateLines);
 beforeEach(() => { greetingFor('usa'); });
 
 describe('every leader', () => {
@@ -72,6 +75,23 @@ describe('every leader', () => {
     expect(Object.keys(BATTLE_LINES.nielsen!)).toHaveLength(4);
   });
 
+  it('the four great powers get about as many jokes as each other, in every pool', () => {
+    const four = ['trump', 'putin', 'xi', 'eu_president'] as const;
+    const fair = (what: string, sizes: number[]): void => expect(Math.max(...sizes), what).toBeLessThanOrEqual(2 * Math.min(...sizes));
+    const size = (pool: unknown): number => (typeof pool === 'string' ? 1 : Object.values(pool ?? {}).reduce<number>((sum, x) => sum + size(x), 0));
+    fair('all lines', four.map(id => size(LINES[id])));
+    GREAT.forEach(cause => fair(cause, four.map(id => LINES[id][cause]!.length)));
+    fair('stances', four.map(id => size(STANCE[id])));
+    fair('crises', four.map(id => size(CRISIS_LINES[id])));
+    fair('battles', four.map(id => size(BATTLE_LINES[id])));
+    fair('last words', four.map(id => size(LAST_WORDS[id])));
+  });
+
+  it('the EU is led by a person with a name, like everybody else', () => {
+    expect(LEADERS.eu_president).toMatchObject({ id: 'eu_president', name: 'Ursula von der Leyen', title: 'President of the European Commission' });
+    for (const { name } of Object.values(LEADERS)) expect(name).not.toMatch(/^EU /);
+  });
+
   it('nobody speaks in proverbs about wise ice any more', () => {
     const { indigenous_elder: lines } = LINES;
     const all = [...Object.values(lines).flat(), ...Object.values(STANCE.indigenous_elder!).flat(), ...Object.values(CRISIS_LINES.indigenous_elder!).flat(),
@@ -89,6 +109,16 @@ describe('the two voices of Greenland', () => {
       data: { actionId: 'propose_treaty', accepted: true } as never })]).leaderId).toBe('frederiksen');
     expect(said([evt({ kind: 'sanction', target: 'denmark', data: { sanctionName: 'Technology Ban against Greenland', status: 'imposed' } as never })]).leaderId).toBe('frederiksen');
     expect(said([capture('svalbard')]).leaderId).toBe('frederiksen');
+  });
+
+  it('Frederiksen signs, so she also hears of notice and of the end', () => {
+    const notice = evt({ kind: 'policy', target: 'denmark', title: 'USA gives notice on the Arctic Security Pact with Greenland', data: { actionId: 'give_notice', accepted: true } as never });
+    const over = evt({ kind: 'deal', target: 'denmark', title: 'The Arctic Security Pact with Greenland has ended', data: { dealName: 'Arctic Security Pact', status: 'expired' } as never });
+    for (const event of [notice, over]) {
+      const line = said([event]);
+      expect(line.leaderId).toBe('frederiksen');
+      expect(line.message).toContain('Arctic Security Pact');
+    }
   });
 
   it('and one takes over when the other has said it all', () => {
@@ -116,10 +146,25 @@ describe('the two voices of Greenland', () => {
   });
 });
 
+describe('the race to the finish', () => {
+  it('a rival says what it is after, and answers a session that holds it up', () => {
+    const session = at(9);
+    session.game.ambitions = { russia: { id: 'hegemonic', declaredTurn: 8, stepsDone: 0 } } as never;
+    const hear = (event: GameEvt): Line => automaticLine(session, [event], 1, false) as Line;
+    const declared = hear(evt({ kind: 'world', actor: 'russia', data: { eventId: 'ambition_declared' } as never }));
+    expect(declared).toMatchObject({ leaderId: 'putin' });
+    expect(declared.message).toContain('Arctic Hegemony');
+    const delayed = hear(evt({ kind: 'world', actor: 'usa', target: 'russia', data: { eventId: 'emergency_session' } as never }));
+    expect(delayed).toMatchObject({ leaderId: 'putin', tone: 'threat' });
+    // Sessions that others hold about each other are between them.
+    expect(hear(evt({ kind: 'world', actor: 'china', target: 'russia', data: { eventId: 'emergency_session' } as never }))).toBeNull();
+  });
+});
+
 describe('the advisors', () => {
   const NEEDS: Record<string, RegExp> = {
     nuclear: /\{x\}/, crisis: /\{x\}/, legitimacy: /\{n\}%.*zero/, economy: /(treasury|money).*(build|building).*survey/, fronts: /\{x\}/,
-    behind: /\{x\}.*\{n\} points/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
+    behind: /\{x\}.*\{n\} points/, ambition: /ambition.*pays|pays.*ambition/i, delivery: /cooperat|[Nn]o friend/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
     zone_free: /^\{x\} is free to take/, zone_foreign: /^\{x\} belongs to \{y\}/,
   };
 

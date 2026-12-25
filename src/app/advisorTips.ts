@@ -3,13 +3,17 @@ import type { LeaderId } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
 import { ADVISOR_WORDS } from '../features/leaders/advisorWords';
 import type { AdviceKind } from '../features/leaders/advisorWords';
+import { ambitionChoices } from '../game/ambitions';
+import { finishLines } from '../game/finishLine';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../game/flashpoints';
 import { grandProjectViews } from '../game/grandProjects';
 import { rivalView } from '../game/rivalMind';
 import { joinList } from '../game/commands/effects';
 import { RULES, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
+import { waitsForFriend } from '../game/technology';
 import { claimableZones, threatsTo } from '../game/threats';
+import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, goalProgress, standings } from '../game/victory';
 import { nuclearStatus, waitingFor } from './hud';
 
@@ -50,6 +54,9 @@ const PLAIN: Record<AdviceKind, string> = {
   economy: 'The treasury is nearly empty. We cannot build or survey.',
   fronts: 'We face {x} at once. Pick one rival.',
   danger: '{x}', watch: '{x}', goal: '{x}', contest: '{x}', project: '{x}', intent: '{x}', expand: '{x}', late: '{x}',
+  countdown: '{x}', finish: '{x}', treaty: '{x}',
+  ambition: 'We have not declared an ambition. Declaring one pays in three steps.',
+  delivery: 'The ships we bought are waiting, because we cooperate with nobody.',
   behind: '{x} leads us by {n} points.',
   research: 'Our laboratories are idle. Technology pays off for the rest of the match.',
   unarmed: 'We have no forces at all. Any rival can walk in.',
@@ -142,7 +149,28 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
       hawk ? 'Take a zone from them.' : 'Pressure or sanction them, and claim what is still free.');
   }
 
+  // Somebody is about to win early: nothing else is worth a word before that.
+  const [clock] = finishLines(session).filter(line => line.running);
+  if (clock) {
+    const [stop] = clock.help;
+    say('countdown', clock.mine ? 'chance' : 'urgent', clock.mine ? 91 : 99.5, voice(clock.mine ? 'finish' : 'countdown', { x: `${clock.title}.` }),
+      stop ? `${clock.mine ? 'Hold what counts' : 'Stop it'}: ${stop.label.charAt(0).toLowerCase()}${stop.label.slice(1)}.`
+        : clock.mine ? 'Hold what counts until the turn ends.' : 'Set it back: Objectives shows what it needs.', stop?.zoneId);
+  }
+
+  const [ending] = treatiesOf(game, me).filter(t => t.turnsLeft !== null && t.turnsLeft <= 2 && !t.notice && game.turn + t.turnsLeft <= RULES.maxTurns);
+  if (ending) {
+    const when = ending.turnsLeft === 1 ? 'ends with this turn' : 'ends next turn';
+    say('treaty', 'warning', ending.turnsLeft === 1 ? 86 : 75.5, voice('treaty', { x: `The ${ending.name} with ${named(ending.partner)} ${when}.` }),
+      'Renew it under Economy, Contracts.');
+  }
+
+  if (ambitionChoices(session).length > 0) say('ambition', 'chance', 74.5, voice('ambition'), 'Choose one under Objectives. It costs no action.');
+  if (waitsForFriend(game, tech)) say('delivery', 'warning', 81, voice('delivery'), 'Get one power back to cooperation, with a treaty or talks.');
+
   for (const goal of goalProgress(session)) {
+    // The clock has said it already.
+    if (clock?.mine && clock.type === goal.type) continue;
     if (goal.type === 'points' || !goal.reachable || waitingFor(goal) || goal.progress < GOAL_IN_REACH) continue;
     say(`goal_${goal.type}`, 'chance', 60 + goal.progress / 4, voice('goal', { x: `${goal.name} is within reach: ${goal.detail}.` }), goal.howToWin);
   }

@@ -56,7 +56,7 @@ describe('after End Turn (ISS-173)', () => {
       dispatch({ type: 'end_turn' });
       if (getAppState().session!.game.outcome) break;
       let kinds = queued();
-      if (kinds[0] === 'act' || kinds[0] === 'pact') {
+      if (['act', 'pact', 'countdown'].includes(kinds[0])) {
         cards.push(`${kinds[0]} ${getAppState().session!.game.turn}`);
         // The leaders keep quiet on such a turn, and the card does not come twice.
         expect(getAppState().queue[0]).not.toHaveProperty('leaderLine');

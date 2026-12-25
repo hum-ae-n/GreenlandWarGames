@@ -19,9 +19,9 @@ describe('the daily operation', () => {
     expect(new Set(dates.map(d => dailySpec(d).seed)).size).toBe(dates.length);
   });
 
-  it('gives every date a new match since the opening relations changed', () => {
-    expect(DAILY_VERSION).toBe(2);
-    expect(dailySpec('2026-12-24')).toMatchObject({ faction: 'russia' });
+  it('gives every date a new match since three more modifiers joined the list', () => {
+    expect(DAILY_VERSION).toBe(3);
+    expect(dailySpec('2026-12-24')).toMatchObject({ faction: 'china' });
   });
 
   it('takes its date from UTC', () => {

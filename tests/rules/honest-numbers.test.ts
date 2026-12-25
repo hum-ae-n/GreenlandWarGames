@@ -145,6 +145,8 @@ describe('income forecast', () => {
           const disturbed = events.some(e => e.turn === game.turn && (
             (e.kind === 'world' && e.data.eventId !== 'nuclear_cost') || e.kind === 'discovery'
             || (e.kind === 'environment' && e.importance > 1)
+            // A vote that was on its way needs no order any more, and takes the income of the zone along.
+            || (e.kind === 'capture' && (e.actor === game.playerFaction || e.data.previousOwner === game.playerFaction))
             // A prize or a refund can fill the treasury before the income arrives.
             || (e.kind === 'flashpoint' && e.data.status === 'settled' && e.data.winner === game.playerFaction)
             || (e.kind === 'project' && e.data.status === 'lost' && e.scope === 'you')));

@@ -1,8 +1,11 @@
 import type { CSSProperties } from 'react';
 import { waitingFor } from '../app/hud';
+import { openPanel } from '../app/store';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
+import { Ambitions } from '../features/finish/Ambitions';
 import { VictoryRace } from '../features/goals';
+import { AMBITIONS, ambitionOf, mayChoose } from '../game/ambitions';
 import { dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
 import { RULES } from '../game/rules';
 import type { GoalProgress } from '../game/victory';
@@ -66,12 +69,28 @@ const Bar: React.FC<{ value: number; label: string }> = ({ value, label }) => (
 export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => {
   const { game } = session;
   const goals = goalProgress(session);
-  const lead = leadingGoal(goals).type;
+  const said = ambitionOf(game, game.playerFaction)?.id;
+  const lead = said ?? leadingGoal(goals).type;
 
   return (
     <section className="goals" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
       <h2 className="goals__title">The race</h2>
       <VictoryRace session={session} />
+
+      <h2 className="goals__title">Declared ambitions</h2>
+      {mayChoose(session) ? (
+        <button type="button" className="goals__choose" onClick={() => openPanel('ambition')}>
+          <Icon name="flag" size={24} />
+          <span>
+            <strong>Choose what you want to win by</strong>
+            One goal gets easier and pays you three times on the way. No action point, no way back.
+          </span>
+          <Icon name="chevronRight" size={20} />
+        </button>
+      ) : game.turn < AMBITIONS.fromTurn && (
+        <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
+      )}
+      <Ambitions session={session} />
 
       <h2 className="goals__title">Ways to win</h2>
       <p className="goals__intro">Complete any one of these before a rival does. After turn {RULES.maxTurns} the most points win.</p>
@@ -90,6 +109,7 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
                 <h3>
                   {goal.name}
                   {goal.own && <span className="goals__own"><Icon name="flag" size={13} />Nearer for you</span>}
+                  {goal.type === said && <span className="goals__own"><Icon name="crown" size={13} />Your ambition</span>}
                 </h3>
                 <p>{goal.howToWin}</p>
                 {goal.own && <p className="goals__why">{goal.own}</p>}

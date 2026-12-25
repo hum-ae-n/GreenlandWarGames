@@ -4,10 +4,10 @@ import type { ZoneGeo } from './geometry';
 import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import type { Scene } from './scene';
-import { worldTransform } from './staticLayer';
+import { outerEdges, strokeEdges, worldTransform } from './staticLayer';
 import { drawPrizeRim, drawSupportRing } from './objectiveDraw';
 import type { FlashpointMark, IntentMark, ProjectMark, SupportMark, ThreatMark } from './types';
-import { lerp, mix, rgba } from './util';
+import { TAU, lerp, mix, rgba } from './util';
 
 export interface MarkState {
   selected: string | null;
@@ -19,10 +19,12 @@ export interface MarkState {
   projects: ProjectMark[];
   flashpoints: FlashpointMark[];
   supports: SupportMark[];
+  /** A rival whose countdown to a win is running. */
+  frontRunner: FactionId | null;
 }
 
 export const NO_MARKS: MarkState = {
-  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [], supports: [],
+  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [], supports: [], frontRunner: null,
 };
 
 /** Six corner brackets, which read clearly on every ownership colour. */
@@ -64,17 +66,15 @@ const drawClaimable = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, me: FactionI
   ctx.setLineDash([]);
 };
 
-/** Rivals in reach: one steady amber line. An announced attack: a pulsing red line with teeth pointing inwards. */
+/** Rivals in reach: one thin amber line. An announced attack: a pulsing red line with teeth pointing inwards. */
 const drawThreat = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, danger: boolean, now: number, still: boolean, px: number): void => {
   // About one swell every 1.3 seconds, far below any flicker limit.
   const pulse = still ? 0.8 : 0.5 + 0.5 * Math.sin(now / 210);
   if (!danger) {
-    hexPath(ctx, geo.c, 0.87);
-    ctx.strokeStyle = 'rgba(3,9,18,0.8)';
-    ctx.lineWidth = Math.max(8, 4.4 * px);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffb52e';
-    ctx.lineWidth = Math.max(4, 2.2 * px);
+    // Late in a match somebody is always in reach, so this only whispers.
+    hexPath(ctx, geo.c, 0.89);
+    ctx.strokeStyle = 'rgba(255,181,46,0.72)';
+    ctx.lineWidth = Math.max(2.6, 1.5 * px);
     ctx.stroke();
     return;
   }
@@ -105,6 +105,26 @@ const drawThreat = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, danger: boolean
   ctx.fill();
 };
 
+/** The realm of a power that is about to win: its outer border swells and fades, once in about five seconds. */
+const drawFrontRunner = (ctx: CanvasRenderingContext2D, scene: Scene, by: FactionId, now: number, still: boolean, px: number): void => {
+  const swell = still ? 0.6 : 0.5 + 0.5 * Math.sin((now / 5200) * TAU);
+  const color = mix(factionColor(by), '#ffffff', 0.35);
+  ctx.lineCap = 'round';
+  scene.board.zones.filter(geo => scene.ownerOf(geo.id) === by).forEach(geo => {
+    const edges = outerEdges(scene, geo);
+    hexPath(ctx, geo.c, 1);
+    ctx.fillStyle = rgba(color, 0.03 + swell * 0.09);
+    ctx.fill();
+    ctx.strokeStyle = rgba(color, 0.1 + swell * 0.28);
+    ctx.lineWidth = Math.max(20, 9 * px);
+    strokeEdges(ctx, geo, edges, 9);
+    ctx.strokeStyle = rgba('#ffffff', 0.3 + swell * 0.6);
+    ctx.lineWidth = Math.max(3.4, 1.8 * px);
+    strokeEdges(ctx, geo, edges, 3);
+  });
+  ctx.lineCap = 'butt';
+};
+
 /** Hover, selection and legal-target markers. Drawn under the names, over the zone colours. */
 export const drawMarks = (
   ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, now: number, still: boolean, m: MarkState,
@@ -113,6 +133,8 @@ export const drawMarks = (
   const px = 1 / cam.z;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
+
+  if (m.frontRunner) drawFrontRunner(ctx, scene, m.frontRunner, now, still, px);
 
   m.flashpoints.forEach(f => {
     const geo = scene.board.get(f.zoneId);
@@ -124,10 +146,13 @@ export const drawMarks = (
     if (geo) drawThreat(ctx, geo, t.level === 'danger', now, still, px);
   });
 
-  m.supports.forEach((s, i) => {
+  // The player's own campaigns, and those in the player's zones. What others do to each other shows its ring when asked.
+  const asked = new Set([m.selected, m.hovered]);
+  const rings = m.supports.filter(s => s.mine || asked.has(s.zoneId));
+  rings.forEach((s, i) => {
     const geo = scene.board.get(s.zoneId);
-    // The ring belongs to the most advanced campaign. The plate below names the others.
-    if (geo && m.supports.findIndex(x => x.zoneId === s.zoneId) === i) drawSupportRing(ctx, geo, s, now, still, px);
+    // The ring belongs to the most advanced campaign. The plate at the foot counts the others.
+    if (geo && rings.findIndex(x => x.zoneId === s.zoneId) === i) drawSupportRing(ctx, geo, s, now, still, px);
   });
 
   // Only an idle map invites a claim; a choice or a plan has the stage to itself.

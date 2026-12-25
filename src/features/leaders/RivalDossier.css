@@ -110,7 +110,11 @@
 .dossier__zone { width: 100%; margin-top: 8px; }
 
 .dossier__agenda + .dossier__agenda { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.dossier__agenda strong { display: block; font-size: 15px; }
+.dossier__agenda > strong { display: block; font-size: 15px; }
+.dossier__agenda .amb-row { margin-top: 5px; background: var(--bg-deep); }
+.dossier__agenda .amb-steps li { background: var(--bg-raised); }
+.dossier__agenda .amb-steps .is-done { background: color-mix(in srgb, var(--power) 24%, var(--bg-raised)); }
+.dossier__deed.is-urgent { grid-column: 1 / -1; background: color-mix(in srgb, var(--side) 18%, var(--bg-panel)); border-color: var(--side); }
 .dossier__tag { display: inline-flex; align-items: center; gap: 5px; color: var(--side); font: 600 12px/1.4 var(--font-ui); }
 .is-secret .dossier__tag, .is-secret strong { color: var(--warn); }
 .is-locked, .is-locked .dossier__tag { color: var(--text-dim); }

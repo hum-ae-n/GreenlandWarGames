@@ -11,6 +11,7 @@ import { outlined } from './labels';
 import type { Scene } from './scene';
 import { frostFx, routeFx } from './iceEffects';
 import { flashpointFx, musterFx, projectFx } from './objectiveEffects';
+import { realmFx } from './realmEffects';
 import { drawSprite } from './sprites';
 import { supportFx, voteFx } from './supportEffects';
 import { drawBorder, drawOwned, outerEdges } from './staticLayer';
@@ -34,6 +35,8 @@ type FilmEffect =
   | { kind: 'frost'; freezes: string[]; thaws: string[] }
   /** A sea route opens for good. */
   | { kind: 'route'; routeId: string }
+  /** A power declares what it wants to win by, or is about to win. */
+  | { kind: 'realm'; faction: FactionId; zoneIds: string[]; mood: 'ambition' | 'countdown' }
   | { kind: 'wide'; picture: WidePicture; rising: boolean }
   | { kind: 'flashpoint'; zoneId: string; faction: FactionId | null; status: EventData['flashpoint']['status'] }
   /** Forces on their way to a fight, up to the first shots. It knows nothing of the result. */
@@ -330,6 +333,10 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
     return frostFx(scene, zones(e.freezes), zones(e.thaws));
   }
   if (e.kind === 'route') return routeFx(scene, e.routeId);
+  if (e.kind === 'realm') {
+    const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
+    return zones.length > 0 ? realmFx(e.faction, zones, e.mood) : null;
+  }
   if (e.kind === 'income') {
     const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
     return zones.length > 0 ? incomeFx(zones, e.text, e.faction) : null;

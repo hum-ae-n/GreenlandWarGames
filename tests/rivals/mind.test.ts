@@ -5,7 +5,7 @@ import { drainEvents, emit } from '../../src/game/events';
 import type { GameEvt } from '../../src/game/events';
 import { performOperation } from '../../src/game/operations';
 import {
-  HIDDEN_AGENDAS, chooseIntents, ensureMinds, grievance, rememberTurn, rivalView, worstSlight,
+  HIDDEN_AGENDAS, announceReaction, chooseIntents, ensureMinds, grievance, rememberTurn, rivalView, worstSlight,
 } from '../../src/game/rivalMind';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
@@ -191,6 +191,52 @@ describe('reactions (ISS-107)', () => {
     expect(words).toHaveLength(2);
     expect(new Set(words.map(e => e.actor)).size).toBe(2);
     expect(words.map(e => e.actor)).toContain('russia');
+  });
+});
+
+describe('how it sounds (ISS-278)', () => {
+  const memory = (weight: number, kind: 'slight' | 'favour') => ({
+    id: 'm', turn: 3, about: 'usa' as FactionId, kind, weight, text: 'You campaigned against it in Laptev Sea', effect: 'Slightly quicker to move against you.',
+  });
+
+  it('every power has three voices or more, and each names the deed and the place', () => {
+    const { game } = createSession('usa', 3);
+    const everything = new Set<string>();
+    for (const by of MAJOR_POWERS) {
+      const voices = new Set<string>();
+      for (const [mood, kind] of [['angry', 'slight'], ['pleased', 'favour']] as const) for (const weight of [1, 2, 3]) for (game.turn = 2; game.turn < 8; game.turn++) {
+        game.eventQueue = [];
+        announceReaction(game, { by, mood, memory: memory(weight, kind) });
+        const { title } = game.eventQueue![0];
+        expect(title).toMatch(/: you campaigned against it in Laptev Sea$/);
+        expect(title.startsWith(game.factions[by].shortName) || title.startsWith(`The ${game.factions[by].shortName}`)).toBe(true);
+        if (weight === 1 && mood === 'angry') voices.add(title);
+        everything.add(title);
+      }
+      expect(voices.size, by).toBeGreaterThanOrEqual(3);
+    }
+    expect(everything.size).toBe(MAJOR_POWERS.length * 12);
+  });
+
+  it('a memory says first what it does and then how it feels, in the voice of whoever remembers', () => {
+    const game = newGame('usa');
+    ensureMinds(game);
+    game.eventQueue = [];
+    for (const target of ['russia', 'china', 'eu'] as FactionId[])
+      emit(game, { kind: 'policy', actor: 'usa', target, title: 'x', text: '', data: { actionId: 'show_of_force', accepted: true } });
+    rememberTurn(game);
+    const effects = (['russia', 'china', 'eu'] as FactionId[]).map(f => rivalView(game, f).memory[0].effect);
+    effects.forEach(e => expect(e).toMatch(/^Slightly quicker to move against you\. [A-Z].+\.$/));
+    expect(new Set(effects).size).toBe(3);
+  });
+
+  it('notice on a treaty is remembered', () => {
+    const game = newGame('usa');
+    ensureMinds(game);
+    game.eventQueue = [];
+    emit(game, { kind: 'policy', actor: 'usa', target: 'eu', title: 'x', text: '', data: { actionId: 'give_notice', accepted: true } });
+    rememberTurn(game);
+    expect(rivalView(game, 'eu').memory[0]).toMatchObject({ kind: 'slight', text: 'You gave notice on a treaty with it' });
   });
 });
 

@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
 import type { FactionId } from '../types/game';
@@ -9,10 +9,10 @@ import { showZone } from './hud';
 import { talkTo } from './leaderLines';
 import { MatchRulesPanel } from './MatchRules';
 import { EndTurnPrompt, LeavePrompt } from './prompts';
-import { isDecision, isPage, pendingDecisions } from './moments';
-import type { Moment } from './moments';
+import { isCard, isDecision, isPage, pendingDecisions } from './moments';
+import type { CardKind, Moment } from './moments';
 import {
-  ActCard, AchievementPopup, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  ActCard, AchievementPopup, AmbitionPanel, CountdownCard, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
   NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
   TurnBriefing, Tutorial, replayGuide,
 } from './slots';
@@ -103,6 +103,7 @@ const PANELS: Record<PanelId, PanelSpec> = {
     width: 700,
     render: inMatch(session => <ObjectivesPanel session={session} onClose={closePanel} />),
   },
+  ambition: { label: 'Your ambition', width: 860, render: inMatch(session => <AmbitionPanel session={session} dispatch={dispatch} onClose={closePanel} />) },
   save: {
     label: 'Saved games',
     width: 570,
@@ -129,8 +130,12 @@ const PANELS: Record<PanelId, PanelSpec> = {
   endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />), leavesAtOnce: true },
 };
 
-/** Everything that stands in a dialog. An act or a pact brings a screen of its own. */
-type Framed = Exclude<Moment, { kind: 'act' | 'pact' }>;
+/** Everything that stands in a dialog. A card brings a screen of its own. */
+type Framed = Exclude<Moment, { kind: CardKind }>;
+
+const CARDS: Record<CardKind, ComponentType<{ session: GameSession; onDone: () => void }>> = {
+  act: ActCard, pact: PactCard, countdown: CountdownCard,
+};
 
 const MOMENT_LABELS: Record<Framed['kind'], string> = {
   briefing: 'Turn briefing',
@@ -218,8 +223,8 @@ export const ModalHost: React.FC = () => {
   const loading = <p className="dlg__loading">Loading…</p>;
 
   if (moment && session) {
-    if (moment.kind === 'act' || moment.kind === 'pact') {
-      const Show = moment.kind === 'act' ? ActCard : PactCard;
+    if (isCard(moment)) {
+      const Show = CARDS[moment.kind];
       return <Suspense fallback={null}><Show key={moment.key} session={session} onDone={closeMoment} /></Suspense>;
     }
     // Once answered, a decision only shows its result and closes like anything else.
@@ -231,7 +236,7 @@ export const ModalHost: React.FC = () => {
         page={isPage(moment) ? moment.key : undefined}
         label={MOMENT_LABELS[moment.kind]}
         look={moment.kind === 'leader' ? 'scene' : 'moment'}
-        width={moment.kind === 'battle' || moment.kind === 'briefing' ? 860 : 640}
+        width={moment.kind === 'briefing' ? 1080 : moment.kind === 'battle' ? 860 : 640}
         dismissible={!open}
         onClose={closeMoment}
       >

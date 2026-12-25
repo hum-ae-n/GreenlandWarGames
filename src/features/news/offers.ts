@@ -38,9 +38,13 @@ const OFFERS: readonly (readonly [RegExp, string])[] = [
   [/^(?:The source wants to meet you|You have found the leak|There is a second page)$/, 'the leaked plan'],
   [/^Sixty whales and one hole$/, 'the trapped whales'],
   [/^The whales are news again$/, 'the trapped whales'],
+  [/^A shipyard needs a field$/, 'the field in Frederikshavn'],
+  [/^The field has a festival on it$/, 'the festival in Frederikshavn'],
+  [/^(?:She only wanted the restroom|Everybody wants block twenty-three)$/, 'the oil on block twenty-three'],
   [/^A chair in the pact against (.+)$/, 'the pact against $1'],
   [/^A way out of the pact$/, 'the pact of the rivals'],
   [/^(.+) offers you a treaty$/, 'the treaty from $1'],
+  [/^(.+) offers you a trade deal$/, 'the trade offer from $1'],
 ];
 
 /** Used for an offer this list does not know. */

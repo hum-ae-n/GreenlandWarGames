@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drainEvents } from '../../src/game/events';
 import {
-  GRAND_PROJECTS, checkFunding, fundProject, grandProjectCost, grandProjectViews, projectIncome, projectPoints, stepGrandProjects,
+  GRAND_PROJECTS, checkFunding, fundProject, grandProjectCost, grandProjectViews, projectInfo, projectIncome, projectPoints, stepGrandProjects,
 } from '../../src/game/grandProjects';
 import type { GrandProjectId, GrandProjectState } from '../../src/game/grandProjects';
 import { previewCommand, runCommand } from '../../src/game/commands';
@@ -48,8 +48,9 @@ describe('paying stages', () => {
       return grandProjectCost(s.game, 'usa', 'polar_cable').eo!;
     };
     const { perZone, zonesCounted } = RULES.grandProjects;
-    expect(price(0)).toBe(80);
-    expect(price(3)).toBe(80 + 3 * perZone);
+    const plain = projectInfo('polar_cable')!.stageCost.eo!;
+    expect(price(0)).toBe(plain);
+    expect(price(3)).toBe(plain + 3 * perZone);
     expect(price(zonesCounted + 4)).toBe(price(zonesCounted));
   });
 

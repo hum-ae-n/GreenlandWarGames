@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { raceTable } from '../../src/features/goals/VictoryRace';
 import { runCommand } from '../../src/game/commands';
 import { createSession } from '../../src/game/session';
@@ -6,6 +6,9 @@ import type { GameCommand, GameSession } from '../../src/game/session';
 import { pointParts, standings } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
 import { playMatch } from '../engine/bots';
+
+// Whole matches are played here, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
 
 const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
 

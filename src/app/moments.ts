@@ -3,6 +3,7 @@ import type {
 } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
 import { hasCard } from '../game/acts';
+import { finishLines } from '../game/finishLine';
 import { crisisPending } from '../game/commands/crisis';
 import type { BattleReport, GameEvt } from '../game/events';
 import type { GameSession } from '../game/session';
@@ -54,9 +55,11 @@ export interface Slip {
 
 /** What a moment shows. Everything it needs is captured here when it is queued. */
 export type MomentBody =
-  /** A new act, or a pact against whoever leads. Fills the screen before the briefing of that turn. */
+  /** A new act, or a pact against whoever leads. Each fills the screen before the briefing of that turn. */
   | { kind: 'act' }
   | { kind: 'pact' }
+  /** A rival's clock has started: the first time in a match that somebody else is about to win early. */
+  | { kind: 'countdown' }
   | {
     kind: 'briefing';
     events: GameEvt[];
@@ -90,7 +93,7 @@ declare module '../types/game' {
 
 /** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  result: -4, act: -3, pact: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
+  result: -5, act: -4, pact: -3, countdown: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
 };
 
 /** Pages of one turn: they share a frame, which stays open from the first to the last. */
@@ -109,17 +112,33 @@ export const enqueue = (queue: Moment[], added: Moment[]): Moment[] =>
         .sort((a, b) => ORDER[a.moment.kind] - ORDER[b.moment.kind] || a.index - b.index)
         .map(entry => entry.moment);
 
-/** The act or the pact that the last finished turn has brought, unless the player has seen its card. The rules never bring both at once. */
+/** The kinds that fill the screen with a card of their own. They announce, and ask for nothing. */
+export type CardKind = 'act' | 'pact' | 'countdown';
+export const isCard = (moment: Moment): moment is Extract<Moment, { kind: CardKind }> =>
+  moment.kind === 'act' || moment.kind === 'pact' || moment.kind === 'countdown';
+
+const CARD_KINDS: Record<string, CardKind> = { pact_formed: 'pact', final_countdown: 'countdown' };
+
+/** Old news: the pact is over again, or the clock has been stopped, by the time the match is resumed. */
+const isStale = (kind: CardKind, session: GameSession): boolean =>
+  (kind === 'pact' && !session.game.pact)
+  || (kind === 'countdown' && !finishLines(session).some(line => line.running && !line.mine));
+
+/**
+ * The card that the last finished turn has brought, unless the player has seen it. One a turn: when a new act and a countdown
+ * fall together, the act explains new rules, and the countdown still has the banner beside the map and the first line of the briefing.
+ */
 export const cardOf = (session: GameSession): Moment | null => {
   const { game } = session;
   if (game.outcome) return null;
-  const news = lastTurnEvents(session).find((evt): evt is GameEvt<'world'> => evt.kind === 'world' && hasCard(evt.data.eventId));
+  const kindOf = (evt: GameEvt<'world'>): CardKind => CARD_KINDS[evt.data.eventId] ?? 'act';
+  const [news] = lastTurnEvents(session)
+    .filter((evt): evt is GameEvt<'world'> => evt.kind === 'world' && hasCard(evt.data.eventId))
+    .sort((a, b) => ORDER[kindOf(a)] - ORDER[kindOf(b)]);
   if (!news) return null;
-  const isPact = news.data.eventId === 'pact_formed';
+  const kind = kindOf(news);
   const key = `card:${news.data.eventId}:${news.turn}`;
-  // A pact that is over again by the time the match is resumed has nothing left to say.
-  if (game.cardsSeen?.includes(key) || (isPact && !game.pact)) return null;
-  return { key, kind: isPact ? 'pact' : 'act' };
+  return game.cardsSeen?.includes(key) || isStale(kind, session) ? null : { key, kind };
 };
 
 /** The dialog that follows a finished turn. Null before the first End Turn and after the match. */

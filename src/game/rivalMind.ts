@@ -4,7 +4,7 @@ import type { FactionId, GameState, MapZone } from '../types/game';
 import { ZONES } from '../data/zones';
 import { neighborsOf } from './adjacency';
 import { AI_PROFILES, planNextMove } from './ai';
-import { READINESS_ORDER } from './drama';
+import { READINESS_ORDER, callerOf } from './drama';
 import { emit } from './events';
 import type { GameEvt } from './events';
 import { eventsThisTurn } from './history';
@@ -290,15 +290,45 @@ const MEMORY_LIMIT = 5;
 const FADES_AFTER = 4;
 const HOMELAND_FADES_AFTER = 7;
 
-const effectOf = (state: GameState, m: Omit<Memory, 'effect'>): string => {
+/** How each power carries a grudge, or a debt. Said after the fact, which is the same for all of them. */
+const TEMPERS: Partial<Record<FactionId, Record<'thanks' | 'sulk' | 'rage', readonly string[]>>> = {
+  usa: {
+    thanks: ['There is talk of a hat with a name on it.', 'It has told everybody that this was its own idea.'],
+    sulk: ['The matter has been raised at a rally, by name.', 'It says that it has forgotten all about it, daily.'],
+    rage: ['A tariff has been found that fits.', 'The big marker is out, and so is the map.'],
+  },
+  russia: {
+    thanks: ['The good tea has been put on. Nobody has said for whom.', 'A file has been moved to a warmer shelf.'],
+    sulk: ['It has been filed under history, which is a busy department.', 'A long table has been ordered, and a short chair.'],
+    rage: ['The file has its own room now.', 'Somebody has asked for the old map, the large one.'],
+  },
+  china: {
+    thanks: ['The next five-year plan has a kind footnote.', 'A panda has been mentioned, but not promised.'],
+    sulk: ['A committee has been told not to forget. It has never been told anything else.', 'It is not angry. It has merely started counting.'],
+    rage: ['The timetable has a new line in it, in red.', 'The feelings of a whole ministry have been hurt, in alphabetical order.'],
+  },
+  eu: {
+    thanks: ['A working lunch has been upgraded to a lunch.', 'It is in the minutes, in the good font.'],
+    sulk: ['The complaint is being translated, one language at a time.', 'A working group will be disappointed until further notice.'],
+    rage: ['All twenty-seven agreed on something, and it was this.', 'The letter is strongly worded, and the stamp is already on it.'],
+  },
+};
+
+/** Always the same line for the same thing. */
+const lineFor = (key: string, lines: readonly string[]): string =>
+  lines[[...key].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % lines.length];
+
+/** What it does from now on, and then how it sounds from the outside. */
+const effectOf = (state: GameState, me: FactionId, m: Omit<Memory, 'effect'>): string => {
   const them = m.about === state.playerFaction ? 'you' : named(state, m.about);
   const lost = m.lostZone && state.zones[m.lostZone]?.name;
-  if (m.kind === 'favour') {
-    return m.weight >= 2 ? `Offers ${them} treaties sooner and is slower to attack ${them}.` : `A little slower to move against ${them}.`;
-  }
-  if (m.weight >= 3) return `Goes after ${them} first${lost ? `, wants ${lost} back` : ''} and offers ${them} no treaty.`;
-  if (m.weight >= 2) return `Offers ${them} no treaty and is quicker to attack ${them}${lost ? ` to win back ${lost}` : ''}.`;
-  return lost ? `Wants ${lost} back.` : `A little quicker to move against ${them}.`;
+  const temper = TEMPERS[me];
+  const say = (fact: string, mood: 'thanks' | 'sulk' | 'rage'): string => (temper ? `${fact} ${lineFor(m.text, temper[mood])}` : fact);
+  if (m.kind === 'favour') return say(m.weight >= 2
+    ? `Offers ${them} treaties sooner and is slower to attack ${them}.` : `Slightly slower to move against ${them}.`, 'thanks');
+  if (m.weight >= 3) return say(`Goes after ${them} first${lost ? `, wants ${lost} back` : ''} and offers ${them} no treaty.`, 'rage');
+  if (m.weight >= 2) return say(`Offers ${them} no treaty and is quicker to attack ${them}${lost ? ` to win back ${lost}` : ''}.`, 'rage');
+  return say(lost ? `Wants ${lost} back.` : `Slightly quicker to move against ${them}.`, 'sulk');
 };
 
 type Deed = Pick<Memory, 'about' | 'kind' | 'text' | 'weight' | 'lostZone'>;
@@ -388,6 +418,7 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
       if (evt.data.actionId === 'show_of_force') return deed('slight', 1, 'made a show of force against it');
       if (evt.data.actionId === 'diplomatic_protest') return deed('slight', 1, 'accused it before the world');
       if (evt.data.actionId === 'military_exercise') return deed('slight', 1, 'held an exercise aimed at it');
+      if (evt.data.actionId === 'give_notice') return deed('slight', 1, 'gave notice on a treaty with it');
       // Nobody can hold a grudge over a campaign that was never traced.
       return evt.data.actionId === 'influence_campaign' && !evt.data.accepted
         ? deed('slight', 2, 'ran a secret campaign against it') : null;
@@ -401,9 +432,9 @@ const judge = (state: GameState, me: FactionId, evt: GameEvt): Deed | null => {
       return target === me && READINESS_ORDER.indexOf(evt.data.to) > READINESS_ORDER.indexOf(evt.data.from)
         ? deed('slight', 3, 'raised a nuclear alert against it') : null;
     case 'crisis_resolved': {
-      // The ally in this crisis is fixed by the crisis itself and is not named in the event.
+      // The friend that called is in the name of the crisis. In matches from before that it was always the same one.
       if (evt.data.crisisId.startsWith('crisis_ally')) {
-        const ally = { russia: 'china', china: 'russia' }[about as string];
+        const ally = callerOf(evt.data.crisisId) ?? { russia: 'china', china: 'russia' }[about as string];
         if (ally !== me) return null;
         if (evt.data.choiceId === 'full_support') return deed('favour', 2, 'came to its aid in a crisis');
         return evt.data.choiceId === 'limited_support' ? null : deed('slight', 2, 'left it alone in a crisis');
@@ -443,7 +474,7 @@ const remember = (state: GameState, me: FactionId, events: GameEvt[]): Memory[] 
     if (!deed) continue;
     const secret = deed.about !== state.playerFaction && !isOpen(evt) && !evt.seen;
     const base = { ...deed, id: noteId(evt), turn: evt.turn, ...(secret ? { secret: true as const } : {}) };
-    const memory: Memory = { ...base, effect: effectOf(state, base) };
+    const memory: Memory = { ...base, effect: effectOf(state, me, base) };
     // The same deed done again is one memory, as fresh as the last time.
     mind.memory = [memory, ...mind.memory.filter(m => m.about !== memory.about || m.text !== memory.text)];
     fresh.push(memory);
@@ -466,7 +497,7 @@ const fade = (state: GameState, me: FactionId): void => {
     const step = m.lostZone && isHome(m.lostZone, me) ? HOMELAND_FADES_AFTER : FADES_AFTER;
     if (age === 0 || age % step !== 0) return [m];
     const older = { ...m, weight: m.weight - 1 };
-    return older.weight > 0 ? [{ ...older, effect: effectOf(state, older) }] : [];
+    return older.weight > 0 ? [{ ...older, effect: effectOf(state, me, older) }] : [];
   });
 };
 
@@ -538,15 +569,54 @@ export const takeNotice = (state: GameState): (Reaction & { memory: Memory })[] 
     .slice(0, REACTIONS_PER_TURN);
 };
 
+/** The first words of a reaction, by how deep it goes. {deed} follows, with the place. */
+type Depth = 'noted' | 'grateful' | 'objects' | 'hurt' | 'furious';
+const REACTIONS: Partial<Record<FactionId, Record<Depth, readonly string[]>>> = {
+  usa: {
+    noted: ['The USA gives you a thumbs up, the big one', 'The USA calls you classy, twice', 'The USA may name a parking space after you'],
+    grateful: ['The USA loves you today', 'The USA says that you are the best, after itself'],
+    objects: ['The USA calls it very unfair', 'The USA puts you on a list', 'The USA saw it on television and is typing'],
+    hurt: ['The USA says that this is a disaster for you', 'The USA has cancelled a golf game over this'],
+    furious: ['The USA is typing in capitals', 'The USA has thrown a perfectly good map'],
+  },
+  russia: {
+    noted: ['Russia nods, slowly', 'Russia opens a second file on you, a thin one', 'Russia says nothing, warmly'],
+    grateful: ['Russia pours you a tea and drinks from it first', 'Russia will remember this kindly, and has the paperwork'],
+    objects: ['Russia raises one eyebrow', 'Russia is not surprised, and says so for an hour', 'Russia moves your chair to the far end'],
+    hurt: ['Russia speaks more quietly than before', 'Russia has underlined your name'],
+    furious: ['Russia has stopped blinking', 'Russia is reading out history from the beginning'],
+  },
+  china: {
+    noted: ['China finds this constructive', 'China sends a fruit basket with an agenda', 'China moves you up one line in the report'],
+    grateful: ['China is deeply moved, by eleven officials', 'China applauds for nineteen seconds'],
+    objects: ['China takes note, in ink', 'China finds this regrettable, on a scale it has not published', 'China reminds you of the map'],
+    hurt: ['China will review the tea arrangements', 'China has lowered your chair'],
+    furious: ['China has run out of polite words', 'China cancels your panda'],
+  },
+  eu: {
+    noted: ['The EU welcomes this in twenty-four languages', 'The EU enters you in the minutes, favourably', 'The EU offers you a biscuit'],
+    grateful: ['The EU is moved, and has voted to be', 'The EU names a corridor after you'],
+    objects: ['The EU is concerned', 'The EU sends you a form', 'The EU objects, reserves its rights and asks about lunch'],
+    hurt: ['The EU is deeply concerned', 'The EU has set up a working group about you'],
+    furious: ['The EU has left out the "Dear"', 'The EU is united, and you did that'],
+  },
+};
+const PLAIN_REACTIONS: Record<Depth, string> = {
+  noted: '{who} takes note', grateful: '{who} is grateful', objects: '{who} objects', hurt: '{who} will not forget this', furious: '{who} is furious',
+};
+
 export const announceReaction = (state: GameState, { by, mood, memory }: Reaction & { memory: Memory }): void => {
   const name = state.factions[by].shortName;
   const cause = memory.text;
   const deed = cause.charAt(0).toLowerCase() + cause.slice(1);
+  const depth: Depth = mood === 'angry'
+    ? memory.weight >= 3 ? 'furious' : memory.weight === 2 ? 'hurt' : 'objects'
+    : memory.weight >= 2 ? 'grateful' : 'noted';
+  const words = REACTIONS[by]?.[depth] ?? [PLAIN_REACTIONS[depth].replace('{who}', name)];
   emit(state, {
     kind: 'reaction', actor: by, target: state.playerFaction, importance: 2,
-    title: mood === 'angry'
-      ? `${name} ${memory.weight >= 3 ? 'is furious' : memory.weight === 2 ? 'will not forget this' : 'objects'}: ${deed}`
-      : `${name} ${memory.weight >= 2 ? 'is grateful' : 'takes note'}: ${deed}`,
+    // Turn by turn the next one, so that two quarrels in a row do not sound alike.
+    title: `${words[state.turn % words.length]}: ${deed}`,
     text: memory.effect,
     data: { by, mood, cause },
   });
@@ -565,11 +635,12 @@ const REGIONS: [name: string, zones: string[]][] = [
 
 export const regionOf = (zoneId: string): string => REGIONS.find(([, zones]) => zones.includes(zoneId))?.[0] ?? 'in the Arctic';
 
+/** Each begins with "is" or "has", because announceChange puts it into the past, and each reads on into a region. */
 const ROUGH: Record<IntentKind, string> = {
-  expand: 'is looking for new territory', strike: 'is preparing to use force', build: 'is building up its forces',
-  fortify: 'is strengthening its defences', court: 'is preparing a diplomatic approach', pressure: 'is about to lean on somebody',
-  invest: 'is putting money to work', project: 'is raising money for a grand project', contest: 'has its eye on a prize', campaign: 'is courting the people of another power\'s zone',
-  consolidate: 'is putting its own house in order',
+  expand: 'is measuring the curtains for new territory', strike: 'is preparing to use force', build: 'is building up its forces',
+  fortify: 'is digging in', court: 'is ironing a shirt for talks', pressure: 'is about to lean on somebody',
+  invest: 'is about to pay for something with a view', project: 'is passing the hat round for a grand project', contest: 'has its eye on a prize',
+  campaign: 'is handing out soup to another power\'s voters', consolidate: 'is tidying its own house',
 };
 
 const roughText = (state: GameState, by: FactionId, intent: Intent): string =>

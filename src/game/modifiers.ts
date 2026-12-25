@@ -56,6 +56,10 @@ export const MODIFIER_NUMBERS = {
   sun: { summer: 4, winter: 2 },
   mobilisation: { readiness: 90, discount: 30 },
   watchful: { times: 2 },
+  /** Tension is counted as the player reads it, 0 to 100. The rules store three times that. */
+  disputed: { times: 2, chance: 10, tension: 5 },
+  waiver: { turns: 3 },
+  season: { times: 2 },
 } as const;
 
 export const LADDER_NUMBERS = {
@@ -69,7 +73,7 @@ export const LADDER_NUMBERS = {
 
 /** What the rules say without a modifier. Only for the sentences; tests/modifiers compares them with RULES. */
 export const USUAL = {
-  ice: 75, melt: 1, moveAp: 1, crisisChance: 30, waves: [3, 7, 12], contestPoints: 25, actionPoints: 3,
+  ice: 75, melt: 1, moveAp: 1, crisisChance: 30, waves: [3, 7, 12], contestPoints: 25, actionPoints: 3, treatyPoints: 10,
 } as const;
 
 const M = MODIFIER_NUMBERS;
@@ -146,6 +150,18 @@ export const MODIFIERS: readonly ModifierInfo[] = [
   {
     id: 'watchful_public', name: 'Watchful public', feel: 'different',
     text: `Every military operation costs ${M.watchful.times} times its usual legitimacy.`,
+  },
+  {
+    id: 'signed_disputed', name: 'Signed and disputed', feel: 'different',
+    text: `Treaties signed during the match are worth ${M.disputed.times * USUAL.treatyPoints} points each instead of ${USUAL.treatyPoints}, but each turn every pair that has one runs a ${M.disputed.chance}% risk of reading it differently, for ${M.disputed.tension} more tension.`,
+  },
+  {
+    id: 'waiver_season', name: 'Waiver season', feel: 'different', clashes: ['free_trade'],
+    text: `Sanctions cost whoever imposes them no legitimacy, and every one of them runs out after ${M.waiver.turns} turns.`,
+  },
+  {
+    id: 'forty_days', name: 'Forty days', feel: 'different',
+    text: `Shipping income and tolls count ${M.season.times} times in summer and nothing at all in winter.`,
   },
 ];
 
@@ -354,3 +370,24 @@ const DIPLOMACY: readonly string[] = ['propose_treaty', 'arctic_council_motion',
 /** Legitimacy the player loses this turn for not talking to anyone. `orders` are the ids of this turn's orders. */
 export const silencePrice = (state: GameState, orders: readonly string[]): number =>
   hasLadderRule(state, 7) && !orders.some(id => DIPLOMACY.includes(id)) ? L.silence.legitimacy : 0;
+
+/** Victory points for one treaty signed during the match. */
+export const treatyWorth = (state: GameState, usual: number): number =>
+  hasModifier(state, 'signed_disputed') ? usual * M.disputed.times : usual;
+
+/** Chance a turn that two powers with a treaty between them read it differently, in percent. 0 without the modifier. */
+export const disputeOdds = (state: GameState): number => (hasModifier(state, 'signed_disputed') ? M.disputed.chance : 0);
+
+/** Legitimacy that a sanction costs whoever imposes it, on the day and in every turn it runs. */
+export const sanctionShame = (state: GameState, usual: number): number => (hasModifier(state, 'waiver_season') ? 0 : usual);
+
+/** The last turn a sanction imposed now is in force. `usual` is the date it would have anyway, undefined for none. */
+export const sanctionEnds = (state: GameState, usual?: number): number | undefined => {
+  if (!hasModifier(state, 'waiver_season')) return usual;
+  const waived = state.turn + M.waiver.turns - 1;
+  return usual === undefined ? waived : Math.min(usual, waived);
+};
+
+/** What the season makes of shipping income and tolls: 1 without the modifier. */
+export const seasonOfShipping = (state: GameState): number =>
+  !hasModifier(state, 'forty_days') ? 1 : state.season === 'summer' ? M.season.times : 0;

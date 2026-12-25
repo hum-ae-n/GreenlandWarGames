@@ -126,4 +126,6 @@ export interface LivingMapProps {
   flashpoints?: FlashpointMark[];
   /** Campaigns for local support, from `supportMarks`. */
   supports?: SupportMark[];
+  /** A rival whose countdown to a win is running. Its realm glows slowly. */
+  frontRunner?: FactionId | null;
 }

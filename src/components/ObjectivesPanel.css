@@ -93,6 +93,30 @@
 
 .goals p.goals__chance { margin-top: 6px; color: var(--text); font-size: var(--text-s); }
 
+.goals__choose {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--touch);
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--you);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--you) 18%, var(--bg-panel));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-m);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.goals__choose:hover { background: color-mix(in srgb, var(--you) 28%, var(--bg-panel)); }
+.goals__choose strong { display: block; font-size: var(--text-l); }
+.goals__choose svg { color: var(--you); }
+
 .goals__percent {
   font-size: 18px;
   font-weight: 700;
