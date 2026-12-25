@@ -104,33 +104,34 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     ],
   },
 
-  starmer: {
-    id: 'starmer',
+  burnham: {
+    id: 'burnham',
     factionId: 'uk',
-    name: 'Keir Starmer',
+    name: 'Andy Burnham',
     title: 'Prime Minister of the United Kingdom',
     greetings: [
-      "Britain remains committed to Arctic security.",
-      "We support our NATO allies in the High North.",
-      "The UK seeks rules-based order in the Arctic.",
+      "Morning. I came by public transport, so I have been here since yesterday.",
+      "The north has been overlooked for years. I mean my north, but yours too.",
+      "Right. Who is in charge of buses up here?",
     ],
     threats: [
-      "Britain will stand with its allies against aggression.",
-      "This crosses a clear red line.",
-      "We will respond through NATO frameworks.",
+      "I am disappointed, and I have a whole kingdom to be disappointed with.",
+      "We will put this to our allies. They will put it to a subcommittee. Tremble.",
+      "That is out of order. So are most of our lifts, but this I mind.",
     ],
     negotiations: [
-      "Let's find a pragmatic solution.",
-      "Britain supports diplomatic resolution.",
-      "We're open to constructive dialogue.",
+      "Let us sort it out like grown-ups. I will bring sandwiches.",
+      "Give the region a say and a train. It works more often than you would think.",
+      "There is a deal here. It is under the timetable somewhere.",
     ],
   },
+
 
   macron: {
     id: 'macron',
     factionId: 'france',
     name: 'Emmanuel Macron',
-    title: 'President of France',
+    title: 'President of France until May 2027',
     greetings: [
       "France has historic Arctic interests we intend to protect.",
       "European strategic autonomy extends to the High North.",
@@ -148,27 +149,28 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
     ],
   },
 
-  scholz: {
-    id: 'scholz',
+  merz: {
+    id: 'merz',
     factionId: 'germany',
-    name: 'Olaf Scholz',
+    name: 'Friedrich Merz',
     title: 'Chancellor of Germany',
     greetings: [
-      "Germany supports stability in the Arctic region.",
-      "We must balance energy security with environmental protection.",
-      "Careful deliberation is needed here.",
+      "Germany is back. We are only waiting for the permit.",
+      "I have a clear position on the Arctic. It is being coordinated.",
+      "We take this very seriously. There is a folder.",
     ],
     threats: [
-      "This is deeply concerning to Germany and its allies.",
-      "We will need to reconsider our economic relationships.",
-      "Germany stands with its NATO partners.",
+      "I shall speak plainly. The plain version will be ready on Friday.",
+      "Germany will not accept this, subject to the budget committee.",
+      "You leave us no choice, and we had just agreed on one.",
     ],
     negotiations: [
-      "Germany favors a negotiated solution.",
-      "We should explore all diplomatic options.",
-      "Patience and dialogue are the way forward.",
+      "We can agree at once, once my partners have agreed that we can agree.",
+      "I propose a compromise. I have three, one for each party.",
+      "Let us be pragmatic, in the correct order.",
     ],
   },
+
 
   carney: {
     id: 'carney',
@@ -257,6 +259,28 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
       "Let's find solutions that benefit all.",
     ],
   },
+  nielsen: {
+    id: 'nielsen',
+    factionId: 'denmark',
+    name: 'Jens-Frederik Nielsen',
+    title: 'Prime Minister of Greenland',
+    greetings: [
+      "Welcome to Greenland. Yes, it is taken. By us.",
+      "You are the fourth delegation this week. Take a number and a coffee.",
+      "Before you begin, who decides here? Good. Then we can talk.",
+    ],
+    threats: [
+      "No. I can say it in three languages, and it is short in all of them.",
+      "You have mistaken a large island for an empty one.",
+      "Please read the agreement again. This time do it before the press conference.",
+    ],
+    negotiations: [
+      "We are open for business. Open and for sale are two different words.",
+      "Tell me when, how large and what for. I will write it down. I have space.",
+      "We can agree on this. Then we can agree on what we agreed.",
+    ],
+  },
+
 
   store: {
     id: 'store',
@@ -349,24 +373,25 @@ export const LEADERS: Record<LeaderId, LeaderPersonality> = {
   indigenous_elder: {
     id: 'indigenous_elder',
     factionId: 'indigenous',
-    name: 'Arctic Council Elder',
-    title: 'Speaks for the peoples of the north',
+    name: 'Permanent Participant',
+    title: 'Has sat through every meeting since 1996',
     greetings: [
-      "This is our homeland. We have lived here for millennia.",
-      "The ice speaks to those who listen.",
-      "Our voices must be heard in decisions about our lands.",
+      "You are the eleventh minister to discover the north to my face. Sit down.",
+      "I have the minutes of every promise made here. Shall we start with yours?",
+      "We are on the agenda, I see. After lunch, again.",
     ],
     threats: [
-      "The world is watching how you treat indigenous peoples.",
-      "We have allies in every country who support our rights.",
-      "History will judge those who ignore us.",
+      "You did not consult us. I have the empty form here, with your logo on it.",
+      "I have outlasted nine of your governments, and I liked two of them.",
+      "Write that down. No, I insist. I want it in the minutes next to your name.",
     ],
     negotiations: [
-      "We seek partnership, not domination.",
-      "Traditional knowledge can guide sustainable development.",
-      "Our communities must benefit from Arctic resources.",
+      "We want an equal share, from the start, in writing. You have heard this since 1996.",
+      "I have a draft. I have always had a draft.",
+      "Good. Now say it again with a budget.",
     ],
   },
+
 
   lukashenko: {
     id: 'lukashenko',
@@ -397,18 +422,24 @@ export const getLeaderReaction = (leaderId: LeaderId, context: string): string =
   return cosmeticPick(context === 'threat' ? threats : context === 'negotiation' ? negotiations : greetings);
 };
 
-// Get the leader for a faction
-export const getLeaderForFaction = (factionId: FactionId): LeaderId | null => {
-  const mapping: Partial<Record<FactionId, LeaderId>> = {
-    usa: 'trump',
-    russia: 'putin',
-    china: 'xi',
-    eu: 'eu_president',
-    canada: 'carney',
-    denmark: 'frederiksen',
-    norway: 'store',
-    nato: 'nato_chief',
-    indigenous: 'indigenous_elder',
-  };
-  return mapping[factionId] || null;
+/**
+ * What a line is about. The power on the map called Greenland has two voices: its own prime minister speaks about its
+ * zones, its votes and the crisis over Greenland ("home"), the Danish one about treaties, sanctions and fleets ("state").
+ */
+export type VoiceTopic = 'home' | 'state';
+
+const VOICES: Partial<Record<FactionId, LeaderId>> = {
+  usa: 'trump',
+  russia: 'putin',
+  china: 'xi',
+  eu: 'eu_president',
+  canada: 'carney',
+  denmark: 'nielsen',
+  norway: 'store',
+  nato: 'nato_chief',
+  indigenous: 'indigenous_elder',
 };
+
+/** Who speaks for a power. The topic only matters for Greenland, and without one it speaks for itself. */
+export const getLeaderForFaction = (factionId: FactionId, topic: VoiceTopic = 'home'): LeaderId | null =>
+  factionId === 'denmark' && topic === 'state' ? 'frederiksen' : VOICES[factionId] ?? null;

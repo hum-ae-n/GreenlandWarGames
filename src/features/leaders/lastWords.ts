@@ -147,7 +147,8 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
 
 /** When the ice is gone there is no rival to speak. {t} is the turn, {x} what is missing. */
 export const LAST_OF_THE_ICE: readonly string[] = [
-  'We had forty words for {x}. You have left us the one for water.',
-  'My grandchildren asked me what {x} was. I showed them a glass. It is not the same.',
+  'We put {x} on the agenda in 1996. It was always moved to any other business.',
+  'I have thirty years of minutes about {x}. On turn {t} they outlasted it.',
   'You all drew lines on {x}. By turn {t} there was nothing left to draw on.',
+  'The meeting about {x} is cancelled. The item has withdrawn itself.',
 ];

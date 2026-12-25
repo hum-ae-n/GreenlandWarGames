@@ -27,9 +27,9 @@ const SPEAKERS: Record<LeaderId, Speaker> = {
   putin: { pitch: 110, wave: 'triangle', length: 88, pace: 148, tune: [0, 0, -1, 0, null, -2, 0] },
   xi: { pitch: 147, wave: 'sine', length: 96, pace: 136, tune: [0, 4, 2, 0, null, 5, 2] },
   kim: { pitch: 262, wave: 'square', length: 48, pace: 88, tune: [0, 5, 7, 5, 9, null, 7], slide: 3 },
-  starmer: { pitch: 165, wave: 'triangle', length: 66, pace: 112, tune: [0, 1, 0, -1, 0, null] },
+  burnham: { pitch: 169, wave: 'triangle', length: 64, pace: 106, tune: [0, 2, -1, 0, 3, null, 0, -3] },
   macron: { pitch: 185, wave: 'triangle', length: 70, pace: 100, tune: [0, 2, 4, 7, null, 5, 4, 9], slide: 2 },
-  scholz: { pitch: 131, wave: 'sine', length: 74, pace: 140, tune: [0, 0, 0, null, -1, 0] },
+  merz: { pitch: 121, wave: 'triangle', length: 76, pace: 134, tune: [0, 0, 2, 0, null, -3, -3], slide: -1 },
   carney: { pitch: 156, wave: 'triangle', length: 60, pace: 108, tune: [0, 2, 3, 2, null, 0, -2] },
   nato_chief: { pitch: 208, wave: 'square', length: 50, pace: 92, tune: [0, 4, 0, 7, 4, null, 2] },
   eu_president: { pitch: 294, wave: 'triangle', length: 58, pace: 104, tune: [0, 2, 4, 5, 4, null, 2] },
@@ -39,6 +39,7 @@ const SPEAKERS: Record<LeaderId, Speaker> = {
   modi: { pitch: 124, wave: 'sine', length: 92, pace: 128, tune: [0, 2, 5, 4, null, 2, 0], slide: 1 },
   erdogan: { pitch: 147, wave: 'sawtooth', length: 64, pace: 110, tune: [0, 1, 4, 5, null, 4, 1], slide: -1 },
   indigenous_elder: { pitch: 117, wave: 'sine', length: 110, pace: 158, tune: [0, 3, 0, -2, null, 5, 3] },
+  nielsen: { pitch: 178, wave: 'sine', length: 68, pace: 118, tune: [0, 0, 3, null, 2, 0, -2] },
   lukashenko: { pitch: 104, wave: 'sawtooth', length: 70, pace: 102, tune: [0, 0, 3, 0, 5, null, -2] },
 };
 

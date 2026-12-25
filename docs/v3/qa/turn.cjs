@@ -1,6 +1,6 @@
 // The End Turn sequence: film, briefing, front page, offers, warnings and resuming.
 // Run: node docs/v3/qa/turn.cjs [width] [height] [folder for screenshots]
-const { open, start, turnOf, clearDialogs, pressEndTurn, saved, resume } = require('./helpers.cjs');
+const { TURN_MS, open, start, turnOf, clearDialogs, isOver, passCard, pressEndTurn, saved, resume, selectZone, slipText } = require('./helpers.cjs');
 
 const [width = 1440, height = 900] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
@@ -136,7 +136,7 @@ const compact = width < 768 || height < 500;
   });
 
   await run('triple click', { instant: false }, async ({ page }, check) => {
-    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'normal', confirmEndTurn: false, intro: 'off' })));
+    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ speed: 'normal', confirmEndTurn: false, briefing: 'full', intro: 'off' })));
     await resume(page);
     await clearDialogs(page, []);
     await page.locator('.endturn__btn').evaluate(b => { b.click(); b.click(); b.click(); });
@@ -165,7 +165,7 @@ const compact = width < 768 || height < 500;
   });
 
   await run('reduced motion', { instant: false, init: page => page.emulateMedia({ reducedMotion: 'reduce' }) }, async ({ page }, check) => {
-    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ reducedMotion: true, confirmEndTurn: false })));
+    await page.evaluate(() => localStorage.setItem('arctic_dominion_settings', JSON.stringify({ reducedMotion: true, confirmEndTurn: false, briefing: 'full' })));
     await resume(page);
     await clearDialogs(page, []);
     await pressEndTurn(page);
@@ -178,6 +178,68 @@ const compact = width < 768 || height < 500;
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
     check('one press is enough', (await briefing(page).count()) === 0);
+  });
+
+  await run('quiet turns and questions', { briefing: 'auto' }, async ({ page, problems }, check) => {
+    let slips = 0;
+    let questions = 0;
+    let longest = 0;
+    for (let i = 0; i < 14 && !(await isOver(page)); i++) {
+      await pressEndTurn(page);
+      await page.waitForTimeout(500);
+      let screens = 0;
+      for (let step = 0; step < 8 && !(await isOver(page)); step++) {
+        if (await passCard(page)) { await page.waitForTimeout(500); continue; }
+        const dialog = page.locator('.dlg__body');
+        if (!(await dialog.count())) break;
+        screens++;
+        const label = await dialog.getAttribute('aria-label');
+        const frame = await dialog.elementHandle();
+        await page.waitForTimeout(TURN_MS);
+        if (label === 'Crisis') {
+          questions++;
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(100);
+          check('Enter alone answers no crisis', (await dialog.getAttribute('aria-label')) === 'Crisis');
+          await page.keyboard.press('1');
+        } else if (label === 'Nuclear decision') await page.keyboard.press('1');
+        else await page.locator('.briefing.is-done, .crisis-answer').first().waitFor();
+        const leads = label === 'Turn briefing' && /^Answer: /.test(await page.locator('.briefing__continue').innerText());
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(400);
+        if (leads) check('the frame stays open from the briefing to the question', await frame.evaluate(e => e.isConnected));
+      }
+      longest = Math.max(longest, screens);
+      const text = await slipText(page);
+      if (!text) continue;
+      slips++;
+      if (slips > 1) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); check('Escape puts the slip away', !(await slipText(page))); continue; }
+      await page.waitForTimeout(500);
+      await shot(page, 'slip');
+      const bad = await measure(page, '.slip');
+      check('the slip fits and can be read', bad.length === 0, bad.join('; '));
+      const covered = async () => page.evaluate(() => {
+        const slip = document.querySelector('.slip').getBoundingClientRect();
+        return ['.stage__zone', '.stage__zone-tabs', '.gt', '.map-legend', '.living-map__zoom', '.endturn', '.tabbar', '.cmdbar', '.shell__dock', '.shell__left', '.topbar', '.stage__ticker']
+          .filter(name => [...document.querySelectorAll(name)].some(e => {
+            const box = e.getBoundingClientRect();
+            return box.width && slip.left < box.right - 1 && box.left < slip.right - 1 && slip.top < box.bottom - 1 && box.top < slip.bottom - 1;
+          }));
+      });
+      check('it covers no goal, bar, legend or button', (await covered()).length === 0, (await covered()).join(' '));
+      await selectZone(page, 'Alaska Coast');
+      await page.locator('.stage__zone').waitFor();
+      await page.waitForTimeout(400);
+      await shot(page, 'slip-and-zone');
+      check('nor the orders of a zone', (await covered()).length === 0, (await covered()).join(' '));
+      await page.locator('.slip__more').click();
+      await briefing(page).waitFor();
+      check('it opens the full briefing', true);
+      await page.waitForTimeout(TURN_MS);
+      await toContinue(page);
+    }
+    check('a quiet turn came, and no more than three screens followed any turn', slips > 0 && longest <= 3, `${slips} slips, ${questions} questions, ${longest} screens at most`);
+    await clearDialogs(page, problems);
   });
 
   await run('offers, warnings and the log', {}, async ({ page, problems }, check) => {
@@ -217,7 +279,7 @@ const compact = width < 768 || height < 500;
         if (!compact) check('the World column names the threat', (await page.locator('.alert.is-attack').count()) === 1);
       }
       await pressEndTurn(page);
-      await page.locator('.dlg, .ending').first().waitFor();
+      await page.locator('.dlg, .act-card, .act-pact, .ending').first().waitFor();
       await clearDialogs(page, problems);
     }
     check('an offer came', offered);

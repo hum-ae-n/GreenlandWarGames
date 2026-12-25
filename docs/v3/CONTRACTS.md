@@ -1608,3 +1608,29 @@ Ids of the new events: `tap_closed`, `ships_in_ice`, `lease_sale`, `sanctions_wa
 ### What a treaty name does
 
 A name in `BilateralRelation.treaties` is an alliance to the rules, not a decoration: both sides may put units in each other's zones, `threatsTo` leaves the partner out, an attack breaks the treaty and costs reputation, and at cooperation the partner helps to defend and lends its ice pilots. So the "Trade Truce" between the USA and China and the "Svalbard Treaty" between Russia and Norway, which GEO-05 proposes, must **not** go into `treaties`. They may be told in words. `STARTING_TREATIES` is also what old saves are measured against: a name that goes away has to stay known there, or an old match counts it as signed by the player.
+
+### As built (round 6)
+
+Everything above holds, with these changes and additions.
+
+**Dates.** `openingState(game)` gives the match its own start year. `MatchRecord.startYear` is filled from `startYearOf`; a record without it reads as `OLD_START_YEAR`.
+
+**Relations.** `OPENING_RELATIONS` in `state.ts` is the one table. `RETIRED_TREATIES` keeps names that older saves carry, so that they never count as signed in the match. EU and Canada start at cooperation 90, not 25 as the brief says.
+
+**World events.** `SCRIPTED_EVENTS` ties events to turns, and a scheduled one takes the place of the first draw. `WorldEvent.at(state)` names the zone it happens in. `EVENT_HEADLINES` has the ten news events and `route_nsr`, `route_nwp` and `route_pole`.
+
+**Ice.** Ask `isLockedFor` or `iceView().shut`, never `needed > have`: an armed icebreaker on the spot opens a zone too. `isLockedFor` takes an optional season, which goals and rivals use to look at the coming winter. The order checks return the sentence of `iceView` as their reason. `GameState.routesOpened` holds the turn of each route. `shippingFactor` and `routeIncome` are the money.
+
+**Numbers that depend on the power.** `endOf(faction)` in `rules.ts` is the only place to read a threshold of an early victory; `RULES.end` holds the usual ones and `own` the exceptions. Words come from `goalInfo(type, faction)`. `VICTORY_GOALS` names the exceptions in its text and is for readers who have not chosen a power.
+
+**Campaigns.** `campaignCost(state, actor)` and `answerCost(state, actor, zoneId)` are what will really be paid; pass the zone, because each further answer there is dearer. `paidFor` tells afterwards. `mayStart` and `gainOf(..., zoneId)` include the rush. `Campaign.answers` counts.
+
+**After a turn or an answer.** The store decides between a page and the slip. `AppState.slip` lies over the map until the first order, `pages` counts what the player has turned, and `MAX_PAGES` (3) is the limit: what would come after it is told by the slip. `isQuietTurn` and `loudReasons` in `features/briefing/quiet.ts` say which turns need a window. A question that is the only news opens at once, and the slip follows the answer. New moment kind `result`; `crisis` and `nuclear` may carry `told`, every moment may carry `more`. The setting `briefing` is `auto` or `full`.
+
+**Jokes.** `gagFor` reads `threads.ts`: `STANDING` runs in every match, `EARNED` starts from an event. A thread's `rests` names world events that tell the same joke.
+
+**Crises.** `matchRival`, `baseWithoutDate` and `cafeOnBoard` in `drama.ts`; the epilogue uses the last two. `SURPRISE_WORDS` are the only texts for battle surprises. `CRISIS_DEEDS` in `rivalMind.ts` says which answers a rival remembers.
+
+**Greenland's two voices.** `getLeaderForFaction('denmark', 'home' | 'state')`: Nielsen for its zones, votes and crisis, Frederiksen for treaties, sanctions and fleets elsewhere.
+
+**Browser scripts.** `open()` in `docs/v3/qa/helpers.cjs` sets the full briefing so that older scripts can count on it; `briefing: 'auto'` is what players get. A new page ignores clicks for 260 ms: wait `TURN_MS`. `round6-play.cjs` plays a whole match as a player gets it and counts the screens.

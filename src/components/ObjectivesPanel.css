@@ -61,6 +61,33 @@
   background: color-mix(in srgb, var(--you) 14%, var(--bg-panel));
 }
 
+/* The one goal that asks less of this power than of the others. */
+.goals__item.is-own > svg { color: var(--you); }
+
+.goals__own {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--you) 60%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--you) 16%, transparent);
+  color: var(--text);
+  font-size: var(--text-s);
+  font-weight: 600;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+
+.goals__own svg { color: var(--you); }
+
+.goals p.goals__why {
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--you) 55%, var(--line));
+  color: var(--text);
+}
+
 .goals__item.is-gone { opacity: .72; }
 .goals__item.is-gone .goals__bar span { background: var(--text-dim); }
 

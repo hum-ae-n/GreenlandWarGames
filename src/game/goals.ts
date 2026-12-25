@@ -12,18 +12,19 @@ import type { EndType, GameEvt } from './events';
 import { canContest, flashpointTurnsLeft, openFlashpoints } from './flashpoints';
 import type { Flashpoint } from './flashpoints';
 import { legitimacyForecast } from './forecast';
+import { isLockedFor } from './ice';
 import { GRAND_PROJECTS, checkFunding, grandProjectCost, grandProjectViews } from './grandProjects';
 import { UNIT_SPECS } from './military';
 import { banned, movePrice } from './modifiers';
 import { buildPrice, checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
 import { checkOpportunity, dropOvertaken, openOpportunities } from './opportunities';
 import { treatyOdds } from './reputation';
-import { RULES, apOf, canPay } from './rules';
+import { RULES, apOf, canPay, endOf } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview, GameSession } from './session';
 import { createSession } from './session';
 import { addResources, newTreaties } from './state';
-import { SUPPORT, answerCost, campaignOf, campaignOptions, campaignsAgainst, checkAnswer, checkCampaign, earliestVote } from './support';
+import { SUPPORT, campaignOf, campaignOptions, campaignsAgainst, checkAnswer, checkCampaign, earliestVote, paidFor } from './support';
 import { TECH_TREE, getAvailableTechs, turnsLeft, turnsToResearch } from './technology';
 import type { Technology } from './technology';
 import { claimableZones, threatsTo } from './threats';
@@ -338,7 +339,7 @@ const possible = (session: GameSession, goal: TrayGoal): boolean => {
     case 'deal': return checkDeal(game, session.economy, me(game), task.dealType, task.partner).ok;
     case 'port': return checkPolicy(game, me(game), 'shipping_investment').ok;
     case 'order': return apOf(game, me(game)) > 0;
-    case 'expand': return claimableZones(game, me(game)).length >= need - have && canSave(game, 'influencePoints', (need - have) * RULES.zoneActionCosts.claim.ip, turns);
+    case 'expand': return claimableAllYear(game).length >= need - have && canSave(game, 'influencePoints', (need - have) * RULES.zoneActionCosts.claim.ip, turns);
     case 'treaties': return treatyPartners(game).length * turns >= need - have;
     case 'harvest': return ownZones(game).length > 0;
     case 'reports': return !banned(game, me(game), 'intel');
@@ -347,7 +348,7 @@ const possible = (session: GameSession, goal: TrayGoal): boolean => {
     case 'vote': {
       const option = campaignOptions(game, me(game)).find(o => o.zoneId === task.zoneId);
       return !!option && option.against === task.against && option.voteTurn <= due
-        && (option.orders === 0 || canSave(game, 'influencePoints', option.orders * (SUPPORT.cost.ip ?? 0), turns));
+        && (option.orders === 0 || canCampaign(game, option.orders, turns));
     }
     case 'learn':
       return tech.currentResearch === task.techId
@@ -385,9 +386,21 @@ const CATCHABLE = 45;
 /** What a government in the middle of a crisis keeps back at least when a goal costs something. */
 const CRISIS_RESERVE = 30;
 
+/** Free zones that stay in reach when the season turns. A goal for the next turns must not freeze over halfway. */
+const claimableAllYear = (state: GameState): string[] =>
+  claimableZones(state, me(state)).filter(id => !isLockedFor(state, me(state), id, 'winter'));
+
 const canSave = (state: GameState, key: 'influencePoints' | 'economicOutput', price: number, turns: number): boolean => {
   const perTurn = key === 'influencePoints' ? RULES.baseIncome.influence : RULES.baseIncome.economy;
   return resOf(state)[key] + perTurn * (turns - 1) >= price;
+};
+
+/** Economy pays for the influence that a campaign lacks, so both purses count. */
+const canCampaign = (state: GameState, orders: number, turns: number): boolean => {
+  const { influencePoints, economicOutput } = resOf(state);
+  const { influence, economy } = RULES.baseIncome;
+  const rate = SUPPORT.economyPerInfluence;
+  return influencePoints + influence * (turns - 1) + (economicOutput + economy * (turns - 1)) / rate >= orders * (SUPPORT.cost.ip ?? 0);
 };
 
 const affordableTechs = ({ game, tech }: GameSession): Technology[] =>
@@ -613,7 +626,7 @@ const soonIdeas = (session: GameSession): Idea[] => {
     });
   }
 
-  const free = claimableZones(game, player);
+  const free = claimableAllYear(game);
   const want = Math.min(2, free.length, turns);
   const claimPrice = RULES.zoneActionCosts.claim.ip;
   if (want > 0 && canSave(game, 'influencePoints', want * claimPrice, turns)) ideas.push({
@@ -654,7 +667,7 @@ const soonIdeas = (session: GameSession): Idea[] => {
   }
 
   const [vote] = campaignOptions(game, player).filter(o => o.voteTurn > game.turn && o.voteTurn <= RULES.maxTurns
-    && canSave(game, 'influencePoints', o.orders * (SUPPORT.cost.ip ?? 0), o.voteTurn - game.turn + 1));
+    && canCampaign(game, o.orders, o.voteTurn - game.turn + 1));
   if (vote) ideas.push({
     task: { kind: 'vote', zoneId: vote.zoneId, against: vote.against }, value: vote.support > 0 ? 88 : 66, need: SUPPORT.needed, zoneId: vote.zoneId,
     // One turn to spare, so that a single answer does not end it.
@@ -733,7 +746,7 @@ const matchGoal = (session: GameSession): TrayGoal => {
 
 const matchTarget = ({ game, tech }: GameSession, goal: GoalProgress): { have: number; need: number; title: string } => {
   const player = me(game);
-  const { end } = RULES;
+  const end = { ...RULES.end, ...endOf(player) };
   switch (goal.type) {
     case 'hegemonic':
       return { have: Math.min(ownZones(game).length, end.hegemonicZones), need: end.hegemonicZones, title: `Hold ${end.hegemonicZones} zones` };
@@ -864,11 +877,12 @@ export const trayGoals = (session: GameSession): TrayGoal[] => {
   return [survivalGoal(session) ?? now, shown(session, soon, free), matchGoal(session)];
 };
 
-/** The truth about what follows a goal that nothing can replace. updateGoals picks new ones when a turn ends, and not on the last one. */
+/**
+ * What follows a goal that nothing can replace, and nothing else: whyMissed stands right before it and has said what went wrong,
+ * the missing action points included. updateGoals picks new ones when a turn ends, and not on the last one.
+ */
 const whatNext = (state: GameState): string =>
-  state.turn >= RULES.maxTurns ? 'This is the last turn, so no new goal comes.'
-    : apOf(state, me(state)) <= 0 ? 'You have no action points left. End the turn to get a new goal.'
-      : 'You get a new goal when you end the turn.';
+  state.turn >= RULES.maxTurns ? 'This is the last turn, so no new goal comes.' : 'End the turn for a new one. There is never a shortage.';
 
 const shown = (session: GameSession, goal: TrayGoal, spares: TrayGoal[]): TrayGoal => {
   const { have, need, done } = progressOf(session, goal);
@@ -908,8 +922,8 @@ const orderOf = (state: GameState, e: GameEvt): { name: string; cost: ActionCost
     }
     case 'move': return { name: `the move to ${place}`, cost: { ap: movePrice(state, RULES.moveAp) } };
     case 'battle': return { name: `the attack on ${place}`, cost: { ap: RULES.operationAp, legitimacy: e.data.legitimacyCost } };
-    case 'support': return ['started', 'grew'].includes(e.data.status) ? { name: `the campaign in ${place}`, cost: SUPPORT.cost }
-      : e.data.status === 'answered' ? { name: `the answer in ${place}`, cost: answerCost(state, me(state)) } : null;
+    case 'support': return ['started', 'grew'].includes(e.data.status) ? { name: `the campaign in ${place}`, cost: paidFor(state, me(state), 'campaign', e.zoneId!) ?? SUPPORT.cost }
+      : e.data.status === 'answered' ? { name: `the answer in ${place}`, cost: paidFor(state, me(state), 'answer', e.zoneId!) ?? SUPPORT.answerCost } : null;
     case 'policy': {
       const policy = policyById(e.data.actionId);
       return policy ? {
@@ -978,13 +992,19 @@ const verdictOn = ({ game, economy, tech }: GameSession, task: GoalTask): Comman
   }
 };
 
-/** In plain words, what this turn's orders did to a goal: "You spent the influence on the research city." */
+/** In plain words, what this turn's orders did to a goal: "You spent the influence on the research city." What comes now is for whatNext. */
 const whyMissed = (session: GameSession, goal: TrayGoal): string => {
   const { game } = session;
   const orders = deedsSince(game, game.turn).flatMap(e => orderOf(game, e) ?? []);
   const { cost, reason } = verdictOn(session, goal.task);
   const { influencePoints, economicOutput } = resOf(game);
   const short = (cost.ip ?? 0) > influencePoints ? 'ip' : (cost.eo ?? 0) > economicOutput ? 'eo' : null;
+  if (short && (goal.task.kind === 'campaign' || goal.task.kind === 'answer')) {
+    // Two purses pay for these, so the rule itself says what is missing in which.
+    const bill = ({ cost: c }: { cost: ActionCost }): number => (c.ip ?? 0) * SUPPORT.economyPerInfluence + (c.eo ?? 0);
+    const [spent] = orders.filter(o => bill(o) > 0).sort((a, b) => bill(b) - bill(a));
+    return `${spent ? `You spent the ${(spent.cost.ip ?? 0) > 0 ? 'influence' : 'economy'} on ${spent.name}. ` : ''}${reason}`;
+  }
   if (short) {
     const spent = orders.filter(o => (o.cost[short] ?? 0) > 0).sort((a, b) => (b.cost[short] ?? 0) - (a.cost[short] ?? 0))[0];
     const word = short === 'ip' ? 'influence' : 'economy';
@@ -1140,6 +1160,8 @@ const nextTurnOf = (session: GameSession): GameSession => {
   const next: GameState = {
     ...game,
     turn: game.turn + 1,
+    // The ice goes by the season, and what is open now may be frozen by then.
+    season: game.season === 'summer' ? 'winter' : 'summer',
     phase: 'planning',
     actionPoints: {},
     usedThisTurn: [],

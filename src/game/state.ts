@@ -2,6 +2,7 @@ import type { GameState, FactionId, BilateralRelation, TensionLevel, MilitaryUni
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { generateStartingUnits } from './military';
+import { START_YEAR } from './calendar';
 import { emit } from './events';
 import { nuclearHeat, readinessFor, tensionPercent } from './drama';
 import { flashpointPoints } from './flashpoints';
@@ -14,85 +15,57 @@ const STARTING_ICE = 75;
 
 const TENSION_LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
 
-// Initial bilateral relations (2030 starting conditions)
+/** A pair of powers on turn 1: the level, the tension within it, and the treaties between them. */
+type Opening = readonly [a: FactionId, b: FactionId, level: TensionLevel, tension: number, ...treaties: string[]];
+
+/** How any pair not named below begins. */
+const USUAL_OPENING = { level: 'competition', tension: 50 } as const;
+
+/**
+ * Who starts the match on which terms, in summer 2027. The reasons are in docs/v3/GEOPOLITICS.md, GEO-05.
+ * A name here is an alliance to the rules: units may pass, partners defend and lend ice pilots. Truces do not belong here.
+ */
+const OPENING_RELATIONS: readonly Opening[] = [
+  ['usa', 'russia', 'confrontation', 60],
+  ['usa', 'china', 'confrontation', 55],
+  ['russia', 'china', 'cooperation', 30, 'Strategic Partnership'],
+  ['usa', 'canada', 'cooperation', 20, 'NORAD', 'NATO Ally'],
+  ['usa', 'norway', 'cooperation', 15, 'NATO Ally'],
+  ['usa', 'denmark', 'cooperation', 25, 'NATO Ally', 'Greenland Defence Agreement 1951'],
+  ['usa', 'eu', 'cooperation', 30, 'NATO Partner', 'Transatlantic Accord'],
+  ['eu', 'russia', 'confrontation', 65],
+  ['eu', 'china', 'competition', 45],
+  ['eu', 'norway', 'cooperation', 20, 'EEA Agreement'],
+  ['eu', 'denmark', 'cooperation', 15, 'EU Member'],
+
+  ...(['usa', 'russia', 'china', 'eu', 'canada', 'denmark', 'norway', 'nato'] as const)
+    .map((id): Opening => [id, 'indigenous', 'cooperation', 40]),
+];
+
+/** Treaties that older versions began with. Saves still hold them, and nobody signed them during the match. */
+const RETIRED_TREATIES: readonly (readonly [a: FactionId, b: FactionId, name: string])[] = [
+  ['usa', 'denmark', 'Thule Agreement'],
+];
+
+const joins = (f1: FactionId, f2: FactionId, a: FactionId, b: FactionId): boolean =>
+  (a === f1 && b === f2) || (a === f2 && b === f1);
+
 const createInitialRelations = (): BilateralRelation[] => {
-  const relations: BilateralRelation[] = [];
-  const factionIds = Object.keys(FACTIONS) as FactionId[];
-
-  // Create all bilateral pairs with default competition
-  for (let i = 0; i < factionIds.length; i++) {
-    for (let j = i + 1; j < factionIds.length; j++) {
-      const f1 = factionIds[i];
-      const f2 = factionIds[j];
-
-      let tensionLevel: TensionLevel = 'competition';
-      let tensionValue = 50;
-      const treaties: string[] = [];
-
-      // Set specific starting relationships
-      if ((f1 === 'usa' && f2 === 'russia') || (f1 === 'russia' && f2 === 'usa')) {
-        tensionLevel = 'confrontation';
-        tensionValue = 60;
-      } else if ((f1 === 'usa' && f2 === 'china') || (f1 === 'china' && f2 === 'usa')) {
-        tensionLevel = 'confrontation';
-        tensionValue = 55;
-      } else if ((f1 === 'russia' && f2 === 'china') || (f1 === 'china' && f2 === 'russia')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 30;
-        treaties.push('Strategic Partnership');
-      } else if ((f1 === 'usa' && f2 === 'canada') || (f1 === 'canada' && f2 === 'usa')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 20;
-        treaties.push('NORAD', 'NATO Ally');
-      } else if ((f1 === 'usa' && f2 === 'norway') || (f1 === 'norway' && f2 === 'usa')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 15;
-        treaties.push('NATO Ally');
-      } else if ((f1 === 'usa' && f2 === 'denmark') || (f1 === 'denmark' && f2 === 'usa')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 25;
-        treaties.push('NATO Ally', 'Thule Agreement');
-      } else if (f2 === 'indigenous' || f1 === 'indigenous') {
-        tensionLevel = 'cooperation';
-        tensionValue = 40;
-      } else if ((f1 === 'eu' && f2 === 'usa') || (f1 === 'usa' && f2 === 'eu')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 30;
-        treaties.push('NATO Partner', 'Transatlantic Accord');
-      } else if ((f1 === 'eu' && f2 === 'russia') || (f1 === 'russia' && f2 === 'eu')) {
-        tensionLevel = 'confrontation';
-        tensionValue = 65;
-      } else if ((f1 === 'eu' && f2 === 'china') || (f1 === 'china' && f2 === 'eu')) {
-        tensionLevel = 'competition';
-        tensionValue = 45;
-      } else if ((f1 === 'eu' && f2 === 'norway') || (f1 === 'norway' && f2 === 'eu')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 20;
-        treaties.push('EEA Agreement');
-      } else if ((f1 === 'eu' && f2 === 'denmark') || (f1 === 'denmark' && f2 === 'eu')) {
-        tensionLevel = 'cooperation';
-        tensionValue = 15;
-        treaties.push('EU Member');
-      }
-
-      relations.push({
-        factions: [f1, f2],
-        tensionLevel,
-        tensionValue,
-        treaties,
-        incidents: [],
-      });
-    }
-  }
-
-  return relations;
+  const ids = Object.keys(FACTIONS) as FactionId[];
+  return ids.flatMap((f1, i) => ids.slice(i + 1).map((f2): BilateralRelation => {
+    const [, , level, tension, ...treaties] = OPENING_RELATIONS.find(([a, b]) => joins(f1, f2, a, b))
+      ?? [f1, f2, USUAL_OPENING.level, USUAL_OPENING.tension] as Opening;
+    return { factions: [f1, f2], tensionLevel: level, tensionValue: tension, treaties, incidents: [] };
+  }));
 };
 
 const STARTING_RELATIONS: readonly BilateralRelation[] = createInitialRelations();
 
-/** The treaties that exist before anyone has done anything. Goals count only what is added to these. */
+/** The treaties that exist before anyone has done anything, in this version or an older one. Goals count only what is added to these. */
 export const STARTING_TREATIES: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
-  STARTING_RELATIONS.map(r => [r.factions.join('|'), r.treaties])
+  STARTING_RELATIONS.map(({ factions: [f1, f2], treaties }) => [
+    `${f1}|${f2}`, [...treaties, ...RETIRED_TREATIES.filter(([a, b]) => joins(f1, f2, a, b)).map(([, , name]) => name)],
+  ])
 );
 
 /** How many of these powers the faction cooperates with before anyone has done anything. */
@@ -138,7 +111,7 @@ export const createInitialGameState = (playerFaction: FactionId, seed: number = 
 const createBaseState = (playerFaction: FactionId): GameState => {
   return {
     turn: 1,
-    year: 2030,
+    year: START_YEAR,
     season: 'summer',
     phase: 'planning',
     playerFaction,

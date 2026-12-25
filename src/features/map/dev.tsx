@@ -1,6 +1,6 @@
 /**
  * Workbench for the map and the turn film, not part of the game. Run `npx vite --port 5201` and open
- * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1
+ * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1&routes=nsr&breakers=9
  */
 import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,6 +24,10 @@ const start = (): GameState => {
   s.season = query.get('season') === 'winter' ? 'winter' : 'summer';
   s.globalIceExtent = Number(query.get('ice') ?? s.globalIceExtent);
   if (query.has('ice') || query.has('season')) s.zones.kara.contestedBy = ['china'];
+  // ?routes=nsr,nwp: open for good. ?breakers=9: icebreakers of the player.
+  const routes = query.get('routes')?.split(',') ?? [];
+  if (routes.length > 0) s.routesOpened = Object.fromEntries(routes.map(r => [r, 1]));
+  if (query.has('breakers')) s.factions[player].resources.icebreakerCapacity = Number(query.get('breakers'));
   if (query.has('marks')) s.blockedZones = { high_arctic_east: 2, lomonosov_ridge: 1 };
   return s;
 };
@@ -49,6 +53,10 @@ const EFFECTS: Record<string, RichEffect> = {
   chance: { kind: 'chance', zoneId: 'fram_strait' },
   income: { kind: 'income', zoneIds: ['alaska', 'beaufort_us', 'bering_us'], text: '+61 economy, +15 influence', faction: 'usa' },
   ice: { kind: 'wide', picture: 'ice', rising: false },
+  frost: { kind: 'frost', freezes: ['lomonosov_ridge', 'high_arctic_east', 'greenland_north', 'canadian_archipelago'], thaws: ['nsr_east', 'nwp_west', 'kara'] },
+  routeNsr: { kind: 'route', routeId: 'nsr' },
+  routeNwp: { kind: 'route', routeId: 'nwp' },
+  routePole: { kind: 'route', routeId: 'pole' },
   storm: { kind: 'wide', picture: 'storm', rising: false },
   siteStage: { kind: 'project', zoneId: 'beaufort_us', faction: 'usa', paid: 2, stages: 3, status: 'stage' },
   siteDone: { kind: 'project', zoneId: 'beaufort_us', faction: 'usa', paid: 3, stages: 3, status: 'finished' },

@@ -36,6 +36,8 @@ export interface MatchRecord {
   faction: FactionId;
   difficulty: DifficultyId;
   seed: number;
+  /** The year of turn 1. Records from before round 6 have none: they are from OLD_START_YEAR. */
+  startYear?: number;
   modifiers: ModifierId[];
   ladderRank?: number;
   daily?: string;
@@ -155,12 +157,13 @@ const isAward = (v: unknown): boolean =>
 export const isRecord = (value: unknown): value is MatchRecord => {
   if (!isObject(value, [
     'v', 'id', 'playedAt', 'faction', 'difficulty', 'seed', 'modifiers', 'outcome', 'table', 'turns', 'awards', 'turningPoint',
-  ], ['ladderRank', 'daily'])) return false;
+  ], ['ladderRank', 'daily', 'startYear'])) return false;
   const { outcome, table, turns, turningPoint: point } = value;
   if (value.v !== 1 || !isText(value.id, LIMITS.id) || !isWhole(value.playedAt, 0, 8.64e15)) return false;
   if (!isMajor(value.faction) || !DIFFICULTY_IDS.includes(value.difficulty as DifficultyId)) return false;
   if (!isWhole(value.seed, 0, 0xffffffff)) return false;
   if (!isListOf(value.modifiers, LIMITS.modifiers, m => isText(m, 40) && /^[\w-]+$/.test(m))) return false;
+  if (value.startYear !== undefined && !isWhole(value.startYear, 1900, 3000)) return false;
   if (value.ladderRank !== undefined && !isWhole(value.ladderRank, 1, 99)) return false;
   if (value.daily !== undefined && !isDate(value.daily)) return false;
   if (!isOutcome(outcome) || (outcome.result === 'victory') !== (outcome.winner === value.faction)) return false;

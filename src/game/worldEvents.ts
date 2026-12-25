@@ -7,7 +7,7 @@ import { emit } from './events';
 import { offCooldown, startCooldown } from './history';
 import { meltPerSummer, stormSize } from './modifiers';
 import { chance, random } from './rng';
-import { RULES } from './rules';
+import { MAJOR_FACTIONS, RULES } from './rules';
 import { addResources, getTensionBetween, meltIce, updateTension } from './state';
 
 type Deposits = { oil?: number; gas?: number; minerals?: number; shipping?: number };
@@ -24,12 +24,14 @@ interface Effects {
 export interface WorldEvent {
   id: string;
   name: string;
-  /** One sentence. The numbers are added after it. */
+  /** One or two sentences. The film of the turn shows only the first. The numbers are added after them. */
   description: string;
   /** How likely it is next to the others that fit this turn. */
   weight: number;
   /** When it makes sense. Always, if missing. */
   when?: (state: GameState) => boolean;
+  /** Where it happens, when that is one place. A change to a zone's deposits names its zone by itself. */
+  at?: (state: GameState) => string | null;
   effects: Effects | ((state: GameState) => Effects);
 }
 
@@ -49,6 +51,15 @@ const holderGets = (zoneId: string, delta: Partial<Resources>) => (s: GameState)
   return holder ? { factions: { [holder]: delta } } : {};
 };
 
+const NSR = ['nsr_east', 'nsr_west'] as const;
+/** Icebreakers it takes to be the one who sends help. */
+const RESCUE_FLEET = 8;
+
+/** Every pair of great powers, in a random order. */
+const shuffledPairs = (state: GameState): [FactionId, FactionId][] =>
+  MAJOR_FACTIONS.flatMap((a, i) => MAJOR_FACTIONS.slice(i + 1).map(b => ({ pair: [a, b] as [FactionId, FactionId], order: random(state) })))
+    .sort((a, b) => a.order - b.order).map(row => row.pair);
+
 const room = (zoneId: string, kind: keyof Deposits) => (s: GameState): boolean =>
   s.zones[zoneId].resources[kind] < RICHNESS_CAP;
 
@@ -56,12 +67,12 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   // Ice and weather
   {
     id: 'ice_melt_acceleration', name: 'Ice is melting faster than forecast', weight: 4.5,
-    description: 'Satellite data confirms new open water along the shipping lanes.',
+    description: 'The forecast gave it another ten years. The ice had not read the forecast.',
     effects: { iceMelt: 3 },
   },
   {
     id: 'early_breakup', name: 'The ice breaks up weeks early', weight: 3, when: summer,
-    description: 'Pilots report cracks where trucks were driving a month ago.',
+    description: 'Pilots report cracks where trucks were driving a month ago. One truck is still being discussed.',
     effects: { iceMelt: 3 },
   },
   {
@@ -71,22 +82,22 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   },
   {
     id: 'hard_winter', name: 'The hardest winter in a decade', weight: 0.8, when: winter,
-    description: 'Harbours freeze solid and the pack ice creeps south again.',
+    description: 'Harbours freeze solid and the pack ice creeps south again. Three ministers announce that they have solved the climate.',
     effects: { iceMelt: -1, factions: { russia: { economicOutput: -6 }, norway: { economicOutput: -6 } } },
   },
   {
     id: 'permafrost', name: 'Runways buckle as the permafrost thaws', weight: 1, when: iceBelow(66),
-    description: 'Roads, pipelines and airstrips across Siberia sink into the mud.',
+    description: 'Roads, pipelines and airstrips sink into the mud. The timetable now lists arrivals, departures and depth.',
     effects: { factions: { russia: { economicOutput: -12 }, canada: { economicOutput: -5 } } },
   },
   {
     id: 'ash_cloud', name: 'A volcano grounds flights over the North Atlantic', weight: 0.8,
-    description: 'Ash drifts east for a week and nothing takes off beneath it.',
+    description: 'Ash drifts east for a week and nothing takes off beneath it. Brussels calls an emergency summit, to be reached by train.',
     effects: { factions: { eu: { economicOutput: -8 }, usa: { economicOutput: -4 }, denmark: { economicOutput: -4 } } },
   },
   {
     id: 'solar_storm', name: 'A solar storm blinds the satellites', weight: 0.8,
-    description: 'For two nights every navy in the north sails by compass.',
+    description: 'For two nights every navy in the north sails by compass. Four admirals ask which end is north.',
     effects: {
       factions: {
         usa: { militaryReadiness: -4 }, russia: { militaryReadiness: -4 },
@@ -98,38 +109,38 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   // Money
   {
     id: 'oil_discovery', name: 'Major oil discovery on the Lomonosov Ridge', weight: 2, when: room('lomonosov_ridge', 'oil'),
-    description: 'A geological survey reveals large new reserves in the High Arctic.',
+    description: 'Three countries have always said that the ridge is attached to them. Since this morning they are very attached to it.',
     effects: { zone: { zoneId: 'lomonosov_ridge', add: { oil: 2, gas: 2, minerals: 1 } } },
   },
   {
     id: 'rare_earth_demand', name: 'Rare earth prices spike', weight: 1.6,
-    description: 'A technology boom drives demand for Arctic minerals.',
+    description: 'Every telephone needs a pinch, and Beijing has the salt cellar. It will pass it when somebody says please.',
     effects: { factions: { denmark: { economicOutput: 20 }, china: { influencePoints: 15 } } },
   },
   {
     id: 'oil_price_jump', name: 'Oil jumps after a pipeline fire far to the south', weight: 0.8,
-    description: 'Every northern producer is suddenly selling at a better price.',
+    description: 'Every northern producer expresses deep concern, and then a new price.',
     effects: { factions: { russia: { economicOutput: 12 }, norway: { economicOutput: 10 }, usa: { economicOutput: 8 } } },
   },
   {
     id: 'oil_price_slump', name: 'Oil prices slump', weight: 0.8, when: s => s.turn >= 4,
-    description: 'Full storage tanks and a mild winter leave tankers waiting off the coast.',
+    description: 'The storage tanks are full and the winter is mild. Tankers wait off the coast like taxis outside a cancelled concert.',
     effects: { factions: { russia: { economicOutput: -10 }, norway: { economicOutput: -8 }, usa: { economicOutput: -6 } } },
   },
   {
     id: 'cruise_season', name: 'Cruise ships crowd the fjords', weight: 1, when: s => summer(s) && s.globalIceExtent < 72,
-    description: 'Ten thousand visitors a week want to see the ice while it lasts.',
+    description: 'Ten thousand visitors a week want to see the ice while it lasts. They come by ship, which helps it along.',
     effects: { factions: { denmark: { economicOutput: 10 }, norway: { economicOutput: 10 } } },
   },
   {
     id: 'container_record', name: 'A record convoy passes the Bering Strait', weight: 1, when: s => holderOf(s, 'bering_us') !== null,
-    description: 'Forty ships in one week pay their way through.',
+    description: 'Forty ships in one week pay their way through. The toll booth has asked for a second chair.',
     effects: holderGets('bering_us', { economicOutput: 10 }),
   },
   {
     id: 'fram_pilot', name: 'Pilots chart a safer way through Fram Strait', weight: 0.8,
     when: s => s.globalIceExtent < 68 && room('fram_strait', 'shipping')(s),
-    description: 'The new charts take a day off the crossing.',
+    description: 'The new charts take a day off the crossing. The old ones had a sea monster drawn over the difficult part.',
     effects: { zone: { zoneId: 'fram_strait', add: { shipping: 1 } } },
   },
   {
@@ -139,8 +150,9 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
     effects: { zone: { zoneId: 'north_pole', add: { minerals: 2 } } },
   },
   {
-    id: 'greenland_mine', name: 'A new mine opens in South Greenland', weight: 1, when: s => holderOf(s, 'greenland_south') !== null,
-    description: 'The first ore leaves for Asia before the paint on the quay is dry.',
+    id: 'greenland_mine', name: 'A mine in South Greenland is nearly a mine', weight: 1.2, when: s => holderOf(s, 'greenland_south') !== null,
+    description: 'It has a plan, a signboard and no hole. Investors queue to pay for the hole, once each has filled in the form about who its friends are.',
+    at: () => 'greenland_south',
     effects: holderGets('greenland_south', { economicOutput: 12 }),
   },
   {
@@ -152,27 +164,27 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   // People and standing
   {
     id: 'indigenous_protest', name: 'Indigenous groups protest drilling', weight: 4,
-    description: 'Protests against extraction gain worldwide attention.',
+    description: 'The companies say that everybody was consulted. The consultation was a postcard, and it asked for no reply.',
     effects: { factions: { usa: { legitimacy: -6 }, russia: { legitimacy: -6 }, indigenous: { influencePoints: 10 } } },
   },
   {
     id: 'herders_in_court', name: 'Reindeer herders win their case', weight: 1, when: s => s.turn >= 4,
-    description: 'A court rules that a gas road crossed grazing land without asking.',
+    description: 'A court rules that a gas road crossed grazing land without asking. The gas company asks whether the reindeer could go round.',
     effects: { factions: { russia: { legitimacy: -3 }, norway: { legitimacy: 2 }, indigenous: { influencePoints: 8 } } },
   },
   {
     id: 'tanker_spill', name: 'A tanker leaks in the Beaufort Sea', weight: 1.2, when: s => summer(s) && holderOf(s, 'beaufort_us') !== null,
-    description: 'Volunteers wash seabirds on every news channel.',
+    description: 'Volunteers wash seabirds on every news channel. The owner has begun by washing its logo off the hull.',
     effects: holderGets('beaufort_us', { legitimacy: -4, economicOutput: -5 }),
   },
   {
     id: 'whistleblower', name: 'Leaked files show who ignored the ice reports', weight: 2, when: s => s.turn >= 5,
-    description: 'Ministers in four capitals spend the week explaining themselves.',
+    description: 'Four capitals had read them, filed them and lost the key. Washington, Moscow, Beijing and Brussels each blame a former intern.',
     effects: { factions: { usa: { legitimacy: -2 }, russia: { legitimacy: -2 }, china: { legitimacy: -1 }, eu: { legitimacy: -1 } } },
   },
   {
     id: 'science_summit', name: 'Arctic science summit in Tromsø', weight: 2.6,
-    description: 'Governments share ice data and agree on common standards.',
+    description: 'After three days and all the good biscuits, governments agree on how thick a centimetre of ice is.',
     effects: {
       factions: { eu: { legitimacy: 3 }, norway: { legitimacy: 3 }, usa: { legitimacy: 2 }, china: { legitimacy: 2 }, russia: { legitimacy: 2 } },
       tension: [{ factions: ['usa', 'china'], change: -10 }, { factions: ['eu', 'china'], change: -8 }],
@@ -190,27 +202,27 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   // Rivals getting on each other's nerves
   {
     id: 'shipping_incident', name: 'Freighter runs aground in contested waters', weight: 4,
-    description: 'Rescue ships from two navies converge on the same wreck.',
+    description: 'Rescue ships from two navies converge on the same wreck. Each orders the other to be careful.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: 10 }] },
   },
   {
     id: 'military_intercept', name: 'Fighters scramble over the Bering Sea', weight: 4,
-    description: 'Aircraft are intercepted close to national airspace.',
+    description: 'Both pilots film each other. Both films prove that the other one started it.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: 14 }, { factions: ['nato', 'russia'], change: 10 }] },
   },
   {
     id: 'submarine_detection', name: 'Unknown submarine tracked near cables', weight: 3.4,
-    description: 'Sonar arrays follow a contact through sensitive waters.',
+    description: 'Sonar follows it for nine hours. Every navy denies that it is theirs, and one asks for it back.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: 14 }, { factions: ['eu', 'russia'], change: 6 }] },
   },
   {
     id: 'naval_drill', name: 'Live-fire drill spills over its boundary', weight: 3, when: s => levelOf(s, 'usa', 'russia') >= 2,
-    description: 'A practice round lands within sight of a fishing fleet.',
+    description: 'A practice round lands within sight of a fishing fleet. The skippers give it four out of ten.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: 12 }, { factions: ['nato', 'russia'], change: 8 }] },
   },
   {
     id: 'fishing_clash', name: 'Coast guards collide in the Barents Sea', weight: 1.2,
-    description: 'Two patrol boats chase the same trawler until one of them hits the other.',
+    description: 'Two patrol boats chase the same trawler until one of them hits the other. The trawler stops to exchange insurance details.',
     effects: { tension: [{ factions: ['norway', 'russia'], change: 9 }, { factions: ['eu', 'russia'], change: 4 }] },
   },
   {
@@ -220,19 +232,19 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   },
   {
     id: 'rocket_debris', name: 'Rocket debris falls on Arctic islands', weight: 0.8, when: s => s.turn >= 4,
-    description: 'Hunters find a fuel tank the size of a bus on the ice.',
+    description: 'Hunters find a fuel tank the size of a bus on the ice. Moscow explains that it is parked.',
     effects: { factions: { russia: { legitimacy: -2 } }, tension: [{ factions: ['canada', 'russia'], change: 8 }] },
   },
   {
     id: 'seabed_flag', name: 'Rival surveys map the same stretch of seabed', weight: 0.8, when: iceBelow(70),
-    description: 'Two research ships plant markers within a mile of each other.',
+    description: 'Two research ships plant markers within a mile of each other. Both captains say that they are here for the plankton.',
     effects: { tension: [{ factions: ['china', 'russia'], change: 6 }, { factions: ['canada', 'denmark'], change: 5 }] },
   },
 
   // And sometimes making up
   {
     id: 'joint_rescue', name: 'Rival crews rescue a stranded expedition', weight: 2,
-    description: 'Russian and Western teams work the ice together, and the pictures go around the world.',
+    description: 'Russian and Western teams work the ice together, and the pictures go around the world. Both ministries want to know who approved this.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: -12 }, { factions: ['eu', 'russia'], change: -10 }] },
   },
   {
@@ -250,32 +262,109 @@ export const RANDOM_EVENTS: readonly WorldEvent[] = [
   },
   {
     id: 'hotline', name: 'Two navies agree on a hotline', weight: 1.2, when: s => levelOf(s, 'usa', 'russia') >= 3,
-    description: 'After one near miss too many, the admirals want a number to call.',
+    description: 'After one near miss too many, the admirals want a number to call. It takes a week to agree on who says hello first.',
     effects: { tension: [{ factions: ['usa', 'russia'], change: -12 }] },
+  },
+
+  // From the news. The facts behind them are in docs/v3/GEOPOLITICS.md, the rest is satire.
+  {
+    id: 'ships_in_ice', name: 'Four ships in the ice', weight: 4, when: s => winter(s) && holderOf(s, 'east_siberian') !== null,
+    description: 'The icebreaker had gone to help somebody else. Officially they are not stuck but "stationary by choice", and whoever owns a proper fleet offers a tow.',
+    at: () => 'east_siberian',
+    effects: s => {
+      const factions: Partial<Record<FactionId, Partial<Resources>>> = { [holderOf(s, 'east_siberian')!]: { economicOutput: -8 } };
+      (Object.keys(s.factions) as FactionId[])
+        .filter(id => s.factions[id].resources.icebreakerCapacity >= RESCUE_FLEET)
+        .forEach(id => { factions[id] = { ...factions[id], influencePoints: 10 }; });
+      return { factions };
+    },
+  },
+  {
+    id: 'lease_sale', name: 'A bargain nobody wants', weight: 2.5, when: s => holderOf(s, 'beaufort_us') !== null,
+    description: 'Sixty blocks of Arctic oil went to auction, and five were sold. The hall had been booked for a stampede.',
+    at: () => 'beaufort_us',
+    effects: holderGets('beaufort_us', { economicOutput: -6, legitimacy: 2 }),
+  },
+  {
+    id: 'sanctions_waiver', name: 'The toughest sanctions in history', weight: 3.5, when: s => levelOf(s, 'usa', 'russia') >= 2,
+    description: 'They came into force on Friday, and so did the exemption. Brussels, which has only ever managed the paperwork, looks decisive by comparison.',
+    effects: { factions: { russia: { economicOutput: -4 }, usa: { legitimacy: -3 }, eu: { influencePoints: 5 } } },
+  },
+  {
+    id: 'warship_price', name: 'The warships have doubled', weight: 3,
+    description: 'Not the number, the price. The ships are still due, and so is the shipyard.',
+    effects: { factions: { denmark: { economicOutput: -12, militaryReadiness: 4 } } },
+  },
+  {
+    id: 'eastbound_convoy', name: 'A record convoy goes east', weight: 3, when: s => iceBelow(70)(s) && NSR.some(id => holderOf(s, id)),
+    description: 'Two hundred ships took the short road to Asia. Hardly any came back that way, so the harbours are running out of parking.',
+    at: s => NSR.find(id => holderOf(s, id)) ?? null,
+    effects: s => ({
+      iceMelt: 1,
+      factions: Object.fromEntries(NSR.flatMap(id => holderOf(s, id) ?? []).map(id => [id, { economicOutput: 12 }])),
+    }),
+  },
+  {
+    id: 'pipeline_toast', name: 'The champagne is getting warm', weight: 3, when: s => levelOf(s, 'russia', 'china') <= 1,
+    description: 'Russia and China have agreed on everything about the new pipeline except the number. They toast the brackets around it.',
+    effects: { factions: { russia: { influencePoints: 4 }, china: { influencePoints: 8 } } },
+  },
+  {
+    id: 'night_map', name: 'A map is posted at night', weight: 3,
+    description: 'It shows one flag on six countries, and the mapmaker is unavailable. Iceland asks whether it may keep the football team.',
+    effects: {
+      factions: { usa: { legitimacy: -4 } },
+      tension: [{ factions: ['usa', 'eu'], change: 8 }, { factions: ['usa', 'norway'], change: 6 }],
+    },
+  },
+  {
+    id: 'peace_prize', name: 'The committee has chosen someone else', weight: 9, when: s => s.turn % 4 === 0,
+    description: 'The peace prize goes to a person who wanted peace. One great power takes this personally and sends Norway an invoice.',
+    effects: { factions: { norway: { legitimacy: 4 } }, tension: [{ factions: ['usa', 'norway'], change: 10 }] },
+  },
+  {
+    id: 'china_investment', name: 'China sends the ice a timetable', weight: 4, when: summer,
+    description: 'A container line sails the northern route every summer, on the hour. The ice has been asked to confirm in writing.',
+    effects: { factions: { china: { influencePoints: 30, economicOutput: 20 } } },
+  },
+  {
+    id: 'greenland_referendum', name: 'Greenland reads the small print of independence', weight: 2.5,
+    description: 'An independent Greenland would stay in NATO and inherit the American bases. Nuuk asks whether it could at least inherit them clean.',
+    effects: {
+      factions: { denmark: { influencePoints: -10, legitimacy: 5 } },
+      tension: [{ factions: ['usa', 'denmark'], change: 5 }],
+    },
   },
 ];
 
-const SCRIPTED_EVENTS: Readonly<Record<number, WorldEvent>> = {
-  5: {
-    id: 'china_investment', name: 'China opens an Arctic infrastructure fund', weight: 1,
-    description: 'Beijing offers ports and cables across the region.',
-    effects: { factions: { china: { influencePoints: 30, economicOutput: 20 } } },
-  },
-  10: {
-    id: 'greenland_referendum', name: 'Greenland debates independence', weight: 1,
-    description: 'The parliament in Nuuk opens formal discussions.',
+const COUNCIL_CHAIR: WorldEvent = {
+  id: 'council_chair', name: 'The Council changes its chair', weight: 1,
+  description: 'The new chair promises dialogue. The old chair promises to send the password for the video call.',
+  effects: s => ({
+    factions: Object.fromEntries(MAJOR_FACTIONS.map(id => [id, { legitimacy: 2 }])),
+    tension: shuffledPairs(s).slice(0, 2).map(factions => ({ factions, change: -6 })),
+  }),
+};
+
+/** What the calendar holds. The Council's chair moves on every two years. */
+export const SCRIPTED_EVENTS: Readonly<Record<number, WorldEvent>> = {
+  2: {
+    id: 'tap_closed', name: 'Somebody turns off the tap', weight: 1,
+    description: 'The last long contract for Russian pipeline gas ends at midnight. Three ministers have brought a ribbon, and nobody has brought the right spanner.',
     effects: {
-      factions: { denmark: { influencePoints: -10, legitimacy: 5 } },
-      tension: [{ factions: ['usa', 'denmark'], change: 5 }, { factions: ['china', 'denmark'], change: -5 }],
+      factions: { russia: { economicOutput: -12 }, norway: { economicOutput: 10 }, usa: { economicOutput: 8 } },
+      tension: [{ factions: ['russia', 'eu'], change: 8 }],
     },
   },
+  5: COUNCIL_CHAIR, 9: COUNCIL_CHAIR, 13: COUNCIL_CHAIR, 17: COUNCIL_CHAIR,
 };
 
 /** Difficulty changes what a bad event takes from the player, never what a good one gives. */
 const sizedLoss = (delta: Partial<Resources>, severity: number): Partial<Resources> =>
   Object.fromEntries(Object.entries(delta).map(([key, n]) => [key, n < 0 ? -Math.max(1, Math.round(-n * severity)) : n]));
 
-const applyWorldEvent = (state: GameState, event: WorldEvent): void => {
+/** Carries an event out and reports what really changed. */
+export const applyWorldEvent = (state: GameState, event: WorldEvent): void => {
   const effects = typeof event.effects === 'function' ? event.effects(state) : event.effects;
   const parts: string[] = [];
   if (effects.iceMelt) {
@@ -309,7 +398,7 @@ const applyWorldEvent = (state: GameState, event: WorldEvent): void => {
     kind: 'world', actor: 'world', importance: 2,
     title: event.name,
     text: `${event.description}${parts.length > 0 ? ` ${parts.join('; ')}.` : ''}`,
-    zoneId: effects.zone?.zoneId,
+    zoneId: event.at?.(state) ?? effects.zone?.zoneId,
     data: { eventId: event.id },
   });
   // After the headline, so a change of level reads as its consequence.
@@ -376,11 +465,13 @@ export const runWorldEvents = (state: GameState): void => {
 
   moveStorm(state);
 
+  // What the calendar holds takes the place of the first surprise, so that a turn never gets longer by it.
   const scripted = SCRIPTED_EVENTS[state.turn];
   if (scripted) applyWorldEvent(state, scripted);
 
-  for (const percent of [RULES.events.worldChance, RULES.events.secondWorldChance]) {
+  for (const [i, percent] of [RULES.events.worldChance, RULES.events.secondWorldChance].entries()) {
     if (!chance(state, percent)) return;
+    if (scripted && i === 0) continue;
     const event = drawEvent(state);
     if (!event) return;
     startCooldown(state, event.id);

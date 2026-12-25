@@ -2,6 +2,8 @@ import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../typ
 import type { UnitType } from '../../game/military';
 import { isBlocked } from '../../game/rules';
 import { canSee } from '../../game/visibility';
+import { zoneIce } from './iceLook';
+import type { ZoneIce } from './iceLook';
 import type { Board, ZoneGeo } from './geometry';
 import { isUnitType } from './sprites';
 
@@ -37,6 +39,11 @@ export class Scene {
   /** Zones still drawn from the state before the last change. */
   readonly held = new Set<string>();
 
+  /** The state whose ice is on show while the film has yet to turn the season. */
+  iceFrom: GameState | null = null;
+  /** Sea routes that have opened, but whose moment in the film is still to come. */
+  readonly unopened = new Set<string>();
+
   /** The whole map stays on this older state: a battle is over whose result the player has yet to see. */
   private curtain: GameState | null = null;
 
@@ -66,6 +73,18 @@ export class Scene {
   release(): void {
     this.owners.clear();
     this.held.clear();
+    this.iceFrom = null;
+    this.unopened.clear();
+  }
+
+  /** The state that the ice and the sea routes on show belong to. */
+  get iceState(): GameState {
+    return this.iceFrom ?? this.curtain ?? this.state;
+  }
+
+  /** Pack ice on a zone, or null for open water. */
+  iceIn(id: string): ZoneIce | null {
+    return zoneIce(this.iceState, id);
   }
 
   private source(id: string): GameState {

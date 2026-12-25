@@ -3,6 +3,7 @@
 import type { FactionId, GameState } from '../types/game';
 import type { EndType, MatchOutcome } from './events';
 import { emit } from './events';
+import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { UNIT_SPECS, generateStartingUnits } from './military';
 import { TREATIES, policyById } from './actions';
@@ -13,7 +14,8 @@ import { trackOf } from './history';
 import { actionsPerTurn } from './modifiers';
 import { buildPrice } from './operations';
 import { treatyOdds } from './reputation';
-import { RULES } from './rules';
+import { RULES, endOf, ownGoalOf } from './rules';
+import type { EndNumbers, OwnGoal } from './rules';
 import type { GameSession } from './session';
 import { STARTING_TREATIES, startingFriends, newTreaties } from './state';
 import type { TechState } from './technology';
@@ -36,54 +38,106 @@ export interface GoalInfo {
   howToWin: string;
   /** How a rival pursuing this goal can be stopped. */
   counter: string;
+  /** Only on the goal that is nearer for this power than for the others: why it is. */
+  own?: string;
 }
 
 const END = RULES.end;
 
-export const VICTORY_GOALS: readonly GoalInfo[] = [
-  {
-    type: 'hegemonic',
-    name: 'Arctic Hegemony',
-    howToWin: `Control ${END.hegemonicZones} zones for ${END.hegemonicTurns} turns in a row.`,
-    counter: 'Take or contest one of its zones to stop it.',
-  },
-  {
-    type: 'economic',
-    name: 'Economic Leadership',
-    howToWin: `Earn at least ${END.economicIncome} economy a turn, more than any other major power, for ${END.economicTurns} turns in a row.`,
-    counter: 'Sanctions, blockades and lost zones all cut its income.',
-  },
-  {
-    type: 'diplomatic',
-    name: 'Grand Alliance',
-    howToWin: `Sign ${END.diplomaticTreaties} treaties during the match and hold them for ${END.diplomaticTurns} turns. Treaties from before the match do not count.`,
-    counter: 'Its treaties stop counting with any partner it falls into crisis with.',
-  },
-  {
-    type: 'military',
-    name: 'Military Supremacy',
-    howToWin: `Keep the forces of both your strongest rivals below ${Math.round(END.militaryRivalShare * 100)}% of yours for ${END.militaryTurns} turns.`,
-    counter: 'Build or repair forces to stay in contention.',
-  },
-  {
-    type: 'scientific',
-    name: 'Climate Science Leadership',
-    howToWin: `Complete ${END.scientificTechs} final-tier technologies with legitimacy at ${END.scientificLegitimacy} or more.`,
-    counter: 'Lower its legitimacy.',
-  },
-  {
-    type: 'nobel_peace',
-    name: 'Arctic Peace',
-    howToWin: `Stay at cooperation with every major power for ${END.peaceTurns} turns, counted from turn ${END.peaceFromTurn}.`,
-    counter: 'Any relation worse than cooperation breaks the streak.',
-  },
-  {
-    type: 'points',
-    name: 'Arctic Leadership',
-    howToWin: `Have the most points of the major powers after turn ${RULES.maxTurns}.`,
-    counter: 'Zones and chokepoints are worth the most points.',
-  },
-];
+const asShare = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** The words of a goal for the power that needs these numbers. */
+const goalWords = (type: VictoryType, need: Record<keyof EndNumbers, string>): GoalInfo => {
+  switch (type) {
+    case 'hegemonic': return {
+      type, name: 'Arctic Hegemony',
+      howToWin: `Control ${need.hegemonicZones} zones for ${END.hegemonicTurns} turns in a row, counted from turn ${END.hegemonicFromTurn}.`,
+      counter: `Take or contest one of its zones. It has to hold ${need.hegemonicZones} at once.`,
+    };
+    case 'economic': return {
+      type, name: 'Economic Leadership',
+      howToWin: `Earn at least ${need.economicIncome} economy a turn, more than any other major power, for ${END.economicTurns} turns in a row.`,
+      counter: `Sanctions, blockades and lost zones all cut its income. Below ${need.economicIncome} it has to start again.`,
+    };
+    case 'diplomatic': return {
+      type, name: 'Grand Alliance',
+      howToWin: `Sign ${need.diplomaticTreaties} treaties during the match and hold them for ${END.diplomaticTurns} turns. Treaties from before the match do not count.`,
+      counter: `It needs ${need.diplomaticTreaties} treaties, and one stops counting with any partner it falls into crisis with.`,
+    };
+    case 'military': return {
+      type, name: 'Military Supremacy',
+      howToWin: `Keep the forces of both your strongest rivals below ${need.militaryRivalShare} of yours for ${END.militaryTurns} turns, counted from turn ${END.militaryFromTurn}.`,
+      counter: `Build or repair until your forces reach ${need.militaryRivalShare} of its own.`,
+    };
+    case 'scientific': return {
+      type, name: 'Climate Science Leadership',
+      howToWin: `Complete ${need.scientificTechs} with legitimacy at ${END.scientificLegitimacy} or more${need.scientificTurns}.`,
+      counter: `Lower its legitimacy below ${END.scientificLegitimacy}.`,
+    };
+    case 'nobel_peace': return {
+      type, name: 'Arctic Peace',
+      howToWin: `Stay at cooperation with every major power for ${END.peaceTurns} turns, counted from turn ${END.peaceFromTurn}.`,
+      counter: 'Any relation worse than cooperation breaks the streak.',
+    };
+    case 'points': return {
+      type, name: 'Arctic Leadership',
+      howToWin: `Have the most points of the major powers after turn ${RULES.maxTurns}.`,
+      counter: 'Zones and chokepoints are worth the most points.',
+    };
+  }
+};
+
+/** ", for 3 turns in a row", or nothing where once is enough. */
+const turnsInARow = (n: number): string => (n > 1 ? `, for ${n} turns in a row` : '');
+
+const finalTechsInWords = (n: number): string => `${n} final-tier ${n === 1 ? 'technology' : 'technologies'}`;
+
+/** Each number as it stands in a sentence. */
+const inWords = (n: EndNumbers): Record<keyof EndNumbers, string> => ({
+  hegemonicZones: `${n.hegemonicZones}`, economicIncome: `${n.economicIncome}`,
+  diplomaticTreaties: `${n.diplomaticTreaties}`, scientificTechs: finalTechsInWords(n.scientificTechs),
+  scientificTurns: turnsInARow(n.scientificTurns), militaryRivalShare: asShare(n.militaryRivalShare),
+});
+
+const GOAL_ORDER: readonly VictoryType[] = ['hegemonic', 'economic', 'diplomatic', 'military', 'scientific', 'nobel_peace', 'points'];
+
+/** For the list of goals before a power is chosen: the usual number, and who gets away with another one. */
+const everybodys = (): Record<keyof EndNumbers, string> => {
+  const usual = inWords(END);
+  MAJOR_POWERS.forEach(f => {
+    const own = inWords(endOf(f));
+    (Object.keys(usual) as (keyof EndNumbers)[]).filter(key => key !== 'scientificTurns' && own[key] !== inWords(END)[key])
+      .forEach(key => { usual[key] += ` (${FACTIONS[f].shortName}: ${own[key]}${key === 'scientificTechs' ? own.scientificTurns : ''})`; });
+  });
+  return usual;
+};
+
+/** Every goal in its usual order, for whoever reads the rules in general. For one power ask goalInfo. */
+export const VICTORY_GOALS: readonly GoalInfo[] = GOAL_ORDER.map(type => goalWords(type, everybodys()));
+
+/** Why one goal is nearer for this power, with the numbers and without mercy. */
+const OWN_LINES: Record<OwnGoal, (own: string, usual: string, need: EndNumbers) => string> = {
+  military: (own, usual) => `${own} will do for you, others need ${usual}. The ships are late, but the budget for them never is.`,
+  hegemonic: (own, usual) => `${own} zones will do for you, others need ${usual}. You arrived with most of the coast and have always rounded up.`,
+  economic: (own, usual) => `${own} will do for you, others need ${usual}. Nobody lends money to its rivals with a warmer handshake.`,
+  scientific: (own, usual, need) => `${own} will do for you, others need ${parseInt(usual, 10)}. The hard part is ${need.scientificTurns} turns without a press conference that costs you legitimacy.`,
+  diplomatic: (own, usual) => `${own} treaties will do for you, others need ${usual}. The next one is ready, but it is still being translated.`,
+};
+
+const OWN_NUMBERS: Record<keyof typeof OWN_LINES, keyof EndNumbers> = {
+  military: 'militaryRivalShare', hegemonic: 'hegemonicZones', economic: 'economicIncome', diplomatic: 'diplomaticTreaties',
+  scientific: 'scientificTechs',
+};
+
+/** A goal as it stands for one power, with the numbers that power needs. */
+export const goalInfo = (type: VictoryType, faction: FactionId): GoalInfo => {
+  const need = inWords(endOf(faction));
+  const info = goalWords(type, need);
+  const own = ownGoalOf(faction);
+  if (own !== type) return info;
+  const key = OWN_NUMBERS[own];
+  return { ...info, own: OWN_LINES[own](need[key], inWords(END)[key], endOf(faction)) };
+};
 
 export interface DefeatInfo {
   type: DefeatType;
@@ -151,14 +205,18 @@ const strongestRivals = (faction: FactionId, forceOf: (f: FactionId) => number):
   MAJOR_POWERS.filter(f => f !== faction).map(f => ({ f, force: forceOf(f) })).sort((a, b) => b.force - a.force).slice(0, 2);
 
 const measure = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): Measure => {
+  const need = endOf(faction);
   const name = game.factions[faction].shortName;
   switch (goal) {
     case 'hegemonic': {
       const zones = zoneCount(game, faction);
+      const waiting = game.turn < END.hegemonicFromTurn;
       return {
-        met: zones >= END.hegemonicZones,
-        share: between(startingZones(faction), END.hegemonicZones, zones),
-        detail: `${zones} of ${END.hegemonicZones} zones`,
+        met: !waiting && zones >= need.hegemonicZones,
+        share: waiting ? 0 : between(startingZones(faction), need.hegemonicZones, zones),
+        waiting,
+        note: waiting ? `Counts from turn ${END.hegemonicFromTurn}` : undefined,
+        detail: `${zones} of ${need.hegemonicZones} zones`,
         needed: END.hegemonicTurns,
       };
     }
@@ -169,28 +227,28 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
         .map(f => ({ f, income: Math.round(incomes[f] ?? 0) }))
         .sort((a, b) => b.income - a.income);
       const best = rivals[0];
-      const bar = Math.max(END.economicIncome, best.income + 1);
+      const bar = Math.max(need.economicIncome, best.income + 1);
       const uncounted = incomes[faction] === undefined;
       return {
         met: own >= bar,
         share: own >= bar ? 1 : between(Math.min(trackOf(game).firstIncome?.[faction] ?? 0, bar - 1), bar, own),
         waiting: uncounted,
         note: uncounted ? 'Counts from the end of this turn'
-          : own >= END.economicIncome && own < bar ? `${game.factions[best.f].shortName} earns ${best.income - own} more a turn` : undefined,
+          : own >= need.economicIncome && own < bar ? `${game.factions[best.f].shortName} earns ${best.income - own} more a turn` : undefined,
         detail: incomes[faction] === undefined
-          ? `Needs ${END.economicIncome} income a turn. Yours is counted when the turn ends`
+          ? `Needs ${need.economicIncome} income a turn. Yours is counted when the turn ends`
           : best.income >= own
           ? `Income ${own} a turn, ${game.factions[best.f].shortName} earns ${best.income}`
-          : `Income ${own} of ${END.economicIncome} a turn`,
+          : `Income ${own} of ${need.economicIncome} a turn`,
         needed: END.economicTurns,
       };
     }
     case 'diplomatic': {
       const signed = newTreaties(game, faction);
       return {
-        met: signed >= END.diplomaticTreaties,
-        share: clamp01(signed / END.diplomaticTreaties),
-        detail: `${signed} of ${END.diplomaticTreaties} treaties signed this match`,
+        met: signed >= need.diplomaticTreaties,
+        share: clamp01(signed / need.diplomaticTreaties),
+        detail: `${signed} of ${need.diplomaticTreaties} treaties signed this match`,
         needed: END.diplomaticTurns,
       };
     }
@@ -200,13 +258,16 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
       const top = rivals[0];
       const ratio = own > 0 ? top.force / own : Infinity;
       const startRatio = strongestRivals(faction, startingForces)[0].force / Math.max(1, startingForces(faction));
-      const limit = own * END.militaryRivalShare;
+      const limit = own * need.militaryRivalShare;
       const percent = (force: number): string => (own > 0 ? `${Math.round((force / own) * 100)}%` : 'far above');
+      const waiting = game.turn < END.militaryFromTurn;
       return {
-        met: own > 0 && rivals.every(r => r.force < limit),
+        met: !waiting && own > 0 && rivals.every(r => r.force < limit),
         // Nothing counts until the faction is the strongest of all.
-        share: own <= 0 ? 0 : between(Math.min(1, startRatio), END.militaryRivalShare, ratio),
-        note: own <= 0 ? 'You have no forces'
+        share: waiting || own <= 0 ? 0 : between(Math.min(1, startRatio), need.militaryRivalShare, ratio),
+        waiting,
+        note: waiting ? `Counts from turn ${END.militaryFromTurn}`
+          : own <= 0 ? `${faction === game.playerFaction ? 'You have' : `${name} has`} no forces`
           : ratio > 1 ? `${game.factions[top.f].shortName}'s forces are ${ratio.toFixed(1)} times ${faction === game.playerFaction ? 'yours' : `those of ${name}`}`
             : top.force >= limit ? `${game.factions[top.f].shortName} still has ${Math.round(ratio * 100)}% of ${faction === game.playerFaction ? 'your' : `${name}'s`} strength` : undefined,
         detail: `${rivals.map(r => `${game.factions[r.f].shortName} at ${percent(r.force)}`).join(', ')} of ${name}'s forces`,
@@ -220,13 +281,13 @@ const measure = (game: GameState, tech: TechState | null, faction: FactionId, go
       const legitimacy = Math.floor(game.factions[faction].resources.legitimacy);
       const prep = Math.min(tech.researched.length, 6) / 6;
       return {
-        met: done >= END.scientificTechs && legitimacy >= END.scientificLegitimacy,
-        share: 0.35 * prep + 0.5 * clamp01(done / END.scientificTechs)
+        met: done >= need.scientificTechs && legitimacy >= END.scientificLegitimacy,
+        share: 0.35 * prep + 0.5 * clamp01(done / need.scientificTechs)
           + 0.15 * clamp01(legitimacy / END.scientificLegitimacy) * (tech.researched.length > 0 ? 1 : 0),
-        note: done >= END.scientificTechs && legitimacy < END.scientificLegitimacy
+        note: done >= need.scientificTechs && legitimacy < END.scientificLegitimacy
           ? `Held back by legitimacy ${legitimacy}, needs ${END.scientificLegitimacy}` : undefined,
-        detail: `${done} of ${END.scientificTechs} final-tier technologies, legitimacy ${legitimacy} of ${END.scientificLegitimacy}`,
-        needed: 1,
+        detail: `${done} of ${finalTechsInWords(need.scientificTechs)}, legitimacy ${legitimacy} of ${END.scientificLegitimacy}`,
+        needed: need.scientificTurns,
       };
     }
     case 'nobel_peace': {
@@ -296,12 +357,13 @@ const turnsToMasterTechs = (game: GameState, tech: TechState, count: number): nu
 
 /** Turns of good play until the condition can be true: 0 when it is now, Infinity when it cannot become true. */
 const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal): number => {
+  const need = endOf(faction);
   const res = game.factions[faction].resources;
   const income = Math.max(PACE.economy, trackOf(game).income[faction] ?? 0);
   const actions = Math.max(RULES.actionPoints, actionsPerTurn(game, RULES.actionPoints));
   switch (goal) {
     case 'hegemonic': {
-      const missing = END.hegemonicZones - zoneCount(game, faction);
+      const missing = need.hegemonicZones - zoneCount(game, faction);
       const free = Object.values(game.zones).filter(z => !z.controller).length;
       const claims = Math.min(missing, free);
       const { ap, ip } = RULES.zoneActionCosts.claim;
@@ -312,10 +374,10 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
     case 'economic': {
       const incomes = trackOf(game).income;
       const best = Math.max(...MAJOR_POWERS.filter(f => f !== faction).map(f => incomes[f] ?? 0));
-      return Math.ceil((Math.max(END.economicIncome, best + 1) - (incomes[faction] ?? 0)) / PACE.incomeGrowth);
+      return Math.ceil((Math.max(need.economicIncome, best + 1) - (incomes[faction] ?? 0)) / PACE.incomeGrowth);
     }
     case 'diplomatic': {
-      const missing = END.diplomaticTreaties - newTreaties(game, faction);
+      const missing = need.diplomaticTreaties - newTreaties(game, faction);
       const proposal = policyById('propose_treaty');
       const tries = game.relations
         .filter(r => r.factions.includes(faction))
@@ -340,7 +402,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
     case 'military': {
       const own = forceStrength(game, faction);
       const top = strongestRivals(faction, f => forceStrength(game, f))[0].force;
-      const units = Math.ceil(Math.max(1, top / END.militaryRivalShare - own) / 100);
+      const units = Math.ceil(Math.max(1, top / need.militaryRivalShare - own) / 100);
       const { costIP } = UNIT_SPECS.ground_forces;
       return Math.max(
         Math.ceil((units * RULES.buildAp) / actions),
@@ -350,7 +412,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
     }
     case 'scientific': {
       if (!tech || faction !== game.playerFaction) return Infinity;
-      const left = END.scientificTechs - finalTechs(tech);
+      const left = need.scientificTechs - finalTechs(tech);
       return Math.max(
         left > 0 ? turnsToMasterTechs(game, tech, left) : 0,
         Math.ceil((END.scientificLegitimacy - res.legitimacy) / PACE.legitimacy), 1);
@@ -368,16 +430,21 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
   }
 };
 
+/** The first turn whose end counts for a goal, where that is not the first of all. */
+const FIRST_TURNS: Partial<Record<StreakGoal, number>> = {
+  hegemonic: END.hegemonicFromTurn, nobel_peace: END.peaceFromTurn, military: END.militaryFromTurn,
+};
+
 /** The turn whose end can bring the win at the earliest, played well from here. */
 const earliestWin = (
   game: GameState, tech: TechState | null, faction: FactionId, goal: StreakGoal, m: Measure, held: number,
 ): number => {
   if (m.met) return game.turn + Math.max(0, m.needed - held - 1);
   const first = game.turn + Math.max(1, turnsToMeet(game, tech, faction, goal)) - 1;
-  return Math.max(first, goal === 'nobel_peace' ? END.peaceFromTurn : 0) + m.needed - 1;
+  return Math.max(first, FIRST_TURNS[goal] ?? 0) + m.needed - 1;
 };
 
-const STREAK_GOALS = VICTORY_GOALS.map(g => g.type).filter((t): t is StreakGoal => t !== 'points');
+const STREAK_GOALS = GOAL_ORDER.filter((t): t is StreakGoal => t !== 'points');
 
 // --- Progress for the interface ---
 
@@ -448,7 +515,8 @@ export const placeOf = (state: GameState, faction: FactionId): string =>
 
 export const goalProgress = (session: GameSession, faction: FactionId = session.game.playerFaction): GoalProgress[] => {
   const { game, tech } = session;
-  return VICTORY_GOALS.map((info): GoalProgress => {
+  return GOAL_ORDER.map((type): GoalProgress => {
+    const info = goalInfo(type, faction);
     if (info.type === 'points') {
       const table = standings(game);
       const place = table.findIndex(row => row.faction === faction);
@@ -510,7 +578,7 @@ export const updateStreaks = (session: GameSession): void => {
       if (held >= m.needed) continue;
       const you = faction === game.playerFaction;
       const name = game.factions[faction].shortName;
-      const info = VICTORY_GOALS.find(g => g.type === goal)!;
+      const info = goalInfo(goal, faction);
       const left = m.needed - held;
       emit(game, {
         kind: 'goal',
@@ -556,7 +624,7 @@ const judge = (game: GameState): MatchOutcome | null => {
 
   for (const faction of [player, ...MAJOR_POWERS.filter(f => f !== player)])
     for (const goal of STREAK_GOALS)
-      if ((track.streaks[faction]?.[goal] ?? 0) >= neededTurns(goal)) return outcome(game, goal, faction);
+      if ((track.streaks[faction]?.[goal] ?? 0) >= neededTurns(goal, faction)) return outcome(game, goal, faction);
 
   // Points are only counted while a turn is being resolved, so turn 20 can be played in full.
   if (game.phase === 'assessment' && game.turn >= RULES.maxTurns)
@@ -564,12 +632,12 @@ const judge = (game: GameState): MatchOutcome | null => {
   return null;
 };
 
-const neededTurns = (goal: StreakGoal): number => ({
+const neededTurns = (goal: StreakGoal, faction: FactionId): number => ({
   hegemonic: END.hegemonicTurns,
   economic: END.economicTurns,
   diplomatic: END.diplomaticTurns,
   military: END.militaryTurns,
-  scientific: 1,
+  scientific: endOf(faction).scientificTurns,
   nobel_peace: END.peaceTurns,
 })[goal];
 

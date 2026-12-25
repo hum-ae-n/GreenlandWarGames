@@ -3,7 +3,7 @@ import type { Sanction, SanctionType, SupplyChainDependency, TradeDeal, TradeDea
 
 /** Starting deals, supply chains and the price list for deals and sanctions. */
 
-// Starting trade deals (2030 baseline)
+// Starting trade deals (summer 2027)
 export const createStartingTradeDeals = (): TradeDeal[] => [
   {
     id: 'nato_defense_sharing',
@@ -23,8 +23,8 @@ export const createStartingTradeDeals = (): TradeDeal[] => [
     id: 'china_russia_energy',
     type: 'energy_contract',
     factions: ['russia', 'china'],
-    name: 'Power of Siberia II',
-    description: 'Russian gas to China, long-term contract',
+    name: 'Power of Siberia',
+    description: 'Russian gas to China. The second pipe is nearly agreed, except for the price',
     turnsRemaining: -1,
     effects: {
       faction1Gains: { economicOutput: 15, influencePoints: 5 },
@@ -62,6 +62,20 @@ export const createStartingTradeDeals = (): TradeDeal[] => [
     signedOnTurn: 0,
   },
   {
+    id: 'us_greenland_defence',
+    type: 'military_access',
+    factions: ['usa', 'denmark'],
+    name: 'New York Agreement 2026',
+    description: 'US defence areas in Greenland. Who owns the island is on page one, for those who read it',
+    turnsRemaining: -1,
+    effects: {
+      faction1Gains: { zoneAccess: ['greenland_north', 'greenland_south', 'greenland_east'], militarySupport: 10 },
+      faction2Gains: { militarySupport: 20, influencePoints: 3 },
+    },
+    isActive: true,
+    signedOnTurn: 0,
+  },
+  {
     id: 'denmark_greenland_dev',
     type: 'joint_development',
     factions: ['denmark', 'eu'],
@@ -82,7 +96,7 @@ export const createStartingSupplyChains = (): SupplyChainDependency[] => [
   {
     type: 'energy_import',
     faction: 'eu',
-    dependsOn: ['norway', 'russia'],
+    dependsOn: ['norway', 'usa'],
     vulnerabilityLevel: 65,
     disrupted: false,
     economicImpact: 25,

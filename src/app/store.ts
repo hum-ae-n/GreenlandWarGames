@@ -12,7 +12,13 @@ import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
 import { automaticLine, crisisLine, greetingFor } from './leaderLines';
 import { briefingOf, cardOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
-import type { LeaderTone, Moment } from './moments';
+import type { LeaderLine, LeaderTone, Moment, Slip } from './moments';
+import { isQuietButForQuestions } from '../features/briefing/quiet';
+import { isAnswer, needsPage, oneScene, resultOf } from '../features/briefing/results';
+import type { AnswerCommand } from '../features/briefing/results';
+import { lastTurnEvents } from '../features/briefing/summary';
+import { lastFinishedTurn } from '../features/news/calendar';
+import { getSettings } from '../features/settings/settingsStore';
 import { followTension, matchMusic, menuMusic } from './music';
 import { hasSeenTutorial } from './tutorialSeen';
 import type { LeaderId } from '../components/PixelArt';
@@ -53,6 +59,10 @@ export interface AppState {
   /** The full-screen moment on show, and the ones waiting behind it. */
   moment: Moment | null;
   queue: Moment[];
+  /** Lies over the map once nothing else is open, until the first order. */
+  slip: Slip | null;
+  /** Pages the player has turned since the last End Turn or order. */
+  pages: number;
   lastLineTurn: number;
   /** The turn whose front page the news panel opens on. */
   newsTurn: number;
@@ -74,6 +84,10 @@ const IN_THE_FILM: EventKind[] = [
   'project', 'flashpoint', 'reaction', 'intent', 'support',
 ];
 const FIRST_LINE_TURN = 1;
+/** Nobody turns more pages than this between End turn and the next order. What is left is told by the slip. */
+export const MAX_PAGES = 3;
+/** The first turns of a guided match show the whole briefing, so that the player learns what is in it. */
+const GUIDED_BRIEFINGS = 3;
 
 const freshMatch = {
   lastEvents: NO_EVENTS,
@@ -82,6 +96,8 @@ const freshMatch = {
   panel: null,
   moment: null,
   queue: [] as Moment[],
+  slip: null as Slip | null,
+  pages: 0,
   lastLineTurn: FIRST_LINE_TURN,
   newsTurn: 0,
   dossierOf: null,
@@ -100,7 +116,12 @@ const set = (patch: Partial<AppState>): void => {
 /** Brings the next moment on stage when nothing else is, and ends the match once all have been seen. */
 const settled = (next: AppState): AppState => {
   if (next.screen !== 'playing' || next.presenting || next.moment || next.panel) return next;
-  if (next.queue.length > 0) return { ...next, moment: next.queue[0], queue: next.queue.slice(1) };
+  if (next.queue.length > 0) {
+    const [moment, ...queue] = next.queue;
+    // Cards are announcements, and a page that comes back has been turned before.
+    const isNew = moment.kind !== 'act' && moment.kind !== 'pact' && !('read' in moment && moment.read);
+    return { ...next, moment, queue, pages: next.pages + Number(isNew) };
+  }
   if (next.session?.game.outcome) return { ...next, screen: 'over' };
   return next;
 };
@@ -217,22 +238,63 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation): v
     .then(release);
 };
 
-/** What stops the game after a command. After a turn that is the card of an act or a pact, the briefing and any decision, and nothing else. */
-const momentsAfter = (session: GameSession, events: GameEvt[], line: Moment | null, endsTurn: boolean): Moment[] => {
+const lineOf = (line: Moment | null): LeaderLine | undefined =>
+  line?.kind === 'leader' ? { leaderId: line.leaderId, message: line.message, tone: line.tone } : undefined;
+
+/** Whether the slip will do. The guide's first turns, and players who want it that way, always get the whole briefing. */
+const isSlipTurn = (session: GameSession, events: GameEvt[]): boolean =>
+  getSettings().briefing === 'auto'
+  && !(session.game.guided && lastFinishedTurn(session.game) <= GUIDED_BRIEFINGS)
+  && isQuietButForQuestions(session, events, cardOf(session) !== null);
+
+type Stage = Pick<AppState, 'moment' | 'queue' | 'slip' | 'pages'>;
+
+/** After a turn: the card of an act or a pact, the briefing and any decision, and nothing else. A quiet turn has only the slip. */
+const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null): Stage => {
+  const { game } = session;
+  const leaderLine = lineOf(line);
+  // A match that is over takes no more answers, so an open question would never close.
+  const waiting = game.outcome ? state.queue.filter(m => !isDecision(m)) : state.queue;
   const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
-  if (!endsTurn) {
-    const shown = momentsFromEvents(events, session);
-    // The unveiling and the rival's answer to it are one scene, not two dialogs.
-    const finished = shown.find(moment => moment.kind === 'project');
-    if (finished?.kind === 'project' && line?.kind === 'leader') {
-      finished.leaderLine = line;
-      return [...decisions, ...shown];
-    }
-    return [...decisions, ...shown, ...(line ? [line] : [])];
+  const base = { moment: state.moment, pages: 0 };
+  if (!game.outcome && isSlipTurn(session, events)) {
+    const found = events.find(evt => evt.kind === 'discovery' && evt.scope !== 'rival')?.title;
+    const slip: Slip = { key: `slip:${lastFinishedTurn(game)}`, turn: { events: lastTurnEvents(session), leaderLine, found } };
+    return { ...base, slip, queue: enqueue(waiting, decisions) };
   }
-  const briefing = briefingOf(session, line?.kind === 'leader' ? { leaderLine: line } : {});
+  const briefing = briefingOf(session, leaderLine ? { leaderLine } : {});
   const card = cardOf(session);
-  return [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions];
+  return { ...base, slip: null, queue: enqueue(waiting, [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions]) };
+};
+
+/**
+ * After an answer everything it brought is told once: at the top of the next question when there is one,
+ * on a page of its own when it is worth one, and otherwise by the slip.
+ */
+const afterAnswer = (before: GameSession, session: GameSession, command: AnswerCommand, events: GameEvt[], line: Moment | null): Stage => {
+  const answered = command.type === 'resolve_nuclear' ? 'nuclear' : 'crisis';
+  const isDone = (moment: Moment): boolean => moment.kind === answered || (!!session.game.outcome && isDecision(moment));
+  const moment = state.moment && !isDone(state.moment) ? state.moment : null;
+  const left = state.queue.filter(m => !isDone(m));
+  const held = new Set([moment, ...left].map(m => m?.key));
+  const queue = enqueue(left, pendingDecisions(session).filter(m => !held.has(m.key)));
+  const result = resultOf(before, command, events, lineOf(line));
+  const { slip, pages } = state;
+  const next = queue.findIndex(isDecision);
+  if (next >= 0) return { moment, slip, pages, queue: queue.map((m, i) => (i === next ? { ...m, told: result } as Moment : m)) };
+  const key = `result:${session.game.turn}:${result.subject}`;
+  if (session.game.outcome || (needsPage(result) && pages < MAX_PAGES)) return { moment, slip, pages, queue: enqueue(queue, [{ key, kind: 'result', result }]) };
+  return { moment, pages, queue, slip: { ...slip, key, result } };
+};
+
+/** An order stops the game for its scenes. What else it brought is told in the first of them. */
+const afterOrder = (session: GameSession, events: GameEvt[], line: Moment | null): Stage => {
+  const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
+  const waiting = session.game.outcome ? state.queue.filter(m => !isDecision(m)) : state.queue;
+  return {
+    moment: state.moment, slip: null, pages: 0,
+    queue: enqueue(waiting, [...decisions, ...oneScene(momentsFromEvents(events, session), line)]),
+  };
 };
 
 export const dispatch = (command: GameCommand): CommandResult => {
@@ -257,19 +319,19 @@ export const dispatch = (command: GameCommand): CommandResult => {
   // One big scene a turn: with a card to show, the leaders keep quiet.
   const line = endsTurn && cardOf(session) ? null
     : crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
-  const added = momentsAfter(session, events, line, endsTurn);
+  const stage = endsTurn ? afterTurn(session, events, line)
+    : isAnswer(command) ? afterAnswer(before, session, command, events, line) : afterOrder(session, events, line);
   // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.
   const fights = command.type === 'operation' && events.some(e => e.kind === 'battle');
   const presenting = endsTurn ? 'turn' : fights ? 'order' : null;
-  const urgent = added.some(m => m.kind === 'battle' || m.kind === 'crisis' || m.kind === 'nuclear');
+  const urgent = stage.queue.some(m => !state.queue.includes(m) && ['battle', 'crisis', 'nuclear', 'result'].includes(m.kind));
   update({
     session,
     lastEvents: events,
     notice: null,
     presenting,
     panel: urgent || endsTurn || session.game.outcome ? null : state.panel,
-    // A match that is over takes no more answers, so an open question would never close.
-    queue: enqueue(session.game.outcome ? state.queue.filter(m => !isDecision(m)) : state.queue, added),
+    ...stage,
     lastLineTurn: line ? session.game.turn : state.lastLineTurn,
   });
   save(session);
@@ -295,29 +357,44 @@ export const openDossier = (faction: FactionId): void => {
   if (!state.moment && !state.presenting) set({ panel: 'dossier', dossierOf: faction });
 };
 
+const lineFromSlip = (): { leaderLine?: LeaderLine } => {
+  const leaderLine = state.slip?.turn?.leaderLine;
+  return leaderLine ? { leaderLine } : {};
+};
+
 /** Brings back a crisis the player has put off this turn. It can be answered or closed again. */
 export const reopenCrisis = (): void => {
   const crisis = state.session && !state.session.game.outcome && openCrisis(state.session);
-  if (crisis && !state.presenting && !isWaiting(crisis.key)) update({ panel: null, queue: enqueue(state.queue, [crisis]) });
+  if (crisis && !state.presenting && !isWaiting(crisis.key)) update({ panel: null, pages: 0, queue: enqueue(state.queue, [crisis]) });
 };
 
-/** The briefing waits, already read, while the player looks at something it points at. It comes back by itself. */
-const withBriefingAside = (): Moment[] =>
-  state.moment?.kind === 'briefing' ? [{ ...state.moment, read: true }, ...state.queue] : state.queue;
+export const dismissSlip = (): void => {
+  if (state.slip) set({ slip: null });
+};
+
+/** The whole briefing of the last finished turn, for a player who wants more than the slip. */
+export const openBriefing = (): void => {
+  const briefing = state.session && briefingOf(state.session, lineFromSlip());
+  if (briefing && !state.moment && !state.presenting) update({ panel: null, slip: null, pages: 0, queue: enqueue(state.queue, [briefing]) });
+};
+
+/** The page waits, already read, while the player looks at something it points at. It comes back by itself. */
+const withPageAside = (): Moment[] =>
+  state.moment?.kind === 'briefing' || state.moment?.kind === 'result' ? [{ ...state.moment, read: true }, ...state.queue] : state.queue;
 
 /** Opens a turn's front page, from the log or from the briefing. */
 export const openFrontPage = (turn: number): void => {
   if (state.presenting || (state.moment && state.moment.kind !== 'briefing')) return;
-  set({ moment: null, panel: 'news', newsTurn: turn, queue: withBriefingAside() });
+  set({ moment: null, panel: 'news', newsTurn: turn, queue: withPageAside() });
 };
 
-/** Opens a battle report from the briefing. */
+/** Opens a battle report from the briefing, or from the result of a crisis. */
 export const reviewBattle = (battle: BattleReport): void => {
-  if (!state.session || state.moment?.kind !== 'briefing') return;
+  if (!state.session || (state.moment?.kind !== 'briefing' && state.moment?.kind !== 'result')) return;
   const playerFaction = state.session.game.playerFaction;
   set({
     moment: { key: `review:${battle.zoneId}:${battle.attacker}`, kind: 'battle', battle, playerFaction },
-    queue: withBriefingAside(),
+    queue: withPageAside(),
   });
 };
 

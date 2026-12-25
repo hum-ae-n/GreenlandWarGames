@@ -7,6 +7,8 @@ import { TECH_TREE } from '../../game/technology';
 import { grandProjectName } from '../../game/goals';
 import { campaignsAgainst, describeVote } from '../../game/support';
 import { RULES } from '../../game/rules';
+import { TIMEOUT_CHOICE } from '../../game/commands/crisis';
+import { isRouteNews } from './quiet';
 import type { IconName } from '../../ui/Icon';
 
 export interface BriefingCard {
@@ -92,6 +94,13 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
         });
         break;
       }
+      case 'crisis_resolved':
+        if (evt.data.choiceId === TIMEOUT_CHOICE)
+          add(0.3, { id: evt.id, tone: 'bad', icon: 'warning', label: 'Nobody answered', title: evt.title, text: evt.text });
+        break;
+      case 'world':
+        if (isRouteNews(evt)) add(0.2, { id: evt.id, tone: 'plain', icon: 'ice', label: 'New sea route', title: evt.title, text: evt.text });
+        break;
       case 'discovery':
         if (evt.scope !== 'rival')
           add(1, { id: evt.id, tone: 'good', icon: 'minerals', label: 'Discovery', title: evt.title, text: evt.text });
@@ -178,7 +187,7 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       case 'income': return evt.actor === me;
       case 'deal': return evt.data.status !== 'signed' && (evt.actor === me || evt.target === me);
       case 'opportunity': return evt.data.status === 'offered';
-      case 'world': return evt.target === me && !hasCard(evt.data.eventId);
+      case 'world': return evt.target === me && !hasCard(evt.data.eventId) && !isRouteNews(evt);
       // A zone lost or won without a battle, for example in a crisis.
       case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId) && !evt.data.peaceful;
       case 'support': return evt.data.status === 'answered' && evt.data.by === me;

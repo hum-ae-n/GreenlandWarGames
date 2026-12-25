@@ -16,10 +16,14 @@ interface DialogProps {
   dismissible?: boolean;
   /** Gone in the same frame, for a question whose answer starts a film. */
   leavesAtOnce?: boolean;
+  /** Changes when the content is a new page in the same frame. The frame stays open and the page turns. */
+  page?: string;
 }
 
 const NUDGE_MS = 2600;
 const LEAVE_MS = 180;
+/** A second click this soon was meant for the page before. */
+const TURN_MS = 260;
 
 const isStill = (): boolean =>
   document.documentElement.classList.contains('calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,7 +45,7 @@ const fadeOut = (dialog: HTMLElement, scrolled: number): void => {
 
 /** Backdrop, layer, focus and closing for everything that opens over the game. */
 export const Dialog: React.FC<DialogProps> = ({
-  label, children, onClose, width = 640, look = 'panel', dismissible = true, leavesAtOnce = false,
+  label, children, onClose, width = 640, look = 'panel', dismissible = true, leavesAtOnce = false, page,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const ref = useFocusTrap();
@@ -71,6 +75,45 @@ export const Dialog: React.FC<DialogProps> = ({
       queueMicrotask(() => { if (!dialog.isConnected) fadeOut(dialog, scrolled); });
     };
   }, [leavesAtOnce]);
+
+  // A new page starts at the top and takes over the keyboard, unless it has already put the focus somewhere itself.
+  const first = useRef(page);
+  const [turned, setTurned] = useState(false);
+  useLayoutEffect(() => {
+    if (page === first.current) return;
+    first.current = page;
+    setTurned(true);
+    setNudge(0);
+    const body = ref.current;
+    const content = body?.querySelector('.dlg__content');
+    if (content) content.scrollTop = 0;
+    if (body && !(document.activeElement !== body && body.contains(document.activeElement))) body.focus({ preventScroll: true });
+    const until = performance.now() + TURN_MS;
+    const onClick = (event: MouseEvent): void => {
+      // Keys press buttons too, without a position. They are guarded below.
+      if (event.detail === 0 || performance.now() > until) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener('click', onClick, true);
+    const timer = window.setTimeout(() => document.removeEventListener('click', onClick, true), TURN_MS);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [page, ref]);
+
+  // A key that is held down must not run through several pages.
+  useEffect(() => {
+    if (look === 'panel') return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [look]);
 
   useEffect(() => {
     if (nudge === 0) return;
@@ -105,7 +148,10 @@ export const Dialog: React.FC<DialogProps> = ({
             <Icon name="close" />
           </button>
         )}
-        <div className="dlg__content" data-backdrop={look === 'panel' ? undefined : true}>{children}</div>
+        <div className="dlg__content" data-backdrop={look === 'panel' ? undefined : true}>
+          {page === undefined ? children
+            : <div key={page} className={`dlg__page${turned ? ' is-turned' : ''}`} data-backdrop>{children}</div>}
+        </div>
       </div>
       {!dismissible && (
         <p className={`dlg__note${nudge ? ' dlg__note--loud' : ''}`} role="status">

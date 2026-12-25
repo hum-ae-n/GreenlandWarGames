@@ -239,6 +239,7 @@ describe('the hook', () => {
 
   it('goes down the list in order as the urgent things are dealt with', () => {
     const s = calm();
+    s.game.turn = RULES.end.hegemonicFromTurn;
     const partner = 'canada';
     s.game.attackPlans = [{ by: 'russia', zoneId: 'alaska', turn: s.game.turn, calmBelow: 0 }];
     s.game.factions.usa.resources.legitimacy = 5;

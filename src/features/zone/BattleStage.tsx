@@ -7,7 +7,7 @@ import { FREEZE, MOST_SHOWN, SURPRISE_MS } from './battlePlan';
 import type { BattlePlan, Fighter, Terrain } from './battlePlan';
 import { playApproach, playFire, playHit, playTwist } from './battleSounds';
 import { createStage } from './battleStageDraw';
-import type { Painter } from './battleStageDraw';
+import type { Painter, Room } from './battleStageDraw';
 import './BattleStage.css';
 
 export interface BattleStageProps {
@@ -38,6 +38,12 @@ const IDLE_FRAME_MS = 40;
 /** Pixels of the scene are this many on screen. Finer on phones, where the same ships have half the room. */
 const zoomFor = (width: number): number => (width < 560 ? 1.5 : 2);
 
+/** The box of the stamp in pixels of the canvas. It is centred on its own middle and tilted by four degrees. */
+const stampRoom = ({ offsetLeft, offsetTop, offsetWidth, offsetHeight }: HTMLElement, dpr: number): Room => {
+  const height = offsetHeight + offsetWidth * Math.sin((4 * Math.PI) / 180);
+  return { x: (offsetLeft - offsetWidth / 2) * dpr, y: (offsetTop - height / 2) * dpr, w: offsetWidth * dpr, h: height * dpr };
+};
+
 const seedOf = (zoneId: string): number => [...zoneId].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 997, 7);
 
 /** One battle in five seconds: the place, the approach, the exchange, a held breath, and the result. */
@@ -52,6 +58,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   /** Read by the loop, so that skipping does not start the scene over. */
   const skipped = useRef(done);
   skipped.current = done;
+  /** The stamp before it lands, unseen, so that the numbers can stay out of its way from the start. */
+  const room = useRef<HTMLDivElement>(null);
   /** Where the scene is. A change of settings or size goes on from here. */
   const clock = useRef(done ? plan.end : 0);
 
@@ -61,7 +69,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (!node || !ctx) return;
     let paint: Painter | null = null;
     let dpr = 1;
-    const draw = (): void => paint?.(ctx, clock.current, { shake, flashes }, { x: 0, y: 0, w: node.width, h: node.height, dpr });
+    let keep: Room | null = null;
+    const draw = (): void => paint?.(ctx, clock.current, { shake, flashes, keep }, { x: 0, y: 0, w: node.width, h: node.height, dpr });
     const fit = (): void => {
       const { clientWidth, clientHeight } = node;
       if (clientWidth === 0 || clientHeight === 0) return;
@@ -69,6 +78,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       dpr = Math.min(2, window.devicePixelRatio || 1);
       node.width = Math.round(clientWidth * dpr);
       node.height = Math.round(clientHeight * dpr);
+      keep = room.current && stampRoom(room.current, dpr);
       paint = createStage({
         w: Math.ceil(clientWidth / zoom), h: Math.ceil(clientHeight / zoom), terrain, seed: seedOf(battle.zoneId),
         attackers, defenders, plan, operation: battle.operation, stance: battle.stance ?? 'standard',
@@ -180,6 +190,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {battle.surprise && !done && cues.surprise && !cues.calm && (
         <div className={`bstage-surprise is-${plan.surprise?.helps}`}>{battle.surprise.title}!</div>
       )}
+      <div ref={room} className="bstage-stamp is-room" aria-hidden="true">{stamp}</div>
       {on('stamp') && <div className="bstage-stamp" aria-hidden="true">{stamp}</div>}
     </div>
   );

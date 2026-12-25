@@ -6,6 +6,7 @@ import { deltaParts, joinList, shortName } from './commands/effects';
 import { ventureIn } from './commands/projects';
 import { emit } from './events';
 import { eventsThisTurn } from './history';
+import { routeOpenedOn, rushingRoutes } from './ice';
 import { contestOdds, contestPoints, contestStart } from './modifiers';
 import { chance, nextId, pick, random, randomInt } from './rng';
 import { MAJOR_FACTIONS, RULES, isBlocked } from './rules';
@@ -153,17 +154,22 @@ export const canContest = (state: GameState, faction: FactionId, zoneId: string)
     state.militaryUnits.some(u => u.owner === faction && u.status !== 'destroyed' && near.includes(u.location));
 };
 
-const openOne = (state: GameState): void => {
+/** Opens a contest somewhere, or on one of `only`. Returns false when no zone or no time is left for it. */
+const openOne = (state: GameState, only?: readonly string[]): boolean => {
   const { turns: [shortest, longest] } = RULES.flashpoints;
   const points = contestPoints(state, RULES.flashpoints.points) * contestFactor(state);
   const room = RULES.maxTurns - state.turn;
-  if (room < shortest) return;
+  if (room < shortest) return false;
   const used = new Set((state.flashpoints ?? []).map(f => f.zoneId));
-  const rows = Object.values(state.zones)
-    .filter(z => !used.has(z.id) && !isBlocked(state, z.id))
-    .map(zone => ({ zone, powers: MAJOR_FACTIONS.filter(f => canContest(state, f, zone.id)) }))
-    .filter(row => row.powers.length >= 2);
-  if (rows.length === 0) return;
+  const open = Object.values(state.zones)
+    .filter(z => !isBlocked(state, z.id) && (only ? only.includes(z.id) : !used.has(z.id)))
+    .map(zone => ({ zone, powers: MAJOR_FACTIONS.filter(f => canContest(state, f, zone.id)) }));
+  // On a route that has just opened a second contest, or one with a single power near, is better than none.
+  const rows = [
+    open.filter(row => !used.has(row.zone.id) && row.powers.length >= 2),
+    ...(only ? [open.filter(row => row.powers.length >= 2), open.filter(row => row.powers.length >= 1)] : []),
+  ].find(list => list.length > 0);
+  if (!rows) return false;
   // The player should have a stake in it whenever that is possible.
   const mine = rows.filter(row => row.powers.includes(state.playerFaction));
   const zone = [...(mine.length > 0 ? mine : rows)]
@@ -187,7 +193,13 @@ const openOne = (state: GameState): void => {
     text: `${prize.story} The strongest power in ${zone.name} after turn ${flashpoint.endsTurn} wins ${flashpoint.prize}.`,
     data: { flashpointId: flashpoint.id, status: 'opened' },
   });
+  return true;
 };
+
+/** A route that opened a short while ago and has had no contest since. */
+const freshRoute = (state: GameState): readonly string[] | undefined =>
+  rushingRoutes(state).find(route => !(state.flashpoints ?? []).some(f =>
+    route.zones.includes(f.zoneId) && f.startedTurn > routeOpenedOn(state, route.id)!))?.zones;
 
 // --- Settling ---
 
@@ -270,6 +282,8 @@ export const stepFlashpoints = (state: GameState): void => {
   openFlashpoints(state).forEach(f => scoreTurn(state, f));
   const next = state.turn + 1;
   if (openFlashpoints(state).length > 0 || next < RULES.flashpoints.fromTurn) return;
+  const route = freshRoute(state);
+  if (route && openOne(state, route)) return;
   if ((state.flashpoints ?? []).length === 0 || chance(state, contestOdds(state, RULES.flashpoints.chance))) openOne(state);
 };
 

@@ -131,15 +131,37 @@ const Goal: React.FC<{ goal: TrayGoal; turn: number; old: boolean; places: boole
   );
 };
 
+/** "Goal reached: claim Svalbard" is the line for the log. The card says the first half on its own. */
+const nameOfGoal = (title: string): string => {
+  const goal = title.replace(/^Goal reached: /, '');
+  return goal.charAt(0).toUpperCase() + goal.slice(1);
+};
+
+/** A reward is counted out from nothing, so that the player sees it arrive. */
+const Counting: React.FC<{ value: number }> = ({ value }) => {
+  const [shown, setShown] = useState(0);
+  useEffect(() => setShown(value), [value]);
+  return <CountUp value={shown} durationMs={900} silent />;
+};
+
+/**
+ * How far the rewards have been told. It lives outside the tray, because a phone takes the tray off the screen
+ * while the turn plays, and it would otherwise come back thinking that it had seen everything.
+ */
+const heard = { match: '', turn: 0 };
+
 /** Plays when the turn that paid a goal is over and the tray is in view again. */
 const usePaid = ({ game }: GameSession, hold: boolean): { paid: Milestone[]; run: number } => {
   // A match that has just been opened tells no old news.
-  const seen = useRef(game.turn);
+  const match = `${game.playerFaction}:${game.rng?.seed ?? 0}`;
+  const seen = useRef(heard.match === match && heard.turn <= game.turn ? heard.turn : game.turn);
+  useEffect(() => { Object.assign(heard, { match, turn: seen.current }); }, [match]);
   const [shown, setShown] = useState<{ paid: Milestone[]; run: number }>({ paid: [], run: 0 });
   useEffect(() => {
     if (hold || game.turn <= seen.current) return;
     const from = seen.current;
     seen.current = game.turn;
+    heard.turn = game.turn;
     const paid = (game.log ?? []).filter((e): e is Milestone => e.kind === 'milestone' && e.turn >= from);
     if (paid.length === 0) return;
     playSound('achievement');
@@ -200,16 +222,19 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
     economicOutput: (sum.economicOutput ?? 0) + (delta?.economicOutput ?? 0),
   }), {}));
   const reward = (
-    <div className={`gt-paid${paid.length > 0 ? ' is-on' : ''}`} role="status">
+    <div className={`gt-paid${paid.length > 0 ? ' is-on' : ''}`} role="status" key="paid">
       {paid.length > 0 && (
         <>
-          <Icon name="trophy" size={18} />
-          <span>
-            <strong title={paid.map(p => p.title).join('\n')}>{paid.length === 1 ? paid[0].title : `${paid.length} goals reached`}</strong>
-            {total.map(({ key, value, label }) => (
-              <span key={key} className="gt-gain">+<CountUp value={value} silent /> {label}</span>
-            ))}
-          </span>
+          <Icon name="trophy" size={20} />
+          <div>
+            <small>{paid.length === 1 ? 'Goal reached' : `${paid.length} goals reached`}</small>
+            {paid.map(p => <strong key={p.data.goalId} title={nameOfGoal(p.title)}>{nameOfGoal(p.title)}</strong>)}
+            <span className="gt-gains">
+              {total.map(({ key, value, label }) => (
+                <span key={key} className="gt-gain">+<Counting value={value} /> {label}</span>
+              ))}
+            </span>
+          </div>
         </>
       )}
       <Burst run={run} tone="gold" size="medium" />
@@ -224,10 +249,8 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
 
   if (!compact) return (
     <section ref={root} className="gt" aria-label="Your goals" data-guide="goals" style={style}>
-      <div className="gt-head">
-        <h2><Icon name="objectives" size={16} />Your goals</h2>
-        {reward}
-      </div>
+      <h2><Icon name="objectives" size={16} />Your goals</h2>
+      {reward}
       {list}
     </section>
   );

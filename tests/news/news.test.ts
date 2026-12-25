@@ -8,7 +8,11 @@ import type { Edition, Story } from '../../src/features/news/edition';
 import { isOfferTitle } from '../../src/features/news/offers';
 import { OUTLET_ORDER } from '../../src/features/news/outlets';
 import { EVENT_HEADLINES, HEADLINES, SECOND_LOOK } from '../../src/features/news/templates';
-import type { NewsKind } from '../../src/features/news/templates';
+import type { EventHeadlineId, NewsKind } from '../../src/features/news/templates';
+import { MINOR_HEADLINES } from '../../src/features/news/minorTemplates';
+import { RANDOM_EVENTS, SCRIPTED_EVENTS, applyWorldEvent } from '../../src/game/worldEvents';
+import { drainEvents } from '../../src/game/events';
+import { createSession } from '../../src/game/session';
 import { play, POWERS } from './play';
 
 // Whole matches are played here, which is slow on a busy machine.
@@ -103,6 +107,63 @@ describe('what gets printed', () => {
       all.forEach(line => expect(line).not.toMatch(/[{}]/));
     }
     expect(edition([evt('world', { eventId: 'something_else' }, { actor: 'world', title: 'Raw title' })]).lead!.headline).toContain('Raw title');
+  });
+
+  it('has a headline from every newsroom for each event from the news and each open route', () => {
+    const own = Object.keys(EVENT_HEADLINES) as EventHeadlineId[];
+    const drawn = [...RANDOM_EVENTS, ...Object.values(SCRIPTED_EVENTS)];
+    const news = own.filter(id => drawn.some(e => e.id === id));
+    expect(news.length).toBe(13);
+    expect(own).toEqual(expect.arrayContaining(['route_nsr', 'route_nwp']));
+    for (const id of own) {
+      EVENT_HEADLINES[id].forEach(lines => expect(lines.length, id).toBeGreaterThanOrEqual(2));
+      const all = EVENT_HEADLINES[id].flat();
+      expect(new Set(all).size, id).toBe(all.length);
+      // {zone} is the only blank, because a world event has no actor.
+      all.forEach(line => expect(line.replace(/\{zone\}/g, '')).not.toMatch(/[{}]/));
+    }
+    for (const id of news) {
+      const seen = new Set<string>();
+      for (let turn = 1; turn <= 20; turn++) {
+        const { game } = createSession('eu', 4);
+        game.turn = turn;
+        applyWorldEvent(game, drawn.find(e => e.id === id)!);
+        const page = buildEdition({
+          seed: 4, turn, events: drainEvents(game).filter(e => e.kind === 'world'), player: 'eu', owners: {}, zoneName: z => game.zones[z]?.name,
+        });
+        seen.add(page.lead!.outlet);
+        expect(page.lead!.templateId.startsWith(`${id}:`)).toBe(true);
+        told(page).forEach(s => expect(s.headline).not.toMatch(/[{}]|undefined|today's top story|High Arctic/i));
+        expect(new Set(told(page).map(s => s.outlet)).size).toBe(OUTLET_ORDER.length);
+      }
+      expect(seen.size, id).toBe(OUTLET_ORDER.length);
+    }
+  });
+
+  it('never needs a headline of an event a third time, however often the event returns', () => {
+    // The acts, the pact and the routes come once or twice and have no cooldown to count with.
+    for (const [id, set] of Object.entries(EVENT_HEADLINES).filter(([key]) => !/^(act|pact|route)_/.test(key))) {
+      const { length } = set.flat();
+      const turns = id === 'council_chair' ? [5, 9, 13, 17] : null;
+      for (const list of turns ? [turns] : Array.from({ length: 11 }, (_, i) => [1 + (i % 2), 10 + (i % 2), 19 + (i % 2)])) {
+        const uses = list.map(turn => (turn - 1) % length);
+        uses.forEach(use => expect(uses.filter(u => u === use).length, id).toBeLessThanOrEqual(2));
+      }
+    }
+  });
+
+  it('lets the loser of a vote win in The Steady Flag, and nowhere else', () => {
+    const flag = MINOR_HEADLINES.vote[OUTLET_ORDER.indexOf('flag')];
+    const boasts = flag.filter(line => /\{target\}/.test(line));
+    expect(boasts).toContain('{target} wins {zone} by coming second');
+    const story = 'The people of Alaska Coast voted to join China.';
+    const lost = evt('capture', { previousOwner: 'usa', peaceful: true }, { actor: 'china', target: 'usa', zoneId: 'alaska', text: story });
+    const pages = Array.from({ length: 20 }, (_, i) => edition([{ ...lost, turn: i + 1 } as GameEvt], i + 1).lead!);
+    expect(pages.some(s => s.outlet === 'flag' && s.headline === 'USA wins Alaska Coast by coming second')).toBe(true);
+    pages.forEach(s => {
+      expect(s.text).toBe(story);
+      if (/by coming second|now ours|every sense but one/.test(s.headline)) expect(s.outlet).toBe('flag');
+    });
   });
 
   it('tells a battle and the capture that follows as one story', () => {

@@ -6,6 +6,7 @@ import { tensionStep } from './drama';
 import { applyEconomicEffects, chainLoss, zoneBaseIncome, zoneIncome } from './economics';
 import { projectIncome } from './grandProjects';
 import { eventsThisTurn, trackOf } from './history';
+import { breakersNeeded, icebreakersOf, stepIce } from './ice';
 import { coolingOf, leakOf, silencePrice, upkeepOf } from './modifiers';
 import { OPERATION_SPECS, UNIT_SPECS, evenOdds, garrisonOf } from './military';
 import { INTELLIGENCE_MOST, buildPrice, garrisonGoal, tickMilitary } from './operations';
@@ -107,9 +108,11 @@ export const legitimacyForecast = (session: GameSession): number => quietTurn(se
 
 const quietTurn = (session: GameSession): { delta: Partial<Resources>; legitimacy: number } => {
   const { game, economy, tech } = session;
-  const copy = structuredClone({ game: { ...game, log: (game.log ?? []).filter(e => e.turn === game.turn), turnHistory: [] }, economy, tech });
+  // The ice counts back over the last year of orders.
+  const copy = structuredClone({ game: { ...game, log: (game.log ?? []).filter(e => e.turn >= game.turn - 2), turnHistory: [] }, economy, tech });
   const state = copy.game;
   meltIce(state, summerMelt(state));
+  stepIce(state);
   coolTensions(state);
   addResources(state, state.playerFaction, { legitimacy: -nuclearToll(state) });
   const { delta } = collectIncome(copy);
@@ -210,9 +213,15 @@ export const techGains = ({ game: state, economy, tech }: GameSession, techId: s
     icebreakers: n => {
       const had = resources.icebreakerCapacity - (state.techs?.includes(techId) ? n : 0);
       const counted = Math.min(ICEBREAKERS_COUNTED, had + n) - Math.min(ICEBREAKERS_COUNTED, had);
+      // Winter is when it counts, and half of every match is winter.
+      const locked = (have: number): number => Object.keys(state.zones).filter(id => breakersNeeded(state, id, 'winter') > have).length;
+      const base = icebreakersOf(state, me) - (state.techs?.includes(techId) ? n : 0);
+      const opened = locked(base) - locked(base + n);
+      const ways = opened > 0 ? `Opens ${opened} more frozen ${opened === 1 ? 'zone' : 'zones'} in winter` : null;
+      const pays = counted > 0 ? `extraction orders and tolls pay ${counted * 2}% more` : null;
       return {
-        text: `+${n} ${n === 1 ? 'icebreaker' : 'icebreakers'}, once`, idle: counted <= 0,
-        now: counted > 0 ? `Extraction orders and tolls pay ${counted * 2}% more` : 'You already have the full 20% on extraction and tolls',
+        text: `+${n} ${n === 1 ? 'icebreaker' : 'icebreakers'}, once`, idle: !ways && !pays,
+        now: ways && pays ? `${ways}, and ${pays}` : ways ?? (pays ? `E${pays.slice(1)}` : 'You already have the full 20% on extraction and tolls'),
       };
     },
     influence: n => ({ text: `+${n} influence a turn`, now: null, idle: false }),

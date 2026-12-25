@@ -19,7 +19,7 @@ export const SIGNATURE_NUMBERS = {
   /** Turns before the same order can be given again. */
   cooldown: 4,
   carrier: { cost: { eo: 30, ip: 10 }, turns: 2, reach: 1, readiness: 8 },
-  convoy: { cost: { eo: 30, ip: 10 }, support: 20, garrison: 2 },
+  convoy: { cost: { eo: 30, ip: 10 }, support: 15, garrison: 2 },
   loan: { cost: { eo: 90 }, influence: 30, support: 10 },
   standard: { cost: { eo: 20, ip: 25 }, turns: 3, cut: 15, legitimacy: 4 },
 } as const;

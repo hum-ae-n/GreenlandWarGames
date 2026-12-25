@@ -25,6 +25,10 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{zone} makes a wise choice, and it is {who}',
       'Every ballot in {zone} counted, most of them twice',
       'Dancing in {zone} as {who} wins the vote',
+      // The running joke of the match: whoever loses announces that it has won. The story below the headline stays correct.
+      '{target} wins {zone} by coming second',
+      '{zone} is now ours, says {target}. The ballots are being informed',
+      '{target} keeps {zone} in every sense but one',
     ],
   ],
   campaign: [

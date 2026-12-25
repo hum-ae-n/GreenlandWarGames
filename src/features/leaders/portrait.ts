@@ -91,14 +91,13 @@ const LOOKS: Record<LeaderId, Look> = {
     wear: 'cpb93 fpb91 erf25 ftf11 fvf11 arl22 =esa42',
     brow: 1, loud: true,
   },
-  starmer: {
-    skin: FAIR, hair: '83868f 5a5d68 b1b4bd', suit: NAVY, more: 't 8d2434 u 641626 g 1d2230',
-    head: '77888888888888888776655',
-    cap: '0689a9',
-    front: `${SIDES} h68g1 h7971 h7l21 k39a1 k4781 k5c81 j6h61`,
-    wear: TIE,
-    over: '=gc961 =gf961 =gc914 =gce14 gdg11 gdf11 =gd811',
-    brow: 2, browColor: '5b5e68', eye: '5a7f9a',
+  burnham: {
+    skin: FAIR, hair: '3a302c 231c1a 5e504a', suit: '2f3440 1f232c 474e5d', more: 'a f2c230 y e8ebf0 z b9c0cb',
+    head: '77888888888888888876655',
+    cap: '0799aaa9',
+    front: '=h7736 h67a1 h7781 h8751 h9731 h7k41 h8m21 k2a91 k38c1 k49b1 k5b81 j5h51 j6j41',
+    wear: 'yqc83 dqd62 dse42 =zqb23 =zsd12 =cqa24 =erb13 atl21 aul21',
+    brow: 2, browColor: '2b2320', eye: '4a3a2c', lash: true,
   },
   macron: {
     skin: FAIR, hair: '6b4a34 472f20 916c4d', suit: NAVY, more: 't 1b2740 u 101a2e',
@@ -108,12 +107,13 @@ const LOOKS: Record<LeaderId, Look> = {
     wear: `${TIE} wqe11 wqh11`,
     brow: 2, browColor: '4e3626', eye: '4f7fa6',
   },
-  scholz: {
-    skin: FAIR, hair: 'a39f99 78746f c6c3bd', suit: COAL, more: 't 5a6480 u 414a60',
-    head: '6788999999999998887765', top: 3,
-    front: '=h9626 =h8712 =ja616 l4b81 l5a71 da9e1 d7b91',
+  merz: {
+    skin: 'f0c3a0 cb946f ffe0c6', hair: 'b9b4ad 8b867f dad6cf', suit: '39414f 262c37 525c6d', more: 't 3f6fa8 u 2b4f7c g 8ea0b4 a d9efff',
+    head: '56778888888888888776655', top: 3,
+    front: '=h9716 =h8812 =ja714 h4981 h3b81 k3c71 h5821 l5b91 l6a61 dbb91 dda61 =dja12 =dkb11',
     wear: TIE,
-    brow: 1, browColor: '9a948c', cool: true,
+    over: '=gc961 =gd911 =gde11 =ge911 =gee11 =gfa41 gdf21 =ad911',
+    brow: 1, browColor: '8f877e', eye: '5a83a3', cool: true, lips: 3,
   },
   carney: {
     skin: FAIR, hair: '54565f 383a42 7f828c', suit: '535b6a 3a414e 6d7687', more: 't 2f6da8 u 1f4c7a a d8343f',
@@ -149,6 +149,14 @@ const LOOKS: Record<LeaderId, Look> = {
     front: '=h7733 =ha713 h7961 h7j41 h8841 =j9713 k3981 k4791 k5881 k66a1 j2g15 =kf712 =ji617',
     wear: 'spd63 dpd61 ard63 atf21 =fqa27',
     brow: 1, browColor: '8a6535', eye: '5b86a5', lash: true, lip: 'cc5a62',
+  },
+  nielsen: {
+    skin: 'e9b78d c18557 ffd6af', hair: '4c3729 32241b 71543f', suit: 'eceff4 bcc5d2 ffffff', more: 'a d23b46 g 8d98a8 z a87a58 y d29e74',
+    head: '77888888888888888887665',
+    cap: '068999a',
+    front: '=h7724 h67c1 h7751 h7m41 h8721 k3a71 k4881 k5991 j4i51 j5j51 =zj712 =zl821 =ym832 =zo931 zod61 zpd61 yje41 =ykb12',
+    wear: 'cpac3 eqc81 crba2 =esa16 gqf26 gqc31 gqh31 =apa31 auac1',
+    brow: 2, browColor: '3b2a1f', eye: '3f5a6b',
   },
   store: {
     skin: FAIR, hair: '948d8a 6b6563 bfb9b4', suit: COAL, more: 't b23a48 u 842934',
@@ -186,12 +194,14 @@ const LOOKS: Record<LeaderId, Look> = {
   },
   indigenous_elder: {
     skin: 'b57c50 895634 d29c6d', hair: 'b9b6b6 87858c dedde2', suit: '3f6474 2a4653 5b8798',
-    more: 'a 38a59b t d0503f v efe4cd z c9b795',
+    more: 'a 38a59b t d0503f v efe4cd z c9b795 g 27303f',
     head: '778888999999988888877665', top: 4,
     cap: '05789',
     back: 'v65m8 ve4o6 vk3qb z65m1 =z7417 =zd317 =zk216 vq1u2 =zq115',
     front: '=h6735 h5941 h5j41 =j5e13 k2c41 k3a51 k4951 =kb712 =hc613 =hh62d =kh61d =jm621 =jp621 =tk621 =an621 =ts621 d9c81 =dg913 =dkb12 =dg821',
     wear: 'vpc83 zrd61 =tua61 atc81 =at861 =atk11 tue41',
+    // Reading glasses, far down the nose, and a badge she has not taken off since 1996.
+    over: '=gf951 gfe41 =gg911 =ggd11 =gh941 wsm43 tsm41 guo11',
     brow: 2, browColor: '95908f', eye: '3f2c20',
   },
   lukashenko: {

@@ -9,6 +9,7 @@ import { along, hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { outlined } from './labels';
 import type { Scene } from './scene';
+import { frostFx, routeFx } from './iceEffects';
 import { flashpointFx, musterFx, projectFx } from './objectiveEffects';
 import { drawSprite } from './sprites';
 import { supportFx, voteFx } from './supportEffects';
@@ -29,6 +30,10 @@ type FilmEffect =
   | { kind: 'work'; zoneId: string; faction: FactionId }
   | { kind: 'chance'; zoneId: string }
   | { kind: 'income'; zoneIds: string[]; text: string; faction: FactionId }
+  /** Zones that freeze and thaw as the season turns. */
+  | { kind: 'frost'; freezes: string[]; thaws: string[] }
+  /** A sea route opens for good. */
+  | { kind: 'route'; routeId: string }
   | { kind: 'wide'; picture: WidePicture; rising: boolean }
   | { kind: 'flashpoint'; zoneId: string; faction: FactionId | null; status: EventData['flashpoint']['status'] }
   /** Forces on their way to a fight, up to the first shots. It knows nothing of the result. */
@@ -320,6 +325,11 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
   if (e.kind === 'wide') {
     return e.picture === 'ice' ? iceFx(scene, e.rising) : e.picture === 'storm' ? stormFx() : nuclearFx(e.rising);
   }
+  if (e.kind === 'frost') {
+    const zones = (ids: string[]): ZoneGeo[] => ids.map(id => scene.board.get(id)).filter(z => z !== undefined);
+    return frostFx(scene, zones(e.freezes), zones(e.thaws));
+  }
+  if (e.kind === 'route') return routeFx(scene, e.routeId);
   if (e.kind === 'income') {
     const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
     return zones.length > 0 ? incomeFx(zones, e.text, e.faction) : null;

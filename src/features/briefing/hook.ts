@@ -5,7 +5,7 @@ import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../ga
 import { grandProjectName, trayGoals } from '../../game/goals';
 import { grandProjectViews } from '../../game/grandProjects';
 import { rivalView } from '../../game/rivalMind';
-import { RULES } from '../../game/rules';
+import { RULES, endOf } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { newTreaties } from '../../game/state';
 import { SUPPORT, campaignsAgainst, checkAnswer, checkCampaign, earliestVote, openCampaigns } from '../../game/support';
@@ -131,7 +131,7 @@ const nearWins = (session: GameSession): Candidate[] => {
       again: mine ? `Hold on: ${last.name} is yours after this turn` : `Stop ${name} now, or it wins: ${last.name}`,
       text: mine ? `${last.detail}. Hold it.` : `${last.detail}. ${last.counter}`,
     }];
-    const { hegemonicZones, diplomaticTreaties } = RULES.end;
+    const { hegemonicZones, diplomaticTreaties } = endOf(faction);
     const short = goals.find(g =>
       (g.type === 'hegemonic' && heldZones(game, faction) === hegemonicZones - 1)
       || (g.type === 'diplomatic' && newTreaties(game, faction) === diplomaticTreaties - 1));

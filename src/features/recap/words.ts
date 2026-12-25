@@ -1,4 +1,5 @@
 import { FACTIONS } from '../../data/factions';
+import { OLD_START_YEAR, yearOf } from '../../game/calendar';
 import { DIFFICULTIES } from '../../game/difficulty';
 import type { EndType } from '../../game/events';
 import { MODIFIERS } from '../../game/modifiers';
@@ -77,10 +78,13 @@ export const modifierNames = (record: MatchRecord): string[] =>
 export const pointsOf = (record: MatchRecord, faction: FactionId = record.faction): number =>
   record.table.find(row => row.faction === faction)?.points ?? 0;
 
-/** Turn 1 is the summer of 2030; every turn is half a year. */
-export const dateOf = (turn: number): string => {
-  if (turn <= 0) return 'Opening, 2030';
-  return `${turn % 2 === 1 ? 'Summer' : 'Winter'} ${2030 + Math.floor((turn - 1) / 2)}`;
+/** The year the match began. A record from before round 6 does not say. */
+export const firstYearOf = (record: MatchRecord): number => record.startYear ?? OLD_START_YEAR;
+
+/** Every turn is half a year, and every match starts in summer. Turn 0 is the opening. */
+export const dateOf = (record: MatchRecord, turn: number): string => {
+  const start = firstYearOf(record);
+  return turn <= 0 ? `Opening, ${start}` : `${turn % 2 === 1 ? 'Summer' : 'Winter'} ${yearOf(turn, start)}`;
 };
 
 export const dayOf = (iso: string): string =>

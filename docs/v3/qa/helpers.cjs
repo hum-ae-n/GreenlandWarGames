@@ -9,8 +9,10 @@ const KEYS = { settings: 'arctic_dominion_settings', tutorial: 'arctic_dominion_
 /**
  * A page that writes down everything that goes wrong on it. `firstVisit` leaves the browser empty, as a new player has it:
  * the intro then plays in full and the guide is on. Otherwise both are off.
+ * `briefing: 'full'` opens the whole briefing after every turn, so that a script can count on it. Players have 'auto': after a
+ * quiet turn no window opens, only the slip (`.slip`).
  */
-const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, firstVisit = false, init } = {}) => {
+const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, firstVisit = false, briefing = 'full', init } = {}) => {
   // The default autoplay policy is what players get, so no audio flags here.
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height } });
@@ -26,12 +28,12 @@ const open = async ({ width = 1366, height = 768, instant = true, speed = instan
     requests.push(r.url());
     if (/^https?:/.test(r.url()) && !r.url().startsWith(URL)) problems.push(`request to another site: ${r.url()}`);
   });
-  if (!firstVisit) await page.addInitScript(({ speed, KEYS }) => {
+  if (!firstVisit) await page.addInitScript(({ speed, briefing, KEYS }) => {
     if (!localStorage.getItem(KEYS.settings))
-      localStorage.setItem(KEYS.settings, JSON.stringify(speed ? { speed, confirmEndTurn: false, intro: 'off' } : { intro: 'off' }));
+      localStorage.setItem(KEYS.settings, JSON.stringify(speed ? { speed, confirmEndTurn: false, briefing, intro: 'off' } : { briefing, intro: 'off' }));
     localStorage.setItem(KEYS.tutorial, 'true');
     if (!localStorage.getItem(KEYS.guide)) localStorage.setItem(KEYS.guide, JSON.stringify({ seen: true, tips: [], progress: null }));
-  }, { speed, KEYS });
+  }, { speed, briefing, KEYS });
   if (init) await init(page);
   await page.goto(URL);
   return { browser, page, problems, requests };
@@ -59,6 +61,12 @@ const passCard = async page => {
   await card.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
   return name;
 };
+
+/** What the slip over the map says, or null. It blocks nothing and leaves with the first order. */
+const slipText = page => page.locator('.slip').innerText({ timeout: 300 }).catch(() => null);
+
+/** A new page in the same frame ignores clicks for a quarter of a second, so that a double click cannot answer it. */
+const TURN_MS = 300;
 
 /** Answers and closes every dialog. Fails if two are ever open together. Returns what was seen. */
 const clearDialogs = async (page, problems) => {
@@ -95,7 +103,7 @@ const clearDialogs = async (page, problems) => {
         break;
       }
     }
-    await page.waitForTimeout(60);
+    await page.waitForTimeout(TURN_MS);
   }
   if (await page.locator('.dlg').count()) problems.push('a dialog could not be closed');
   return seen;
@@ -135,4 +143,4 @@ const resume = async (page, { reload = true } = {}) => {
 const selectZone = (page, name) =>
   page.locator('.living-map__zones button', { hasText: name }).first().evaluate(b => b.click());
 
-module.exports = { URL, open, start, turnOf, isOver, passCard, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };
+module.exports = { URL, TURN_MS, open, start, turnOf, isOver, passCard, slipText, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };

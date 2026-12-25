@@ -4,11 +4,12 @@ import { ZONES } from '../data/zones';
 import type { FactionId, GameState } from '../types/game';
 import { pactBonus } from './acts';
 import { neighborsOf } from './adjacency';
-import { affordable, joinList, refuse, shortName } from './commands/effects';
+import { affordable, describeCost, joinList, refuse, shortName } from './commands/effects';
 import { ventureIn } from './commands/projects';
 import { emit } from './events';
+import { isRush } from './ice';
 import { banned } from './modifiers';
-import { RULES, markUsed, onceKey, pay, wasUsed, zonesTooMany } from './rules';
+import { RULES, apOf, markUsed, onceKey, pay, wasUsed, zonesTooMany } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
@@ -23,6 +24,13 @@ export const SUPPORT = {
   /** People like an underdog. An order brings this much more to a power with less than this share of the holder's points. */
   underdog: { gain: 15, below: 0.75 },
   cost: { ap: 1, ip: 20 } as ActionCost,
+  /**
+   * Economy that stands in for each point of influence a power lacks for a campaign or an answer. Influence always goes first.
+   * China's Silk loan gives a point for 3 economy, and support on top. This has to stay above that, or nobody would sign one.
+   */
+  economyPerInfluence: 5,
+  /** A sea route has just opened for good. In its zones any great power may start a campaign, also one that is ahead, and an order brings this much more. */
+  rush: { gain: 10 },
   /** A joint venture of the campaigner in the zone adds this every turn, with or without an order. */
   venture: 5,
   /** Lost in a turn without an order. */
@@ -32,6 +40,11 @@ export const SUPPORT = {
   answerCost: { ap: 1, ip: 15 } as ActionCost,
   /** Each further answer in the same turn costs this much more influence. */
   answerStep: 10,
+  /**
+   * So does each answer this campaign has had before: the third time people hear the same speech, it needs a better band.
+   * Money made holding on so easy that the map froze. This is what thaws it, and a holder who can pay still keeps its zone.
+   */
+  answerAgain: 15,
   /** So does each zone beyond those a power runs for free. A large realm has more people to please. */
   answerPerZone: 5,
   /** Full turns between the first order and the vote. The holder sees the campaign during each of them. */
@@ -56,6 +69,8 @@ export interface Campaign {
   lastTurn: number;
   /** The last turn on which an answer keeps it from growing. */
   heldTurn?: number;
+  /** How often it has been answered. */
+  answers?: number;
 }
 
 declare module '../types/game' {
@@ -91,6 +106,8 @@ export interface VoteOutlook {
   voteTurn: number;
   /** True while the holder can still end this campaign: one answer a turn, starting now. */
   canStop: boolean;
+  /** An answer would still help, but this power cannot pay for it now: the money or the action is missing. */
+  unpaid: boolean;
   /** How many answers that takes. 0 when it cannot be stopped. */
   orders: number;
 }
@@ -130,9 +147,10 @@ const pointsOf = (state: GameState, faction: FactionId): number => state.faction
 
 const behind = (state: GameState, by: FactionId, holder: FactionId): boolean => pointsOf(state, by) < pointsOf(state, holder);
 
-/** What one order of this power brings against this holder. */
-export const gainOf = (state: GameState, by: FactionId, holder: FactionId): number =>
+/** What one order of this power brings against this holder. The zone counts too, where one is given. */
+export const gainOf = (state: GameState, by: FactionId, holder: FactionId, zoneId?: string): number =>
   SUPPORT.gain + pactBonus(state, by, holder)
+  + (zoneId && isRush(state, zoneId) ? SUPPORT.rush.gain : 0)
   + (pointsOf(state, by) < pointsOf(state, holder) * SUPPORT.underdog.below ? SUPPORT.underdog.gain : 0);
 
 /** How high support can go when this turn ends. Before the vote can come it stays just short of enough. */
@@ -146,7 +164,7 @@ const forecast = (state: GameState, by: FactionId, zoneId: string): { orders: nu
   const campaign = campaignOf(state, by, zoneId);
   const venture = ventureIn(state, by, zoneId) ? SUPPORT.venture : 0;
   const started = campaign?.startedTurn ?? state.turn;
-  const gain = gainOf(state, by, campaign?.against ?? state.zones[zoneId].controller!);
+  const gain = gainOf(state, by, campaign?.against ?? state.zones[zoneId].controller!, zoneId);
   let support = campaign?.support ?? 0;
   let orders = 0;
   for (let turn = state.turn; ; turn++) {
@@ -173,6 +191,10 @@ const inReach = (state: GameState, faction: FactionId, zoneId: string): boolean 
     || !!ventureIn(state, faction, zoneId);
 };
 
+/** Only a power that is behind starts a campaign, unless a new sea route has everybody asking everybody. */
+export const mayStart = (state: GameState, actor: FactionId, zoneId: string): boolean =>
+  behind(state, actor, state.zones[zoneId].controller!) || isRush(state, zoneId);
+
 /** Why this power cannot win this zone over, whatever it pays. Null when it could. */
 export const campaignProblem = (state: GameState, actor: FactionId, zoneId: string): string | null => {
   const zone = state.zones[zoneId];
@@ -185,7 +207,7 @@ export const campaignProblem = (state: GameState, actor: FactionId, zoneId: stri
   if (holder === actor) return `You already hold ${zone.name}.`;
   if (!isGreat(holder)) return `The people of ${zone.name} stand by ${named(state, holder)}. Only zones held by a great power can be won over.`;
   if (isHeartland(zoneId, holder)) return `${zone.name} is the homeland of ${named(state, holder)}. Its people will not change sides.`;
-  if (!campaignOf(state, actor, zoneId) && !behind(state, actor, holder))
+  if (!campaignOf(state, actor, zoneId) && !mayStart(state, actor, zoneId))
     return `Only a power that is behind can start to win a zone over. You have ${pointsOf(state, actor)} points, ${named(state, holder)} ${pointsOf(state, holder)}.`;
   const asked = state.lastVotes?.[zoneId];
   if (asked !== undefined && state.turn - asked <= SUPPORT.rest)
@@ -198,19 +220,53 @@ export const campaignProblem = (state: GameState, actor: FactionId, zoneId: stri
   return null;
 };
 
+/** What this power will really pay: economy stands in for the influence it lacks. The player and the rivals pay by the same rule. */
+const priceFor = (state: GameState, actor: FactionId, price: ActionCost): ActionCost => {
+  const { ip: asked = 0, ...rest } = price;
+  const ip = Math.min(asked, Math.max(0, Math.floor(state.factions[actor].resources.influencePoints)));
+  const eo = (price.eo ?? 0) + (asked - ip) * SUPPORT.economyPerInfluence;
+  return { ...rest, ...(ip > 0 ? { ip } : {}), ...(eo > 0 ? { eo } : {}) };
+};
+
+/** Can it pay? When neither purse is deep enough, the reason names the rate, because the price alone would be a riddle. */
+const payable = (state: GameState, actor: FactionId, listed: ActionCost): CommandPreview => {
+  const check = affordable(state, actor, priceFor(state, actor, listed));
+  if (check.ok || !check.cost.eo || apOf(state, actor) < check.cost.ap) return check;
+  const { influencePoints, economicOutput } = state.factions[actor].resources;
+  return refuse(check.cost, `Costs ${listed.ip} influence, or ${SUPPORT.economyPerInfluence} economy for each point you lack. You have ${Math.floor(influencePoints)} influence and ${Math.floor(economicOutput)} economy.`);
+};
+
+/** Pays, and keeps the bill: afterwards nobody can tell from the purse what the order cost. */
+const settle = (state: GameState, actor: FactionId, cost: ActionCost, key: string): void => {
+  pay(state, actor, cost);
+  markUsed(state, key);
+  (state.paidThisTurn ??= {})[key] = cost;
+};
+
+/** What an order of this turn in this zone cost. Undefined when there was none. */
+export const paidFor = (state: GameState, actor: FactionId, what: 'campaign' | 'answer', zoneId: string): ActionCost | undefined =>
+  state.paidThisTurn?.[usedKey(actor, what, zoneId)];
+
+/** Money in politics, for the report of an order. Empty when influence alone did it. */
+const moneyTalked = (cost: ActionCost): string => (cost.eo ? ` It took ${describeCost(cost).replace(', ', ' and ')}: money talks where influence has run out.` : '');
+
 const usedKey = (actor: FactionId, what: string, zoneId: string): string => onceKey(actor, what, zoneId);
 
+/** What the next campaign order costs this power now. */
+export const campaignCost = (state: GameState, actor: FactionId): ActionCost => priceFor(state, actor, SUPPORT.cost);
+
 export const checkCampaign = (state: GameState, actor: FactionId, zoneId: string): CommandPreview => {
+  const cost = campaignCost(state, actor);
   const problem = campaignProblem(state, actor, zoneId);
-  if (problem) return refuse(SUPPORT.cost, problem);
-  if (wasUsed(state, usedKey(actor, 'campaign', zoneId))) return refuse(SUPPORT.cost, 'Already done here this turn.');
+  if (problem) return refuse(cost, problem);
+  if (wasUsed(state, usedKey(actor, 'campaign', zoneId))) return refuse(cost, 'Already done here this turn.');
   const campaign = campaignOf(state, actor, zoneId);
-  if ((campaign?.support ?? 0) >= SUPPORT.needed) return refuse(SUPPORT.cost, 'Support is complete. The zone votes when the turn ends.');
+  if ((campaign?.support ?? 0) >= SUPPORT.needed) return refuse(cost, 'Support is complete. The zone votes when the turn ends.');
   if (campaign && isHeld(campaign, state.turn))
-    return refuse(SUPPORT.cost, `${capital(named(state, campaign.against))} has answered. Your next order here can come on turn ${campaign.heldTurn! + 1}.`);
+    return refuse(cost, `${capital(named(state, campaign.against))} has answered. Your next order here can come on turn ${campaign.heldTurn! + 1}.`);
   if (campaign && campaign.support >= roofOn(state.turn, campaign.startedTurn))
-    return refuse(SUPPORT.cost, `Support cannot rise further before turn ${campaign.startedTurn + SUPPORT.warning}.`);
-  return affordable(state, actor, SUPPORT.cost);
+    return refuse(cost, `Support cannot rise further before turn ${campaign.startedTurn + SUPPORT.warning}.`);
+  return payable(state, actor, SUPPORT.cost);
 };
 
 /** Zones this power could campaign for now or once it can pay, best first: the most advanced, then the nearest to a vote. */
@@ -219,7 +275,7 @@ export const campaignOptions = (state: GameState, faction: FactionId): CampaignO
     .filter(zone => campaignProblem(state, faction, zone.id) === null)
     .map((zone): CampaignOption => ({
       zoneId: zone.id, against: zone.controller!, support: campaignOf(state, faction, zone.id)?.support ?? 0,
-      gain: gainOf(state, faction, zone.controller!), ...forecast(state, faction, zone.id), check: checkCampaign(state, faction, zone.id),
+      gain: gainOf(state, faction, zone.controller!, zone.id), ...forecast(state, faction, zone.id), check: checkCampaign(state, faction, zone.id),
     }))
     .sort((a, b) => b.support - a.support || a.orders - b.orders || worth(state, b.zoneId) - worth(state, a.zoneId) || a.zoneId.localeCompare(b.zoneId));
 
@@ -248,18 +304,18 @@ const changed = (before: number, after: number, usual: number): { before?: numbe
 export const runCampaign = (state: GameState, actor: FactionId, zoneId: string): void => {
   const zone = state.zones[zoneId];
   const against = zone.controller!;
-  pay(state, actor, SUPPORT.cost);
-  markUsed(state, usedKey(actor, 'campaign', zoneId));
+  const cost = campaignCost(state, actor);
+  settle(state, actor, cost, usedKey(actor, 'campaign', zoneId));
   const known = campaignOf(state, actor, zoneId);
   const campaign: Campaign = known ?? { zoneId, by: actor, against, support: 0, startedTurn: state.turn, lastTurn: state.turn };
   if (!known) state.campaigns = [...openCampaigns(state), campaign];
   const before = campaign.support;
-  campaign.support = Math.min(roofOn(state.turn, campaign.startedTurn), before + gainOf(state, actor, against));
+  campaign.support = Math.min(roofOn(state.turn, campaign.startedTurn), before + gainOf(state, actor, against, zoneId));
   campaign.lastTurn = state.turn;
   emit(state, {
     kind: 'support', actor, target: against, zoneId, importance: weightOf(state, actor, against),
     title: known ? `${shortName(state, actor)} gains support in ${zone.name}` : `${shortName(state, actor)} campaigns for support in ${zone.name}`,
-    text: outlook(state, campaign),
+    text: outlook(state, campaign) + moneyTalked(cost),
     data: { status: known ? 'grew' : 'started', by: actor, against, support: campaign.support, ...changed(before, campaign.support, SUPPORT.gain) },
   });
   updateTension(state, actor, against, SUPPORT.tension);
@@ -268,15 +324,20 @@ export const runCampaign = (state: GameState, actor: FactionId, zoneId: string):
 /** Once support is complete the vote is certain. It opens again if the campaign stalls and support fades. */
 const isOpenToAnswer = (campaign: Campaign): boolean => campaign.support < SUPPORT.needed;
 
-/** What the next answer costs this power this turn. Being everywhere at once is dear. */
-export const answerCost = (state: GameState, actor: FactionId): ActionCost => {
+/** The price of the next answer in influence. Being everywhere at once is dear. */
+const answerPrice = (state: GameState, actor: FactionId, zoneId?: string): ActionCost => {
+  const heard = zoneId ? Math.max(0, ...campaignsIn(state, zoneId).filter(c => c.against === actor).map(c => c.answers ?? 0)) : 0;
   const given = (state.usedThisTurn ?? []).filter(key => key.startsWith(usedKey(actor, 'answer', ''))).length;
-  return { ...SUPPORT.answerCost, ip: (SUPPORT.answerCost.ip ?? 0) + given * SUPPORT.answerStep + zonesTooMany(state, actor) * SUPPORT.answerPerZone };
+  return { ...SUPPORT.answerCost, ip: (SUPPORT.answerCost.ip ?? 0) + given * SUPPORT.answerStep + zonesTooMany(state, actor) * SUPPORT.answerPerZone
+    + heard * SUPPORT.answerAgain };
 };
+
+/** What the next answer costs this power this turn, economy for missing influence included. */
+export const answerCost = (state: GameState, actor: FactionId, zoneId?: string): ActionCost => priceFor(state, actor, answerPrice(state, actor, zoneId));
 
 /** The holder answers every campaign in one of its zones. */
 export const checkAnswer = (state: GameState, actor: FactionId, zoneId: string): CommandPreview => {
-  const cost = answerCost(state, actor);
+  const cost = answerCost(state, actor, zoneId);
   const zone = state.zones[zoneId];
   if (!zone) return refuse(cost, 'Unknown zone.');
   if (zone.controller !== actor) return refuse(cost, 'You can only answer in your own zones.');
@@ -286,7 +347,7 @@ export const checkAnswer = (state: GameState, actor: FactionId, zoneId: string):
   if (open.length === 0) return refuse(cost, 'Nobody is campaigning here.');
   if (!open.some(isOpenToAnswer)) return refuse(cost, 'Support is complete. It is too late to answer.');
   if (wasUsed(state, usedKey(actor, 'answer', zoneId))) return refuse(cost, 'Already done here this turn.');
-  return affordable(state, actor, cost);
+  return payable(state, actor, answerPrice(state, actor, zoneId));
 };
 
 /** Takes support away. A campaign with none left is over, and its people do not want to hear from that power for a while. */
@@ -307,13 +368,16 @@ const heldBy = (state: GameState, c: Campaign): number =>
 
 /** Call checkAnswer first. */
 export const answerCampaigns = (state: GameState, actor: FactionId, zoneId: string): void => {
-  pay(state, actor, answerCost(state, actor));
-  markUsed(state, usedKey(actor, 'answer', zoneId));
+  const cost = answerCost(state, actor, zoneId);
+  settle(state, actor, cost, usedKey(actor, 'answer', zoneId));
   const met = campaignsIn(state, zoneId).filter(c => c.against === actor && isOpenToAnswer(c));
   // The event names one of them: the player's own, or else the most advanced.
   const main = met.find(c => c.by === state.playerFaction) ?? met[0];
   const before = main.support;
-  met.forEach(c => { c.heldTurn = heldBy(state, c); });
+  met.forEach(c => {
+    c.heldTurn = heldBy(state, c);
+    c.answers = (c.answers ?? 0) + 1;
+  });
   weaken(state, met, SUPPORT.answer);
   const rows = met.map(c => `${named(state, c.by)} falls to ${Math.round(c.support)}`);
   const left = met.filter(c => c.support > 0);
@@ -321,7 +385,7 @@ export const answerCampaigns = (state: GameState, actor: FactionId, zoneId: stri
     kind: 'support', actor, target: main.by, zoneId, importance: weightOf(state, actor, ...met.map(c => c.by)),
     title: `${shortName(state, actor)} answers the campaign in ${state.zones[zoneId].name}`,
     text: `Support for ${joinList(rows)}. ${left.length > 0 ? 'Nothing grows there for one turn.'
-      : `The campaign is over, and cannot start again before turn ${state.turn + SUPPORT.rest + 1}.`}`,
+      : `The campaign is over, and cannot start again before turn ${state.turn + SUPPORT.rest + 1}.`}${moneyTalked(cost)}`,
     data: { status: 'answered', by: main.by, against: actor, support: main.support, ...changed(before, main.support, -SUPPORT.answer) },
   });
 };
@@ -423,10 +487,12 @@ export const describeVote = (state: GameState, campaign: Campaign): string => {
 export const voteOutlook = (state: GameState, campaign: Campaign): VoteOutlook => {
   const { support, against, zoneId } = campaign;
   const voteTurn = earliestVote(state, campaign);
+  const open = isOpenToAnswer(campaign) && !banned(state, against, 'answer_campaign');
+  const canPayNow = payable(state, against, answerPrice(state, against, zoneId)).ok;
+  const given = wasUsed(state, usedKey(against, 'answer', zoneId));
   // An answer can be given now, has been given, or can wait for a turn because the vote is not due yet.
-  const inTime = voteTurn > state.turn || checkAnswer(state, against, zoneId).ok;
-  const canStop = isOpenToAnswer(campaign) && inTime && !banned(state, against, 'answer_campaign');
-  return { support, voteTurn, canStop, orders: canStop ? Math.ceil(support / SUPPORT.answer) : 0 };
+  const canStop = open && (voteTurn > state.turn || (canPayNow && !given));
+  return { support, voteTurn, canStop, unpaid: open && !given && !canPayNow, orders: canStop ? Math.ceil(support / SUPPORT.answer) : 0 };
 };
 
 const countOf = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -439,7 +505,7 @@ export const describeAnswer = (state: GameState, actor: FactionId, zoneId: strin
   const rows = joinList(open.map(c => `Support for ${named(state, c.by)} ${Math.round(c.support)} to ${after(c)}`));
   const more = Math.ceil(Math.max(...open.map(after)) / SUPPORT.answer);
   return more === 0 ? `${rows}. That ends the campaign`
-    : `${rows}, and no growth for a turn. ${countOf(more, 'more answer')} to end it. At ${SUPPORT.needed} the zone changes hands`;
+    : `${rows}, and no growth for a turn. ${countOf(more, 'more answer')} to end it, each ${SUPPORT.answerAgain} influence dearer than the last. At ${SUPPORT.needed} the zone changes hands`;
 };
 
 /** One line for a button: what a campaign order does now. */
@@ -448,8 +514,9 @@ export const describeCampaign = (state: GameState, actor: FactionId, zoneId: str
   const { orders, voteTurn } = forecast(state, actor, zoneId);
   const campaign = campaignOf(state, actor, zoneId);
   const now = campaign?.support ?? 0;
-  const next = Math.max(now, Math.min(roofOn(state.turn, campaign?.startedTurn ?? state.turn), now + gainOf(state, actor, holder)));
-  const change = `Support ${Math.round(now)} to ${Math.round(next)}. At ${SUPPORT.needed} the zone changes hands`;
+  const next = Math.max(now, Math.min(roofOn(state.turn, campaign?.startedTurn ?? state.turn), now + gainOf(state, actor, holder, zoneId)));
+  const rush = isRush(state, zoneId) ? ` with ${SUPPORT.rush.gain} from the rush for the new sea route` : '';
+  const change = `Support ${Math.round(now)} to ${Math.round(next)}${rush}. At ${SUPPORT.needed} the zone changes hands`;
   return orders <= 1 && voteTurn === state.turn ? `${change}: it votes for you when this turn ends`
     : `${change}: ${countOf(orders, 'order')} needed, vote on turn ${voteTurn} at the earliest`;
 };

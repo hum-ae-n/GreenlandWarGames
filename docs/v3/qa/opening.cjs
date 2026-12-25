@@ -115,7 +115,7 @@ const touch = width < 768 || height < 500;
     check('the crisis can be put off', (await later.count()) === 1);
     if (await later.count()) {
       await later.click();
-      await page.locator('.crisis-answer .crisis-primary').click();
+      // "Not yet" has no page of its own: the slip over the map says what it cost.
       await page.locator('.dlg').waitFor({ state: 'detached', timeout: 4000 });
       check('a crisis that was put off stays closed this turn', (await page.locator('.dlg').count()) === 0);
       await page.locator('.guide__card h3', { hasText: 'still open' }).waitFor({ timeout: 8000 });

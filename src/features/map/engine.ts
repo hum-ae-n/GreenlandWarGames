@@ -114,6 +114,7 @@ export class MapEngine {
 
   constructor(private root: HTMLElement, private stage: HTMLElement, state: GameState, private cb: EngineCallbacks) {
     this.scene = new Scene(state, new Board(state.zones));
+    this.ambient.quiet = this.scene.unopened;
     this.backdrop = new Backdrop(stage, this.ambient);
     [this.base, this.live, this.names, this.fx] = ['base', 'live', 'names', 'fx'].map(name => {
       if (name === 'live') stage.appendChild(this.ambient.sky);
@@ -449,9 +450,10 @@ export class MapEngine {
         flipped: false,
         end: () => {
           if (!this.running.delete(run)) return;
-          if (!run.flipped) fx.flip?.();
+          const turned = !run.flipped && fx.flip !== undefined;
+          if (turned) fx.flip!();
           if (!keep) run.zoneIds.forEach(z => this.scene.owners.delete(z));
-          if (run.zoneIds.length > 0) this.ownersChanged();
+          if (turned || run.zoneIds.length > 0) this.ownersChanged();
           resolve();
         },
       };

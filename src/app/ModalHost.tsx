@@ -9,11 +9,11 @@ import { showZone } from './hud';
 import { talkTo } from './leaderLines';
 import { MatchRulesPanel } from './MatchRules';
 import { EndTurnPrompt, LeavePrompt } from './prompts';
-import { isDecision, pendingDecisions } from './moments';
+import { isDecision, isPage, pendingDecisions } from './moments';
 import type { Moment } from './moments';
 import {
-  ActCard, AchievementPopup, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
-  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
+  ActCard, AchievementPopup, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
   TurnBriefing, Tutorial, replayGuide,
 } from './slots';
 import {
@@ -142,9 +142,14 @@ const MOMENT_LABELS: Record<Framed['kind'], string> = {
   achievement: 'Achievement unlocked',
   project: 'Grand project finished',
   leader: 'Message from a leader',
+  result: 'What your answer brought',
 };
 
-const renderMoment = (moment: Framed, session: GameSession): ReactNode => {
+/** The question the briefing leads to, in the words of its own page. */
+const questionOf = (moment: Moment | undefined): string | undefined =>
+  moment?.kind === 'crisis' ? moment.crisis.title : moment?.kind === 'nuclear' ? 'the nuclear standoff' : undefined;
+
+const renderMoment = (moment: Framed, session: GameSession, next: Moment | undefined): ReactNode => {
   switch (moment.kind) {
     case 'briefing':
       return (
@@ -154,6 +159,7 @@ const renderMoment = (moment: Framed, session: GameSession): ReactNode => {
           resumed={moment.resumed}
           leaderLine={moment.leaderLine}
           read={moment.read}
+          question={questionOf(next)}
           onContinue={closeMoment}
           onShowBattle={reviewBattle}
           onShowZone={continueAt}
@@ -161,30 +167,40 @@ const renderMoment = (moment: Framed, session: GameSession): ReactNode => {
         />
       );
     case 'nuclear':
-      return <NuclearModal prompt={moment.prompt} session={session} dispatch={dispatch} onClose={closeMoment} />;
+      return <NuclearModal prompt={moment.prompt} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} />;
     case 'crisis':
-      return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} />;
+      return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} />;
+    case 'result':
+      return <ResultPage result={moment.result} read={moment.read} onShowBattle={reviewBattle} onClose={closeMoment} />;
     case 'battle':
-      return <BattleReportModal battle={moment.battle} playerFaction={moment.playerFaction} onClose={closeMoment} />;
+      return (
+        <>
+          <BattleReportModal battle={moment.battle} playerFaction={moment.playerFaction} onClose={closeMoment} />
+          {moment.more && <AfterScene after={moment.more} />}
+        </>
+      );
     case 'discovery':
-      return <DiscoveryPopup discovery={moment.discovery} zoneName={moment.zoneName} onClose={closeMoment} />;
+      return <DiscoveryPopup discovery={moment.discovery} zoneName={moment.zoneName} more={moment.more} onClose={closeMoment} />;
     case 'environment':
-      return <EnvironmentalEventPopup event={moment.event} onClose={closeMoment} />;
+      return <EnvironmentalEventPopup event={moment.event} more={moment.more} onClose={closeMoment} />;
     case 'achievement': {
       const achievement = ACHIEVEMENTS[moment.achievementId];
       return achievement
-        ? <AchievementPopup achievement={achievement} onClose={closeMoment} />
+        ? <AchievementPopup achievement={achievement} more={moment.more} onClose={closeMoment} />
         : <button className="ui-btn" onClick={closeMoment}>Achievement unlocked. Continue</button>;
     }
     case 'project':
       return (
-        <ProjectDone
-          projectId={moment.projectId}
-          zoneName={moment.zoneName}
-          faction={session.game.playerFaction}
-          leaderLine={moment.leaderLine}
-          onClose={closeMoment}
-        />
+        <>
+          <ProjectDone
+            projectId={moment.projectId}
+            zoneName={moment.zoneName}
+            faction={session.game.playerFaction}
+            leaderLine={moment.more?.leaderLine}
+            onClose={closeMoment}
+          />
+          {moment.more && <AfterScene after={{ achievements: moment.more.achievements }} />}
+        </>
       );
     case 'leader':
       return (
@@ -198,6 +214,7 @@ export const ModalHost: React.FC = () => {
   const moment = useApp(app => app.moment);
   const panel = useApp(app => app.panel);
   const session = useApp(app => app.session);
+  const next = useApp(app => app.queue[0]);
   const loading = <p className="dlg__loading">Loading…</p>;
 
   if (moment && session) {
@@ -209,14 +226,16 @@ export const ModalHost: React.FC = () => {
     const open = isDecision(moment) && pendingDecisions(session).some(m => m.key === moment.key);
     return (
       <Dialog
-        key={moment.key}
+        // The pages of a turn share a frame. Only what is in it changes, so it feels like turning a page.
+        key={isPage(moment) ? 'turn' : moment.key}
+        page={isPage(moment) ? moment.key : undefined}
         label={MOMENT_LABELS[moment.kind]}
         look={moment.kind === 'leader' ? 'scene' : 'moment'}
         width={moment.kind === 'battle' || moment.kind === 'briefing' ? 860 : 640}
         dismissible={!open}
         onClose={closeMoment}
       >
-        <Suspense fallback={loading}>{renderMoment(moment, session)}</Suspense>
+        <Suspense fallback={loading}>{renderMoment(moment, session, next)}</Suspense>
       </Dialog>
     );
   }

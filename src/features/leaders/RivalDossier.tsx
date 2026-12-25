@@ -1,7 +1,7 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { inThirdPerson } from '../../app/leaderLines';
 import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
-import type { PortraitMood } from '../../components/PixelArt';
+import type { LeaderId, PortraitMood } from '../../components/PixelArt';
 import { nextTreaty } from '../../game/actions';
 import { previewCommand } from '../../game/commands';
 import { SANCTION_TYPES } from '../../game/commands/deals';
@@ -201,6 +201,10 @@ const deedsFor = (session: GameSession, faction: FactionId): Deed[] => {
 
 // ---------------------------------------------------------------- the file
 
+/** People go by their last name, offices by all of it. */
+const spokenName = (leader: LeaderId): string =>
+  ['nato_chief', 'eu_president', 'indigenous_elder'].includes(leader) ? `the ${LEADER_NAMES[leader]}` : LEADER_NAMES[leader].split(' ').pop()!;
+
 /** One rival at a time: who leads it, what it wants, what it remembers, what it does next, and what you can do about it. */
 export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, faction, onFaction, onTalk, onShowZone }) => {
   const { note, send, clear } = useOrder(dispatch);
@@ -318,7 +322,8 @@ export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, f
           {leader && (
             <button type="button" className="dossier__deed is-talk" onClick={() => onTalk(shown)}>
               <strong><Icon name="news" size={18} />Talk</strong>
-              <span>Hear what {LEADER_NAMES[leader].split(' ').pop()} has to say to you.</span>
+              <span>{shown === 'denmark' ? 'Nielsen picks up. Every second time it is Frederiksen.'
+                : `Hear what ${spokenName(leader)} has to say to you.`}</span>
               <CostTags cost={{ ap: 0 }} />
             </button>
           )}

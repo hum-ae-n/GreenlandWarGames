@@ -8,10 +8,10 @@ import { useSettings } from '../features/settings/settingsStore';
 
 export type LeaderId =
   | 'trump' | 'putin' | 'xi' | 'kim'
-  | 'starmer' | 'macron' | 'scholz' | 'carney'
+  | 'burnham' | 'macron' | 'merz' | 'carney'
   | 'nato_chief' | 'eu_president' | 'frederiksen' | 'store'
   | 'stubb' | 'modi' | 'erdogan' | 'indigenous_elder'
-  | 'lukashenko';
+  | 'lukashenko' | 'nielsen';
 
 export type PortraitMood = Mood;
 
@@ -29,9 +29,9 @@ export const LEADER_NAMES: Record<LeaderId, string> = {
   putin: 'Vladimir Putin',
   xi: 'Xi Jinping',
   kim: 'Kim Jong Un',
-  starmer: 'Keir Starmer',
+  burnham: 'Andy Burnham',
   macron: 'Emmanuel Macron',
-  scholz: 'Olaf Scholz',
+  merz: 'Friedrich Merz',
   carney: 'Mark Carney',
   nato_chief: 'NATO Secretary General',
   eu_president: 'EU Commission President',
@@ -40,8 +40,9 @@ export const LEADER_NAMES: Record<LeaderId, string> = {
   stubb: 'Alexander Stubb',
   modi: 'Narendra Modi',
   erdogan: 'Recep Erdogan',
-  indigenous_elder: 'Arctic Council Elder',
+  indigenous_elder: 'Permanent Participant',
   lukashenko: 'Alexander Lukashenko',
+  nielsen: 'Jens-Frederik Nielsen',
 };
 
 export const LEADER_FACTIONS: Record<LeaderId, string> = {
@@ -49,9 +50,9 @@ export const LEADER_FACTIONS: Record<LeaderId, string> = {
   putin: 'russia',
   xi: 'china',
   kim: 'north_korea',
-  starmer: 'uk',
+  burnham: 'uk',
   macron: 'france',
-  scholz: 'germany',
+  merz: 'germany',
   carney: 'canada',
   nato_chief: 'nato',
   eu_president: 'eu',
@@ -62,6 +63,7 @@ export const LEADER_FACTIONS: Record<LeaderId, string> = {
   erdogan: 'turkey',
   indigenous_elder: 'indigenous',
   lukashenko: 'belarus',
+  nielsen: 'denmark',
 };
 
 const BLINK_MS = 130;

@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { covers, placeCard } from '../../src/features/guide/place';
+import { clearOf } from '../../src/features/zone/battleStageDraw';
+
+describe('a damage number and the result stamp', () => {
+  const stamp = { x: 300, y: 40, w: 400, h: 90 };
+
+  it('leaves a number alone that is clear of the stamp', () => {
+    expect(clearOf(stamp, 100, 80, 20, 20)).toBe(80);
+    expect(clearOf(stamp, 500, 200, 20, 20)).toBe(200);
+    expect(clearOf(null, 500, 80, 20, 20)).toBe(80);
+  });
+
+  it('moves a number the stamp would cover to just under it', () => {
+    const y = clearOf(stamp, 500, 80, 20, 20);
+    expect(y - 20).toBeGreaterThanOrEqual(stamp.y + stamp.h);
+  });
+});
+
+describe('a place for the card of the guide', () => {
+  it('knows when the short form is needed', () => {
+    const view = { width: 390, height: 844 };
+    const never = [{ left: 0, top: 0, width: 390, height: 146 }, { left: 0, top: 403, width: 390, height: 441 }];
+    expect(covers(placeCard({ width: 300, height: 290 }, view, null, [], never), never)).toBe(true);
+    expect(covers(placeCard({ width: 372, height: 100 }, view, null, [], never), never)).toBe(false);
+  });
+});

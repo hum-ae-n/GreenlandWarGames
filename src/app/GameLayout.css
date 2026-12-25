@@ -112,6 +112,8 @@
   overscroll-behavior: contain;
 }
 
+.shell__briefing { flex: none; justify-content: center; }
+
 .shell__loading {
   color: var(--text-dim);
 }

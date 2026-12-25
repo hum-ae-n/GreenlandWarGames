@@ -134,7 +134,7 @@ describe('the season card', () => {
 
   it('names the season that begins, and the ice only when it is news', () => {
     expect(words(card([], 62.4, 63.1))).toBe('Winter 2031 begins');
-    expect(card([], 62.4, 63.1).steps).toEqual([]);
+    expect(card([], 62.4, 63.1).steps.flat().some(e => e.kind === 'wide')).toBe(false);
     expect(words(card([], 59, 61))).toBe('Winter 2031 begins. Ice shrinks to 59%');
     expect(card([], 59, 61).steps[0][0]).toMatchObject({ kind: 'wide', picture: 'ice', rising: false });
   });

@@ -17,6 +17,41 @@ export interface LeaderLine {
   tone: LeaderTone;
 }
 
+/** What else an order or an answer brought. It is told in the same window, never in one of its own. */
+export interface Aftermath {
+  achievements: string[];
+  leaderLine?: LeaderLine;
+}
+
+/** An answer and everything that followed it. */
+export interface Result extends Aftermath {
+  /** What was asked: "Submarine contact". */
+  subject: string;
+  tone: 'good' | 'bad' | 'plain';
+  stamp: string;
+  /** The answer that was given. */
+  title: string;
+  details: string[];
+  /** Shots were fired. The scene is there for those who want to see it. */
+  battle?: BattleReport;
+  /** More happened than the card had promised. */
+  big: boolean;
+}
+
+/** What slides in over the map after a quiet turn or a plain answer. It never blocks anything. */
+export interface Slip {
+  key: string;
+  /** The finished turn it tells about. Missing when the briefing already did. */
+  turn?: {
+    events: GameEvt[];
+    leaderLine?: LeaderLine;
+    /** The name of a find that came with the turn. */
+    found?: string;
+  };
+  /** What the player's last answer brought. */
+  result?: Result;
+}
+
 /** What a moment shows. Everything it needs is captured here when it is queued. */
 export type MomentBody =
   /** A new act, or a pact against whoever leads. Fills the screen before the briefing of that turn. */
@@ -31,17 +66,20 @@ export type MomentBody =
     /** The player has seen it and is coming back from something it pointed at. */
     read?: boolean;
   }
-  | { kind: 'nuclear'; prompt: { level: NuclearReadinessLevel; cause: string } }
-  | { kind: 'crisis'; crisis: CrisisEventState }
+  /** `told`: the answer to the question before this one is told at the top of the page. */
+  | { kind: 'nuclear'; prompt: { level: NuclearReadinessLevel; cause: string }; told?: Result }
+  | { kind: 'crisis'; crisis: CrisisEventState; told?: Result }
+  /** What an answer brought. `read` when the player comes back from the scene it points at. */
+  | { kind: 'result'; result: Result; read?: boolean }
   | { kind: 'battle'; battle: BattleReport; playerFaction: FactionId }
   | { kind: 'discovery'; discovery: ResourceDiscoveryState; zoneName: string }
   | { kind: 'environment'; event: EnvironmentalEventState }
   | { kind: 'achievement'; achievementId: string }
-  /** The player has finished a grand project. The rival it was taken from may have the last word. */
-  | { kind: 'project'; projectId: string; zoneName: string; leaderLine?: LeaderLine }
+  /** The player has finished a grand project. */
+  | { kind: 'project'; projectId: string; zoneName: string }
   | { kind: 'leader'; leaderId: LeaderId; tone: LeaderTone; message: string };
 
-export type Moment = { key: string } & MomentBody;
+export type Moment = { key: string; more?: Aftermath } & MomentBody;
 
 declare module '../types/game' {
   interface GameState {
@@ -52,8 +90,11 @@ declare module '../types/game' {
 
 /** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  act: -3, pact: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
+  result: -4, act: -3, pact: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
 };
+
+/** Pages of one turn: they share a frame, which stays open from the first to the last. */
+export const isPage = (moment: Moment): boolean => ['briefing', 'nuclear', 'crisis', 'result'].includes(moment.kind);
 
 /** Decisions must be answered; they cannot be dismissed. */
 export const isDecision = (moment: Moment): boolean =>

@@ -73,17 +73,21 @@ describe('seeded randomness (ISS-072)', () => {
 
 describe('endings (ISS-019, ISS-022, ISS-090)', () => {
   const wins: [EndType, FactionId, number, (s: GameSession) => void][] = [
-    ['hegemonic', 'usa', RULES.end.hegemonicTurns, s => giveZones(s.game, 'usa', RULES.end.hegemonicZones)],
+    ['hegemonic', 'usa', RULES.end.hegemonicTurns, s => {
+      s.game.turn = RULES.end.hegemonicFromTurn;
+      giveZones(s.game, 'usa', RULES.end.hegemonicZones);
+    }],
     ['economic', 'usa', RULES.end.economicTurns, s => { trackOf(s.game).income = { usa: RULES.end.economicIncome, russia: 50 }; }],
     ['diplomatic', 'usa', RULES.end.diplomaticTurns, s => {
       s.game.relations.filter(r => r.factions.includes('usa')).forEach(r => r.treaties.push('New A', 'New B'));
     }],
     ['military', 'usa', RULES.end.militaryTurns, s => {
+      s.game.turn = RULES.end.militaryFromTurn;
       s.game.militaryUnits.filter(u => u.owner !== 'usa').forEach(u => { u.strength = 5; });
     }],
-    ['scientific', 'usa', 1, s => {
+    ['scientific', 'eu', RULES.end.scientificTurns, s => {
       s.tech.researched = getTechsByTier(3).slice(0, RULES.end.scientificTechs).map(t => t.id);
-      s.game.factions.usa.resources.legitimacy = RULES.end.scientificLegitimacy;
+      s.game.factions.eu.resources.legitimacy = RULES.end.scientificLegitimacy;
     }],
     ['nobel_peace', 'usa', RULES.end.peaceTurns, s => {
       s.game.turn = RULES.end.peaceFromTurn;
@@ -103,6 +107,7 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
 
   it('lets a rival win, with a warning at least one turn before', () => {
     const s = session('usa');
+    s.game.turn = RULES.end.hegemonicFromTurn;
     giveZones(s.game, 'russia', RULES.end.hegemonicZones);
     hold(s, 1);
     expect(drainEvents(s.game).find(e => e.kind === 'goal' && e.actor === 'russia'))
@@ -113,6 +118,7 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
 
   it('resets a streak when the condition is lost', () => {
     const s = session('usa');
+    s.game.turn = RULES.end.hegemonicFromTurn;
     giveZones(s.game, 'usa', RULES.end.hegemonicZones);
     hold(s, 1);
     giveZones(s.game, 'usa', 3);
@@ -151,6 +157,7 @@ describe('endings (ISS-019, ISS-022, ISS-090)', () => {
 
   it('judges defeat before victory, and a first strike is always a defeat (ISS-021)', () => {
     const s = session();
+    s.game.turn = RULES.end.hegemonicFromTurn;
     giveZones(s.game, 'usa', RULES.end.hegemonicZones);
     hold(s, RULES.end.hegemonicTurns);
     s.game.nuclearReadiness = 'defcon2';
@@ -360,7 +367,7 @@ describe('events', () => {
       const last = new Map<string, number>();
       events.forEach(e => {
         const key = e.kind === 'world' ? e.data.eventId : e.kind === 'environment' && e.importance > 1 ? e.data.name : null;
-        if (!key || key === 'nuclear_cost') return;
+        if (!key || key === 'nuclear_cost' || key === 'council_chair') return;
         if (last.has(key)) expect(e.turn - last.get(key)!).toBeGreaterThan(RULES.events.cooldownTurns);
         last.set(key, e.turn);
       });

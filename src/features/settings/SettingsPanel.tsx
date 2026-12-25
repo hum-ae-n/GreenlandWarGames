@@ -68,6 +68,11 @@ const INTROS: { value: Settings['intro']; label: string }[] = [
   { value: 'off', label: 'Off' },
 ];
 
+const BRIEFINGS: { value: Settings['briefing']; label: string }[] = [
+  { value: 'auto', label: 'Automatic' },
+  { value: 'full', label: 'Always in full' },
+];
+
 /** One choice out of a few, side by side. */
 function Segments<T extends string>({ name, title, help, options, value, onPick }: {
   name: string; title: string; help: string; options: { value: T; label: string }[]; value: T; onPick: (value: T) => void;
@@ -132,6 +137,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <legend>Turns</legend>
         <Toggle field="confirmEndTurn" title="Ask before ending a turn with unspent points" settings={settings}
           help="Warns you if you still have action points when you press End Turn." />
+        <Segments name="set-briefing" title="Briefing after each turn" options={BRIEFINGS} value={settings.briefing}
+          onPick={briefing => updateSettings({ briefing })}
+          help="Automatic keeps the window for turns that need you. After a quiet one a slip over the map tells the news." />
       </fieldset>
 
       <fieldset className="set-group">

@@ -11,9 +11,12 @@ import { openOpportunities } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
-import { campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
-import { RULES } from '../../src/game/rules';
+import { SUPPORT, campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
+import { treatyOdds } from '../../src/game/reputation';
+import { RULES, endOf, ownGoalOf } from '../../src/game/rules';
+import { newTreaties } from '../../src/game/state';
 import { TECH_TREE } from '../../src/game/technology';
+import { MAJOR_POWERS, forceStrength, goalProgress } from '../../src/game/victory';
 
 export type BotName = 'passive' | 'claimer' | 'competent';
 export const BOT_NAMES: readonly BotName[] = ['passive', 'claimer', 'competent'];
@@ -23,15 +26,16 @@ export interface MatchRun {
   events: GameEvt[];
   /** Commands that were refused although the bot had checked them, or anything else that looks wrong. */
   problems: string[];
+  /** Economy that the bot paid in place of influence. */
+  bought: { answers: number; campaigns: number };
 }
 
-interface Table {
-  session: GameSession;
-  events: GameEvt[];
-  problems: string[];
-}
+type Table = MatchRun;
 
 const play = (table: Table, command: GameCommand): boolean => {
+  const economy = command.type === 'campaign' || command.type === 'answer_campaign' ? previewCommand(table.session, command).cost.eo ?? 0 : 0;
+  if (command.type === 'campaign') table.bought.campaigns += economy;
+  if (command.type === 'answer_campaign') table.bought.answers += economy;
   const result = runCommand(table.session, command);
   if (!result.ok) table.problems.push(`${command.type}: ${result.reason}`);
   table.session = result.session;
@@ -162,6 +166,20 @@ const bestContest = (session: GameSession): GameCommand | null => {
   return null;
 };
 
+/** Economy it will not touch to win people over. It buys an answer only when the zone votes otherwise. What is not urgent waits for influence. */
+const KEPT = { answer: 40, second: Infinity, campaign: 80 } as const;
+/**
+ * The most it pays for a bought answer, for each point that the zone is worth: a few missing points of influence, not a whole price. An order
+ * of its own wins more for the same money. In the last turns nobody comes back, so any price is right.
+ */
+const BOUGHT = { perPoint: 0.6, lastTurns: 2 } as const;
+
+/** Economy may pay for missing influence, as long as enough of it is left. */
+const canSpare = (session: GameSession, command: GameCommand, kept: number): boolean => {
+  const { cost, ok } = previewCommand(session, command);
+  return ok && (!cost.eo || session.game.factions[session.game.playerFaction].resources.economicOutput - cost.eo >= kept);
+};
+
 /**
  * Fights for a zone it can still keep: at once when the vote is close, and to finish off a campaign it has already answered.
  * It does not answer the first order of each campaign, because everything has a price.
@@ -173,7 +191,9 @@ const bestAnswer = (session: GameSession, urgent: boolean): GameCommand | null =
     .filter(({ c, look }) => look.canStop && (look.voteTurn <= game.turn || (!urgent && (c.support >= 60 || c.heldTurn !== undefined))))
     .sort((a, b) => a.look.voteTurn - b.look.voteTurn || zoneValue(session, b.c.zoneId) - zoneValue(session, a.c.zoneId))
     .map(({ c }): GameCommand => ({ type: 'answer_campaign', zoneId: c.zoneId }));
-  return pressing.find(c => legal(session, c)) ?? null;
+  const last = game.turn > RULES.maxTurns - BOUGHT.lastTurns;
+  return pressing.find(c => canSpare(session, c, urgent ? KEPT.answer : KEPT.second)
+    && (last || (previewCommand(session, c).cost.eo ?? 0) <= zoneValue(session, zoneOf(c)) * BOUGHT.perPoint)) ?? null;
 };
 
 /** The one order that only this power has, when it helps. */
@@ -193,16 +213,54 @@ const ownOrder = (session: GameSession): GameCommand | null => {
   return helps && legal(session, order) ? order : null;
 };
 
-const bestCampaign = (session: GameSession, start: boolean): GameCommand | null => {
+/** `rich`: economy may pay for part of it. That comes after the projects, which need the last of the influence too. */
+const bestCampaign = (session: GameSession, start: boolean, rich = false): GameCommand | null => {
   const { game } = session;
-  const options = campaignOptions(game, game.playerFaction).filter(o => o.check.ok);
+  const options = campaignOptions(game, game.playerFaction)
+    .filter(o => o.check.ok && (rich || !o.check.cost.eo) && canSpare(session, { type: 'campaign', zoneId: o.zoneId }, KEPT.campaign));
   const running = options.find(o => o.support > 0);
   if (running) return { type: 'campaign', zoneId: running.zoneId };
   // One at a time, or more with influence to spare.
   const open = (game.campaigns ?? []).filter(c => c.by === game.playerFaction).length;
-  if (!start || open >= 3 || game.factions[game.playerFaction].resources.influencePoints < open * 40) return null;
+  const { influencePoints, economicOutput } = game.factions[game.playerFaction].resources;
+  const purse = influencePoints + Math.max(0, economicOutput - KEPT.campaign) / SUPPORT.economyPerInfluence;
+  if (!start || open >= 3 || purse < open * 40) return null;
   const [best] = options.sort((a, b) => zoneValue(session, b.zoneId) - zoneValue(session, a.zoneId));
   return best ? { type: 'campaign', zoneId: best.zoneId } : null;
+};
+
+/** From this turn on a power whose own goal is made of treaties collects them, while the odds are fair. */
+const COLLECT = { fromTurn: 2, odds: 65, rival: 3 } as const;
+
+/** How near military supremacy has to be before a power arms for it, in percent of its own forces, and the first turn worth it. */
+const ARM = { within: 22, fromTurn: 6 } as const;
+
+/**
+ * Works for the goal that is nearer for this power than for the others, for as long as it can still be reached: treaties and forces take
+ * orders of their own. Zones and income are what it goes for anyway.
+ */
+const ownGoalOrder = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const own = ownGoalOf(me);
+  if ((own !== 'diplomatic' && own !== 'military') || game.turn < (own === 'military' ? ARM : COLLECT).fromTurn) return null;
+  const goal = goalProgress(session).find(g => g.type === own)!;
+  if (!goal.reachable || goal.met) return null;
+  if (own === 'military') {
+    const force = (f: FactionId): number => forceStrength(game, f);
+    const top = Math.max(...MAJOR_POWERS.filter(f => f !== me).map(force));
+    if ((100 * top) / Math.max(1, force(me)) > 100 * endOf(me).militaryRivalShare + ARM.within) return null;
+    return Object.keys(game.zones).filter(id => game.zones[id].controller === me)
+      .map((zoneId): GameCommand => ({ type: 'build_unit', unitType: 'ground_forces', zoneId })).find(c => legal(session, c)) ?? null;
+  }
+  // One a turn: a refusal costs an action, and there is ground to win as well.
+  if ((game.usedThisTurn ?? []).some(key => key.startsWith(`${me}:propose_treaty`))) return null;
+  // A treaty counts for both sides, so a great power that collects them as well gets none from here.
+  const [best] = (Object.keys(game.factions) as FactionId[]).filter(f => f !== me && !(MAJOR_POWERS.includes(f) && newTreaties(game, f) >= COLLECT.rival))
+    .map(target => ({ order: { type: 'policy', actionId: 'propose_treaty', target } as GameCommand, odds: treatyOdds(game, me, target).chance }))
+    .filter(({ order, odds }) => odds >= COLLECT.odds && legal(session, order))
+    .sort((a, b) => b.odds - a.odds);
+  return best?.order ?? null;
 };
 
 /** With this much economy it stops earning and starts spending. */
@@ -213,16 +271,22 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   const me = game.playerFaction;
   const res = game.factions[me].resources;
 
-  const vote = bestAnswer(session, true) ?? bestCampaign(session, false) ?? ownOrder(session) ?? bestAnswer(session, false);
+  // Before the campaigns, because both live on influence.
+  const vote = bestAnswer(session, true) ?? ownGoalOrder(session) ?? bestCampaign(session, false) ?? ownOrder(session);
   if (vote) return vote;
   const claim = bestClaim(session);
   if (claim) return claim;
 
   const campaign = bestCampaign(session, true);
   if (campaign) return campaign;
+  // A zone won counts as much as a zone kept, and wins the argument for good. What is not urgent waits until that is under way.
+  const answer = bestAnswer(session, false);
+  if (answer) return answer;
 
   const funding = bestFunding(session);
   if (funding) return funding;
+  const bought = bestCampaign(session, false, true) ?? bestCampaign(session, true, true);
+  if (bought) return bought;
   const contest = bestContest(session);
   if (contest) return contest;
 
@@ -300,7 +364,7 @@ export const playMatch = (
   options: { untilTurn?: number; from?: GameSession; onTurn?: (s: GameSession) => void; difficulty?: DifficultyId } = {}
 ): MatchRun => {
   const table: Table = {
-    session: options.from ?? createSession(faction, seed, { difficulty: options.difficulty }), events: [], problems: [],
+    session: options.from ?? createSession(faction, seed, { difficulty: options.difficulty }), events: [], problems: [], bought: { answers: 0, campaigns: 0 },
   };
   for (let i = 0; i < 30 && !table.session.game.outcome; i++) {
     if (options.untilTurn && table.session.game.turn >= options.untilTurn) break;

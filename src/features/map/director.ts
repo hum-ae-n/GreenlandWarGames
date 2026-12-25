@@ -89,6 +89,8 @@ export class Director {
 
     // Each zone keeps its old picture until its moment comes.
     beats.forEach(b => b.zoneIds.forEach(z => scene.held.add(z)));
+    if (beats.some(b => b.steps.flat().some(e => e.kind === 'frost'))) scene.iceFrom = old;
+    beats.forEach(b => b.steps.flat().forEach(e => { if (e.kind === 'route') scene.unopened.add(e.routeId); }));
     startingOwners(beats).forEach((owner, z) => scene.owners.set(z, owner));
     this.view = {
       what, dots: beats.map(b => ({ faction: b.faction })), index: 0, key: ++this.lines,
@@ -151,6 +153,7 @@ export class Director {
       this.beat = null;
       if (signal.aborted) return;
 
+      if (beat.kind === 'card') scene.iceFrom = null;
       // Whatever was cut short, each zone now shows who holds it at this point of the turn.
       beat.zoneIds.forEach(z => {
         const later = beats.slice(i + 1).find(b => b.zoneIds.includes(z));

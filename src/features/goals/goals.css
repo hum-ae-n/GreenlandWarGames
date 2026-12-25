@@ -44,7 +44,7 @@ button.gt-goal:active { transform: translateY(1px); }
 /* One line: a warning that is not new, and in a short column the goals that can wait. */
 .gt-goal.is-folded { align-items: center; min-height: 30px; padding: 3px 8px; }
 .gt-goal.is-folded .gt-text, .gt-goal.is-folded .gt-when { display: none; }
-.gt-goal.is-folded strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-goal.is-folded strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .gt-bar { display: block; height: 5px; margin: 3px 0; overflow: hidden; background: var(--bg-track); border-radius: 3px; }
 .gt-bar i { display: block; height: 100%; background: var(--tone); transform-origin: left; transition: transform var(--dur-slow) var(--ease); }
 
@@ -55,30 +55,30 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-lost svg { flex: none; margin-top: 1px; }
 .gt-lost b { color: var(--text); font-weight: 600; }
 
+/* The reward for a goal. It has its own room between the heading and the list, which it pushes down while it stays. */
 .gt-paid { position: relative; }
 .gt-paid.is-on {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
+  max-height: 180px;
   margin-bottom: 5px;
   padding: 8px 10px;
-  background: color-mix(in srgb, var(--warn) 18%, var(--bg-panel));
+  background: color-mix(in srgb, var(--warn) 20%, var(--bg-panel));
   border: 1px solid var(--warn);
   border-radius: var(--radius);
-  animation: gt-paid 420ms var(--ease);
+  /* Opens softly, and closes again before it is taken away (REWARD_MS in GoalTray). */
+  animation: gt-paid 420ms var(--ease), gt-leave 360ms var(--ease) 4.8s forwards;
 }
-.gt-paid svg { flex: none; color: var(--warn); }
-.gt-paid strong { display: block; font-size: var(--text-s); line-height: 1.3; }
-.gt-gain { margin-right: 10px; font-weight: 700; color: var(--good); }
+.gt-paid > svg { color: var(--warn); animation: gt-pop 600ms 300ms var(--ease); }
+.gt-paid small { display: block; color: var(--warn); font-size: var(--text-xs); font-weight: 700; line-height: 1.3; }
+.gt-paid strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-s); line-height: 1.3; text-wrap: pretty; }
+.gt-paid strong + strong { margin-top: 3px; }
+.gt-gains { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; }
+.gt-gain { font: 800 var(--text-s)/1.35 var(--font-ui); color: var(--good); }
 
 .gt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* In a column the reward takes the place of the heading, so nothing below it moves. */
-.gt-head { position: relative; }
-.gt-head .gt-paid.is-on { position: absolute; inset: -4px 0 0; margin: 0; padding: 0 8px; background: color-mix(in srgb, var(--warn) 24%, var(--bg-panel)); }
-.gt-head .gt-paid.is-on > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.gt-head .gt-paid strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gt-head .gt-gain { flex: none; margin: 0; font-size: var(--text-s); }
 
 /* Phones: one line over the top of the map. GameLayout puts it into the same grid cell as the map. */
 .gt--compact {
@@ -120,13 +120,14 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-ticks .on { background: var(--good); border-color: var(--good); }
 /* Alerts first, then the goals. Never lower than the End turn row. */
 .gt-drop { display: grid; gap: 6px; margin-top: 5px; max-height: calc(100dvh - 268px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); animation: gt-open var(--dur) var(--ease); }
-.gt--compact .gt-paid.is-on { margin: 5px 0 0; }
+.gt--compact .gt-paid.is-on { margin: 5px 0 0; box-shadow: var(--shadow); }
 
 @media (max-height: 500px) { .gt-drop { max-height: calc(100dvh - 190px); } }
 
 @keyframes gt-open { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes gt-pop { 40% { transform: scale(1.5); } }
-@keyframes gt-paid { from { opacity: 0; transform: scale(.9); } 60% { transform: scale(1.04); } }
+@keyframes gt-paid { from { max-height: 0; margin-bottom: 0; padding-block: 0; overflow: hidden; opacity: 0; transform: scale(.94); } to { overflow: hidden; } }
+@keyframes gt-leave { from { overflow: hidden; } to { max-height: 0; margin-bottom: 0; padding-block: 0; overflow: hidden; opacity: 0; } }
 
 /* The race */
 .race__head { margin: 0 0 8px; padding: 0 10px; }
@@ -187,6 +188,9 @@ button.gt-goal:active { transform: translateY(1px); }
 .race__points small { display: block; color: var(--text-dim); font-size: var(--text-xs); }
 .race__points .is-up { color: var(--good); }
 .race__points .is-down { color: var(--bad); }
+.race__now { grid-column: 2 / -1; color: var(--text); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.race__now b.is-up { color: var(--good); }
+.race__now b.is-down { color: var(--bad); }
 .race__why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-dim); font-size: var(--text-xs); }
 .race__why span { display: inline-flex; align-items: center; gap: 5px; }
 .race__why i { width: 9px; height: 9px; border-radius: 2px; background: color-mix(in srgb, var(--power) var(--strength), var(--bg-deep)); }
@@ -198,7 +202,7 @@ button.gt-goal:active { transform: translateY(1px); }
 @media (max-width: 560px) {
   .race__head, .race__note { padding: 0 6px; }
   .race li { grid-template-columns: 52px minmax(0, 1fr) 62px; gap: 4px 8px; padding: 8px 6px; }
-  .race__why, .race__goal { grid-column: 1 / -1; }
+  .race__now, .race__why, .race__goal { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

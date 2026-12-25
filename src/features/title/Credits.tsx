@@ -4,23 +4,26 @@ import type { LeaderId } from '../../components/PixelArt';
 import { Icon } from '../../ui/Icon';
 import './Credits.css';
 
-const CAST: { id: LeaderId; from: string }[] = [
+/** Everybody who can speak in the game. */
+export const CAST: { id: LeaderId; from: string }[] = [
   { id: 'trump', from: 'USA' },
   { id: 'putin', from: 'Russia' },
   { id: 'xi', from: 'China' },
   { id: 'eu_president', from: 'EU' },
   { id: 'carney', from: 'Canada' },
+  { id: 'nielsen', from: 'Greenland' },
   { id: 'frederiksen', from: 'Denmark' },
   { id: 'store', from: 'Norway' },
   { id: 'nato_chief', from: 'NATO' },
   { id: 'indigenous_elder', from: 'Arctic Council' },
   { id: 'kim', from: 'DPRK' },
+  { id: 'lukashenko', from: 'Belarus' },
   { id: 'macron', from: 'France' },
-  { id: 'scholz', from: 'Germany' },
-  { id: 'starmer', from: 'UK' },
+  { id: 'merz', from: 'Germany' },
+  { id: 'burnham', from: 'UK' },
   { id: 'stubb', from: 'Finland' },
   { id: 'modi', from: 'India' },
-  { id: 'erdogan', from: 'Turkey' },
+  { id: 'erdogan', from: 'Türkiye' },
 ];
 
 export const Credits: React.FC<{ onBack(): void }> = ({ onBack }) => {
@@ -49,6 +52,7 @@ export const Credits: React.FC<{ onBack(): void }> = ({ onBack }) => {
             </li>
           ))}
         </ul>
+        <p className="credits-cast-note">Leaders as of December 2026. The ice is allowed to change. They are not.</p>
         <p className="credits-legal">© 2025 Kaipability Ltd. All Rights Reserved. This is a game, not real life.</p>
       </div>
     </div>

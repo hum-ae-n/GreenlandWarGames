@@ -3,6 +3,7 @@ import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
+import { ICE, iceView, isLockedFor, shippingFactor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
@@ -64,10 +65,14 @@ const hasUnitIn = (state: GameState, faction: FactionId, zoneId: string): boolea
 /** Waters that freeze and open again every year. A partner's ice pilots know them; the permanent pack is for your own ships. */
 const isSeasonal = (zone: MapZone): boolean => zone.iceMonths > 0 && zone.iceMonths <= 9;
 
+/** This paper gives landing rights whatever the mood is between the two who signed it. */
+const LANDING_RIGHTS = 'New York Agreement 2026';
+
 /** A treaty partner on good terms lends its ice pilots. */
 const isHost = (state: GameState, faction: FactionId, other: FactionId): boolean => {
   const relation = relationOf(state, faction, other);
-  return !!relation && relation.tensionLevel === 'cooperation' && relation.treaties.length > 0;
+  return !!relation && (relation.treaties.includes(LANDING_RIGHTS)
+    || (relation.tensionLevel === 'cooperation' && relation.treaties.length > 0));
 };
 
 /** In reach: a zone that touches one of yours, one with your unit in it, or seasonal ice next to a treaty partner. */
@@ -92,7 +97,7 @@ export const zoneYield = (
   const last = state.lastYieldTurn?.[`${actionId}:${zoneId}`];
   const rested = last === undefined || ownsProject(state, actor, 'icebreaker_flagship')
     ? 3 : Math.min(3, Math.max(0, state.turn - last));
-  const full = actionId === 'extract' ? oil + gas + minerals * 0.5 : shipping * 1.5;
+  const full = actionId === 'extract' ? oil + gas + minerals * 0.5 : shipping * 1.5 * shippingFactor(state, actor, zoneId);
   return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor)), share: REST_SHARE[rested] };
 };
 
@@ -118,7 +123,8 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
       if (own) return `You already hold ${zone.name}.`;
       if (owner) return `${shortName(state, owner)} already holds ${zone.name}.`;
       if (isBlocked(state, zone.id)) return `${zone.name} is closed by weather.`;
-      return inReach(state, actor, zone.id) ? null : OUT_OF_REACH;
+      if (!inReach(state, actor, zone.id)) return OUT_OF_REACH;
+      return ICE.stops.claims && isLockedFor(state, actor, zone.id) ? iceView(state, actor, zone.id).text : null;
     case 'explore':
       if (owner && !own) return `${shortName(state, owner)} does not let you survey here.`;
       if (!own && !inReach(state, actor, zone.id)) return OUT_OF_REACH;
@@ -131,7 +137,8 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
       return own ? null : 'You can only extract from your own zones.';
     case 'toll':
       if (!own) return 'You can only collect tolls in your own zones.';
-      return zone.type === 'chokepoint' ? null : 'Tolls need a chokepoint.';
+      if (zone.type !== 'chokepoint') return 'Tolls need a chokepoint.';
+      return ICE.stops.shipping && isLockedFor(state, actor, zone.id) ? iceView(state, actor, zone.id).text : null;
     case 'negotiate':
     case 'invest':
       if (own) return 'This is your own zone.';
@@ -149,7 +156,7 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
   }
 };
 
-/** Why the faction may not claim this zone whatever it pays, or null when position and weather allow it. */
+/** Why the faction may not claim this zone whatever it pays, or null when position, weather and ice allow it. */
 export const claimProblem = (state: GameState, faction: FactionId, zoneId: string): string | null => {
   const zone = state.zones[zoneId];
   return zone ? legality(state, faction, 'claim', zone) : 'Unknown zone.';
@@ -323,7 +330,8 @@ export const describeZoneAction = (
     case 'extract':
     case 'toll': {
       const { amount, share } = zoneYield(state, actor, actionId, zoneId);
-      return `+${amount} economy now${share < 1 ? `, ${share * 100}% yield while it recovers` : ', full yield'}`;
+      const price = actionId === 'extract' ? `, melts ${ICE.orders.extract} points of ice` : '';
+      return `+${amount} economy now${share < 1 ? `, ${share * 100}% yield while it recovers` : ', full yield'}${price}`;
     }
     case 'fortify':
       return `+${FORTIFY_GARRISON} garrison, +3 readiness`;

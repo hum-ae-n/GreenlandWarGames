@@ -206,7 +206,7 @@ const HIDDEN: Record<string, AgendaRule & { not?: FactionId }> = {
   peacemaker: {
     name: 'A place in history', not: 'eu',
     text: 'Wants to be remembered for the treaties that ended the scramble.',
-    lean: idea => (isTalk(idea.key) ? 1.9 : idea.key === 'campaign' ? 1.3 : isWar(idea) ? 0.6 : 1),
+    lean: idea => (isTalk(idea.key) ? 2.4 : idea.key === 'campaign' ? 1.2 : isWar(idea) ? 0.6 : 1),
     warlike: 0.35,
   },
   not_one_step: {
@@ -311,6 +311,12 @@ const CRISIS_DEEDS: Record<string, [kind: Memory['kind'], weight: number, rest: 
   military_response: ['slight', 2, 'struck back at it in a crisis'],
   negotiate_release: ['favour', 1, 'settled a spy affair with it quietly'],
   diplomatic_channel: ['favour', 1, 'settled a border incident with it quietly'],
+  lights_on: ['slight', 1, 'filmed its submarine'],
+  send_photograph: ['favour', 1, 'kept quiet about its submarine'],
+  respect_court: ['slight', 1, 'left its ship in chains'],
+  lose_key: ['favour', 2, 'let its arrested ship slip away'],
+  pay_bill: ['favour', 1, 'paid the bill for its arrested ship'],
+  open_cafe: ['slight', 1, 'opened a café on its ship'],
 };
 const OFFER_DEEDS: [ending: string, kind: Memory['kind'], weight: number, rest: string][] = [
   ['tow it to safety', 'favour', 2, 'towed its crippled ship to safety'],

@@ -84,11 +84,15 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
           const chance = chanceText(goal);
           const note = waiting ?? (goal.type === 'points' ? null : goal.note);
           return (
-            <li key={goal.type} className={`goals__item${goal.type === lead ? ' is-lead' : ''}${goal.held > 0 && goal.type !== 'points' ? ' is-held' : ''}${goal.reachable ? '' : ' is-gone'}`}>
+            <li key={goal.type} className={`goals__item${goal.type === lead ? ' is-lead' : ''}${goal.held > 0 && goal.type !== 'points' ? ' is-held' : ''}${goal.reachable ? '' : ' is-gone'}${goal.own ? ' is-own' : ''}`}>
               <Icon name={ICONS[goal.type]} size={26} />
               <div className="goals__body">
-                <h3>{goal.name}</h3>
+                <h3>
+                  {goal.name}
+                  {goal.own && <span className="goals__own"><Icon name="flag" size={13} />Nearer for you</span>}
+                </h3>
                 <p>{goal.howToWin}</p>
+                {goal.own && <p className="goals__why">{goal.own}</p>}
                 {note && <p className="goals__note">{note}</p>}
                 {chance && <p className="goals__chance">{chance}</p>}
                 {!waiting && goal.type !== 'points' && <Bar value={goal.progress} label={`${goal.name} progress`} />}

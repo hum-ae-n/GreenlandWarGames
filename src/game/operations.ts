@@ -12,6 +12,7 @@ import {
 import { extraReach, invadesSlowly, unitPriceFactor } from './signatures';
 import { techBonuses } from './technology';
 import type { TechBonuses } from './technology';
+import { ICE, iceView, isLockedFor } from './ice';
 import type { BattleReason, BattleSetup, HomeDefence, OperationStance, OperationType, UnitType } from './military';
 import { movePrice, operationPrice, unitPrice } from './modifiers';
 import { nextId } from './rng';
@@ -218,6 +219,14 @@ export const rangeFor = (unit: { type: string; extraReach?: number }, operation?
 /** Units a carrier group sends further: everything that sails or flies. */
 export const ridesAlong = (unit: { type: string }): boolean => unitSpec(unit).naval || unit.type === 'aircraft';
 
+/** Why the ice keeps this unit out of a zone, or null. Only surface fleets mind it, and those already there may stay. */
+const iceProblem = (state: GameState, unit: MilitaryUnitState, zoneId: string): string | null =>
+  ICE.stops.ships && unit.type === 'surface_fleet' && unit.location !== zoneId && isLockedFor(state, unit.owner, zoneId)
+    ? iceView(state, unit.owner, zoneId).text : null;
+
+/** Orders that take a unit into the zone without a fight. Attacks and the way home are never stopped by ice. */
+const SAILS_IN: readonly OperationType[] = ['patrol', 'defense'];
+
 /** Why this unit cannot join the operation, or null when it can. */
 export const unitProblem = (
   state: GameState, operation: OperationType, unit: MilitaryUnitState, zoneId: string,
@@ -237,7 +246,7 @@ export const unitProblem = (
       ? `${name} cannot move from ${state.zones[unit.location].name}.`
       : `${name} is ${steps} zones away and reaches ${range}.`;
   }
-  return null;
+  return SAILS_IN.includes(operation) ? iceProblem(state, unit, zoneId) : null;
 };
 
 export const eligibleUnits = (
@@ -255,6 +264,13 @@ const operationCost = (state: GameState, actor: FactionId, operation: OperationT
   };
 };
 
+/**
+ * The zone as the attackers find it. The battle maths slow a surface fleet where the ice is heavy, and what is heavy
+ * depends on the season and on the attacker's icebreakers.
+ */
+const underIce = (state: GameState, actor: FactionId, zone: MapZone): MapZone =>
+  ({ ...zone, iceMonths: ICE.slowsAttacks && isLockedFor(state, actor, zone.id) ? 12 : 0 });
+
 export const battleSetup = (
   state: GameState, actor: FactionId, operation: OperationType,
   units: MilitaryUnitState[], zone: MapZone, target: FactionId, stance?: OperationStance,
@@ -271,7 +287,7 @@ export const battleSetup = (
       homeland: operation === 'invasion' ? homeDefence(state, zone.id, actor) ?? undefined : undefined,
       tech: techBonuses(state, target).defence,
     },
-    zone,
+    zone: underIce(state, actor, zone),
     stance,
   };
 };
@@ -968,6 +984,8 @@ export const checkMove = (state: GameState, actor: FactionId, unitIds: string[],
       if (steps === 0) return `${spec.name} is already in ${state.zones[toZoneId].name}.`;
       if (spec.mobility === 0) return `${spec.name} cannot move.`;
       if (steps > rangeFor(unit)) return `${spec.name} is ${steps} zones away and moves ${rangeFor(unit)}.`;
+      const frozen = iceProblem(state, unit, toZoneId);
+      if (frozen) return frozen;
     }
     return canPay(state, actor, cost).reason;
   };

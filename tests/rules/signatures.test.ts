@@ -93,14 +93,15 @@ describe('one order for each power (ISS-126)', () => {
     expect(state.militaryUnits.some(u => u.extraReach)).toBe(false);
   });
 
-  it('ice convoy: every campaign loses 20, zones in danger gain troops, and each change is reported with its start', () => {
+  it('ice convoy: every campaign loses support, zones in danger gain troops, and each change is reported with its start', () => {
     const state = ready('russia', 'russia');
     campaign(state, 'usa', 'russia', 'laptev', 15);
     campaign(state, 'usa', 'canada', 'nwp_east', 50);
     performPolicy(state, 'russia', 'ice_convoy');
+    const kara = 60 - SIGNATURE_NUMBERS.convoy.support;
     const left = (zoneId: string) => state.campaigns!.find(c => c.zoneId === zoneId)?.support;
-    expect([left('kara'), left('laptev'), left('nwp_east')]).toEqual([40, undefined, 50]);
-    expect(eventsOf(state, 'support').map(e => [e.data.status, e.data.before, e.data.support])).toEqual([['answered', 60, 40], ['answered', 15, 0]]);
+    expect([left('kara'), left('laptev'), left('nwp_east')]).toEqual([kara, undefined, 50]);
+    expect(eventsOf(state, 'support').map(e => [e.data.status, e.data.before, e.data.support])).toEqual([['answered', 60, kara], ['answered', 15, 0]]);
     expect(state.zones.kara.militaryPresence.russia).toBeGreaterThan(GARRISON_BASE);
 
     const calm = wealthy('russia');

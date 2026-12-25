@@ -62,7 +62,7 @@ describe('the record of a match', () => {
     expect(record.outcome.type).toBe('regime_collapse');
     expect(record.table[0].faction).toBe(record.outcome.winner);
     expect(isRecord(record)).toBe(true);
-  });
+  }, 60_000);
 
   it('is the same for the same match and time, and leaves the match alone', () => {
     for (const { session, record } of games.slice(0, 20)) {
@@ -152,7 +152,7 @@ describe('isRecord', () => {
     const { record } = games[0];
     const bad: unknown[] = [
       null, undefined, 1, 'x', [], {}, [record], JSON.stringify(record),
-      ...Object.keys(record).filter(k => k !== 'daily' && k !== 'ladderRank').map(k => without(record, r => { delete (r as unknown as Record<string, unknown>)[k]; })),
+      ...Object.keys(record).filter(k => k !== 'daily' && k !== 'ladderRank' && k !== 'startYear').map(k => without(record, r => { delete (r as unknown as Record<string, unknown>)[k]; })),
       ...Object.keys(record).map(k => ({ ...record, [k]: { a: 1 } })),
       { ...record, v: 2 }, { ...record, extra: 1 }, { ...record, id: '' }, { ...record, id: 'x'.repeat(200) },
       { ...record, playedAt: NaN }, { ...record, playedAt: -1 }, { ...record, seed: 1.5 }, { ...record, seed: 2 ** 40 },

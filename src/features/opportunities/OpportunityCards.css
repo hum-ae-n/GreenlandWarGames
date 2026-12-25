@@ -95,7 +95,7 @@
   .offer-option { min-height: 44px; padding: 6px 10px; gap: 1px 10px; line-height: 1.3; }
   .offer-option-label { font-size: 14px; }
   .offer-option-cost, .offer-option-detail, .offer-option-reason { font-size: 13px; }
-  .offer-show { min-height: 36px; padding: 2px 4px; }
+  .offer-show { min-height: 44px; margin-block: -4px; padding: 2px 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

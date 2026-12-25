@@ -1,6 +1,6 @@
 // The nuclear ladder: how readiness moves each turn, and the standoff at its top.
 // A standoff (DEFCON 2 or worse) lasts three turns at most. It ends when the player steps back, when the rival does,
-// when tension falls, or when the Arctic Council forces both sides apart. Every price and every chance is shown beforehand.
+// when tension falls, or when the Arctic Council gets both sides into one video call. Every price and every chance is shown beforehand.
 import type { FactionId, GameState, NuclearReadinessLevel } from '../../types/game';
 import { READINESS_NAMES, READINESS_ORDER, nextReadiness, nuclearHeat, tensionHeat, tensionPercent } from '../drama';
 import { emit } from '../events';
@@ -114,7 +114,7 @@ export const standoffView = (state: GameState): StandoffView | null => {
 export const describeHold = ({ rivalName, last, hold }: StandoffView): string => [
   hold.war > 0 ? `${hold.war}% chance of nuclear war when this turn ends.` : '',
   `${hold.blink}% chance that ${rivalName} steps back first: you gain ${hold.prize.influence} influence and ${hold.prize.legitimacy} legitimacy.`,
-  last ? `If not, the Arctic Council ends it: you lose ${hold.price.influence} influence and ${hold.price.legitimacy} legitimacy.`
+  last ? `If not, the Arctic Council ends it by video call: you lose ${hold.price.influence} influence and ${hold.price.legitimacy} legitimacy.`
     : `If not, you lose ${hold.price.legitimacy} legitimacy and it goes on.`,
 ].filter(Boolean).join(' ');
 
@@ -211,8 +211,9 @@ export const stepNuclear = (state: GameState): void => {
       emit(state, {
         kind: 'nuclear', actor: 'world', target: rival, importance: 3,
         title: `The Arctic Council ends the standoff with ${name}`,
-        text: `Nobody stepped back, so both sides pay: -${influence} influence, -${legitimacy} legitimacy. ${hotline(state)}`,
-        data: { from, to: 'defcon3', cause: 'The Arctic Council forced both sides apart' },
+        text: `It took a video call in which nobody could find the button, and both sides were on mute when the ultimatums were read. `
+          + `Nobody stepped back, so both pay: -${influence} influence, -${legitimacy} legitimacy. ${hotline(state)}`,
+        data: { from, to: 'defcon3', cause: 'The Arctic Council held a video call, and nobody found the button' },
       });
       return;
     }

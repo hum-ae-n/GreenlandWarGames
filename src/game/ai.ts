@@ -21,13 +21,14 @@ import {
   wantsBack, worstSlight,
 } from './rivalMind';
 import type { ChangeOfMind, Intent, IntentKind, Memory, Reaction, Temper } from './rivalMind';
+import { isLockedFor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
-import { RULES, apOf, isBlocked } from './rules';
-import type { ZoneActionId } from './rules';
-import { getTensionBetween } from './state';
+import { RULES, apOf, endOf, isBlocked } from './rules';
+import type { ActionCost, ZoneActionId } from './rules';
+import { getTensionBetween, newTreaties } from './state';
 import {
-  answerCampaigns, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, openCampaigns, runCampaign,
+  SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, mayStart, openCampaigns, runCampaign,
 } from './support';
 import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
 import type { AttackPlan } from './threats';
@@ -149,7 +150,7 @@ const WARLIKE = 0.2;
  * Rivals plan against the player more often than they march, since a warned attack comes late and may come to nothing.
  * A few zones added to the starting ones pass without comment. Each one after that gives them more reason to.
  */
-const PLOTTING = { base: 1.2, tolerated: 2, perZone: 0.5, most: 3.7 };
+const PLOTTING = { base: 1.8, tolerated: 2, perZone: 0.5, most: 4.2 };
 /** Every similar order in the last two turns makes another one this much less attractive. */
 const REPEAT_PENALTY = 5;
 /** Legitimacy a rival keeps in hand after an attack. The bolder it is, the less it keeps. */
@@ -422,7 +423,7 @@ const POLICY_KINDS: Record<string, IntentKind> = {
  */
 const OWN_ORDER = {
   /** USA: worth it with a contest or a target in sight, and units that can use the reach. */
-  carrier: { contest: 12, war: 12, perUnit: 2, mostUnits: 4 },
+  carrier: { contest: 15, war: 12, perUnit: 2, mostUnits: 4 },
   /** Russia: counts the support that campaigns against it have gathered. */
   convoy: { perSupport: 0.22, from: 60 },
   /** China: economy it does not need, influence it lacks, and a campaign that waits for money. */
@@ -451,6 +452,14 @@ const policyWords = (state: GameState, id: string, target: FactionId | undefined
   }
 };
 
+/** What new icebreakers are worth more to a power that finds a wanted zone, or a toll of its own, under ice it cannot break. */
+const FROZEN_OUT = 9;
+
+/** Winter is the test: whoever waits for it to order ships gets them in summer. */
+const frozenOut = (state: GameState, { me, profile }: Mood): boolean =>
+  Object.values(state.zones).some(zone => isLockedFor(state, me, zone.id, 'winter')
+    && (zone.controller === me ? zone.type === 'chokepoint' : zone.controller === null && profile.expansionTargets.includes(zone.id)));
+
 const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
   const w = profile.priorities;
@@ -464,7 +473,8 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
     switch (id) {
       case 'propose_treaty': {
         const odds = treatyOdds(state, me, target!).chance / 100;
-        if ((enemy && profile.personality === 'aggressive' && !seeksPeace(state, me)) || worstSlight(state, me, target!) >= 2) return [0, 'diplomatic'];
+        if ((enemy && profile.personality === 'aggressive' && !seeksPeace(state, me)) || worstSlight(state, me, target!) >= 2
+          || crownsAnother(state, target!)) return [0, 'diplomatic'];
         return [w.diplomatic * odds * (0.3 + Math.max(0, heat + 1) * 0.08) + (owesFavour(state, me, target!) ? 8 : 0), 'diplomatic'];
       }
       case 'arctic_council_motion':
@@ -478,7 +488,7 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
       case 'shipping_investment':
         return [res.economicOutput > 60 ? w.economic * 0.28 * moneyNeed(res.economicOutput) : 0, 'economic'];
       case 'icebreaker_construction':
-        return [res.economicOutput > 110 && res.icebreakerCapacity < 10 ? w.economic * 0.18 : 0, 'economic'];
+        return [res.economicOutput > 110 && (res.icebreakerCapacity < 10 || frozenOut(state, mood)) ? w.economic * 0.18 + (frozenOut(state, mood) ? FROZEN_OUT : 0) : 0, 'economic'];
       case 'naval_patrol':
         return [enemy && res.militaryReadiness < 90 ? w.military * 0.12 : 0, 'military'];
       case 'military_exercise':
@@ -540,6 +550,24 @@ const policyIdeas = (state: GameState, mood: Mood): Idea[] => {
   });
 };
 
+/**
+ * What another unit adds for everyone who is not the strongest while that power closes in on Military Supremacy: nobody watches a rival win
+ * by counting its tanks. Counts from a little above the line, so that the last turn is not the first anybody hears of it.
+ */
+const ARMS_RACE = { above: 0.12, fromTurn: 6, score: 24 } as const;
+
+const armsRace = (state: GameState, me: FactionId): number => {
+  if (state.turn < ARMS_RACE.fromTurn || !MAJORS.includes(me)) return 0;
+  const force = (f: FactionId): number => unitsOf(state, f).reduce((sum, u) => sum + u.strength, 0);
+  const [first, second] = MAJORS.map(f => ({ f, force: force(f) })).sort((a, b) => b.force - a.force);
+  // The second strongest is the one that keeps the first from its goal, and the only one that can do it cheaply.
+  return first.f !== me && second.f === me && second.force < first.force * (endOf(first.f).militaryRivalShare + ARMS_RACE.above) ? ARMS_RACE.score : 0;
+};
+
+/** A treaty counts for both sides, so nobody walks up to a rival to hand it the last one for a Grand Alliance. */
+const crownsAnother = (state: GameState, target: FactionId): boolean =>
+  MAJORS.includes(target) && newTreaties(state, target) >= endOf(target).diplomaticTreaties - 1;
+
 /** The own zone where a new unit does most good: exposed first, then closest to a rival. */
 const bestBase = (state: GameState, mood: Mood): string | null => {
   const front = (zone: MapZone): number =>
@@ -560,14 +588,15 @@ const buildIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { economicOutput } = state.factions[me].resources;
   const wanted = Math.ceil(profile.priorities.military / 12) + mood.grudges.length * 2 + (economicOutput > 200 ? 2 : 0);
   const gap = wanted - mine.length;
+  const race = armsRace(state, me);
   const possible = UNIT_TYPES.map(type => ({ type, check: checkBuild(state, me, type, base) })).filter(({ check }) => check.ok);
   return possible.map(({ type, check }): Idea => {
     const spec = UNIT_SPECS[type];
     const liking = profile.arsenal.indexOf(type);
     const owned = mine.filter(u => u.type === type).length;
     const spare = economicOutput - (check.cost.eo ?? 0);
-    const score = gap <= 0 ? 0
-      : 12 + Math.min(4, gap) * 3
+    const score = gap <= 0 && race === 0 ? 0
+      : 12 + race + Math.max(0, Math.min(4, gap)) * 3
         + (liking >= 0 ? 8 - liking * 2 : -4)
         - owned * 3
         + (type === 'ground_forces' && owned === 0 ? 10 : 0)
@@ -608,6 +637,8 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       // The player is warned a turn ahead, so an invasion of their zone starts as a plan.
       const warned = operation === 'invasion' && zone.controller === state.playerFaction;
       if (warned ? !mayPlan(state, me, zoneId) : !mood.belligerent) return [];
+      // A zone about to vote may have left the player before the troops have packed.
+      if (warned && campaignsIn(state, zoneId).some(c => earliestVote(state, c) <= state.turn)) return [];
       // Nobody can warn the owner of a zone that has none, so the player's units there may be struck but not overrun.
       if (operation === 'invasion' && !warned && target === state.playerFaction) return [];
       // Hunting ships in someone else's waters is for open crises; at home it is always fair.
@@ -795,6 +826,12 @@ const VOTES = {
   leader: 26,
   /** Nobody starts without the means for the second order. */
   reserve: 30, unprepared: 10,
+  /** Economy paid in place of influence hurts, and hurts most when there is little of it. */
+  perEconomy: 0.12,
+  /** Economy it would rather keep for ports and projects. Dipping into it takes a very good reason. */
+  kept: 120, dipping: 30,
+  /** It also takes the last of the influence, which projects, claims and treaties could use. */
+  lastInfluence: 25,
   /** A first order worries nobody much. A zone about to vote does. */
   answer: -36, answerValue: 0.3, answerSupport: 0.24, lastChance: 15,
 };
@@ -805,6 +842,11 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
   const w = profile.priorities;
   const drive = 0.5 + (w.territorial + w.diplomatic) / 300;
   const running = openCampaigns(state).filter(c => c.by === me);
+  const { influencePoints, economicOutput } = state.factions[me].resources;
+  const need = moneyNeed(economicOutput);
+  const pain = ({ eo = 0 }: ActionCost): number =>
+    (eo === 0 ? 0 : VOTES.lastInfluence + eo * VOTES.perEconomy * need + (economicOutput - eo < VOTES.kept ? VOTES.dipping : 0));
+  const purse = influencePoints + Math.max(0, economicOutput - VOTES.kept) / SUPPORT.economyPerInfluence;
   // Nobody asks people for their trust with an army at their door, and the quarrel over it must not keep a doubtful attack alive.
   const marching = !!planOf(state, me);
   const attempts = campaignOptions(state, me).filter(o => o.check.ok && !(marching && o.against === state.playerFaction)).map((o): Idea => {
@@ -816,7 +858,8 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
       score: (VOTES.base + zoneValue(zone) * VOTES.value) * drive + o.support * VOTES.momentum
         + (o.orders === 1 ? VOTES.lastStep : 0) + (wantsBack(state, me, o.zoneId) ? 6 : 0)
         + (leaderOf(state) === o.against ? VOTES.leader : 0)
-        - (o.support === 0 ? others * VOTES.spread + (state.factions[me].resources.influencePoints < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0),
+        - (o.support === 0 ? others * VOTES.spread + (purse < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0)
+        - pain(o.check.cost),
       words: `campaign for the support of ${zone.name}, held by ${nameFor(state, o.against)}`,
       run: () => runCampaign(state, me, o.zoneId),
     };
@@ -827,7 +870,7 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
     return {
       key: 'answer_campaign', kind: 'fortify', focus: 'diplomatic', zoneId, target: first.by,
       score: VOTES.answer + zoneValue(state.zones[zoneId]) * VOTES.answerValue + first.support * VOTES.answerSupport
-        + (earliestVote(state, first) <= state.turn + 1 ? VOTES.lastChance : 0),
+        + (earliestVote(state, first) <= state.turn + 1 ? VOTES.lastChance : 0) - pain(answerCost(state, me, zoneId)),
       words: `answer ${ownerFor(state, first.by)} campaign in ${state.zones[zoneId].name}`,
       run: () => answerCampaigns(state, me, zoneId),
     };
@@ -947,7 +990,7 @@ const whyNot = (state: GameState, mood: Mood, intent: Intent, answered: boolean)
     }
     if (zone && state.turnedDown?.[`${me}:${zone.id}`] === state.turn)
       return { exact: `Its campaign in ${zone.name} is over.`, rough: 'Its campaign has come to nothing.' };
-    if (zone?.controller && !campaignOf(state, me, zone.id) && state.factions[me].victoryPoints >= state.factions[zone.controller].victoryPoints)
+    if (zone?.controller && !campaignOf(state, me, zone.id) && !mayStart(state, me, zone.id))
       return same('It has caught up on points, and only a power that is behind can start to win a zone over.');
   }
   if (key === 'answer_campaign' && !campaignsIn(state, zone!.id).length) return same('The campaign was over before it could answer.');

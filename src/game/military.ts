@@ -1,6 +1,6 @@
 // Units, operations and the battle maths. What a faction may do with them is in operations.ts.
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../types/game';
-import { rollCombatSurprise } from './drama';
+import { SURPRISE_WORDS, rollCombatSurprise } from './drama';
 import { random, randomInt } from './rng';
 
 export type UnitType = 'surface_fleet' | 'submarine' | 'aircraft' | 'ground_forces' | 'icebreaker_combat' | 'missile_battery';
@@ -75,7 +75,7 @@ export const UNIT_SPECS: Record<UnitType, UnitSpec> = {
   },
   icebreaker_combat: {
     name: 'Armed Icebreaker', icon: '⛵', attack: 40, defense: 50, mobility: 2,
-    costEO: 70, costIP: 15, naval: true, specialAbility: 'Fights at full strength in heavy ice',
+    costEO: 70, costIP: 15, naval: true, specialAbility: 'Fights at full strength in heavy ice and keeps a frozen zone open',
   },
   missile_battery: {
     name: 'Missile Battery', icon: '🚀', attack: 95, defense: 20, mobility: 0, strikeRange: 3,
@@ -600,17 +600,6 @@ export interface BattleResult {
   surprise?: BattleSurprise;
 }
 
-/** Side-neutral wording: the same event is read by the winner and by the loser. */
-const SURPRISE_TEXT: Record<string, { title: string; description: string }> = {
-  critical_hit: { title: 'Critical hit', description: 'The attackers knocked out the enemy command post in the opening minutes.' },
-  critical_miss: { title: 'Friendly fire', description: 'In the confusion the attackers fired on their own side.' },
-  ambush: { title: 'Perfect ambush', description: 'The attackers caught the defenders completely off guard.' },
-  weather_chaos: { title: 'Arctic storm', description: 'A sudden blizzard swallowed the battlefield and hurt both sides.' },
-  heroic_stand: { title: 'Heroic stand', description: 'The defenders held a line nobody expected to hold.' },
-  reinforcements: { title: 'Reinforcements arrive', description: 'Fresh forces reached the defenders in the middle of the fight.' },
-  equipment_failure: { title: 'Equipment failure', description: 'The defenders\' systems froze at the worst moment.' },
-};
-
 /** Fights one battle with the match's own random sequence. Changes nothing but that sequence. */
 export const fightBattle = (state: GameState, setup: BattleSetup): BattleResult => {
   const fromAttacker = rollCombatSurprise(state, true);
@@ -643,7 +632,7 @@ export const fightBattle = (state: GameState, setup: BattleSetup): BattleResult 
   const garrisonLoss = Math.min(garrison, success ? randomInt(state, 3, 6) : randomInt(state, 0, 2));
 
   const main = fromAttacker ?? fromDefender;
-  const text = main && (SURPRISE_TEXT[main.type] ?? { title: main.title, description: main.description });
+  const text = main && SURPRISE_WORDS[main.type];
   const effect = fromAttacker ? a : d;
   return {
     success,

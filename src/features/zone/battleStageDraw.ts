@@ -17,7 +17,25 @@ export interface StageScene extends SceneInput {
 export interface StageOptions {
   shake: boolean;
   flashes: boolean;
+  /** Where the result stamp stands, in pixels of the target. No number is written there. */
+  keep?: Room | null;
 }
+
+export interface Room {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The height for a number whose baseline would be `py`: the same, or just under the stamp when the two would touch.
+ * `half` is half the width of the number.
+ */
+export const clearOf = (keep: Room | null | undefined, px: number, py: number, size: number, half: number): number =>
+  keep && px + half > keep.x && px - half < keep.x + keep.w && py + size * 0.3 > keep.y && py - size < keep.y + keep.h
+    ? keep.y + keep.h + size * 1.15
+    : py;
 
 /** Where on the target canvas the picture goes, and how many of its pixels make one CSS pixel. */
 export interface StageFrame {
@@ -1113,9 +1131,11 @@ export const createStage = (s: StageScene): Painter => {
       const pose = poseAt(f, ms);
       const pop = 1 + (1 - easeOut(span(ms, end, end + 240))) * 0.7;
       const px = toX(x);
-      let py = toY(pose.y - (f.type === 'aircraft' ? 20 : ART[f.type].line * 0.98) * pose.size);
-      // Numbers of neighbours line up instead of overprinting.
-      while (taken.some(([ox, oy]) => Math.abs(ox - px) < type * 2.8 && Math.abs(oy - py) < type)) py -= type * 0.35;
+      const over = toY(pose.y - (f.type === 'aircraft' ? 20 : ART[f.type].line * 0.98) * pose.size);
+      let py = clearOf(options.keep, px, over, type * pop, type * pop * 1.4);
+      // Numbers of neighbours line up instead of overprinting. Those sent under the stamp line up downwards.
+      const step = py > over ? 0.35 : -0.35;
+      while (taken.some(([ox, oy]) => Math.abs(ox - px) < type * 2.8 && Math.abs(oy - py) < type)) py += type * step;
       taken.push([px, py]);
       label(target, f.loss.destroyed ? 'LOST' : `-${f.loss.damage}`, px, py, type * pop, f.loss.destroyed ? '#ff8d84' : '#ffd24a', frame);
     });
@@ -1124,7 +1144,9 @@ export const createStage = (s: StageScene): Painter => {
       if (!shot.to || shot.big || shot.amount <= 0 || t <= 0 || t >= 1) return;
       const { x, y } = bodyOf(shot.to, shot.land);
       target.globalAlpha = Math.min(1, (1 - t) * 2.5);
-      label(target, `-${shot.amount}`, toX(x + (hash(i, 19) - 0.5) * 20 * k), toY(y - (16 + easeOut(t) * 18) * k), type * 0.85, '#ffffff', frame);
+      const sx = toX(x + (hash(i, 19) - 0.5) * 20 * k);
+      const sy = clearOf(options.keep, sx, toY(y - (16 + easeOut(t) * 18) * k), type * 0.85, type * 1.2);
+      label(target, `-${shot.amount}`, sx, sy, type * 0.85, '#ffffff', frame);
       target.globalAlpha = 1;
     });
   };

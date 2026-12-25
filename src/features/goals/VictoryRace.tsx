@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { raceSummary, victoryRace } from '../../game/goals';
+import { victoryRace } from '../../game/goals';
 import type { RaceLine } from '../../game/goals';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
-import { endName, goalProgress, placeOf } from '../../game/victory';
+import { endName, goalProgress, pointParts } from '../../game/victory';
 import type { PointSource } from '../../game/victory';
 import { factionColor } from '../../ui/factionVisuals';
 import { FactionIcon } from '../../components/PixelArt';
@@ -18,12 +18,12 @@ const CLOSE = 60;
 const MOVE_MS = 700;
 
 /** Shades of the power's colour, so that the bar and the words under it belong together. */
-const SOURCES: Record<PointSource, { name: string; strength: string }> = {
-  zones: { name: 'Zones', strength: '95%' },
-  standing: { name: 'Influence and legitimacy', strength: '55%' },
-  treaties: { name: 'Treaties', strength: '75%' },
-  projects: { name: 'Projects', strength: '40%' },
-  contests: { name: 'Contests', strength: '65%' },
+const SOURCES: Record<PointSource, { name: string; said: string; strength: string }> = {
+  zones: { name: 'Zones', said: 'zones', strength: '95%' },
+  standing: { name: 'Influence and legitimacy', said: 'influence and legitimacy', strength: '55%' },
+  treaties: { name: 'Treaties', said: 'treaties', strength: '75%' },
+  projects: { name: 'Projects', said: 'grand projects', strength: '40%' },
+  contests: { name: 'Contests', said: 'contested zones', strength: '65%' },
 };
 
 const isCalm = (): boolean =>
@@ -49,23 +49,86 @@ const useGlide = (order: string): React.RefObject<HTMLOListElement> => {
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
-const Lane: React.FC<{ line: RaceLine; session: GameSession; arrived: boolean }> = ({ line, session, arrived }) => {
+const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+
+/** Rounds the parts so that they add up to the total: what rounding leaves over goes to those that lost most by it. */
+const shares = (raw: [PointSource, number][], total: number): RaceLine['parts'] => {
+  const parts = raw.map(([source, n]) => ({ source, points: Math.floor(n), rest: n - Math.floor(n) }));
+  let over = total - parts.reduce((sum, p) => sum + p.points, 0);
+  [...parts].sort((a, b) => b.rest - a.rest).forEach(p => {
+    if (over > 0) {
+      p.points += 1;
+      over -= 1;
+    }
+  });
+  return parts.filter(p => p.points > 0).sort((a, b) => b.points - a.points).map(({ source, points }) => ({ source, points }));
+};
+
+export interface RaceRow extends RaceLine {
+  /** Points as counted when the last turn ended: what the table beside the map shows. */
+  now: number;
+  place: string;
+}
+
+/** Who leads, by how much and why, told from the same rounded numbers as the bars. */
+const summaryOf = (game: GameSession['game'], rows: RaceRow[]): { title: string; text: string } => {
+  const [first, second] = rows;
+  const leading = first.faction === game.playerFaction;
+  const other = leading ? second : rows.find(row => row.faction === game.playerFaction)!;
+  const gap = first.points - other.points;
+  const nameOf = (row: RaceRow): string => game.factions[row.faction].shortName;
+  const partOf = (row: RaceRow, source: PointSource): number => row.parts.find(p => p.source === source)?.points ?? 0;
+  const [why] = (Object.keys(SOURCES) as PointSource[])
+    .map(source => ({ source, own: partOf(first, source), theirs: partOf(other, source) }))
+    .sort((a, b) => (b.own - b.theirs) - (a.own - a.theirs));
+  return {
+    title: gap === 0 ? `You and ${nameOf(leading ? other : first)} are level on points`
+      : `${leading ? 'You lead' : `${nameOf(first)} leads you`} by ${gap} ${gap === 1 ? 'point' : 'points'}`,
+    text: why.own > why.theirs
+      ? `${leading ? 'Your' : 'Its'} ${SOURCES[why.source].said} make the difference: ${why.own} points against ${leading ? `the ${why.theirs} of ${nameOf(other)}` : `your ${why.theirs}`}.`
+      : 'Nothing sets the two of you apart.',
+  };
+};
+
+/**
+ * The race as the turn would end if it ended now. In every row `points` is `now` plus `pending`, the parts add up to it,
+ * and the places, the bars and the headline all follow it.
+ */
+export const raceTable = (session: GameSession): { rows: RaceRow[]; title: string; text: string } => {
   const { game } = session;
-  const { faction, points, before, pending, parts, percent, goal, goalPercent, detail } = line;
+  const counted = new Map(victoryRace(session).map(line => [line.faction, line]));
+  const factions = { ...game.factions };
+  counted.forEach(({ faction, points, pending }) => {
+    factions[faction] = { ...factions[faction], victoryPoints: points + pending };
+  });
+  const ahead: GameSession = { ...session, game: { ...game, factions } };
+  const rows = victoryRace(ahead).map((line, i): RaceRow => {
+    const { points: now, pending } = counted.get(line.faction)!;
+    return {
+      ...line, now, pending, place: ORDINALS[i],
+      parts: shares(Object.entries(pointParts(game, line.faction)) as [PointSource, number][], line.points),
+    };
+  });
+  return { rows, ...summaryOf(game, rows) };
+};
+
+const Lane: React.FC<{ line: RaceRow; session: GameSession; arrived: boolean }> = ({ line, session, arrived }) => {
+  const { game } = session;
+  const { faction, points, now, before, pending, parts, place, percent, goal, goalPercent, detail } = line;
   const me = faction === game.playerFaction;
   const name = me ? 'You' : game.factions[faction].shortName;
   const early = useMemo(() => goalProgress(session, faction).find(g => g.type === goal)!, [session, faction, goal]);
   const held = goal !== 'points' && early.held > 0;
   const close = goal !== 'points' && (held || goalPercent >= CLOSE);
-  const gained = before === null ? 0 : points - before;
-  const at = arrived ? percent : percent * (before === null ? 0 : Math.min(1, before / Math.max(1, points + pending)));
+  const gained = before === null ? 0 : now - before;
+  const at = arrived ? percent : percent * (before === null ? 0 : Math.min(1, before / Math.max(1, points)));
   return (
     <li
       data-power={faction}
       className={`${me ? 'is-me' : ''}${!me && close ? ' is-close' : ''}`}
       style={{ '--power': factionColor(faction), '--at': at / 100 } as CSSProperties}
     >
-      <span className="race__who"><strong>{name}</strong><small>{placeOf(game, faction)}</small></span>
+      <span className="race__who"><strong>{name}</strong><small>{place}</small></span>
       <span className="race__track" role="img" aria-label={`${name}: ${points} points`}>
         <span className="race__lane">
           <span className="race__bar">
@@ -79,11 +142,14 @@ const Lane: React.FC<{ line: RaceLine; session: GameSession; arrived: boolean }>
       <span className="race__points">
         <strong><CountUp value={points} silent /></strong>
         {pending !== 0
-          ? <small className={pending > 0 ? 'is-up' : 'is-down'} title="From orders of this turn. It is counted when the turn ends.">{signed(pending)} to come</small>
+          ? <small>at turn end</small>
           : gained !== 0
             ? <small className={gained > 0 ? 'is-up' : 'is-down'}>{signed(gained)} last turn</small>
             : <small>points</small>}
       </span>
+      {pending !== 0 && (
+        <span className="race__now">{now} now, <b className={pending > 0 ? 'is-up' : 'is-down'}>{signed(pending)}</b> from this turn's orders</span>
+      )}
       <span className="race__why">
         {parts.map(({ source, points: n }) => (
           <span key={source}><i style={{ '--strength': SOURCES[source].strength } as CSSProperties} />{SOURCES[source].name} {n}</span>
@@ -101,13 +167,12 @@ const Lane: React.FC<{ line: RaceLine; session: GameSession; arrived: boolean }>
 };
 
 /** The order at the end of the turn before the last. */
-const orderBefore = (race: RaceLine[]): FactionId[] =>
+const orderBefore = (race: RaceRow[]): FactionId[] =>
   [...race].sort((a, b) => (b.before ?? b.points) - (a.before ?? a.points)).map(line => line.faction);
 
 /** The four great powers on one track, each as far along as its points carry it. */
 export const VictoryRace: React.FC<{ session: GameSession }> = ({ session }) => {
-  const race = useMemo(() => victoryRace(session), [session]);
-  const { title, text } = useMemo(() => raceSummary(session), [session]);
+  const { rows: race, title, text } = useMemo(() => raceTable(session), [session]);
   // It opens with the standing of a turn ago and moves to where things are now.
   const [arrived, setArrived] = useState(isCalm);
   useEffect(() => {

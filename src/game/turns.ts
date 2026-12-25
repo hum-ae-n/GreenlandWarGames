@@ -14,6 +14,7 @@ import { collectIncome, coolTensions } from './forecast';
 import { updateGoals } from './goals';
 import { stepGrandProjects } from './grandProjects';
 import { eventsThisTurn, recordTurn, trackOf } from './history';
+import { stepIce } from './ice';
 import { closeOpportunities, offerOpportunities } from './opportunities';
 import { stepModifiers } from './modifiers';
 import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rivalMind';
@@ -220,6 +221,7 @@ export const resolveTurn = (session: GameSession): void => {
 
   runWorldEvents(state);
   stepModifiers(state);
+  stepIce(state);
   runRivals(state);
   rememberTurn(state);
   stepCampaigns(state);

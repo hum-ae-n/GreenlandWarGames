@@ -24,6 +24,7 @@
   transform: translate(-50%, -50%) rotate(-4deg); animation: bstage-slam 300ms cubic-bezier(.3, 1.5, .5, 1);
 }
 .bstage-done .bstage-stamp { animation: none; }
+.bstage-stamp.is-room { visibility: hidden; animation: none; }
 
 @keyframes bstage-sweep { from { opacity: 0; transform: translateX(-100%) rotate(-2deg) scaleX(1.05); } }
 @keyframes bstage-slam { from { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(2.2); } }

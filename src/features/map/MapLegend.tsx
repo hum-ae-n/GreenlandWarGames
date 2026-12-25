@@ -17,6 +17,9 @@ const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
   { id: 'claim', label: 'You can claim' },
   { id: 'watch', label: 'Rivals in reach' },
   { id: 'danger', label: 'Attack expected', icon: 'strike' },
+  { id: 'ice', label: 'Frozen, ships needed' },
+  { id: 'lead', label: 'Frozen, you get through' },
+  { id: 'route', label: 'Open sea route' },
   { id: 'storm', label: 'Closed by weather', icon: 'storm' },
   { id: 'intent', label: 'Rival\'s next move' },
   { id: 'rough', label: 'Its rough direction' },
@@ -26,6 +29,26 @@ const MARKS: { id: string; label: string; icon?: SpriteName }[] = [
 ];
 
 const HEX = '8,1 15,4.8 15,11.2 8,15 1,11.2 1,4.8';
+const FLAKE = 'M8 4.4v7.2M4.9 6.2l6.2 3.6M11.1 6.2 4.9 9.8';
+
+/** The three things that water can be besides open. Each has a shape of its own, as on the map. */
+const WATER: Record<string, JSX.Element> = {
+  ice: (
+    <svg className="map-legend__mark is-ice" viewBox="0 0 16 16" aria-hidden="true">
+      <polygon points={HEX} /><path d={FLAKE} />
+    </svg>
+  ),
+  lead: (
+    <svg className="map-legend__mark is-lead" viewBox="0 0 16 16" aria-hidden="true">
+      <polygon points={HEX} /><path d="M1.6 8.6 6 11l4-1.6 4.4 2.2" />
+    </svg>
+  ),
+  route: (
+    <svg className="map-legend__mark is-route" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M1.5 11.5C5 4 9 13 14.5 4.5" />
+    </svg>
+  ),
+};
 
 const SYMBOLS: { icon: SpriteName; label: string }[] = [
   { icon: 'choke', label: 'Chokepoint' },
@@ -76,7 +99,7 @@ export const MapLegend = ({ gameState, ownerOf, startOpen }: MapLegendProps) => 
           <ul className="map-legend__symbols">
             {MARKS.map(m => (
               <li key={m.id}>
-                {m.icon ? <img src={spriteUrl(m.icon)} alt="" /> : (
+                {m.id in WATER ? WATER[m.id] : m.icon ? <img src={spriteUrl(m.icon)} alt="" /> : (
                   <svg className={`map-legend__mark is-${m.id}`} viewBox="0 0 16 16" aria-hidden="true">
                     {m.id === 'intent' || m.id === 'rough'
                       ? <circle cx="8" cy="8" r="6" />

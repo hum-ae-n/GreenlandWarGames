@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { reopenCrisis } from '../../app/store';
 import type { GameSession } from '../../game/session';
 import { Icon } from '../../ui/Icon';
-import { placeCard } from './place';
+import { covers, placeCard } from './place';
 import type { Box } from './place';
 import { guideStore, leaveGuide, looked, progressFor, subscribeGuide, tipRead } from './progress';
 import { STEP_COUNT, nextCard } from './steps';
@@ -56,9 +56,18 @@ const KEEP_FREE = '.topbar, .shell__dock, .shell__left, .endturn__btn, .living-m
 /** The orders of a zone the player has opened, whether or not the guide asked for that zone. */
 const NEVER_COVER = '.stage__zone, .tabbar, .cmdbar';
 
+/**
+ * On a phone an open zone takes half the screen. The head of the match stays readable then as well, and the card
+ * gets shorter and wider where it would not fit otherwise.
+ */
+const PHONE = '(max-width: 767px), (max-height: 500px)';
+const HEAD = '.topbar, [data-guide="goals"], .endturn__btn';
+
 interface Spot {
   card: Box;
   ring: Box | null;
+  /** The short form of the card, for when the full one finds no free place. */
+  tight: boolean;
   /** The control exists but something lies over it, so the player is busy elsewhere. */
   busy: boolean;
 }
@@ -88,10 +97,19 @@ const useSpot = (card: GuideCard | null, cardRef: React.RefObject<HTMLElement>):
       const busy = !!document.querySelector('.dlg') || !reachable;
       const around = (selector: string): Box[] =>
         [...document.querySelectorAll(selector)].filter(e => e !== element && !element?.contains(e) && isShown(e)).map(boxOf);
-      const next: Spot = {
-        card: placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target, around(KEEP_FREE), around(NEVER_COVER)),
-        ring: isMap ? null : whole, busy,
+      const crowded = window.matchMedia(PHONE).matches && !!document.querySelector('.stage__zone .zone-bar');
+      const free = around(KEEP_FREE);
+      const never = around(crowded ? `${NEVER_COVER}, ${HEAD}` : NEVER_COVER);
+      const tryCard = (tight: boolean): Box => {
+        own.classList.toggle('is-tight', tight);
+        return placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target, free, never);
       };
+      let box = tryCard(false);
+      const tight = crowded && covers(box, [...never, target]);
+      if (tight) box = tryCard(true);
+      // Measuring changed the class, so it is put back to what React believes it has.
+      else own.classList.remove('is-tight');
+      const next: Spot = { card: box, ring: isMap ? null : whole, tight, busy };
       setSpot(last => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
     };
     look();
@@ -191,7 +209,7 @@ const GuideView: React.FC<GuideProps> = ({ session, selectedZone, visible, onSho
         />
       )}
       <section
-        ref={cardRef} className={`guide__card${ready ? ' is-ready' : ''}${step ? '' : ' is-tip'}`} style={style}
+        ref={cardRef} className={`guide__card${ready ? ' is-ready' : ''}${step ? '' : ' is-tip'}${spot?.tight ? ' is-tight' : ''}`} style={style}
         aria-label={step ? `Guide, step ${step} of ${STEP_COUNT}` : 'Tip'}
       >
         <div className="guide__top">

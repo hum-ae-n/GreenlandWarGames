@@ -104,6 +104,24 @@ export const BATTLE_LINES: Partial<Record<LeaderId, Record<BattleCause, readonly
     struck: ['Yes, the {o} at {x} was ours. You had been told. Twice.'],
     missed: ['The {o} at {x} did not work. We are a small country. We will use smaller words next time.'],
   },
+  nielsen: {
+    stung: [
+      'Your {o} at {x} worked. You have beaten a place with two traffic lights.',
+      'We felt the {o} at {x}. So did the shop. The shop will write to you separately.',
+    ],
+    foiled: [
+      'Your {o} at {x} failed. You may use our harbour to turn round.',
+      'A {o} at {x}? We had taken it for another delegation.',
+    ],
+    struck: [
+      'The {o} at {x} was us. All of us. It was a quiet evening otherwise.',
+      'You did not expect a {o} at {x}. Neither did our own newspaper.',
+    ],
+    missed: [
+      'Our {o} at {x} missed. We have little practice at this, and I would like to keep it so.',
+      'The {o} at {x} came to nothing. We are better at saying no than at doing this.',
+    ],
+  },
   store: {
     stung: ['We noticed your {o} at {x}. The harbour master wrote it in the log, under weather.'],
     foiled: ['That {o} at {x} was poorly dressed for the season.'],

@@ -27,13 +27,13 @@ interface StatSpec {
   purpose: string;
 }
 
-/** Icebreakers stay in the bar because each one adds to what a zone yields (iceBonus in zoneActions). */
+/** Icebreakers stay in the bar because each one adds to what a zone yields (iceBonus in zoneActions) and opens frozen water (ice.ts). */
 const STATS: StatSpec[] = [
   { key: 'influencePoints', icon: 'influence', label: 'Influence', purpose: 'Pays for claims, treaties and pressure.' },
   { key: 'economicOutput', icon: 'economy', label: 'Economy', purpose: 'Pays for units, surveys and investment.' },
   { key: 'legitimacy', icon: 'legitimacy', label: 'Legitimacy', unit: '%', purpose: 'At zero your government falls.' },
   { key: 'militaryReadiness', icon: 'military', label: 'Readiness', unit: '%', purpose: '' },
-  { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each one adds 2% to what you extract, up to 20%.' },
+  { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each one adds 2% to what you extract, up to 20%. Frozen zones need them before anybody works there.' },
 ];
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));

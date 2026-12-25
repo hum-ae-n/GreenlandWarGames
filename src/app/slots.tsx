@@ -18,6 +18,7 @@ export { replayGuide } from '../features/guide/progress';
 
 // Every match needs these, but not for its first picture.
 const importBriefing = () => import('../features/briefing/TurnBriefing');
+const importSlip = () => import('../features/briefing/TurnSlip');
 const importFrontPage = () => import('../features/news/FrontPage');
 const importBattle = () => import('../components/BattleReportModal');
 const importCrisis = () => import('../components/CrisisModal');
@@ -25,7 +26,7 @@ const importCrisis = () => import('../components/CrisisModal');
 /** Fetches what the first orders and the first End Turn will open, so that they do not have to wait. */
 export const preloadDialogs = (): void => {
   // Only a head start: if this fails, the real request reports the problem.
-  Promise.all([importBriefing(), importFrontPage(), importCrisis()]).catch(() => undefined);
+  Promise.all([importBriefing(), importSlip(), importFrontPage(), importCrisis()]).catch(() => undefined);
 };
 
 /** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
@@ -60,6 +61,10 @@ export const NuclearModal = lazy(() => importCrisis().then(m => ({ default: m.Nu
 export const DiscoveryPopup = lazy(() => importCrisis().then(m => ({ default: m.DiscoveryPopup })));
 export const EnvironmentalEventPopup = lazy(() => importCrisis().then(m => ({ default: m.EnvironmentalEventPopup })));
 export const AchievementPopup = lazy(() => importCrisis().then(m => ({ default: m.AchievementPopup })));
+export const ResultPage = lazy(() => importCrisis().then(m => ({ default: m.ResultPage })));
+export const AfterScene = lazy(() => importCrisis().then(m => ({ default: m.AfterScene })));
+/** Fetched with the briefing, because either of them may follow a turn. */
+export const TurnSlip = lazy(() => importSlip().then(m => ({ default: m.TurnSlip })));
 export const Guide = lazy(() => import('../features/guide').then(m => ({ default: m.Guide })));
 export const Tutorial = lazy(() => import('../components/Tutorial').then(m => ({ default: m.Tutorial })));
 export const MilitaryPanel = lazy(() =>

@@ -1,4 +1,5 @@
 import { ZONES } from '../../data/zones';
+import { startYearOf } from '../../game/calendar';
 import { DIFFICULTIES, difficultyOf } from '../../game/difficulty';
 import type { GameEvt } from '../../game/events';
 import type { TurnSummary } from '../../game/history';
@@ -24,6 +25,8 @@ const headlineWorth = (e: GameEvt): number => {
   if (e.kind === 'project' && e.data.status !== 'finished') return e.data.status === 'started' ? 27 : 8;
   if (e.kind === 'flashpoint' && e.data.status !== 'settled') return e.data.status === 'opened' ? 25 : 6;
   if (e.kind === 'nuclear' && e.data.from === e.data.to) return 24;
+  // A vote that is won is also a capture, and the capture tells it.
+  if (e.kind === 'support' && e.data.status === 'won') return 0;
   // The capture itself is the headline of a battle for a zone.
   if (e.kind === 'battle' && e.data.captured) return 0;
   return base + (e.importance - 1) * 6;
@@ -31,11 +34,17 @@ const headlineWorth = (e: GameEvt): number => {
 
 const cut = (text: string): string => (text.length > LIMITS.note ? `${text.slice(0, LIMITS.note - 1).trimEnd()}…` : text);
 
+/** Where the log no longer reaches, a won vote is still in the summary under both of its names. */
+const onceTold = (lines: readonly string[]): string[] => {
+  const voted = lines.flatMap(s => / wins the vote in (.+)$/.exec(s)?.[1] ?? []);
+  return lines.filter(s => !voted.some(zone => s.startsWith(`${zone} votes for `)));
+};
+
 /** The two best headlines of a turn. The summary of the turn fills in where the log no longer reaches. */
 const notesOf = (log: GameEvt[], turn: number, summary: readonly string[] = []): string[] => {
   const ranked = log.filter(e => e.turn === turn).map(e => ({ title: e.title, worth: headlineWorth(e) }))
     .filter(e => e.worth > 0 && e.title).sort((a, b) => b.worth - a.worth).map(e => e.title);
-  const pool = ranked.length > 0 ? ranked : summary.filter(s => typeof s === 'string' && s && !s.startsWith('Goal reached'));
+  const pool = ranked.length > 0 ? ranked : onceTold(summary.filter(s => typeof s === 'string' && s && !s.startsWith('Goal reached')));
   return [...new Set(pool.map(cut))].slice(0, 2);
 };
 
@@ -111,6 +120,7 @@ export const buildRecord = (session: GameSession, playedAt: number): MatchRecord
     faction: game.playerFaction,
     difficulty: DIFFICULTIES.some(d => d.id === difficulty) ? difficulty : 'diplomat',
     seed,
+    startYear: startYearOf(game),
     modifiers: [...(game.modifiers ?? [])].slice(0, LIMITS.modifiers),
     ...(game.ladderRank ? { ladderRank: game.ladderRank } : {}),
     ...(game.daily ? { daily: game.daily } : {}),

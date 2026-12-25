@@ -40,6 +40,7 @@ describe('intro', () => {
     }
     expect(cues.size).toBe(8);
     expect(words.size).toBe(16);
+    PLAYABLE_FACTIONS.forEach(faction => expect(wordsFor(faction).place).toMatch(/, summer 2027$/));
   });
 
   it('says what is true at the start of a match', () => {

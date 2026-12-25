@@ -6,7 +6,7 @@ import type { Cause } from '../features/leaders/lines';
 import type { BattleReport } from '../game/events';
 import { getLeaderForFaction } from '../game/leaders';
 import type { GameSession } from '../game/session';
-import { choose, fill, freshLine, keep, memoryOf, noteSubject, remember, spokenZone } from './leaderLines';
+import { choose, fill, freshLine, keep, memoryOf, noteSubject, remember, spokenZone, topicOf } from './leaderLines';
 import type { LeaderLine, LeaderTone } from './moments';
 
 /**
@@ -18,7 +18,7 @@ export const battleLine = ({ game }: GameSession, report: BattleReport): LeaderL
   const { attacker, defender, success, captured, operation } = report;
   const winner = success ? attacker : defender;
   const faction = attacker === me ? defender : defender === me ? attacker : winner;
-  const leaderId = getLeaderForFaction(faction);
+  const leaderId = getLeaderForFaction(faction, topicOf(report.zoneId));
   if (!leaderId || faction === me) return null;
   const attacks = faction === attacker;
   const pleased = faction === winner;

@@ -60,3 +60,13 @@
   .guide__copy p { line-height: 1.3; }
   .guide__foot { margin-top: 4px; }
 }
+
+/* The short form: everything the card says, in the least height. The buttons stand beside the title. */
+.guide__card.is-tight { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; width: min(372px, calc(100vw - 16px)); padding: 5px 8px 6px 10px; }
+.is-tight .guide__top { display: none; }
+.is-tight .guide__copy { display: contents; }
+.is-tight .guide__copy h3 { grid-area: 1 / 1; align-self: center; font-size: var(--text-m); }
+.is-tight .guide__copy p { grid-area: 2 / 1 / 3 / -1; font-size: var(--text-s); line-height: 1.25; }
+.is-tight .guide__foot { grid-area: 1 / 2; gap: 4px; margin: 0; }
+.is-tight .guide__foot button { min-height: 36px; padding: 0 10px; font-size: var(--text-s); }
+.is-tight .guide__foot .guide__skip:first-child { margin: 0; padding-inline: 6px; }

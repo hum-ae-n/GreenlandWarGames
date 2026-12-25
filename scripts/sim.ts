@@ -86,6 +86,9 @@ interface Tally {
   ventures: number;
   /** Answers given by the player. */
   answers: number;
+  /** Economy the player paid in place of influence, for answers and for campaigns. */
+  boughtAnswers: number;
+  boughtCampaigns: number;
   /** Keyed by "rival agenda". */
   agendas: Record<string, AgendaTally>;
   problems: Record<string, number>;
@@ -134,7 +137,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0,
     margin: 0, capped: 0, intents: 0, kept: 0, reactions: 0, rivalTurns: 0, unseenTurns: 0, projects: {}, flashpoints: {}, agendas: {},
     campaigns: 0, ownCampaigns: 0, votes: {}, votesLost: 0, rushedVotes: 0, lateTurns: 0, stillTurns: 0,
-    standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0,
+    standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0, boughtAnswers: 0, boughtCampaigns: 0,
     problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
@@ -174,6 +177,8 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       continue;
     }
     run.problems.forEach(problem);
+    t.boughtAnswers += run.bought.answers;
+    t.boughtCampaigns += run.bought.campaigns;
     const { outcome, turn, factions, turnHistory = [], rivalMinds = {} } = run.session.game;
     if (!outcome) {
       problem('match did not end');
@@ -319,6 +324,7 @@ const supportRow = (t: Tally): (string | number)[] => [
 const roundRow = (t: Tally): (string | number)[] => [
   t.faction, t.bot, percent(matches - (t.endings.points ?? 0)), each(t.standoffs), t.longestAlarm, percent(t.alarmTurns, t.turns),
   perMatch(t.ownOrders), each(t.ventures), each(t.answers),
+  Math.round(t.boughtAnswers / matches), Math.round(t.boughtCampaigns / matches),
 ];
 
 /** Adds up what each rival did under each agenda, over every kind of player. */
@@ -379,7 +385,7 @@ const main = async (): Promise<void> => {
     'Turns from T8 with no change in zone count'], tallies.map(supportRow));
   console.log('Standoffs, own orders and ventures, per match.\n');
   table(['Faction', 'Player', 'Not decided on points', 'Standoffs', 'Longest, in turns', 'Turns at DEFCON 2 or worse', 'Own orders given', 'Joint ventures of the player',
-    'Answers of the player'], tallies.map(roundRow));
+    'Answers of the player', 'Economy paid for answers', 'Economy paid for campaigns'], tallies.map(roundRow));
   console.log('What a rival does in one turn, by hidden agenda.\n');
   table(['Rival, agenda', 'Turns', ...DEED_NAMES], agendaRows(tallies));
 

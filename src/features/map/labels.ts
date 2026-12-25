@@ -1,6 +1,8 @@
 import { isBlocked } from '../../game/rules';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
+import { drawIceBadge } from './iceLook';
+import { LINE, LOW, clockY, nameMiddle, nameSize, plateY, sharedEdge } from './labelLayout';
 import type { MarkState } from './marks';
 import { drawIntentMark, drawPrizeClock, drawProjectMark, drawSupportPlate } from './objectiveDraw';
 import type { Scene, UnitGroup, ZoneView } from './scene';
@@ -138,10 +140,10 @@ const ICON_FROM = 58;
 
 /** Shrinks until the longest line fits the hex at that height. */
 const drawName = (ctx: CanvasRenderingContext2D, { zone, owner }: ZoneView, at: Vec, r: number): void => {
-  const low = r < 50;
+  const low = r < LOW;
   const names = NAMES[zone.id];
   const lines = low ? [names?.short ?? splitName(zone.name)[0]] : (names?.lines ?? splitName(zone.name));
-  let size = low ? clamp(r * 0.29, 8.5, 11) : clamp(r * 0.158, 9.5, 19);
+  let size = nameSize(r);
   const room = r * (low ? 1.66 : 1.46);
   const face = (s: number) => `700 ${s}px ${FONT}`;
   ctx.font = face(size);
@@ -149,28 +151,39 @@ const drawName = (ctx: CanvasRenderingContext2D, { zone, owner }: ZoneView, at: 
   if (widest > room) size *= room / widest;
   ctx.font = face(size);
   ctx.textAlign = 'center';
-  const mid = at.y - r * (low ? 0.38 : 0.44);
+  const mid = at.y + nameMiddle(r);
   lines.forEach((l, i) => {
-    const y = mid + (i - (lines.length - 1) / 2) * size * 1.12;
+    const y = mid + (i - (lines.length - 1) / 2) * size * LINE;
     outlined(ctx, l, at.x, y, owner ? '#ffffff' : '#e3f3fb', Math.max(2.5, size * 0.28));
   });
 };
 
+/** Lines of a zone's name on a map of this size. */
+const nameLines = (zoneId: string, name: string, r: number): number =>
+  (r < LOW ? 1 : (NAMES[zoneId]?.lines ?? splitName(name)).length);
+
 /** What stands on the upper rim of a zone. */
-const drawBadges = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, attacked: boolean, prize: boolean): void => {
+const drawBadges = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, attacked: boolean, prize: boolean, breakers: number): void => {
+  // On a small map the icebreakers a frozen zone asks for stand on top. Nobody can take a toll there anyway.
+  const iceOnTop = breakers > 0 && r < LOW && !prize;
+  if (breakers > 0) {
+    const flake = (x: number, y: number, size: number): void => drawSprite(ctx, 'flake', undefined, x, y, size);
+    if (iceOnTop) drawIceBadge(ctx, breakers, at.x, at.y - r * 0.8, r, flake);
+    else drawIceBadge(ctx, breakers, at.x - r * 0.58, at.y + r * 0.36, r, flake);
+  }
   // The clock of a contested objective takes the place of the chokepoint sign.
-  if (v.zone.type === 'chokepoint' && !prize) drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
+  if (v.zone.type === 'chokepoint' && !prize && !iceOnTop) drawSprite(ctx, 'choke', undefined, at.x, at.y - r * 0.76, clamp(r * 0.17, 9, 24));
   // Upper corners: weather on the right, an announced attack on the left.
   if (v.blocked) drawBadge(ctx, 'storm', '#cfe6f2', at.x + r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
   if (attacked) drawBadge(ctx, 'strike', '#ff564a', at.x - r * 0.44, at.y - r * 0.7, clamp(r * 0.21, 10, 28));
 };
 
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean, courted: boolean, show: Shown): void => {
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, at: Vec, r: number, asked: boolean, attacked: boolean, prize: boolean, courted: boolean, breakers: number, show: Shown): void => {
   const { zone } = v;
   const low = r < 50;
   const high = r > 105;
 
-  if (show.marks) drawBadges(ctx, v, at, r, attacked, prize);
+  if (show.marks) drawBadges(ctx, v, at, r, attacked, prize, breakers);
   if (show.names) drawName(ctx, v, at, r);
   if (!show.marks) return;
 
@@ -232,11 +245,12 @@ export const drawLabels = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
   scene.views().forEach(v => {
     const at = cam.toScreen(v.geo.c);
     if (at.x < -r || at.y < -r || at.x > cam.w + r || at.y > cam.h + r) return;
+    const ice = scene.iceIn(v.geo.id);
     drawZone(ctx, v, { x: Math.round(at.x), y: Math.round(at.y) }, r,
       v.geo.id === marks.hovered || v.geo.id === marks.selected,
       marks.threatened.some(m => m.zoneId === v.geo.id && m.level === 'danger'),
       marks.flashpoints.some(m => m.zoneId === v.geo.id),
-      marks.supports.some(m => m.zoneId === v.geo.id), show);
+      marks.supports.some(m => m.zoneId === v.geo.id), ice?.kind === 'shut' ? ice.needed : 0, show);
   });
   drawObjectives(ctx, scene, cam, r, marks);
 };
@@ -266,15 +280,22 @@ const drawObjectives = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera
     const spot = spots[intents.slice(0, i).filter(x => x.zoneId === m.zoneId).length];
     if (p && spot) drawIntentMark(ctx, m, p.x + spot[0] * r, p.y + spot[1] * r, r);
   });
+  /** The zone below on the map, whose upper edge is this zone's lower one. */
+  const below = (zoneId: string): string | null => scene.board.get(zoneId)?.across[1] ?? null;
+  const stormy = (zoneId: string): boolean => isBlocked(scene.state, zoneId);
+  const contested = (zoneId: string | null): boolean => marks.flashpoints.some(f => f.zoneId === zoneId);
   marks.supports.forEach((m, i) => {
     if (marks.supports.findIndex(x => x.zoneId === m.zoneId) !== i) return;
     const p = at(m.zoneId);
-    if (p) drawSupportPlate(ctx, marks.supports.filter(x => x.zoneId === m.zoneId), Math.round(p.x), Math.round(p.y + r * (r < 50 ? 0.62 : 0.84)), r);
+    const under = below(m.zoneId);
+    const aside = under && contested(under) ? sharedEdge(r, stormy(under)).plate : 0;
+    if (p) drawSupportPlate(ctx, marks.supports.filter(x => x.zoneId === m.zoneId), Math.round(p.x + aside), Math.round(p.y + plateY(r)), r);
   });
   marks.flashpoints.forEach(m => {
     const p = at(m.zoneId);
-    // The storm sign keeps the right corner.
-    const aside = isBlocked(scene.state, m.zoneId) ? r * 0.34 : 0;
-    if (p) drawPrizeClock(ctx, m, Math.round(p.x - aside), Math.round(p.y - r * (r < 50 ? 0.98 : 0.84)), r);
+    const shared = marks.supports.some(s => below(s.zoneId) === m.zoneId);
+    const aside = shared ? sharedEdge(r, stormy(m.zoneId)).clock : stormy(m.zoneId) ? -r * 0.34 : 0;
+    const lines = nameLines(m.zoneId, scene.state.zones[m.zoneId].name, r);
+    if (p) drawPrizeClock(ctx, m, Math.round(p.x + aside), Math.round(p.y + clockY(r, lines)), r);
   });
 };

@@ -4,6 +4,7 @@ import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
 import { OpportunityCards } from '../features/opportunities';
+import { lastFinishedTurn } from '../features/news/calendar';
 import { knownLog } from '../features/feedback/knownLog';
 import { TurnVoice, focusInto, stepZone, useShortcuts, zonesOfInterest } from '../features/shortcuts';
 import type { ShortcutSection } from '../features/shortcuts';
@@ -27,10 +28,10 @@ import { MatchRulesList } from './MatchRules';
 import { getsDialog } from './moments';
 import { Playback } from './Playback';
 import {
-  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, preloadMatchEnd,
+  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
   preloadBattle, preloadCards, preloadDialogs,
 } from './slots';
-import { dispatch, openDossier, openFrontPage, openPanel, useApp } from './store';
+import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, useApp } from './store';
 import { TopBar } from './TopBar';
 import { useBattlePending, usePlayback } from './usePlayback';
 import './GameLayout.css';
@@ -57,6 +58,13 @@ const FOLLOW_MS = 500;
 /** Two turns before the first act that has a card. */
 const CARDS_FROM = ACT_STARTS[2] - 2;
 
+/** Puts the keyboard back on the map when it was in the slip. */
+const closeSlip = (): void => {
+  const inside = document.activeElement?.closest('.slip');
+  dismissSlip();
+  if (inside) focusInto('.living-map');
+};
+
 const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** The whole match screen. Mount it with a new key for each match and it starts clean. */
@@ -68,6 +76,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const presenting = useApp(app => app.presenting);
   const lastEvents = useApp(app => app.lastEvents);
   const notice = useApp(app => app.notice);
+  const slip = useApp(app => app.slip);
   /** Nothing else has the stage: no film, no moment, no panel. */
   const free = useApp(app => app.presenting === null && app.moment === null && app.panel === null);
   // How a battle ended is told by its scene. Until then the lists keep their old numbers and nothing pops up.
@@ -163,6 +172,12 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   latestGoTo.current = goToZone;
   useEffect(() => onShowZone(zoneId => latestGoTo.current(zoneId)), []);
 
+  // No window opens after a quiet turn, so nothing gives the keyboard its place back. The map takes it.
+  const slipShown = slip !== null && free;
+  useEffect(() => {
+    if (slipShown && document.activeElement === document.body) focusInto('.living-map');
+  }, [slipShown]);
+
   const sheetDrag = useDragHandle(sheetRef, direction => {
     if (direction === 'down') showSection(null);
   });
@@ -190,6 +205,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     photo: () => mapRef.current?.openPhoto(),
     list: () => openPanel('shortcuts'),
     close: () => {
+      if (slip && !sheet) return closeSlip();
       if (sheet) showSection(null);
       else selectZone(null);
       focusInto('.living-map');
@@ -234,12 +250,14 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         );
       case 'log':
         return (
-          <TurnLog
-            log={log}
-            currentTurn={game.turn}
-            onZoneFocus={goToZone}
-            onOpenFrontPage={openFrontPage}
-          />
+          <>
+            {lastFinishedTurn(game) > 0 && (
+              <button type="button" className="ui-btn shell__briefing" onClick={openBriefing}>
+                <Icon name="log" size={16} />Briefing of turn {lastFinishedTurn(game)}
+              </button>
+            )}
+            <TurnLog log={log} currentTurn={game.turn} onZoneFocus={goToZone} onOpenFrontPage={openFrontPage} />
+          </>
         );
       case 'more': return <MoreMenu session={session} withPanels={compact} onPick={() => setSheet(null)} />;
     }
@@ -323,6 +341,14 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         ? <TabBar session={session} offers={offers.length} open={sheet} onOpen={showSection} />
         : <CommandBar session={session} />}
 
+      {slip && (
+        <Suspense fallback={null}>
+          <TurnSlip
+            key={slip.key} slip={slip} session={session} visible={free && !sheet}
+            onDismiss={closeSlip} onOpenBriefing={openBriefing} onShowZone={goToZone}
+          />
+        </Suspense>
+      )}
       <TurnVoice session={session} hold={presenting !== null} />
       {presenting && <Playback game={game} what={presenting} controls={playback} />}
       <div className={`shell__toasts${presenting ? ' is-away' : ''}`}>

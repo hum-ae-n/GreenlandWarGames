@@ -1,6 +1,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
 import { SUPPORT } from '../../game/support';
+import { ICE, SEA_ROUTES, breakersNeeded } from '../../game/ice';
 import { hasCard } from '../../game/acts';
 import { neighborsOf, pathBetween, zoneDistance } from '../../game/adjacency';
 import { isUntraced } from '../news/newsworthy';
@@ -390,6 +391,14 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'environment':
       case 'world': {
         if (e.kind === 'world' && hasCard(e.data.eventId)) return;
+        const route = e.kind === 'world' ? SEA_ROUTES.find(r => e.data.eventId === `route_${r.id}`) : undefined;
+        if (route) {
+          add(e, i, [...route.zones], 118, {
+            kind: 'news', section: WORLD, faction: 'world', steps: [[{ kind: 'route', routeId: route.id }]],
+            caption: [{ text: `${e.title}. Shipping there pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more` }],
+          });
+          return;
+        }
         const tone = e.kind === 'crisis' ? 'crisis' : e.kind === 'discovery' ? 'discovery' : 'environment';
         const weight = e.kind === 'crisis' ? 60 : e.kind === 'discovery' ? 50 : e.kind === 'environment' ? 44 : 38;
         // Weather can close more zones than the one the event names.
@@ -582,6 +591,14 @@ const ORDER_WORDS: Partial<Record<string, (zone: string) => string>> = {
   blockade: z => `closes in on ${z}`, intercept: z => `goes out to meet the enemy in ${z}`,
 };
 
+/** Zones whose water closed or opened between two states. */
+export const frostChanges = (old: GameState | null, state: GameState): { freezes: string[]; thaws: string[] } => {
+  const changed = !old ? [] : Object.keys(state.zones)
+    .filter(id => old.zones[id] && (breakersNeeded(old, id) > 0) !== (breakersNeeded(state, id) > 0));
+  const frozen = (id: string): boolean => breakersNeeded(state, id) > 0;
+  return { freezes: changed.filter(frozen), thaws: changed.filter(id => !frozen(id)) };
+};
+
 /** The season that begins. The ice joins it only when it has passed a round number, not for every small loss. */
 const cardBeat = (events: GameEvt[], state: GameState, old: GameState | null): Beat => {
   const step = (s: GameState): number => Math.ceil(s.globalIceExtent / ICE_STEP);
@@ -589,9 +606,15 @@ const cardBeat = (events: GameEvt[], state: GameState, old: GameState | null): B
   const news = old !== null && !told && step(old) !== step(state);
   const season = `${state.season === 'summer' ? 'Summer' : 'Winter'} ${state.year} begins`;
   const growing = old !== null && state.globalIceExtent > old.globalIceExtent;
+  // The zones freeze or thaw in the same breath as the season turns, so this takes no time of its own.
+  const { freezes, thaws } = frostChanges(old, state);
+  const pictures: RichEffect[] = [
+    ...(news ? [{ kind: 'wide', picture: 'ice', rising: growing } as const] : []),
+    ...(freezes.length + thaws.length > 0 ? [{ kind: 'frost', freezes, thaws } as const] : []),
+  ];
   return {
     kind: 'card', order: -1, section: -1, weight: ALWAYS, zoneIds: [], focus: [], cues: [], faction: 'world',
-    steps: news ? [[{ kind: 'wide', picture: 'ice', rising: growing }]] : [],
+    steps: pictures.length > 0 ? [pictures] : [],
     caption: [{ text: news ? `${season}. Ice ${growing ? 'grows' : 'shrinks'} to ${Math.round(state.globalIceExtent)}%` : season }],
     before: new Map(), owners: new Map(), pace: 0.7, names: [],
   };

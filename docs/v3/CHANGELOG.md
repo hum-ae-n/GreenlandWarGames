@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 5 built, rounds 6 to 9 under way, not yet merged into `main`)
+## v3 (rounds 1 to 6 built, rounds 7 to 9 to come, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -620,3 +620,84 @@ The work goes on with rounds 6 to 9, so the end of round 5 was looked at once mo
 - **Now 262 issues:** 209 verified, 9 done but not fully confirmed, 27 in progress for round 6, 17 open.
 
 **Round 6, "Tomorrow's news, faster turns":** the match opens on today's news with leaders who are in office, a turn gives control back at once, money can defend a zone, ice opens routes, and the jokes remember what you did. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 8.
+
+### Round 6: tomorrow's news, faster turns
+
+**The match opens on today's news**
+- A match runs from summer 2027 to winter 2036. Matches begun before, and careers from before, keep the years they were played in.
+- The leaders are those in office. Jens-Frederik Nielsen speaks for Greenland, Andy Burnham and Friedrich Merz replace two who have left, and a Permanent Participant of the Arctic Council replaces the elder who spoke in proverbs. She writes the minutes.
+- Starting relations and treaties follow the news: Washington and Copenhagen are allies who no longer finish each other's sentences.
+- Ten new world events, each with headlines from all three outlets, and one dry fact for every zone.
+- All eleven older crises are rewritten and three are new: a ship under arrest, a base with no date, and a rehearsal under the ice.
+
+**A turn hands back control**
+- Nothing opens after a quiet turn. A slip over the map says where you stand, what a rival did and what comes next, and leaves with your first order. The full briefing is one click away, and a setting brings it back for every turn.
+- An answer to a crisis is told once: at the top of the next question, on one page together with its reward and the leader's line, or on the slip.
+- A crisis choice without risk is one click. One with risk is still two. Keys 1 to 4 choose, Enter confirms. On a phone the first tap opens a choice.
+
+**Ice decides**
+- A zone freezes when it has too many months of ice for the season. It then takes icebreakers, the same number for every power: without them there is no claim, no toll, no shipping income, and no surface fleet sails in. Attacks are never forbidden, but fleets fight at 80%.
+- As the ice melts the Northern Sea Route, the Northwest Passage and, sometimes, the route over the pole open for good. Shipping there pays half as much again, everybody may campaign there for three turns, and the whole map sees it happen.
+- Extraction and new fields melt a little ice. A green standard and a year without drilling give some back.
+- Rivals order icebreakers when they are frozen out of something they want.
+
+**Money talks**
+- Where influence is missing for a campaign or an answer, economy pays the rest, at 5 for each point. The same rule holds for rivals.
+- "Nothing can stop it now" appears only when that is true.
+
+**More ways for a match to end**
+- Each power has one early victory that is nearer for it than for the others. The Objectives panel names it and says why, without mercy.
+
+**The board**
+- Goals show their full titles on busy turns, a reached goal has its own place, and the numbers of the race add up.
+- The guide leaves the top bar alone on phones, a vote is told once in the film of a match, and no stamp or mark covers a number or a name.
+
+**The jokes remember**
+- Twelve running jokes. Half of them start from something that happened in your match and name the turn. A café on an arrested ship and a base without a date come back in the epilogue.
+- Advisors, crises, achievements and battle surprises have been rewritten to be read twice. The advisor says the fact first and the joke after it.
+
+**Every rule that changed**
+
+| Rule | Before | Now |
+|---|---|---|
+| Paying for a campaign or an answer | Influence only | Influence first, then 5 economy for each point that is missing |
+| Answering the same campaign again | 15 influence each time | 15 more for each earlier answer |
+| Who may start a campaign | Only a power that is behind | Also anybody, in the zones of a route that opened in the last three turns, with 10 more support an order |
+| Military Supremacy | Rivals below 40% of your forces | Below 30%, for Russia 33%, and counted from turn 8 |
+| Economic Leadership | 180 income | The same, for China 130 |
+| Grand Alliance | 9 treaties | The same, for the EU 7 |
+| Climate Science Leadership | 2 final technologies, legitimacy 80 | Legitimacy 85. For the USA 1 technology, held for 4 turns |
+| Arctic Hegemony | From turn 1 | Counted from turn 8 |
+| Ice convoy (Russia) | Takes 20 support off each campaign | Takes 15 |
+| Frozen zones, sea routes, ice from drilling | Did not exist | See `ICE` in `src/game/ice.ts` |
+
+**Balance on Diplomat**, 200 matches a row, competent player. Before is the table of round 5.
+
+| | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Wins, before | 47% | 60% | 44% | 36% | |
+| Wins, now | 51% | 60% | 42% | 40% | 35-60%, met |
+| Not decided on points, before | 7% | 18% | 33% | 9% | |
+| Not decided on points, now | 23% | 31% | 31% | 42% | 15%, met |
+| Zone count unchanged from turn 8, before | 68% | 67% | 73% | 78% | |
+| Zone count unchanged from turn 8, now | 60% | 60% | 67% | 74% | 65%, **missed for China and the EU** |
+| Passive player wins | 1% | 0% | 0% | 0% | Under 5%, met |
+| Claims on two turns, then waits | 0% | 0% | 0% | 1% | Under 25%, met |
+
+- **Read it with care:** the competent player of the simulation has also learnt something. It pays with economy, collects treaties as the EU and builds forces as Russia. Part of the change is the player and not the rules.
+- **How they end:** USA science 16%, economy 5%; Russia military 21%, science 6%; China science 16%, economy 9%, treaties 7%; EU treaties 31%, economy 10%. The rest on points.
+- **Starting relations** were simulated on their own, 60 matches a row, old against new: wins USA 48% and 57%, Russia 53% and 53%, China 35% and 47%, EU 47% and 47%. No target was lost, so they stay. They are in a commit of their own.
+- **The cost:** the player finishes fewer grand projects, 0.1 to 0.5 a match instead of 0.3 to 0.9, because campaigns eat what projects need (ISS-264).
+
+| 100 matches a row, competent player | USA | Russia | China | EU |
+|---|---|---|---|---|
+| Observer: wins | 67% | 72% | 54% | 31% |
+| Observer: not on points | 20% | 47% | 26% | 26% |
+| Commander: wins | 46% | 45% | 33% | 30% |
+| Commander: not on points | 17% | 27% | 28% | 29% |
+
+The levels lie closer together than before. The EU gains nothing from an easier one (ISS-198).
+
+**How it was checked:** whole matches with every power at four sizes, two of them on a phone, without a page error. At most two screens followed on 89 to 100% of their turns, never more than three. Before, 30% of turns needed three or more. Saves from rounds 1 to 5 were loaded and played to the end, the crash script survived 10 of 10, and all browser scripts pass. New script: `qa/round6-play.cjs`.
+
+**Missed:** the first turn of a match now downloads 434 KB, against a limit of 410 for this round (ISS-263). It is the text and the ice. No person has played the round yet.

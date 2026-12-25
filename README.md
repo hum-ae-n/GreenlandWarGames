@@ -39,7 +39,7 @@ Still open: tested only in Chromium, the sound has not been checked by ear, and 
 │    ░▒████▓ ░ ████▓▒░▒██▒   ░██▒░██░▒██░   ▓██░░██░░ ████▓▒░▒██░   ▓██░      │
 │                                                                              │
 │                    ══════════════════════════════════                        │
-│                       WAR GAMES SIMULATOR 2030-2039                          │
+│                       WAR GAMES SIMULATOR 2027-2036                          │
 │                    ══════════════════════════════════                        │
 │                                                                              │
 │                      The ice is melting.                                     │
@@ -53,7 +53,7 @@ Still open: tested only in Chromium, the sound has not been checked by ear, and 
 
 **Arctic Dominion** is a turn-based geopolitical strategy simulator set in the
 rapidly transforming Arctic region. A match is 20 turns of half a year each, from
-summer 2030 to winter 2039. As climate change opens
+summer 2027 to winter 2036. As climate change opens
 new shipping routes and reveals untapped resources, the world's great powers
 converge on the High North in a dangerous game of diplomacy, economics, and
 military brinkmanship.
@@ -91,6 +91,7 @@ military brinkmanship.
 - **Guided first turns** on the real map: skip them or replay them at any time
 
 ### Rivals with faces
+- **A cast in office**: the leaders of December 2026, as pixels, as satire. Greenland speaks for itself, and it has notes
 - **Agendas**: every rival has a public plan and a secret one. Two intelligence reports reveal the secret
 - **Memory**: rivals remember favours and slights, and answer them in words and deeds
 - **Next moves** shown on the map, and a file on every power
@@ -105,7 +106,7 @@ military brinkmanship.
 - **Three goals** always open, and a race view that compares every power's way to win
 
 ### The turn
-- **20 turns**, from summer 2030 to winter 2039, with 3 action points each
+- **20 turns**, from summer 2027 to winter 2036, with 3 action points each
 - **End Turn plays as a film**: the camera follows each rival's move, battle and claim on the map. Step through it, speed it up or skip it
 - **One briefing per turn**: what changed, where you rank, what every rival did, and one true warning of what comes next
 - **The news**: three invented outlets report the same events in their own way, with a front page for every turn
@@ -121,7 +122,7 @@ military brinkmanship.
 - **4 playable powers**: USA, Russia, China and the EU, each with an order of its own and a weakness. Five smaller powers act too
 - **Treaties** you propose, and treaties that rivals offer to you
 - **Tension** from cooperation to open conflict, on one scale of 0 to 100
-- **Crises** with the odds and known effects shown before you choose
+- **14 crises** with the odds and known effects shown before you choose, among them a base with no date and an arrested ship that could use a café
 - **Legitimacy and reputation**: how you act decides who will deal with you
 - **Nuclear readiness** that always names its cause. A standoff lasts three turns at most, and you can always step back for a price
 
@@ -238,30 +239,34 @@ nuclear peace does not last. Rivals can win by the same goals.
 
 ## 👥 WORLD LEADERS
 
+Nobody ever said any of this. Leaders as of December 2026. The ice is allowed to change. They are not.
+
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                         CAST OF CHARACTERS                                 │
 ├────────────────────────────────────────────────────────────────────────────┤
 │                                                                            │
-│   🇺🇸 TRUMP          "We're gonna make the Arctic great again!"           │
-│   🇷🇺 PUTIN          "The Northern Sea Route is Russia's destiny."        │
-│   🇨🇳 XI             "China's Polar Silk Road extends to all nations."    │
-│   🇰🇵 KIM            "Even the Arctic trembles before our might!"         │
+│   🇺🇸 TRUMP                "Which means we won. Ask the map, I drew it."    │
+│   🇷🇺 PUTIN                "I wrote it down. I never lose a notebook."      │
+│   🇨🇳 XI                   "There will be a port, then a second port."      │
+│   🇪🇺 EU PRESIDENT         "One comma is still in dispute."                 │
 │                                                                            │
-│   🇬🇧 STARMER        "Britain maintains interests in polar regions."      │
-│   🇫🇷 MACRON         "Europe must speak with one voice here."             │
-│   🇩🇪 SCHOLZ         "Let us approach this systematically."               │
-│   🇨🇦 CARNEY         "The Northwest Passage is Canadian. Period."         │
+│   🇬🇱 NIELSEN              "The hotel is full, so everybody is on deck."    │
+│   🇩🇰 FREDERIKSEN          "There is cake, and we do not joke about cake."  │
+│   🇨🇦 CARNEY               "I apologised first, so it is legal."            │
+│   🇳🇴 STØRE                "The fund did not like it."                      │
+│   🏛️ NATO CHIEF           "The budget is a surprise, also for us."         │
+│   🏔️ PARTICIPANT          "I write the minutes. Since 1996."               │
 │                                                                            │
-│   🏛️ NATO CHIEF      "Article 5 applies even in the Arctic."              │
-│   🇪🇺 EU PRESIDENT   "Environmental protection must come first."          │
-│   🇩🇰 FREDERIKSEN    "Greenland is not for sale."                         │
-│   🇳🇴 STORE          "Norway has centuries of Arctic experience."         │
+│   🇬🇧 BURNHAM              "I am worried about the bus connections."        │
+│   🇧🇾 LUKASHENKO           "Mine is at eighty percent. I count it myself."  │
+│   🇰🇵 KIM                  "My spies are everywhere! Both of them!"         │
+│   🇫🇮 STUBB                "I ran round it this morning. Nobody."           │
 │                                                                            │
-│   🇫🇮 STUBB          "Nordic cooperation remains essential."              │
-│   🇮🇳 MODI           "1.4 billion people have Arctic interests."          │
-│   🇹🇷 ERDOGAN        "Do not underestimate Ankara's reach."               │
-│   🏔️ INDIGENOUS      "Our ancestors walked this ice for millennia."       │
+│   🇫🇷 MACRON               "We must have a very long dinner."               │
+│   🇩🇪 MERZ                 "I have a position. My partners have two others."│
+│   🇮🇳 MODI                 "We watched with a very large telescope."        │
+│   🇹🇷 ERDOĞAN              "I send you the catalogue."                      │
 │                                                                            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -371,7 +376,7 @@ GreenlandWarGames/
 │                                                                             │
 │  ► Each faction has unique strengths - play to yours                        │
 │                                                                             │
-│  ► The advisor provides contextual guidance - listen to them                │
+│  ► Your advisor's facts are always right. The opinions are their own        │
 │                                                                             │
 │  ► Nuclear escalation has no winners - avoid DEFCON 1                       │
 │                                                                             │
@@ -392,12 +397,12 @@ GreenlandWarGames/
 
 | Achievement | Description |
 |-------------|-------------|
-| **First Blood** | Win your first battle |
-| **Zone Conqueror** | Capture 3 zones from other powers |
+| **First Blood** | Win your first battle. The general will want a statue |
+| **Zone Conqueror** | Capture 3 zones from other powers, who will want them back |
 | **Arctic Hegemon** | Control more than half of the Arctic |
-| **Peacemaker** | Keep cooperation with every power for 5 turns |
+| **Peacemaker** | Keep cooperation with every power for 5 turns. The prize goes to somebody else |
 | **Nuclear Brinksman** | Reach crisis and step back from it |
-| **Shadow Hunter** | Track an enemy submarine without being noticed |
+| **Shadow Hunter** | Follow a submarine without being noticed |
 
 Five more are won in crises.
 
@@ -409,7 +414,7 @@ Five more are won in crises.
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                                                                              │
 │                          ARCTIC DOMINION                                     │
-│                      War Games Simulator 2030-2039                           │
+│                      War Games Simulator 2027-2036                           │
 │                                                                              │
 │                              * * *                                           │
 │                                                                              │

@@ -260,7 +260,7 @@ Each starts from a fact, comes back at least twice and remembers what the player
 | Russia - NATO | competition 50 | **confrontation 65** | R1, N1 | none |
 | Russia - China | cooperation 30 | cooperation 35 | S5 against E5 | as today |
 | EU - China | competition 45 | competition 60 | N3 | none |
-| EU - Canada | competition 50 | **cooperation 25** | N3 | "Northern Neighbourhood" |
+| EU - Canada | competition 50 | **cooperation 25** (built as 90: at 25 an EU led by the computer won by treaties far too often) | N3 | "Northern Neighbourhood" |
 | NATO - Canada, Norway, Denmark, EU | competition 50 | **cooperation 20** | N1 | none new, or scoring changes |
 | NATO - USA | competition 50 | **cooperation 65** | G2 | none new |
 
@@ -275,7 +275,7 @@ Before it goes in: `startingFriends` feeds the shared-Arctic goal, so USA and EU
 
 | Choice | Text | Effect |
 |---|---|---|
-| Write "Greenland decides" | It is the shortest thing your ministry has ever published. | As "Support independence", but **-20** tension with Greenland instead of +30 |
+| Write "Greenland decides" | It is the shortest thing your ministry has ever published. | As "Support independence", but **-20** tension with Greenland instead of +30 (built with +10 influence instead of +20, or it beats every other answer for free) |
 | Offer to build beds | Everybody brings soldiers. Nobody has brought a mattress. | As "Offer investment" |
 | Send a hospital ship | They have asked you not to. It is a very large ship. | -15 economy, half a chance of +20 influence or -6 legitimacy. New choice |
 | Say that it is now yours | The document says otherwise. You did not read the document. | +15 influence, -10 legitimacy, +25 tension |

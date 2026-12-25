@@ -1,6 +1,6 @@
 // Walks through every main feature once and reports what did not work.
 // Run: node docs/v3/qa/features.cjs [width] [height] [folder for screenshots]
-const { open, start, turnOf, isOver, clearDialogs, endTurn, resume } = require('./helpers.cjs');
+const { TURN_MS, open, start, turnOf, isOver, passCard, clearDialogs, endTurn, resume } = require('./helpers.cjs');
 
 const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
@@ -237,22 +237,30 @@ const phone = width < 768 || height < 500;
     for (let i = 0; i < 14 && !(await isOver(page)); i++) {
       await closeSheet();
       await endTurn(page, problems);
+      // Without the film the turn can be over a moment before its first window stands.
+      await page.waitForTimeout(500);
+      if (await passCard(page)) await page.waitForTimeout(TURN_MS);
       for (let k = 0; k < 10 && (await page.locator('.dlg').count()); k++) {
         if (await page.locator('.crisis-choice input').count()) {
           await page.keyboard.press('Escape');
           await page.waitForTimeout(200);
           const still = (await page.locator('.dlg').count()) === 1;
-          await page.locator('label.crisis-choice').first().click();
           await shot('crisis');
-          await page.locator('button.crisis-primary').click();
-          await page.locator('.crisis-answer').waitFor();
+          await page.waitForTimeout(TURN_MS);
+          // A choice without risk is one click. One with risk, and any choice on a phone, is confirmed with the button.
+          await page.locator('label.crisis-choice').first().click();
+          await page.waitForTimeout(300);
+          const confirm = page.locator('.crisis-choice input').first();
+          if (await confirm.count()) await page.locator('button.crisis-primary').click();
+          // A plain answer is told by the slip over the map, anything bigger by a page.
+          await page.locator('.crisis-answer, .slip__result').first().waitFor();
           await page.waitForTimeout(300);
           await shot('crisis-answer');
           return [still, `turn ${await turnOf(page)}, Escape refused: ${still}`];
         }
         const label = await page.locator('.dlg__body').getAttribute('aria-label');
         await page.locator('.dlg').locator('.briefing__continue, .battle-continue, .crisis-choice-calm, .crisis-primary, .leader .ui-btn').first().click();
-        await page.waitForTimeout(100);
+        await page.waitForTimeout(TURN_MS);
         if (await page.locator('.dlg').count() > 1) problems.push(`two dialogs after ${label}`);
       }
     }

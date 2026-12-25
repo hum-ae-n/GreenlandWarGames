@@ -108,13 +108,57 @@
 .crisis-launch { color: var(--bad); background: none; border: 1px solid var(--bad); }
 .crisis-launch:hover { background: color-mix(in srgb, var(--bad) 18%, transparent); }
 
-.crisis-answer { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 20px; text-align: center; }
-.crisis-answer h3 { font-size: 16px; }
-.crisis-answer p { color: var(--text-dim); max-width: 48ch; }
-.crisis-answer .crisis-primary { margin-top: 8px; min-width: 180px; }
+/* The page an answer turns to. It has everything the answer brought. */
+.crisis-answer { --crisis-tone: var(--crisis-answer); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 20px 20px; text-align: center; }
+.crisis-answer > * { animation: crisis-rise 360ms both ease-out; }
+.crisis-answer > :nth-child(2) { animation-delay: 260ms; }
+.crisis-answer > :nth-child(3) { animation-delay: 440ms; }
+/* In reach at once, whatever else is still on its way in. */
+.crisis-answer > .crisis-answer-foot {
+  position: sticky; bottom: 0; z-index: var(--z-raised); align-self: stretch; display: grid; justify-items: center;
+  margin: 0 -20px -20px; padding: 10px 20px 18px; background: var(--bg-panel); animation: none;
+}
+.crisis-answer-foot .crisis-primary { min-width: 180px; }
+.crisis-answer-read, .crisis-answer-read * { animation: none !important; }
+.crisis-answer-story { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.crisis-answer h2 { margin-top: 4px; font: 700 18px/1.3 var(--font-ui); text-wrap: balance; }
+.crisis-answer-story p { color: var(--text-dim); max-width: 52ch; }
+.crisis-answer .crisis-answer-subject { font-size: 13px; }
 .crisis-answer-good { --crisis-answer: var(--good); }
 .crisis-answer-bad { --crisis-answer: var(--bad); }
 .crisis-answer-plain { --crisis-answer: var(--accent); }
+.crisis-watch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; font: 600 14px/1 var(--font-ui); color: var(--text); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.crisis-watch:hover { border-color: var(--crisis-answer); }
+
+.crisis-told { display: grid; gap: 8px; padding: 10px 12px; font-size: 14px; background: var(--bg-deep); border-left: 4px solid var(--crisis-answer); border-radius: 6px; }
+.crisis-told strong { color: var(--crisis-answer); }
+.crisis-refused { align-items: center; padding-top: 16px; text-align: center; }
+
+.crisis-award {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; box-sizing: border-box; padding: 10px 14px 10px 10px; text-align: left;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--crisis-tone) 22%, var(--bg-deep)), var(--bg-deep) 70%);
+  border: 1px solid color-mix(in srgb, var(--crisis-tone) 55%, var(--line)); border-radius: var(--radius);
+}
+.crisis-award-medal { display: grid; place-items: center; width: 52px; height: 52px; color: var(--crisis-tone); border: 2px solid; border-radius: 50%; background: var(--bg-deep); animation: crisis-stamp 420ms 420ms backwards cubic-bezier(.3, 1.6, .5, 1); }
+.crisis-award-copy { display: grid; font-size: 14px; line-height: 1.35; color: var(--text-dim); }
+.crisis-award-copy small { font-size: 12px; color: var(--crisis-tone); }
+.crisis-award-copy strong { font-size: 16px; color: var(--text); }
+
+/* Under a battle report. How the battle ended is told there first. */
+.crisis-after { display: grid; gap: 8px; width: min(100%, 860px); margin-top: 10px; animation: crisis-rise 360ms 300ms both ease-out; }
+.battle-open + .crisis-after { display: none; }
+/* Never squeezed for the sake of what follows: a low window scrolls, and the first line below shows that it does. */
+.battle-report:has(+ .crisis-after) { flex: none; max-height: calc(100dvh - 96px); }
+@media (min-width: 768px) and (min-height: 700px) { .battle-report:has(+ .crisis-after) { max-height: calc(100dvh - 176px); } }
+
+.crisis-key {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; font: 700 12px/1 var(--font-mono); color: var(--text-dim);
+  vertical-align: 1px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg-deep);
+}
+.crisis-choice-on .crisis-key { color: var(--bg-deep); background: var(--crisis-tone); }
+.crisis-choice-strike .crisis-key { color: var(--bad); }
+@media (hover: none) { .crisis-key { display: none; } }
+
 .crisis-stamp {
   padding: 4px 18px; font: 800 clamp(26px, 8vw, 40px)/1.2 var(--font-ui); color: var(--crisis-answer);
   border: 3px solid; border-radius: 8px; rotate: -3deg; animation: crisis-stamp 380ms cubic-bezier(.3, 1.6, .5, 1);
@@ -163,6 +207,8 @@
 
 /* Small phones: the answers come first, and each one opens up when it is picked. */
 @media (max-width: 480px) {
+  .crisis-award { grid-template-columns: auto minmax(0, 1fr); }
+  .crisis-award > .crisis-chips { grid-column: 2; }
   .crisis-head { padding: 12px 14px 8px; }
   .crisis-body { gap: 8px; padding: 2px 14px 14px; }
   .crisis-foot { grid-template-columns: 1fr 1fr; margin: 0 -14px -14px; padding: 8px 14px max(8px, var(--safe-bottom)); }
@@ -203,5 +249,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .crisis-card, .crisis-card *, .crisis-head::after, .crisis-medal { animation: none !important; transition: none !important; }
+  .crisis-after, .crisis-card, .crisis-card *, .crisis-head::after, .crisis-medal { animation: none !important; transition: none !important; }
 }

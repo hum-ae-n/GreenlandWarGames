@@ -176,6 +176,8 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
     case 'treaties': return newTreaties(game, claim.by) === claim.total;
     case 'crisis': return events.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').at(-1)?.turn === claim.turn
       && events.some(e => e.kind === 'crisis_resolved' && e.turn === claim.turn && (claim.choice === '' || e.title.includes(claim.choice)));
+    case 'base': return game.crisisMarks?.base?.zoneId === claim.zoneId && game.crisisMarks.base.since === claim.turn && !game.crisisMarks.base.settled;
+    case 'cafe': return game.crisisMarks?.cafe?.owner === claim.owner && game.crisisMarks.cafe.turn === claim.turn;
     case 'peak': return history.every(h => h.player.legitimacy <= claim.legitimacy);
     case 'fallen': return events.some(e => e.kind === 'capture' && e.zoneId === claim.zoneId && e.turn === claim.turn && e.actor === claim.to)
       && count(game.playerFaction) === 0;

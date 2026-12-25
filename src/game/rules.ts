@@ -51,17 +51,33 @@ export const RULES = {
   end: {
     hegemonicZones: 12,
     hegemonicTurns: 2,
+    /** Before this turn nobody can win by holding ground. The first claims are free for all, and a flag rush should not decide a match. */
+    hegemonicFromTurn: 8,
     economicIncome: 180,
     economicTurns: 3,
     diplomaticTreaties: 9,
     diplomaticTurns: 3,
-    militaryRivalShare: 0.4,
+    militaryRivalShare: 0.3,
     militaryTurns: 2,
-    scientificLegitimacy: 80,
+    /** Before this turn nobody can win by force of numbers: the match has hardly unpacked. */
+    militaryFromTurn: 8,
+    scientificLegitimacy: 85,
     peaceTurns: 5,
     peaceFromTurn: 8,
     /** How many final-tier technologies the scientific goal needs. */
     scientificTechs: 2,
+    /** Turns in a row with both. One is enough for a power that has mastered two of them. */
+    scientificTurns: 1,
+    /**
+     * Each great power has one early victory that is nearer for it than for the others, whoever plays it.
+     * Only the threshold differs. Read the numbers of a power with endOf.
+     */
+    own: {
+      usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 4 },
+      russia: { goal: 'military', militaryRivalShare: 0.33 },
+      china: { goal: 'economic', economicIncome: 130 },
+      eu: { goal: 'diplomatic', diplomaticTreaties: 7 },
+    },
   },
   /** Chances are percentages per turn. */
   events: {
@@ -157,11 +173,37 @@ export const RULES = {
   },
 } as const;
 
+/** The goals of which one is nearer for some power. */
+export type OwnGoal = 'military' | 'hegemonic' | 'economic' | 'diplomatic' | 'scientific';
+
+/** The numbers an early victory is measured by. */
+export interface EndNumbers {
+  hegemonicZones: number;
+  economicIncome: number;
+  diplomaticTreaties: number;
+  militaryRivalShare: number;
+  scientificTechs: number;
+  scientificTurns: number;
+}
+
+const OWN_ENDS: Partial<Record<FactionId, Partial<EndNumbers> & { goal: OwnGoal }>> = RULES.end.own;
+
+/** The goal that is nearer for this power than for the others. */
+export const ownGoalOf = (faction: FactionId): OwnGoal | undefined => OWN_ENDS[faction]?.goal;
+
+/** What this power needs for each early victory. The only place to read a threshold that depends on who asks. */
+export const endOf = (faction: FactionId): EndNumbers => {
+  const { hegemonicZones, economicIncome, diplomaticTreaties, militaryRivalShare, scientificTechs, scientificTurns } = RULES.end;
+  return { hegemonicZones, economicIncome, diplomaticTreaties, militaryRivalShare, scientificTechs, scientificTurns, ...OWN_ENDS[faction] };
+};
+
 declare module '../types/game' {
   interface GameState {
     actionPoints?: Partial<Record<FactionId, number>>;
     /** Keys of once-per-turn actions already used, cleared at the start of each turn. */
     usedThisTurn?: string[];
+    /** What an order of this turn really cost, by the same key, where the price depends on the purse. Cleared with it. */
+    paidThisTurn?: Record<string, ActionCost>;
     /** Zones closed by weather: turns left. No operation, move or claim there. */
     blockedZones?: Record<string, number>;
     /** The last turn on which a power has an extra action point, won in a contested zone. */
@@ -187,6 +229,7 @@ export const apOf = (state: GameState, faction: FactionId): number =>
 export const refreshActionPoints = (state: GameState): void => {
   state.actionPoints = {};
   state.usedThisTurn = [];
+  delete state.paidThisTurn;
 };
 
 export const canPay = (state: GameState, faction: FactionId, cost: ActionCost): Check => {

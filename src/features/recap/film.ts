@@ -210,8 +210,8 @@ export class Film {
       ctx.globalAlpha = 1;
     } else {
       write(ctx, `Turn ${row.turn}`, side.x, y, side.w, { size: u * (tall ? 1.7 : 2.4), weight: 800, color: '#ffffff', lead: 1.1 });
-      if (tall) write(ctx, dateOf(row.turn), side.x, y + u * 0.45, side.w, { size: u * 1.05, weight: 600, color: DIM, align: 'right' });
-      else write(ctx, dateOf(row.turn), side.x, y + u * 2.7, side.w, { size: u * 1.15, weight: 600, color: DIM });
+      if (tall) write(ctx, dateOf(record, row.turn), side.x, y + u * 0.45, side.w, { size: u * 1.05, weight: 600, color: DIM, align: 'right' });
+      else write(ctx, dateOf(record, row.turn), side.x, y + u * 2.7, side.w, { size: u * 1.15, weight: 600, color: DIM });
       y += u * (tall ? 2.2 : 4.7);
       const most = tall || side.h < u * 26 ? 1 : 2;
       row.notes.slice(0, most).forEach(note => {

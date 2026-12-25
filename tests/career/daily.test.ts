@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dailyMatch, dailySpec, utcDate } from '../../src/features/career/daily';
+import { DAILY_VERSION, dailyMatch, dailySpec, utcDate } from '../../src/features/career/daily';
 import { recordMatch } from '../../src/features/career';
 import { readProfile } from '../../src/features/career/profile';
 import { canCombine } from '../../src/game/modifiers';
@@ -17,6 +17,11 @@ describe('the daily operation', () => {
   it('is the same for a date and different between dates', () => {
     expect(dailySpec('2026-05-31')).toEqual(dailySpec('2026-05-31'));
     expect(new Set(dates.map(d => dailySpec(d).seed)).size).toBe(dates.length);
+  });
+
+  it('gives every date a new match since the opening relations changed', () => {
+    expect(DAILY_VERSION).toBe(2);
+    expect(dailySpec('2026-12-24')).toMatchObject({ faction: 'russia' });
   });
 
   it('takes its date from UTC', () => {

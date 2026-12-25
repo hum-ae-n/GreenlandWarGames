@@ -1,7 +1,7 @@
 // Crises: when one breaks out, and what the player's answer brings.
 import type { CrisisEventState, FactionId, GameState, MilitaryUnitState, Resources } from '../../types/game';
 import { eventSeverity } from '../difficulty';
-import { generateCrisis, tensionPercent, tensionStep } from '../drama';
+import { generateCrisis, noteCrisisAnswer, tensionPercent, tensionStep } from '../drama';
 import type { CrisisChoice, CrisisEvent } from '../drama';
 import { emit } from '../events';
 import { UNIT_SPECS } from '../military';
@@ -283,6 +283,7 @@ const carryOut = (state: GameState, crisis: CrisisEventState, { choiceId, succes
     if (lost) effects.push(`one ${lost} lost`);
   }
 
+  noteCrisisAnswer(state, crisis, choiceId);
   state.activeCrisis = null;
   emit(state, {
     kind: 'crisis_resolved',

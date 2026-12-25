@@ -12,6 +12,8 @@ export interface Settings {
   muted: boolean;
   /** Ask before ending a turn with action points left. */
   confirmEndTurn: boolean;
+  /** 'auto': a quiet turn is told by a slip over the map. 'full': every turn opens the whole briefing. */
+  briefing: 'auto' | 'full';
   /** The scene before a new match. 'auto': in full once, then the short cut. */
   intro: 'auto' | 'full' | 'off';
   /** Single keys for End turn, zones and sections. See features/shortcuts. */
@@ -29,6 +31,7 @@ const defaults = (): Settings => ({
   sfxVolume: 60,
   muted: false,
   confirmEndTurn: true,
+  briefing: 'auto',
   intro: 'auto',
   shortcuts: true,
 });

@@ -3,10 +3,11 @@ import { crisisPending, crisisTurnsLeft } from '../../game/commands/crisis';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
 import type { TrayGoal } from '../../game/goals';
 import { openOffers, turnsLeft } from '../../game/opportunities';
-import { RULES } from '../../game/rules';
+import { RULES, apOf } from '../../game/rules';
 import type { ActionCost } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { SUPPORT, campaignsAgainst, checkAnswer, voteOutlook } from '../../game/support';
+import type { VoteOutlook } from '../../game/support';
 import { threatsTo } from '../../game/threats';
 import type { FactionId, GameState } from '../../types/game';
 
@@ -35,10 +36,24 @@ const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' :
 /** Something nobody can change any more gives way to what can still be saved. */
 const TOO_LATE = 30;
 
+/** What can wait only fills the list up to here. Ten alarms at once are none. */
+const MOST = 5;
+
+/** How a campaign in one of the player's zones can still be stopped. "Nothing" is only said when no answer would help, however rich the player. */
+const wayOut = (state: GameState, look: VoteOutlook, noActions: boolean): string => {
+  if (look.canStop) {
+    const ends = `${count(look.orders, 'answer')} ${look.orders === 1 ? 'ends' : 'end'} it.`;
+    return look.unpaid && look.voteTurn === state.turn + 1 ? `${ends} The first one has to be paid for next turn at the latest.` : ends;
+  }
+  if (!look.unpaid) return 'Nothing can stop it now.';
+  return noActions ? 'An answer would still help, but there is nobody left to send.' : 'An answer would still help, but the treasury has other plans.';
+};
+
 const votes = (state: GameState): HudAlert[] =>
   campaignsAgainst(state, state.playerFaction).flatMap((campaign): HudAlert[] => {
     const { zoneId, by } = campaign;
-    const { voteTurn: turn, canStop, orders } = voteOutlook(state, campaign);
+    const look = voteOutlook(state, campaign);
+    const turn = look.voteTurn;
     if (turn > RULES.maxTurns || state.zones[zoneId]?.controller !== state.playerFaction) return [];
     const last = turn <= state.turn;
     const support = Math.round(campaign.support);
@@ -47,31 +62,49 @@ const votes = (state: GameState): HudAlert[] =>
       id: `vote:${zoneId}:${by}`, kind: 'vote', zoneId, last,
       urgency: (last ? 100 : turn === state.turn + 1 ? 84 : 66) + support / 20 - (support >= SUPPORT.needed ? TOO_LATE : 0),
       title: `${state.zones[zoneId].name} votes ${last ? 'when this turn ends' : `on turn ${turn}`}: ${state.factions[by].shortName} ${support}%`,
-      text: `At ${SUPPORT.needed} the zone is ${inText(state, by)}'s. ${
-        canStop ? `${count(orders, 'answer')} ${orders === 1 ? 'ends' : 'end'} it.` : 'Nothing can stop it now.'}`,
+      text: `At ${SUPPORT.needed} the zone is ${inText(state, by)}'s. ${wayOut(state, look, apOf(state, state.playerFaction) < cost.ap)}`,
       vote: { by, support, turn, ok, reason, cost },
     }];
   });
 
-/** `asked` is the goal for this turn: what it already asks for is not said twice. `soon` is the one for the next turns. */
+/** Forces in reach of the player's zones: one line for all of them. They have been there for years, and most of them only look. */
+const watchers = (state: GameState, zoneIds: { zoneId: string; by: FactionId }[]): HudAlert[] => {
+  const [first, ...others] = zoneIds;
+  if (!first) return [];
+  const more = others.length > 0 ? `. ${others.length === 1 ? 'One more of your zones has' : `${others.length} more of your zones have`} company too` : '';
+  return [{
+    id: `threat:${first.zoneId}`, kind: 'watch', zoneId: first.zoneId, last: false, urgency: 40,
+    title: state.zones[first.zoneId].name, text: `${state.factions[first.by].shortName} has forces in reach${more}`,
+  }];
+};
+
+/** True for what this turn or the next one decides. Everything else is good to know. */
+const needsAnEye = (alert: HudAlert, turn: number): boolean =>
+  alert.last || alert.kind === 'attack' || alert.kind === 'crisis' || (alert.vote !== undefined && alert.vote.turn <= turn + 1);
+
+/**
+ * What needs an eye this turn or next, all of it, and then whatever else fits into five lines, the most urgent first.
+ * Offers that can wait stay out: they have a badge and a place of their own under Actions.
+ * `asked` is the goal for this turn: what it already asks for is not said twice. `soon` is the one for the next turns.
+ */
 export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGoal): HudAlert[] => {
   if (game.outcome) return [];
   const task = asked?.status === 'open' ? asked.task : null;
   const crisis = game.activeCrisis && !crisisPending(game) ? game.activeCrisis : null;
   const wait = crisis ? crisisTurnsLeft(crisis) - 1 : 0;
-  return [
+  const threats = threatsTo(game, game.playerFaction)
+    .filter(t => !((task?.kind === 'guard' || task?.kind === 'fortify') && task.zoneId === t.zoneId));
+  const all: HudAlert[] = [
     ...votes(game),
     ...(crisis ? [{
       id: `crisis:${crisis.id}`, kind: 'crisis' as const, last: wait <= 0, urgency: wait <= 0 ? 97 : 72,
       title: crisis.title, text: wait <= 0 ? 'Runs out when this turn ends' : `${count(wait, 'more turn')} to answer`,
     }] : []),
-    ...threatsTo(game, game.playerFaction)
-      .filter(t => !((task?.kind === 'guard' || task?.kind === 'fortify') && task.zoneId === t.zoneId))
-      .map((t): HudAlert => ({
-        id: `threat:${t.zoneId}`, kind: t.level === 'danger' ? 'attack' : 'watch', zoneId: t.zoneId, last: t.level === 'danger',
-        urgency: t.level === 'danger' ? 98 : 40, title: game.zones[t.zoneId].name,
-        text: `${game.factions[t.by].shortName} ${t.level === 'danger' ? 'may attack when this turn ends' : 'has forces in reach'}`,
-      })),
+    ...threats.filter(t => t.level === 'danger').map((t): HudAlert => ({
+      id: `threat:${t.zoneId}`, kind: 'attack', zoneId: t.zoneId, last: true, urgency: 98,
+      title: game.zones[t.zoneId].name, text: `${game.factions[t.by].shortName} may attack when this turn ends`,
+    })),
+    ...watchers(game, threats.filter(t => t.level !== 'danger')),
     ...openFlashpoints(game)
       .filter(f => !(soon?.task.kind === 'contest' && soon.task.flashpointId === f.id))
       .map((f): HudAlert => {
@@ -85,13 +118,10 @@ export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGo
         };
       }),
     ...openOffers(game)
-      .filter(o => !(task?.kind === 'offer' && task.offerId === o.id))
-      .map((o): HudAlert => {
-        const left = turnsLeft(game, o);
-        return {
-          id: `offer:${o.id}`, kind: 'offer', last: left <= 1, urgency: left <= 1 ? 64 : 38 - left,
-          title: o.title, text: left <= 1 ? 'Last turn to take it' : `Open for ${left} turns`,
-        };
-      }),
+      .filter(o => turnsLeft(game, o) <= 1 && !(task?.kind === 'offer' && task.offerId === o.id))
+      .map((o): HudAlert => ({ id: `offer:${o.id}`, kind: 'offer', last: true, urgency: 64, title: o.title, text: 'Last turn to take it' })),
   ].sort((a, b) => b.urgency - a.urgency || a.id.localeCompare(b.id));
+  const room = Math.max(0, MOST - all.filter(a => needsAnEye(a, game.turn)).length);
+  const waiting = all.filter(a => !needsAnEye(a, game.turn)).slice(0, room);
+  return all.filter(a => needsAnEye(a, game.turn) || waiting.includes(a));
 };

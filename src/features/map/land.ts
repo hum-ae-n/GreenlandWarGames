@@ -176,10 +176,11 @@ export const TOWNS: Pt[] = [
   [160, 700], [-520, -560], [350, -640], [360, -780], [250, -780], [780, 420], [820, 40], [-760, -340], [148, -262],
 ];
 
-/** Shipping lanes in world space with the zones that must be passable for them to be open. */
-export const ROUTES: { zones: string[]; pts: Pt[] }[] = [
-  { zones: ['nsr_west', 'laptev', 'east_siberian', 'chukchi_ru'], pts: [[350, 285], [300, 398], [225, 345], [160, 330], [100, 385], [0, 412], [-90, 375], [-150, 330], [-225, 340], [-285, 385], [-290, 470], [-240, 580], [-200, 720]] },
+/** Shipping lanes in world space with the zones that must be passable for them to be open. `route` is an id of SEA_ROUTES in game/ice.ts. */
+export const ROUTES: { route?: string; zones: string[]; pts: Pt[] }[] = [
+  { route: 'nsr', zones: ['nsr_west', 'laptev', 'east_siberian', 'chukchi_ru', 'nsr_east'], pts: [[350, 285], [300, 398], [225, 345], [160, 330], [100, 385], [0, 412], [-58, 318], [-88, 200], [-150, 142], [-212, 192], [-250, 300], [-284, 390], [-290, 470], [-240, 580], [-200, 720]] },
   { zones: ['norwegian_sea', 'barents_no', 'kara'], pts: [[390, -640], [385, -480], [370, -330], [350, -210], [360, -90], [345, 30], [290, 60], [290, 130], [340, 220], [380, 290]] },
   { zones: ['giuk_gap'], pts: [[-60, -1000], [-20, -780], [40, -620], [110, -545], [190, -490], [270, -500], [360, -540]] },
-  { zones: ['nwp_west', 'beaufort_ca', 'nwp_east', 'canadian_archipelago'], pts: [[-300, -720], [-320, -560], [-330, -390], [-400, -376], [-480, -350], [-452, -284], [-456, -150], [-480, -70], [-440, 40], [-330, 60], [-220, 100], [-190, 200], [-232, 300], [-280, 390]] },
+  { route: 'nwp', zones: ['nwp_west', 'beaufort_ca', 'nwp_east', 'canadian_archipelago'], pts: [[-300, -720], [-320, -560], [-330, -390], [-400, -376], [-480, -350], [-452, -284], [-456, -150], [-480, -70], [-440, 40], [-330, 60], [-220, 100], [-190, 200], [-232, 300], [-280, 390]] },
+  { route: 'pole', zones: ['fram_strait', 'north_pole', 'high_arctic_east'], pts: [[110, -545], [62, -420], [24, -290], [6, -170], [-6, -60], [26, 40], [96, 96], [84, 210], [14, 300], [-90, 352], [-150, 330], [-225, 340], [-285, 385], [-290, 470], [-240, 580], [-200, 720]] },
 ];

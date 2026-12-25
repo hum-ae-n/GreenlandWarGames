@@ -11,7 +11,7 @@ import { createSession } from '../../src/game/session';
 import { getTensionBetween, updateTension } from '../../src/game/state';
 import { resolveTurn } from '../../src/game/turns';
 import { MAJOR_POWERS, goalProgress, leadingGoal } from '../../src/game/victory';
-import { RANDOM_EVENTS } from '../../src/game/worldEvents';
+import { RANDOM_EVENTS, SCRIPTED_EVENTS } from '../../src/game/worldEvents';
 import { playMatch } from '../engine/bots';
 
 const LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
@@ -102,13 +102,13 @@ describe('goals (ISS-161)', () => {
     const s = createSession('usa', 2);
     const goal = (type: string) => goalProgress(s).find(g => g.type === type)!;
     expect(goal('nobel_peace')).toMatchObject({ progress: 0, note: 'Counts from turn 8', waiting: true });
-    expect(goal('military').note).toMatch(/^Russia's forces are 1\.8 times yours$/);
     MAJOR_POWERS.filter(f => f !== 'usa').forEach(f => {
       Object.assign(getTensionBetween(s.game, 'usa', f)!, { tensionLevel: 'cooperation', tensionValue: 5 });
     });
     expect(goal('nobel_peace').progress).toBe(0);
     expect(leadingGoal(goalProgress(s)).type).not.toBe('nobel_peace');
     s.game.turn = 8;
+    expect(goal('military').note).toMatch(/^Russia's forces are 1\.8 times yours$/);
     expect(goal('nobel_peace')).toMatchObject({ met: true });
     expect(goal('nobel_peace').progress).toBeGreaterThan(50);
   });
@@ -155,7 +155,8 @@ describe('income forecast', () => {
         },
       });
     }
-    expect(compared).toBeGreaterThan(40);
+    // The calendar now brings an event of its own on five turns, and those are never quiet.
+    expect(compared).toBeGreaterThan(25);
   }, 120_000);
 });
 
@@ -170,8 +171,11 @@ describe('world events (ISS-170)', () => {
       const last = new Map<string, number>();
       turns += run.session.game.turn;
       run.events.forEach(e => {
-        if (e.kind !== 'world' || !RANDOM_EVENTS.some(x => x.id === e.data.eventId)) return;
+        if (e.kind !== 'world') return;
         const { eventId } = e.data;
+        // What the calendar holds counts for how full a turn is, but follows its own rhythm.
+        if (SCRIPTED_EVENTS[e.turn]?.id === eventId) events++;
+        if (!RANDOM_EVENTS.some(x => x.id === eventId)) return;
         seen.add(eventId);
         events++;
         expect(e.text).not.toMatch(/undefined|NaN/);

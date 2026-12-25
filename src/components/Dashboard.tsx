@@ -41,20 +41,28 @@ const spoken = ({ name, level, value }: RelationView): string =>
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? String(n) : '±0');
 
-/** How much is put away before the column has to scroll. Dashboard.css says what each step does. */
-const STEPS = ['0', '1', '2', '3', '4'];
+/**
+ * How much is put away before the column has to scroll, in fine steps, so that little room is given away for
+ * nothing. Each entry lists every step taken so far. Dashboard.css says what each one does.
+ */
+const STEPS = Array.from({ length: 9 }, (_, taken) => Array.from({ length: taken }, (_, i) => i + 1).join(' '));
 
-/** Shortens the goals one step at a time until the rest of the column fits under the table. */
+/** Puts one thing away at a time until the rest of the column fits under the table. */
 const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>): void => {
   // After every render, because every order may change what there is to say.
   useLayoutEffect(() => {
     const [frame, body] = [root.current, rest.current];
     if (!frame || !body) return;
     const fit = (): void => {
-      for (const step of STEPS) {
+      const fits = (step: string): boolean => {
         frame.dataset.fit = step;
-        if (body.scrollHeight <= body.clientHeight + 1) return;
-      }
+        return body.scrollHeight <= body.clientHeight + 1;
+      };
+      const step = STEPS.find(fits);
+      if (step === undefined) return;
+      // The smaller powers are one short row: what the later steps freed may be enough to have them back.
+      const withThem = step.replace(' 2', '');
+      if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
     };
     fit();
     let waiting = 0;

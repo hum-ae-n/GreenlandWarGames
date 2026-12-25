@@ -1,4 +1,8 @@
+import { START_YEAR } from '../../game/calendar';
 import type { FactionId } from '../../types/game';
+
+/** The film plays before a new match, so its date is always the first turn's. */
+const WHEN = `summer ${START_YEAR}`;
 
 export interface Words {
   /** Where the flight begins, and when. */
@@ -10,22 +14,22 @@ export interface Words {
 
 const WORDS: Partial<Record<FactionId, Words>> = {
   usa: {
-    place: 'Alaska, summer 2030',
+    place: `Alaska, ${WHEN}`,
     flight: 'The ice that guarded the north is breaking up.',
     stakes: ['A great fleet, and three zones to sail it from.', 'Take the rest before somebody else does.'],
   },
   russia: {
-    place: 'Murmansk, summer 2030',
+    place: `Murmansk, ${WHEN}`,
     flight: 'Every thaw uncovers more of a very long coast.',
     stakes: ['Everyone wants what you already hold.', 'Keep it, and the pole is yours.'],
   },
   china: {
-    place: 'The Bering Strait, summer 2030',
+    place: `The Bering Strait, ${WHEN}`,
     flight: 'A shorter road to every market is coming out of the ice.',
     stakes: ['You start without a single zone.', 'Buy, befriend or bargain your way in.'],
   },
   eu: {
-    place: 'The Norwegian Sea, summer 2030',
+    place: `The Norwegian Sea, ${WHEN}`,
     flight: 'What melts up here is felt in every harbour at home.',
     stakes: ['No zones, but the best name in the room.', 'Turn good will into a place on the map.'],
   },

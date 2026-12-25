@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
+import { ICE, SEA_ROUTES, iceView, isRush, routeOpenedOn } from '../../game/ice';
 import { isBlocked } from '../../game/rules';
 import { canSee } from '../../game/visibility';
 import { Icon } from '../../ui/Icon';
@@ -134,6 +135,15 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     ...intents.filter(m => m.zoneId === id).map(m =>
       `${ownerName(gameState, m.by)} ${INTENT_WORDS[m.kind]}${m.exact ? ' here' : ', exact place unknown'}`),
   ]);
+  /** Ice and sea routes, in words. */
+  const waterIn = (id: string): string[] => {
+    const { text } = iceView(gameState, gameState.playerFaction, id);
+    const route = SEA_ROUTES.find(r => r.zones.includes(id) && routeOpenedOn(gameState, r.id) !== undefined);
+    return [
+      ...(text ? [text] : []),
+      ...(route ? [`${route.name}, open all year: shipping pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more${isRush(gameState, id) ? ', and everybody has noticed' : ''}`] : []),
+    ];
+  };
   const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
   const tipThreat = tip && threatened.find(t => t.zoneId === tip.id);
@@ -162,7 +172,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
             {ownerName(gameState, tipOwner)}, {TYPE_NAMES[tip.type]?.toLowerCase()}
           </span>
           {tipNote && <em>{tipNote}</em>}
-          {objectivesIn(tip.id).map(line => <em key={line}>{line}</em>)}
+          {[...waterIn(tip.id), ...objectivesIn(tip.id)].map(line => <em key={line}>{line}</em>)}
         </div>
       )}
 
@@ -209,7 +219,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
               {validTargets.includes(z.id) ? ', valid target' : !veiled && claimable.includes(z.id) ? ', you can claim it' : ''}
               {!veiled && threatened.some(t => t.zoneId === z.id && t.level === 'danger') ? ', attack expected' : ''}
               {isBlocked(gameState, z.id) ? ', closed by weather' : ''}
-              {objectivesIn(z.id).map(line => `. ${line}`).join('')}
+              {[...waterIn(z.id), ...objectivesIn(z.id)].map(line => `. ${line}`).join('')}
             </button>
           </li>
         ))}

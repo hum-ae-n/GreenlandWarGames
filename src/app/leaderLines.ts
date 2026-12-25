@@ -7,6 +7,7 @@ import type { Cause, CrisisTone } from '../features/leaders/lines';
 import type { GameEvt } from '../game/events';
 import { GRAND_PROJECTS } from '../game/grandProjects';
 import { getLeaderForFaction, getLeaderReaction } from '../game/leaders';
+import type { VoiceTopic } from '../game/leaders';
 import { rivalView } from '../game/rivalMind';
 import type { GameSession } from '../game/session';
 import { endName, MAJOR_POWERS } from '../game/victory';
@@ -41,6 +42,20 @@ const SPOKEN_CRISES: Record<string, string> = {
   'Spy captured': 'the captured spy',
   'Defector opportunity': 'the defector',
   'Ally requests aid': 'the call for aid',
+  'Somebody is under your ice': 'the submarine under the ice',
+  'Two planes and no manners': 'the two planes',
+  'Your bird expert is arrested': 'the arrested bird expert',
+  'Warships on a short cut': 'the warships on their short cut',
+  'A general with two suitcases': 'the general with two suitcases',
+  'Greenland would like a word': 'the question from Nuuk',
+  'The road is closed': 'the road block',
+  'Every screen says hello': 'the trouble with the screens',
+  'A hole in the pipeline': 'the hole in the pipeline',
+  'The ice shelf has left': 'the ice shelf',
+  'Your ally is on the phone': 'the call for help',
+  'A ship under arrest': 'the ship under arrest',
+  'The base with no date': 'the base with no date',
+  'The base still has no date': 'the base that still has no date',
 };
 
 /** "Submarine contact" is "the submarine contact" in a sentence. */
@@ -195,6 +210,18 @@ export const greetingFor = (faction: FactionId): Moment => {
   return speak(speaker, 'greeting', fill(cosmeticPick(lines), POWER_NAMES[faction]!), 'The race begins');
 };
 
+// ---------------------------------------------------------------- the two voices of Greenland
+
+/** Paper and money are Copenhagen's business. */
+const STATE_CAUSES: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting'];
+
+/** At home the prime minister of Greenland speaks. For a fleet away from home, and for anything signed, it is Denmark's. */
+export const topicOf = (zoneId?: string): VoiceTopic =>
+  !zoneId || ZONES[zoneId]?.controller === 'denmark' ? 'home' : 'state';
+
+/** When one of the two has said everything there is to say, the other takes over. */
+const COLLEAGUE: Partial<Record<LeaderId, LeaderId>> = { nielsen: 'frederiksen', frederiksen: 'nielsen' };
+
 // ---------------------------------------------------------------- talking
 
 const TONE_BY_TENSION: Record<TensionLevel, LeaderTone> = {
@@ -205,13 +232,40 @@ const TONE_BY_TENSION: Record<TensionLevel, LeaderTone> = {
   conflict: 'threat',
 };
 
+/** How long a smaller power brings something up. */
+const GRUDGE_TURNS = 8;
+
+/** The last thing the player did to a power that keeps no file of its own. "it" is that power, as in the rivals' memories. */
+const lastDeed = ({ game, faction }: { game: GameState; faction: FactionId }): { cause: 'angry' | 'pleased'; text: string } | null => {
+  const me = game.playerFaction;
+  const events = (game.log ?? []).filter(e => e.actor === me && e.turn >= game.turn - GRUDGE_TURNS);
+  for (const evt of events.reverse()) {
+    if (evt.kind === 'capture' && evt.data.previousOwner === faction && evt.zoneId && game.zones[evt.zoneId])
+      return { cause: 'angry', text: `You took ${game.zones[evt.zoneId].name} from it` };
+    if (evt.target !== faction) continue;
+    if (evt.kind === 'sanction' && evt.data.status === 'imposed')
+      return { cause: 'angry', text: `You put ${spokenSanction(evt.data.sanctionName)} on it` };
+    if (evt.kind === 'deal' && evt.data.status === 'cancelled') return { cause: 'angry', text: `You cancelled a deal with it` };
+    if (evt.kind === 'policy' && evt.data.actionId === 'propose_treaty' && evt.data.accepted)
+      return { cause: 'pleased', text: `You signed a treaty with it` };
+  }
+  return null;
+};
+
 /** How often the player has called each power, so that the next call is about something else. */
 const calls = new Map<string, number>();
 
 /** The player asked to speak with a rival: it talks about what it remembers, how things stand, or what it wants. */
 export const talkTo = (game: GameState, faction: FactionId): Moment | null => {
-  const leaderId = getLeaderForFaction(faction);
+  const key = `${game.rng?.seed}:${faction}`;
+  // Where a power has two voices, they take turns at the telephone.
+  const called = calls.get(key) ?? 0;
+  const first = getLeaderForFaction(faction);
+  const second = first && COLLEAGUE[first];
+  const leaderId = second && called % 2 === 1 ? second : first;
+  const count = second ? Math.floor(called / 2) : called;
   if (!leaderId) return null;
+  calls.set(key, called + 1);
   const level = game.relations.find(
     r => r.factions.includes(faction) && r.factions.includes(game.playerFaction),
   )?.tensionLevel ?? 'competition';
@@ -222,9 +276,6 @@ export const talkTo = (game: GameState, faction: FactionId): Moment | null => {
     .filter(m => m.about === game.playerFaction)
     .sort((a, b) => b.weight - a.weight || b.turn - a.turn)[0];
 
-  const key = `${game.rng?.seed}:${faction}`;
-  const count = calls.get(key) ?? 0;
-  calls.set(key, count + 1);
   /** Each round of calls takes the next variant. */
   const say = (lines: readonly string[], x: string, topics: number): string =>
     fill(lines[Math.floor(count / topics) % lines.length], x);
@@ -236,6 +287,10 @@ export const talkTo = (game: GameState, faction: FactionId): Moment | null => {
       leaderId, memory.kind === 'slight' ? 'threat' : 'greeting', say(lines, inFirstPerson(memory.text), n), inThirdPerson(memory.text),
     ));
   }
+  const deed = talk ? null : lastDeed({ game, faction });
+  const pool = deed && LINES[leaderId][deed.cause];
+  if (deed && pool)
+    topics.push(n => speak(leaderId, deed.cause === 'angry' ? 'threat' : 'greeting', say(pool, inFirstPerson(deed.text), n), inThirdPerson(deed.text)));
   const stance = STANCE[leaderId]?.[level];
   if (stance) topics.push(n => speak(leaderId, tone, upper(say(stance, level, n)), `Relations: ${level}`));
   if (talk && view.publicAgenda) {
@@ -276,13 +331,14 @@ const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced'];
 const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
   const me = game.playerFaction;
   const list: Occasion[] = [];
-  const add = (faction: FactionId | 'world' | null | undefined, cause: Cause, x: string, about: string): void => {
-    const leader = faction && faction !== 'world' && faction !== me ? getLeaderForFaction(faction) : null;
+  const add = (faction: FactionId | 'world' | null | undefined, cause: Cause, x: string, about: string, zoneId?: string): void => {
+    const topic = STATE_CAUSES.includes(cause) ? 'state' : topicOf(zoneId);
+    const leader = faction && faction !== 'world' && faction !== me ? getLeaderForFaction(faction, topic) : null;
     if (leader) list.push({ leader, cause, x, about });
   };
   const addZone = (faction: FactionId | null | undefined, cause: Cause, zoneId: string | undefined, about?: string): void => {
     const name = zoneId && game.zones[zoneId]?.name;
-    if (name) add(faction, cause, spokenZone(name), about ?? name);
+    if (name) add(faction, cause, spokenZone(name), about ?? name, zoneId);
   };
   /** The rival with the most to say about something the player won. */
   const runnerUp = (score: Partial<Record<FactionId, number>> = {}): FactionId =>
@@ -399,8 +455,10 @@ export const automaticLine = (
     const battle = cause === 'won' || cause === 'lost';
     const guest = (): Moment | null =>
       say({ leader: cosmeticPick(GUESTS), cause: cause === 'lost' ? 'watch' : 'fell', x, about });
+    const other = COLLEAGUE[leader];
+    const colleague = (): Moment | null => (other ? say({ ...occasion, leader: other }) : null);
     const line = (battle && endedTurn && cosmeticRandom() < GUEST_CHANCE ? guest() : null)
-      ?? say(occasion) ?? (battle ? guest() : null);
+      ?? say(occasion) ?? colleague() ?? (battle ? guest() : null);
     if (line) return line;
   }
   return null;

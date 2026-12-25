@@ -10,6 +10,8 @@ import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { editionFor } from '../news/edition';
 import { LowerThird } from '../news/LowerThird';
 import { useStill } from '../news/useStill';
+import { gagFor } from '../gags';
+import { useMediaQuery } from '../../ui/useMediaQuery';
 import { autosaveInfo } from '../save/saveStore';
 import { cardsFor, notesFor } from './cards';
 import { forwardHook } from './hook';
@@ -30,6 +32,8 @@ export interface TurnBriefingProps {
   leaderLine?: Line;
   /** The player has read it and comes back from a battle or the front page: no entrance and no sounds. */
   read?: boolean;
+  /** The question that waits behind this page, such as "Submarine contact". The button then leads there by name. */
+  question?: string;
   onContinue(): void;
   onShowBattle(battle: BattleReport): void;
   onShowZone(zoneId: string): void;
@@ -51,7 +55,7 @@ const at = (order: number): CSSProperties => ({ '--order': order }) as CSSProper
 
 /** The end of a turn on one page: what changed, who did what, and one reason to play the next. */
 export const TurnBriefing: React.FC<TurnBriefingProps> = ({
-  session, events, resumed = false, leaderLine, read = false, onContinue, onShowBattle, onShowZone, onOpenFrontPage,
+  session, events, resumed = false, leaderLine, read = false, question, onContinue, onShowBattle, onShowZone, onOpenFrontPage,
 }) => {
   const { game } = session;
   const calm = useStill();
@@ -71,8 +75,14 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
     notes: notesFor(session, events),
     hook: forwardHook(session),
     saved: saveLine(session),
+    gag: gagFor(session, events),
   }), [session, events, turn]);
   const { edition, hook } = view;
+  // A phone has no room for it at the foot, so there it follows the powers.
+  const flat = useMediaQuery('(max-height: 500px), (max-width: 767px)');
+  const gag = view.gag && (
+    <p className="briefing__gag briefing__part" style={at(7)}><strong>Meanwhile</strong> {view.gag.text}</p>
+  );
   const hasNews = !!edition.lead;
   const hasSide = view.cards.length > 0 || view.notes.length > 0 || !!leaderLine;
 
@@ -129,9 +139,11 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
             </section>
           )}
         </div>
+        {flat && gag}
       </div>
 
       <footer className="briefing__foot">
+        {!flat && gag}
         <div className={`briefing__hook briefing__part is-${hook.tone}`} style={at(8)}>
           <Icon name={hook.icon} size={24} />
           <div>
@@ -147,7 +159,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
             </button>
           )}
           <button type="button" ref={main} className="ui-btn ui-btn--primary briefing__continue" onClick={onContinue}>
-            Continue<Icon name="chevronRight" size={18} />
+            <span>{question ? `Answer: ${question}` : 'Continue'}</span><Icon name="chevronRight" size={18} />
           </button>
         </div>
       </footer>

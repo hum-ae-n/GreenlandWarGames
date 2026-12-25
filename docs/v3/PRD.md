@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: rounds 1 to 5 are built and audited, rounds 6 to 9 have begun. Of 59 requirements 39 are verified, 9 done but not confirmed, 9 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: rounds 1 to 6 are built, rounds 7 to 9 are to come. Of 59 requirements 41 are verified, 11 done but not confirmed, 6 partial and 1 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **59 requirements: 26 P0, 26 P1, 7 P2, delivered in 9 rounds.**
 
@@ -324,7 +324,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-028: Ice that shapes the map
 
-**P1** · size **M** · round 6 · status: **todo** (being built in round 6, ISS-127)
+**P1** · size **M** · round 6 · status: **verified** (four whole matches; two routes opened in three of them, one in the fourth; `tests/ice`)
 
 - Ice cover and season decide where ships move, which routes pay and which zones can be claimed. Icebreakers matter.
 - Falling ice opens at least two named routes during a match, each with an announcement.
@@ -446,7 +446,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-041: Three goals and a victory race
 
-**P1** · size **M** · round 3 · status: **partial** (goals and race work; on busy turns the goals are cut to a few words and the reward card is sliced, and the race can contradict itself: ISS-238, ISS-239, ISS-243)
+**P1** · size **M** · round 3 · status: **verified** (ISS-238, ISS-239, ISS-242 and ISS-243 fixed in round 6)
 
 - A tray always shows one goal for this turn, one for the next 2-4 turns and one for the match, with progress and a small reward.
 - A race view compares the player with each rival's closest path to victory.
@@ -512,7 +512,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-057: Ground that changes hands without war
 
-**P0** · size **L** · round 4 · status: **partial** (campaigns, warnings and answers work. The zone count stands still on 67-78% of turns against 65%, and the holder often cannot pay for the answer: ISS-216, ISS-240, ISS-241)
+**P0** · size **L** · round 4 · status: **partial** (economy pays for what influence lacks, and the map moves enough for the USA and Russia, 60% of turns without a change; China 67% and the EU 74% miss the 65%: ISS-216)
 
 Added after the round 3 playtest. Once the free zones are gone the map stands still: in simulation a competent player's zone count does not change on 81-86% of turns from turn 8, and a power that is behind can only watch.
 
@@ -524,7 +524,7 @@ Added after the round 3 playtest. Once the free zones are gone the map stands st
 
 #### REQ-058: The Arctic as it is today
 
-**P0** · size **L** · round 6 · status: **partial** (Svalbard, the fleets of icebreakers and the cable story are right; dates, cast, relations, one deal and four events are not: ISS-250 to ISS-256)
+**P0** · size **L** · round 6 · status: **done** (dates, cast, relations, events, crises and facts are in and tested; nobody outside the project has read the text for tone)
 
 Added on the owner's request. The brief with sources is [GEOPOLITICS.md](GEOPOLITICS.md).
 
@@ -536,7 +536,7 @@ Added on the owner's request. The brief with sources is [GEOPOLITICS.md](GEOPOLI
 
 #### REQ-059: Comedy that remembers
 
-**P0** · size **M** · round 6 · status: **partial** (leaders, stories and headlines are funny; crises, achievements and advice are flat, and little comes back later: ISS-257, ISS-258)
+**P0** · size **M** · round 6 · status: **done** (twelve running jokes, six of them earned; the playtest of round 6 has not judged them yet)
 
 Added on the owner's request.
 
@@ -616,15 +616,15 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 ## 5. Starting rules for victory and defeat
 
-In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The numbers are those at the end of round 5. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
+In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The numbers are those at the end of round 6. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
 
 | Outcome | Condition | Change from today |
 |---|---|---|
-| Hegemony | Control 12 zones for 2 turns in a row | Was 16, out of reach |
-| Economic | Highest income of the major powers, at least 180 a turn, for 3 turns | Was a stockpile of 500 with a cap of 300 |
-| Diplomatic | 9 treaties signed during the match, held for 3 turns | Starting allies no longer count |
-| Military | Both main rivals' forces below 40% of yours for 2 turns | Never triggered in play |
-| Scientific | 2 final-tier technologies and legitimacy at least 80 | Was hidden behind Survival |
+| Hegemony | Control 12 zones for 2 turns in a row, from turn 8 | Was 16, out of reach |
+| Economic | Highest income of the major powers, at least 180 a turn (China 130), for 3 turns | Was a stockpile of 500 with a cap of 300 |
+| Diplomatic | 9 treaties (EU 7) signed during the match, held for 3 turns | Starting allies no longer count |
+| Military | Both main rivals' forces below 30% of yours (Russia 33%) for 2 turns, from turn 8 | Never triggered in play |
+| Scientific | 2 final-tier technologies and legitimacy at least 85. USA: 1 technology, held for 4 turns | Was hidden behind Survival |
 | Peace | Cooperation with every major power for 5 turns, from turn 8 | Five turns were never tracked |
 | Points | Most points of the four major powers after turn 20 | Kept; the true winner is shown |
 | **Defeat:** nuclear war | Any first strike or uncontrolled escalation | Could show a victory |
@@ -647,13 +647,13 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
 | "Claim on turns 1-2, then wait" win rate | USA and Russia 100%, China 73%, EU 0%. After round 5: USA and EU 1%, Russia and China 0% | Under 25% for every faction |
-| Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36% | 35-60% each on normal |
+| Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36%. After round 6: 51, 60, 42 and 40% | 35-60% each on normal |
 | Victory types seen across 1,000 simulated matches | Only zone control and points can end a match. After round 5: points, science, treaties and military in 800 competent matches on Diplomat. **Hegemony and economy did not come up in 2,400 matches with any kind of player, peace in 1% of one row** | All |
 | Turn 1 nuclear alarms | USA and EU nearly every game. After round 5: 0 | 0 |
-| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn** | 150 KB for the title, 300 KB without 3D |
-| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
-| Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78% | 65% or less for each |
-| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9% | 15% or more for each |
+| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB** | 150 KB for the title, 300 KB without 3D |
+| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
+| Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%** | 65% or less for each |
+| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42% | 15% or more for each |
 | New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan

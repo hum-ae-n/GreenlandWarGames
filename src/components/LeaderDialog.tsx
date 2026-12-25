@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { voiceBlip } from '../audio/voice';
 import { TONE_MOODS, aboutLine } from '../app/leaderLines';
-import type { LeaderTone } from '../app/moments';
+import type { LeaderLine, LeaderTone } from '../app/moments';
 import { LeaderStage, leaderColor } from '../features/leaders/LeaderStage';
 import { useSettings } from '../features/settings/settingsStore';
 import { LEADERS } from '../game/leaders';
 import { useMediaQuery } from '../ui/useMediaQuery';
-import { LEADER_NAMES } from './PixelArt';
+import { LEADER_NAMES, PixelPortrait } from './PixelArt';
 import type { LeaderId } from './PixelArt';
 import '../app/LeaderDialog.css';
 
@@ -14,23 +14,12 @@ const CHAR_MS = 26;
 /** Sentences breathe: a full stop holds much longer than a comma. */
 const PAUSE: Record<string, number> = { '.': 260, '!': 220, '?': 260, ',': 110, ':': 140 };
 
-interface LeaderDialogProps {
-  leaderId: LeaderId;
-  tone: LeaderTone;
-  message: string;
-  onDismiss: () => void;
-  /** What the line is about, in a few words. Found by the message when left out. */
-  about?: string;
-}
-
-/** A leader speaks, staged like a broadcast. The first press or key finishes the line, the next one closes it. */
-export const LeaderDialog: React.FC<LeaderDialogProps> = ({ leaderId, tone, message, onDismiss, about }) => {
+/** Types a line out with the leader's own voice. `finish` puts the rest there at once. */
+const useSpeech = (leaderId: LeaderId, message: string): { shown: number; done: boolean; finish: () => void } => {
   const { reducedMotion, speed } = useSettings();
-  const small = useMediaQuery('(max-width: 560px), (max-height: 560px)');
   const typed = !reducedMotion && speed !== 'instant';
   const [shown, setShown] = useState(typed ? 0 : message.length);
   const done = shown >= message.length;
-  const subject = about ?? aboutLine(message);
 
   useEffect(() => {
     if (done) return;
@@ -43,11 +32,54 @@ export const LeaderDialog: React.FC<LeaderDialogProps> = ({ leaderId, tone, mess
     return () => window.clearTimeout(timer);
   }, [shown, done, speed, message, leaderId]);
 
+  return { shown, done, finish: () => setShown(message.length) };
+};
+
+/** The whole line is always laid out, so nothing around it moves while it types. */
+const Typed: React.FC<{ message: string; shown: number; className?: string }> = ({ message, shown, className = '' }) => (
+  <>
+    <span className="leader__sr">{message}</span>
+    <span className={className} aria-hidden="true">
+      <span>{message.slice(0, shown)}</span>
+      <span className="leader__rest">{message.slice(shown)}</span>
+    </span>
+  </>
+);
+
+/** A leader joins a page that is about something else: a portrait, a voice and one line. It blocks nothing. */
+export const LeaderSays: React.FC<LeaderLine & { size?: number }> = ({ leaderId, tone, message, size = 72 }) => {
+  const { shown, done, finish } = useSpeech(leaderId, message);
+  return (
+    <figure className="leader-says" style={{ '--side': leaderColor(leaderId) } as React.CSSProperties} onClick={finish}>
+      <PixelPortrait leader={leaderId} size={size} mood={TONE_MOODS[tone]} speaking={!done} />
+      <figcaption>
+        <strong>{LEADER_NAMES[leaderId]}</strong>
+        <Typed message={message} shown={shown} className="leader-says__line" />
+      </figcaption>
+    </figure>
+  );
+};
+
+interface LeaderDialogProps {
+  leaderId: LeaderId;
+  tone: LeaderTone;
+  message: string;
+  onDismiss: () => void;
+  /** What the line is about, in a few words. Found by the message when left out. */
+  about?: string;
+}
+
+/** A leader speaks, staged like a broadcast. The first press or key finishes the line, the next one closes it. */
+export const LeaderDialog: React.FC<LeaderDialogProps> = ({ leaderId, tone, message, onDismiss, about }) => {
+  const small = useMediaQuery('(max-width: 560px), (max-height: 560px)');
+  const { shown, done, finish } = useSpeech(leaderId, message);
+  const subject = about ?? aboutLine(message);
+
   // The listeners live as long as the dialog and always see the latest state.
   const next = useRef<() => boolean>(() => false);
   next.current = () => {
     if (done) return false;
-    setShown(message.length);
+    finish();
     return true;
   };
   const dismiss = useRef(onDismiss);
@@ -95,12 +127,7 @@ export const LeaderDialog: React.FC<LeaderDialogProps> = ({ leaderId, tone, mess
       {/* A click on the box closes it once the line is out. The button is there for everyone else. */}
       <div className="leader__speech" onClick={onDismiss}>
         {subject && <p className="leader__about">{subject}</p>}
-        <p className="leader__sr">{message}</p>
-        {/* The whole line is always laid out, so the box does not grow while it types. */}
-        <p className="leader__line" aria-hidden="true">
-          <span>{message.slice(0, shown)}</span>
-          <span className="leader__rest">{message.slice(shown)}</span>
-        </p>
+        <p className="leader__line"><Typed message={message} shown={shown} /></p>
         <button className="ui-btn ui-btn--primary" onClick={event => { event.stopPropagation(); onDismiss(); }}>
           Continue
         </button>

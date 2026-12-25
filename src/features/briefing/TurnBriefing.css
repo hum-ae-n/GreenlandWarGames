@@ -128,6 +128,17 @@
   font-weight: 800;
 }
 
+/* The way to a waiting question. A long name takes a second line, never a second row of buttons. */
+.briefing__continue { max-width: min(100%, 420px); line-height: 1.2; }
+.briefing__continue > span { text-wrap: balance; }
+.briefing__continue > svg { flex: none; }
+
+.briefing__gag { font-size: 14px; line-height: 1.4; color: var(--text-dim); text-wrap: pretty; }
+.briefing__gag strong { margin-right: 4px; color: var(--ice); font-weight: 700; }
+.briefing__foot > .briefing__gag { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+/* On a phone the powers come first, then this, then the rest. */
+.briefing__body > .briefing__gag { order: 1; }
+
 .briefing__sr {
   position: absolute;
   width: 1px;

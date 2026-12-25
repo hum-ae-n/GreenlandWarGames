@@ -18,6 +18,10 @@ const clamp = (value: number, max: number): number => Math.max(EDGE, Math.min(va
 
 const centre = ({ left, top, width, height }: Box): [number, number] => [left + width / 2, top + height / 2];
 
+/** True when the box lies on any of the others. */
+export const covers = (box: Box, others: readonly (Box | null)[]): boolean =>
+  others.some(other => other !== null && overlap(box, other) > 0);
+
 /** The free spot with the least in its way. `avoid` lists controls that should stay in reach as well, and `never` what must not be covered. */
 export const placeCard = (
   card: { width: number; height: number }, view: { width: number; height: number }, target: Box | null, avoid: Box[], never: Box[] = [],

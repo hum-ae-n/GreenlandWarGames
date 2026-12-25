@@ -96,7 +96,7 @@ const DRAFTS: PolicyDraft[] = [
   {
     id: 'icebreaker_construction', name: 'Build icebreakers', category: 'economic',
     cost: { eo: 50, ip: 10 },
-    text: () => `+${ICEBREAKER.capacity} icebreakers in ${ICEBREAKER.turns} turns. Each adds 2% to extraction and tolls, up to 20%.`,
+    text: () => `+${ICEBREAKER.capacity} icebreakers in ${ICEBREAKER.turns} turns. Each adds 2% to extraction and tolls, up to 20%, and opens frozen zones.`,
   },
   {
     id: 'naval_patrol', name: 'Naval patrol', category: 'military', military: true,

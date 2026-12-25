@@ -8,6 +8,7 @@ import { RULES } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import type { FactionId } from '../../src/types/game';
+import { playMatch } from '../engine/bots';
 
 const mine = ({ game }: GameSession): string[] =>
   Object.values(game.zones).filter(z => z.controller === game.playerFaction).map(z => z.id);
@@ -43,15 +44,58 @@ describe('the alert slot', () => {
     expect(alertsFor(at(4))).toEqual([]);
   });
 
-  it('puts the vote of this turn first, then the crisis, and an offer that can wait last', () => {
+  it('puts the vote of this turn first, then the crisis, and leaves out an offer that can wait', () => {
     const session = at(8);
     const [first, second] = mine(session);
     offer(session, 10);
     campaign(session, second, 'russia', 10);
     crisis(session, 8);
     campaign(session, first, 'china', 70);
-    expect(alertsFor(session).map(a => [a.kind, a.last])).toEqual([['vote', true], ['crisis', true], ['vote', false], ['offer', false]]);
+    expect(alertsFor(session).map(a => [a.kind, a.last])).toEqual([['vote', true], ['crisis', true], ['vote', false]]);
   });
+
+  it('shows an offer on its last turn', () => {
+    const session = at(8);
+    offer(session, 9);
+    expect(alertsFor(session)).toEqual([]);
+    offer(session, 8);
+    expect(alertsFor(session)).toMatchObject([{ kind: 'offer', last: true, text: 'Last turn to take it' }]);
+  });
+
+  it('keeps everything that this turn or the next decides, and fills up to five with the rest', () => {
+    const session = at(8);
+    const { game } = session;
+    const contest = (n: number, endsTurn: number): void => {
+      (game.flashpoints ??= []).push({ id: `f${n}`, zoneId: Object.keys(game.zones)[n], endsTurn, score: {}, points: 25, prize: '' } as never);
+    };
+    // A busy evening: every zone of the player is about to vote, and six contests are far from over.
+    const zones = mine(session);
+    zones.forEach(id => campaign(session, id, 'china', 70));
+    [0, 1, 2, 3, 4, 5].forEach(n => contest(n, 11));
+    const busy = alertsFor(session);
+    expect(busy.filter(a => a.kind === 'vote')).toHaveLength(zones.length);
+    expect(busy).toHaveLength(5);
+    // What is urgent is never cut, even above five.
+    offer(session, 8);
+    [6, 7].forEach(n => contest(n, 8));
+    const late = alertsFor(session);
+    expect(late.filter(a => a.last)).toHaveLength(zones.length + 3);
+    expect(late.map(a => a.urgency)).toEqual([...late.map(a => a.urgency)].sort((a, b) => b - a));
+    expect(late.length).toBe(Math.max(5, zones.length + 3));
+  });
+
+  it('gives forces in reach one line, however many zones they look at', () => {
+    for (const faction of ['russia', 'usa'] as const) for (let seed = 1; seed <= 4; seed++) playMatch(faction, seed, 'claimer', {
+      onTurn: session => {
+        const alerts = alertsFor(session);
+        expect(alerts.filter(a => a.kind === 'watch').length).toBeLessThanOrEqual(1);
+        expect(alerts.filter(a => a.kind === 'offer' && !a.last)).toEqual([]);
+        const waiting = alerts.filter(a => !a.last && !['crisis', 'attack'].includes(a.kind) && !(a.vote && a.vote.turn <= session.game.turn + 1));
+        if (waiting.length > 0) expect(alerts.length).toBeLessThanOrEqual(5);
+        alerts.forEach(a => expect(`${a.title} ${a.text}`).not.toMatch(/undefined|NaN/));
+      },
+    });
+  }, 60_000);
 
   it('lets a crisis that ends now go before a vote that comes later', () => {
     const session = at(8);
@@ -78,6 +122,24 @@ describe('the alert slot', () => {
     const [vote] = alertsFor(session);
     expect(vote).toMatchObject({ last: true });
     expect(vote.title).toMatch(/votes when this turn ends: China 70%$/);
+  });
+
+  it('never says that nothing helps while an answer would', () => {
+    const session = at(8);
+    const { resources } = session.game.factions.usa;
+    campaign(session, mine(session)[0], 'china', 70);
+    Object.assign(resources, { influencePoints: 5, economicOutput: 10 });
+    const [broke] = alertsFor(session);
+    expect(broke.text).toBe("At 100 the zone is China's. An answer would still help, but the treasury has other plans.");
+    expect(broke.vote!.reason).toMatch(/^Costs \d+ influence, or \d+ economy for each point you lack\. You have 5 influence and 10 economy\.$/);
+    Object.assign(resources, { influencePoints: 0, economicOutput: 300 });
+    const [rich] = alertsFor(session);
+    expect(rich.text).toMatch(/answers? ends? it\.$/);
+    expect(rich.vote).toMatchObject({ ok: true, cost: { ap: 1, eo: expect.any(Number) } });
+    session.game.actionPoints = { usa: 0 };
+    expect(alertsFor(session)[0].text).toMatch(/nobody left to send\.$/);
+    session.game.campaigns![0].support = 100;
+    expect(alertsFor(session)[0].text).toMatch(/Nothing can stop it now\.$/);
   });
 
   it('keeps the button honest: no answer without an action point', () => {
@@ -107,10 +169,13 @@ describe('goals about a campaign', () => {
     expect(done?.status ?? 'done').toBe('done');
   });
 
-  it('are not offered when nobody can pay for an answer', () => {
+  it('are offered while economy can pay, and not when nothing can', () => {
     const session = at(8);
     campaign(session, mine(session)[0], 'china', 70);
-    session.game.factions.usa.resources.influencePoints = 0;
+    const { resources } = session.game.factions.usa;
+    Object.assign(resources, { influencePoints: 0, economicOutput: 300 });
+    expect(trayGoals(session).some(g => g.task.kind === 'answer')).toBe(true);
+    resources.economicOutput = 0;
     expect(trayGoals(session).some(g => g.task.kind === 'answer')).toBe(false);
   });
 });
@@ -130,7 +195,11 @@ describe('a goal that is lost without an action point left', () => {
   it('says that a new one comes when the turn ends', () => {
     const missed = lost(8);
     expect(missed.length).toBeGreaterThan(0);
-    missed.forEach(g => expect(g.next).toBe('You have no action points left. End the turn to get a new goal.'));
+    missed.forEach(g => expect(g.next).toBe('End the turn for a new one. There is never a shortage.'));
+  });
+
+  it('says once that there are no actions left (ISS-242)', () => {
+    lost(8).forEach(g => expect(`${g.reason} ${g.next}`.match(/action/g) ?? []).toHaveLength(1));
   });
 
   it('promises nothing on the last turn', () => {

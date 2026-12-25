@@ -14,7 +14,7 @@ import { fileName } from './shareText';
 import { runStage } from './stage';
 import type { Stage } from './stage';
 import { canSaveVideo, recordVideo } from './video';
-import { dateOf } from './words';
+import { dateOf, firstYearOf } from './words';
 import './Replay.css';
 
 export interface ReplayProps {
@@ -207,7 +207,7 @@ export const Replay: React.FC<ReplayProps> = ({ record }) => {
       <div className="replay__stage" onClick={toggle}>
         <canvas ref={canvas} role="img" aria-label={`Map of the Arctic, ${label.toLowerCase()}`} />
       </div>
-      <p className="replay__when"><strong>{label}</strong> <span>{row.turn === 0 ? '2030' : dateOf(row.turn)} · ice {row.ice}%</span></p>
+      <p className="replay__when"><strong>{label}</strong> <span>{row.turn === 0 ? firstYearOf(record) : dateOf(record, row.turn)} · ice {row.ice}%</span></p>
       <div className="replay__news">
         {turning && <p className="replay__turning"><b>Turning point</b> {turning.text}</p>}
         {row.notes.slice(0, turning ? 1 : 2).map(note => <p key={note}>{note}</p>)}

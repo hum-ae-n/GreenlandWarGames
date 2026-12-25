@@ -4,6 +4,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import type { Camera } from './camera';
 import { CORNERS, hexPath } from './geometry';
 import type { ZoneGeo } from './geometry';
+import { drawPackIce, drawRoutes } from './iceLook';
 import { PLACE_NAMES } from './land';
 import type { Scene, ZoneView } from './scene';
 import type { Shown } from './types';
@@ -217,10 +218,17 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
   drawGraticule(ctx, px);
   if (show.names) drawPlaces(ctx, cam.z);
 
+  // A replay knows who owned what, but not what was frozen.
+  const iced = show !== NO_SIGNS;
+  const freeze = (v: ZoneView): void => {
+    const ice = iced ? scene.iceIn(v.geo.id) : null;
+    if (ice) drawPackIce(ctx, v.geo, ice.kind);
+  };
   const me = scene.state.playerFaction;
   const views = scene.views();
   views.filter(v => !v.owner).forEach(v => {
     drawUnclaimed(ctx, v.geo, px);
+    freeze(v);
     drawContest(ctx, v);
     drawBlocked(ctx, v);
   });
@@ -230,8 +238,10 @@ export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Cam
     .sort((a, b) => Number(a.owner === me) - Number(b.owner === me))
     .forEach(v => {
       drawOwned(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+      freeze(v);
       if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, cam.z);
       drawContest(ctx, v);
       drawBlocked(ctx, v);
     });
+  if (iced) drawRoutes(ctx, scene, px);
 };

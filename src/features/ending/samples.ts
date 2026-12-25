@@ -2,7 +2,7 @@
 import { ZONES } from '../../data/zones';
 import { previewCommand, runCommand } from '../../game/commands';
 import { trackOf } from '../../game/history';
-import { RULES } from '../../game/rules';
+import { RULES, endOf } from '../../game/rules';
 import { createSession } from '../../game/session';
 import type { GameCommand, GameSession } from '../../game/session';
 import { settleMatch } from '../../game/victory';
@@ -72,7 +72,7 @@ export const sampleOf = ({ type, side }: Reading, { power = 'usa', rival = power
     default: {
       const needed = {
         hegemonic: end.hegemonicTurns, economic: end.economicTurns, diplomatic: end.diplomaticTurns,
-        military: end.militaryTurns, scientific: 1, nobel_peace: end.peaceTurns,
+        military: end.militaryTurns, scientific: endOf(winner).scientificTurns, nobel_peace: end.peaceTurns,
       }[type];
       track.streaks[winner] = { [type]: needed };
       if (type === 'hegemonic')

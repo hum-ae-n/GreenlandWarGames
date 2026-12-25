@@ -15,7 +15,7 @@ export const FACTION_VISUALS: Record<FactionId, FactionVisual> = {
   china: { color: '#ffc93c', code: 'CN', leader: 'xi' },
   eu: { color: '#b08cff', code: 'EU', leader: 'eu_president' },
   canada: { color: '#ff9f6b', code: 'CA', leader: 'carney' },
-  denmark: { color: '#4fd08a', code: 'DK', leader: 'frederiksen' },
+  denmark: { color: '#4fd08a', code: 'DK', leader: 'nielsen' },
   norway: { color: '#3fd0d8', code: 'NO', leader: 'store' },
   nato: { color: '#9db4d6', code: 'NATO', leader: 'nato_chief' },
   indigenous: { color: '#e0a96d', code: 'IND', leader: 'indigenous_elder' },

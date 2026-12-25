@@ -1,5 +1,6 @@
 import { spokenCrisis, spokenZone } from '../../app/leaderLines';
 import { ZONES } from '../../data/zones';
+import { baseWithoutDate, cafeOnBoard } from '../../game/drama';
 import type { EndType, GameEvt, MatchOutcome } from '../../game/events';
 import { projectInfo } from '../../game/grandProjects';
 import { trackOf } from '../../game/history';
@@ -23,6 +24,8 @@ export type Claim =
   | { kind: 'project'; by: FactionId; projectId: string; turn: number; total: number }
   | { kind: 'treaties'; by: FactionId; total: number }
   | { kind: 'crisis'; crisisId: string; turn: number; choice: string }
+  | { kind: 'base'; zoneId: string; turn: number }
+  | { kind: 'cafe'; owner: FactionId; turn: number }
   | { kind: 'peak'; turn: number; legitimacy: number }
   | { kind: 'fallen'; zoneId: string; turn: number; to: FactionId }
   | { kind: 'ice'; from: number; to: number }
@@ -194,6 +197,22 @@ const crisis = (game: GameState): Told[] => {
     ? `Your last crisis was ${what}, and on turn ${done.turn} its time ran out without an answer.`
     : `Your last crisis was ${what}: you answered it on turn ${done.turn} with “${choice}”${rolled ? `, and it ${success ? 'worked' : 'backfired'}` : ''}.`;
   return [{ topic: 'crisis', at: done.turn, weight: 30, text, claim: { kind: 'crisis', crisisId, turn: done.turn, choice } }];
+};
+
+/** What the player left lying about: a base without a date, or a café on somebody else's ship. The café is told first. */
+const leftBehind = (game: GameState): Told[] => {
+  const cafe = cafeOnBoard(game);
+  if (cafe) return [{
+    topic: 'left', at: 99.5, weight: 50,
+    text: `The café on ${nameOf(cafe.owner)}'s arrested ship, open since turn ${cafe.turn}, is the one thing in the Arctic that never asked for a subsidy.`,
+    claim: { kind: 'cafe', owner: cafe.owner, turn: cafe.turn },
+  }];
+  const base = baseWithoutDate(game);
+  return base && ZONES[base.zoneId] ? [{
+    topic: 'left', at: 99.5, weight: 50,
+    text: `The base for ${zoneName(base.zoneId)}, announced on turn ${base.since}, will be ready soon.`,
+    claim: { kind: 'base', zoneId: base.zoneId, turn: base.since },
+  }] : [];
 };
 
 const peak = (game: GameState): Told[] => {
@@ -377,7 +396,7 @@ const HEADLINES: Record<EndType, { mine: (you: string) => string; theirs: (them:
 /** What each ending is about already. A second sentence on it would repeat the first. */
 const TOLD: Partial<Record<EndType, string[]>> = {
   diplomatic: ['treaties'], points: ['holdings'], hegemonic: ['holdings'], total_defeat: ['holdings', 'treaties'],
-  climate_catastrophe: ['holdings'], nuclear_apocalypse: ['holdings', 'treaties'],
+  climate_catastrophe: ['holdings'], nuclear_apocalypse: ['holdings', 'treaties', 'left'],
 };
 
 /** The story of this match in three to five sentences. The same match always gets the same words. */
@@ -404,7 +423,7 @@ export const tell = (session: GameSession): Tale => {
   const sides = [me, ...(rival ? [rival] : [])];
   const known: Told[] = [
     ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
-    ...crisis(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
+    ...crisis(game), ...leftBehind(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
     ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),
     holdings(game, winner),
   ];

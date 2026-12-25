@@ -16,11 +16,12 @@ import type { GameEvt } from '../../src/game/events';
 import { REPORTS_TO_REVEAL, chooseIntents, rivalView } from '../../src/game/rivalMind';
 import { RULES, apOf } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
+import { SIGNATURE_NUMBERS } from '../../src/game/signatures';
 import type { GameSession } from '../../src/game/session';
 import { setZoneController } from '../../src/game/state';
 import {
-  SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, describeAnswer, describeCampaign,
-  easeCampaigns, earliestVote, gainOf, openCampaigns, runCampaign, stepCampaigns, voteOutlook,
+  SUPPORT, answerCampaigns, answerCost, campaignCost, campaignOf, campaignOptions, campaignProblem, checkAnswer, checkCampaign, describeAnswer, describeCampaign,
+  easeCampaigns, earliestVote, gainOf, openCampaigns, paidFor, runCampaign, stepCampaigns, voteOutlook,
 } from '../../src/game/support';
 import type { FactionId, GameState } from '../../src/types/game';
 import { BOT_NAMES, playMatch } from '../engine/bots';
@@ -355,7 +356,7 @@ describe('the campaign duel (ISS-221)', () => {
     endTurn();
     const campaign = campaignOf(game, 'china', 'nsr_east')!;
     const told = voteOutlook(game, campaign);
-    expect(told).toEqual({ support: SUPPORT.before, voteTurn: game.turn, canStop: true, orders: 4 });
+    expect(told).toEqual({ support: SUPPORT.before, voteTurn: game.turn, canStop: true, unpaid: false, orders: 4 });
     const spent = duel(() => true, told.orders);
     expect(spent.kept).toBe(true);
     // The last of those answers ended it.
@@ -371,7 +372,7 @@ describe('the campaign duel (ISS-221)', () => {
     expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, orders: 0, voteTurn: 3 });
     campaign.support = SUPPORT.before;
     game.actionPoints.russia = 0;
-    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, orders: 0 });
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, unpaid: true, orders: 0 });
   });
 
   it('leaves the match as it was when it looks ahead', () => {
@@ -419,6 +420,147 @@ describe('the campaign duel (ISS-221)', () => {
     expect(campaignOf(game, 'china', 'nsr_east')!.support).toBe(UNDERDOG - 20);
     campaignOf(game, 'china', 'nsr_east')!.support = SUPPORT.needed;
     expect(easeCampaigns(game, 'russia', 20)).toBe(0);
+  });
+});
+
+describe('money where influence has run out (ISS-241)', () => {
+  const rate = SUPPORT.economyPerInfluence;
+  const purse = (faction: FactionId, influencePoints: number, economicOutput: number): void => {
+    Object.assign(game.factions[faction].resources, { influencePoints, economicOutput });
+  };
+  const listed = (): number => {
+    purse('russia', 500, 300);
+    return answerCost(game, 'russia', 'nsr_east').ip!;
+  };
+
+  // The holder is the player in one round and a rival in the other. The rule has to be the same.
+  describe.each(['russia', 'china'] as const)('with %s at the table', player => {
+    beforeEach(() => {
+      setUp(player);
+      game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+      order('china', 'nsr_east');
+    });
+
+    it('takes influence first and economy for the rest, and shows the price that is paid', () => {
+      const price = listed();
+      purse('russia', 5.7, 300);
+      const { cost, ok } = checkAnswer(game, 'russia', 'nsr_east');
+      expect(ok).toBe(true);
+      expect(cost).toEqual({ ap: 1, ip: 5, eo: (price - 5) * rate });
+      answerCampaigns(game, 'russia', 'nsr_east');
+      const { influencePoints, economicOutput } = game.factions.russia.resources;
+      expect([influencePoints, economicOutput]).toEqual([5.7 - 5, 300 - cost.eo!]);
+      expect(paidFor(game, 'russia', 'answer', 'nsr_east')).toEqual(cost);
+      expect(support(drainEvents(game))[0].text).toContain(`It took 5 influence and ${cost.eo} economy`);
+      expect(campaignOf(game, 'china', 'nsr_east')!.support).toBe(UNDERDOG - SUPPORT.answer);
+    });
+
+    it('pays for a campaign by the same rule', () => {
+      endTurn();
+      purse('china', 8, 100 * rate);
+      const { cost } = checkCampaign(game, 'china', 'nsr_east');
+      expect(cost).toEqual({ ap: 1, ip: 8, eo: (SUPPORT.cost.ip! - 8) * rate });
+      expect(campaignCost(game, 'china')).toEqual(cost);
+      runCampaign(game, 'china', 'nsr_east');
+      expect(game.factions.china.resources.influencePoints).toBe(0);
+      expect(game.factions.china.resources.economicOutput).toBe(100 * rate - cost.eo!);
+    });
+
+    it('leaves the economy alone while there is influence enough', () => {
+      const price = listed();
+      expect(answerCost(game, 'russia', 'nsr_east')).toEqual({ ap: 1, ip: price });
+      purse('russia', 0, 300);
+      expect(answerCost(game, 'russia', 'nsr_east')).toEqual({ ap: 1, eo: price * rate });
+    });
+
+    it('names both purses and the rate when neither is deep enough', () => {
+      const price = listed();
+      purse('russia', 5, (price - 5) * rate - 1);
+      const { ok, reason } = checkAnswer(game, 'russia', 'nsr_east');
+      expect(ok).toBe(false);
+      expect(reason).toBe(`Costs ${price} influence, or ${rate} economy for each point you lack. You have 5 influence and ${(price - 5) * rate - 1} economy.`);
+      game.actionPoints!.russia = 0;
+      expect(checkAnswer(game, 'russia', 'nsr_east').reason).toMatch(/No action points/);
+    });
+  });
+
+  it('leaves the Silk loan the better way to turn economy into influence', () => {
+    const { cost, influence } = SIGNATURE_NUMBERS.loan;
+    expect(cost.eo / influence).toBeLessThan(rate);
+  });
+
+  it('asks more for each further answer to the same campaign, and forgets it when the campaign is over', () => {
+    setUp('russia');
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+    order('china', 'nsr_east');
+    endTurn();
+    order('china', 'nsr_east');
+    const prices: number[] = [];
+    while (campaignOf(game, 'china', 'nsr_east')) {
+      prices.push(answerCost(game, 'russia', 'nsr_east').ip!);
+      answerCampaigns(game, 'russia', 'nsr_east');
+      endTurn();
+    }
+    expect(prices.length).toBeGreaterThan(2);
+    prices.slice(1).forEach((price, i) => expect(price - prices[i]).toBe(SUPPORT.answerAgain));
+    expect(answerCost(game, 'russia', 'nsr_east').ip).toBe(prices[0]);
+  });
+});
+
+describe('honest words about a vote (ISS-240)', () => {
+  const lastTurn = () => {
+    setUp('russia');
+    game.militaryUnits.find(u => u.owner === 'china')!.location = 'nsr_east';
+    order('china', 'nsr_east');
+    endTurn();
+    order('china', 'nsr_east');
+    endTurn();
+    return campaignOf(game, 'china', 'nsr_east')!;
+  };
+
+  it('tells what is missing from what is too late', () => {
+    const campaign = lastTurn();
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: true, unpaid: false });
+    Object.assign(game.factions.russia.resources, { influencePoints: 5, economicOutput: 10 });
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, unpaid: true });
+    campaign.support = SUPPORT.needed;
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: false, unpaid: false });
+  });
+
+  it('still counts on an answer next turn when there is a turn left', () => {
+    const campaign = lastTurn();
+    game.turn--;
+    campaign.support = 50;
+    Object.assign(game.factions.russia.resources, { influencePoints: 0, economicOutput: 0 });
+    expect(voteOutlook(game, campaign)).toMatchObject({ canStop: true, unpaid: true, orders: 2 });
+  });
+});
+
+describe('the rush for a new sea route (ISS-216)', () => {
+  beforeEach(() => {
+    setUp('usa');
+    game.militaryUnits.find(u => u.owner === 'usa')!.location = 'nsr_east';
+    game.factions.usa.victoryPoints = 900;
+  });
+
+  it('lets a power that is ahead campaign on the route, with more behind each order, and only while it lasts', () => {
+    game.turn = 8;
+    expect(campaignProblem(game, 'usa', 'nsr_east')).toMatch(/behind/);
+    const usual = gainOf(game, 'usa', 'russia', 'nsr_east');
+    game.routesOpened = { nsr: 7 };
+    expect(campaignProblem(game, 'usa', 'nsr_east')).toBeNull();
+    expect(gainOf(game, 'usa', 'russia', 'nsr_east')).toBe(usual + SUPPORT.rush.gain);
+    expect(gainOf(game, 'usa', 'russia', 'laptev')).toBe(usual);
+    expect(describeCampaign(game, 'usa', 'nsr_east')).toMatch(/from the rush for the new sea route/);
+    game.turn = 16;
+    expect(campaignProblem(game, 'usa', 'nsr_east')).toMatch(/behind/);
+  });
+
+  it('keeps the warning: no vote before two full turns have passed', () => {
+    game.turn = 8;
+    game.routesOpened = { nsr: 7 };
+    const option = campaignOptions(game, 'usa').find(o => o.zoneId === 'nsr_east')!;
+    expect(option.voteTurn - game.turn).toBeGreaterThanOrEqual(SUPPORT.warning);
   });
 });
 

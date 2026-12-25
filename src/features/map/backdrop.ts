@@ -26,7 +26,7 @@ export class Backdrop {
   /** Starts a new terrain picture when the season or the ice changed. */
   refresh(scene: Scene, gradual: boolean): void {
     const { season, globalIceExtent } = scene.state;
-    const key = `${season}|${Math.round(globalIceExtent)}`;
+    const key = `${season}|${Math.round(globalIceExtent)}|${Object.keys(scene.state.routesOpened ?? {})}`;
     if (key === this.key) return;
     this.key = key;
     this.ambient.configure(scene);

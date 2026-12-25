@@ -73,6 +73,7 @@ export const LINES: Record<LeaderId, Lines> = {
       '{X} voted for you? I want a recount. I want two recounts.',
       'I went to {x} once. Big crowds. Now they vote for you. Very ungrateful people.',
       'You won {x} with a ballot box. Sneaky. Legal, but sneaky.',
+      'They voted against us in {x}. Which means we won. Ask the map, I drew it.',
     ],
     massing: [
       'Our ships near {x}? Sightseeing. A lot of sightseeing. With missiles.',
@@ -94,6 +95,7 @@ export const LINES: Record<LeaderId, Lines> = {
       'We signed the {x}. Best signature of my life. Look at the size of it.',
       'The {x} is done. I did most of the work. You held the pen nicely.',
       'I love the {x}. I have not read it, but I love how heavy it is.',
+      'The {x}. It gives me everything. My lawyers say it gives me a parking space. They are fired.',
     ],
     hit: [
       'You put {x} on us? On US? I invented that move. I want royalties.',
@@ -198,6 +200,7 @@ export const LINES: Record<LeaderId, Lines> = {
       'The {x} is signed. I read every line. There were two I would have hidden better.',
       'We have the {x}. Trust is good. I will also keep the binoculars.',
       'I shook your hand on the {x}. You may count your fingers now.',
+      'We signed the {x}. The price we shall fill in later. This is called friendship.',
     ],
     hit: [
       '{X} again. We have a drawer for these. It is a large drawer.',
@@ -251,6 +254,7 @@ export const LINES: Record<LeaderId, Lines> = {
       '{x}. The committee applauded for eleven seconds. That is a long time.',
       '{x}. You will be moved to the better chairs at the next summit.',
       '{x}. A wise neighbour is worth more than a long fence.',
+      '{x}. We are moved. We are still not paying more for the gas.',
     ],
     won: [
       '{X} joins the plan two years early. The planners are quite upset.',
@@ -416,6 +420,7 @@ export const LINES: Record<LeaderId, Lines> = {
       'The council has adopted {x} against you. All twenty-seven signed. One used crayon.',
       'We impose {x}. Please rate the experience in the form attached.',
       '{X} take effect at midnight, Brussels time. All time is Brussels time.',
+      '{X}: our twenty-second package. The first twenty-one were a warm-up.',
     ],
     raced: [
       'The {x} is finished, on budget. I have waited my whole career to say that.',
@@ -465,6 +470,7 @@ export const LINES: Record<LeaderId, Lines> = {
       'We are near {x}. Nothing dramatic. We just brought all our skates.',
       '{X} looks like a sound acquisition. I am sorry in advance.',
       'Our people by {x} are friendly. There are quite a lot of them, though.',
+      'We have announced three bases, two hubs and a road near {x}. Do not make me announce more.',
     ],
     torn: [
       'You cancelled the {x}. I have run the figures, and you are worse at this than you think.',
@@ -485,6 +491,14 @@ export const LINES: Record<LeaderId, Lines> = {
     hitting: [
       'We are imposing {x}. I apologised first, so it is legal.',
       '{X} start today. Please keep the receipt.',
+    ],
+    angry: [
+      '{x}. I have written it off as a loss. Yours, mostly. Sorry.',
+      '{x}. We are not angry. We are revising our outlook, which is worse.',
+    ],
+    pleased: [
+      '{x}. That is very decent. I checked it twice for fees.',
+      '{x}. You have been upgraded to good neighbour. Please do not make it weird.',
     ],
   },
   frederiksen: {
@@ -508,6 +522,7 @@ export const LINES: Record<LeaderId, Lines> = {
       'We are looking at {x}. Directly. We do not do hints.',
       'You should talk to us about {x}. This week would be good.',
       'Our boats are near {x}. They are small. So are wasps.',
+      'The ships near {x} are new. Please do not ask what they cost.',
     ],
     torn: [
       'You broke the {x}. We keep our word here. It is cheaper.',
@@ -528,6 +543,81 @@ export const LINES: Record<LeaderId, Lines> = {
     hitting: [
       'We have decided on {x}. We are small, not harmless.',
       '{X}. Yes, from us. Read it again.',
+    ],
+    angry: [
+      '{x}. I do not need three adjectives. It was wrong.',
+      '{x}. I counted to ten. Then I counted our ships. Ten was more.',
+    ],
+    pleased: [
+      '{x}. Good. See, that was not hard.',
+      '{x}. That was decent. I will say so once.',
+    ],
+  },
+  nielsen: {
+    won: [
+      '{X} is back with us. We have turned the heating on and your flag off.',
+      'We have {x} again. Nobody cheered for long. There was fish to land.',
+      '{X} is ours. We looked it up first. It is a habit here.',
+    ],
+    lost: [
+      'You took {x}. Fifty-seven thousand people have noticed. We all talk to each other.',
+      '{X} was not empty. That is where we keep everything.',
+      'You have {x} now. The boat comes on Thursdays, if the weather allows it. It does not.',
+    ],
+    beaten: [
+      '{X} did not work out. We will try again after the fishing.',
+      'We tried {x}. The weather was on nobody\'s side. It never joins anything.',
+      'You still have {x}. Do not get comfortable. There is hardly any furniture.',
+    ],
+    held: [
+      '{X} is still here. So are we. We have checked both.',
+      'You came to {x} with a plan. We have seen better plans, and did not ask for those either.',
+      'You wanted {x}. You could have asked. The answer was ready.',
+    ],
+    elected: [
+      '{X} is with us, and nobody had to sail anywhere. More of that, please.',
+      'The people of {x} were asked. It is a simple method. We recommend it.',
+      '{X} decided for itself. It took one afternoon and a great deal of coffee.',
+    ],
+    massing: [
+      'We have boats near {x}. The hotel is full, so everybody is on deck.',
+      'We are looking at {x}. We know it quite well. We named it.',
+      'You wonder who is out there by {x}. It is us. It has been us for some time.',
+    ],
+    torn: [
+      'You tore up the {x}. We had read it. That was clearly only one of us.',
+      'The {x} is gone. I have the original, and the email where you loved it.',
+      'No more {x}. We will manage. We managed before you found us on the map.',
+    ],
+    quit: [
+      'We are leaving the {x}. Read the last page. The reason is in large letters.',
+      'The {x} ends today. We asked you for a timeline. None came, so we made one.',
+      'We step out of the {x}. Please leave the pen. It was ours.',
+    ],
+    treaty: [
+      'The {x} is signed. Please read it. I say this from experience.',
+      'The {x} is a fine text. It does not say that we are yours. I looked twice.',
+      'I signed the {x}. Before you announce it, let us agree on what it says.',
+    ],
+    hit: [
+      '{X}, against fifty-seven thousand people? Was there nobody your size?',
+      'Your {x} have arrived. We have put them with the other offers.',
+      'We got your {x}. The shrimp are taking it well.',
+    ],
+    hitting: [
+      'We have decided on {x}. We are small, so we wrote it in a large font.',
+      '{X} start today. We thought about it for a long time. That should worry you.',
+      'You get {x} from us. No, it is not a mistake. Yes, all of us agree.',
+    ],
+    angry: [
+      '{x}. I have a card for such days. It says no. It is laminated.',
+      '{x}. I would raise my voice, but here everybody would hear it.',
+      '{x}. You did not ask. That is the whole complaint. It covers most things.',
+    ],
+    pleased: [
+      '{x}. Thank you. Nobody had to move a flag. I enjoyed that.',
+      '{x}. You asked first. They are still talking about it in the shop.',
+      '{x}. Good. Stay for coffee. You cannot stay for the night, the hotel is full.',
     ],
   },
   store: {
@@ -572,6 +662,14 @@ export const LINES: Record<LeaderId, Lines> = {
       'We impose {x}. Please note that we are sad and also serious.',
       '{X} from today. The salmon is included.',
     ],
+    angry: [
+      '{x}. I must remind you again that the committee is independent.',
+      '{x}. I went skiing to calm down. I am now two counties away.',
+    ],
+    pleased: [
+      '{x}. Thank you. That is the loudest word we have.',
+      '{x}. The fund has opened a small account in your honour.',
+    ],
   },
   nato_chief: {
     treaty: [
@@ -584,18 +682,55 @@ export const LINES: Record<LeaderId, Lines> = {
       '{X} is on every screen in this building. So is your face.',
     ],
     held: ['{X} held. Collective defence works. I shall put it on a mug.'],
+    angry: [
+      '{x}. I told everybody to stay calm. I had to use the calm slide.',
+      '{x}. Thirty-two allies are concerned. Two of them can even spell it.',
+    ],
+    pleased: [
+      '{x}. Fantastic! I have said so in thirty-two capitals, and it is not even noon.',
+      '{x}. I am very, very pleased. I usually am, but today with a reason.',
+    ],
+    massing: [
+      'We have a mission for {x}. It has a logo. The budget is a surprise, also for us.',
+    ],
+    torn: [
+      'You left the {x}. You are still in the group photo. We are working on that.',
+      'No more {x}? I have a whole slide deck about trust. I have removed you from it.',
+    ],
+    hit: [
+      '{X} against an alliance? You will need thirty-two envelopes.',
+      'We received your {x}. We stand united in not knowing where to file them.',
+    ],
   },
   indigenous_elder: {
     treaty: [
-      'We signed the {x}. Paper is thin. We shall help you to keep it dry.',
-      'The {x} is a good start. The ice will tell us whether you meant it.',
-      'I put my name on the {x}. My grandchildren will check your work.',
+      'The {x}. I have seen nineteen drafts of this, and we wrote the good one in 1998.',
+      'I signed the {x}. I also corrected page six. You are welcome.',
+      'We have the {x}. It took one meeting. The nine before it were about the seating.',
     ],
     lost: [
-      'You put a flag on {x}. The wind there has eaten many flags.',
-      '{X} had a name long before your map. Ask us, and we may tell you.',
+      'You took {x}. In 1996 you promised to ask first. I have brought the minutes.',
+      '{X} has your colours now. We shall raise it under item four. I am item four.',
     ],
-    held: ['You came to {x} in a hurry. The ice does not like people in a hurry.'],
+    held: [
+      'You tried {x} without an invitation, a mandate or a room. Amateurs.',
+    ],
+    torn: [
+      'You tore up the {x}. I have nine copies and a scanner.',
+      'The {x} is over? It outlasted four of your ministers. I will send it flowers.',
+    ],
+    hit: [
+      '{X}, on us? We have been left out of better things by better people.',
+      'Your {x} came on the wrong form. The right one is blue. Do try again.',
+    ],
+    angry: [
+      '{x}. I have been in this meeting since 1996, and that was the low point.',
+      '{x}. It goes into the minutes. I write the minutes.',
+    ],
+    pleased: [
+      '{x}. Thirty years, and somebody has finally read the annex.',
+      '{x}. Good. Please do not make a speech about it. I have heard the speech.',
+    ],
   },
   kim: {
     watch: [
@@ -604,12 +739,16 @@ export const LINES: Record<LeaderId, Lines> = {
     ],
     fell: ['You lost {x}? Our newspapers would simply not have mentioned it.'],
   },
-  starmer: {
+  burnham: {
     watch: [
-      'I have looked at what you did in {x}. I am minded to be quite cross.',
-      '{X} raises questions. I have asked for a list of the questions.',
+      '{X}. I have looked at the bus connections, and I am worried for you.',
+      'So you have {x} now. Grand. And who is running the night service?',
+      'You took {x} without asking the council? I am appalled, and a little jealous.',
     ],
-    fell: ['Sorry to hear about {x}. We shall look into looking into it.'],
+    fell: [
+      'Sorry about {x}. We once lost a whole railway like that. It is still on the timetable.',
+      'You lost {x}. I would blame the weather. We have for eighty years.',
+    ],
   },
   macron: {
     watch: [
@@ -618,12 +757,16 @@ export const LINES: Record<LeaderId, Lines> = {
     ],
     fell: ['You have lost {x}. In France we would already have three films about it.'],
   },
-  scholz: {
+  merz: {
     watch: [
-      'Regarding {x}. I have an opinion. It will be ready after the summer.',
-      'What happened in {x} was not in the timetable.',
+      'About {x}. I have a clear position. My partners have two others.',
+      'You took {x} without a feasibility study. I am not angry. I am looking for the form.',
+      '{X} in one turn? Our kitchen extension took four years, and that was the fast lane.',
     ],
-    fell: ['{X} is gone. That is regrettable. I have used my strongest word.'],
+    fell: [
+      'You lost {x}. We would have lost it later, but with every permit in order.',
+      '{X} is gone. I will say something firm about it, on Thursday, after the coalition meeting.',
+    ],
   },
   stubb: {
     watch: [
@@ -731,6 +874,13 @@ export const STANCE: Partial<Record<LeaderId, Record<TensionLevel, readonly stri
     crisis: ['We are in a {x}. I have put on my other boots.'],
     conflict: ['It is {x}. There are few of us, and we know every rock.'],
   },
+  nielsen: {
+    cooperation: ['We have {x}. You call before you come. We tell other countries about you.', 'It is {x}, like between neighbours, only with more sea.'],
+    competition: ['It is {x}. Everybody is suddenly very fond of us. Please form a queue.', 'You call it {x}. I call it the third delegation this week.'],
+    confrontation: ['This is {x}. I am saying no slowly now, so that it can be translated.', 'We are in {x}. You have been moved to the small meeting room.'],
+    crisis: ['A {x}, then. Before you shout: who decides here? Take your time.', 'We have a {x}, and you have still not filled in the form.'],
+    conflict: ['Open {x}. You have brought a whole fleet to a town with eleven taxis.', 'This is {x}. I had so hoped that you would read the agreement first.'],
+  },
   store: {
     cooperation: ['Good {x} is like good weather. We say little and go outside.'],
     competition: ['We do not mind {x}. We have won it on skis for a century.'],
@@ -746,11 +896,11 @@ export const STANCE: Partial<Record<LeaderId, Record<TensionLevel, readonly stri
     conflict: ['This is open {x}. An attack on one is a very long meeting for all.'],
   },
   indigenous_elder: {
-    cooperation: ['There is {x} between us. Good. Come and eat. Leave the flag outside.'],
-    competition: ['You call it {x}. Children on the ice do the same, until it cracks.'],
-    confrontation: ['I hear {x} in your voice. Sit. The kettle is slower than you are.'],
-    crisis: ['You bring a {x} to our door. The door is old. It has seen others.'],
-    conflict: ['In {x} the land loses first, and it does not forget.'],
+    cooperation: ['We have {x}. I have waited thirty years to write that word in the right column.'],
+    competition: ['You call it {x}. We call it the part of the meeting before lunch.'],
+    confrontation: ['This is {x}. I have sat opposite better scowls than yours, and for longer.'],
+    crisis: ['A {x}. Good. Now perhaps somebody will answer the letter we sent in 2009.'],
+    conflict: ['It is {x}. We live here. You are commuting.'],
   },
 };
 
@@ -789,6 +939,10 @@ export const CRISIS_LINES: Partial<Record<LeaderId, Partial<Record<CrisisTone, r
     negotiation: [
       '“{y}”, on {x}. Not bad. Come to the golf course, and we will make it worse together.',
       'You and I both know what {x} was. “{y}” is a fine opening bid. Now add a tower.',
+    ],
+    victory: [
+      'You went with “{y}” on {x}. Smart. People say I told you to do it. I say it too.',
+      '{X}, and you said “{y}”. I like it. I am having it printed, with my signature.',
     ],
   },
   putin: {
@@ -863,6 +1017,26 @@ export const CRISIS_LINES: Partial<Record<LeaderId, Partial<Record<CrisisTone, r
     victory: ['You chose “{y}” over {x}. Correct. That is my whole speech.'],
     defeat: ['“{y}” is your word on {x}. Fine. We have had worse neighbours, though not lately.'],
   },
+  nielsen: {
+    threat: [
+      'You answered {x} with “{y}”. I should have asked for a sentence that was also true.',
+      '“{y}”. About {x}. I have been through our papers again. You are not in them.',
+      'On {x} we had hoped for somebody who listens. We got “{y}”, with a loudspeaker.',
+    ],
+    negotiation: [
+      '“{y}”. That is one answer to {x}. When, how large and what for? I will wait. I am used to it.',
+      'On {x} you say “{y}”. It came with a brass band. We had asked for a sentence.',
+    ],
+    victory: [
+      '{X}, and you chose “{y}”. It was correct and it was short. We have framed it.',
+      '“{y}”. On {x} that is the first answer that did not come with a map in your colours.',
+      'You chose “{y}” for {x}. My office read it twice and then opened the good coffee.',
+    ],
+    defeat: [
+      'We brought you {x}. You brought “{y}”. It is still in the harbour, and nobody can get past.',
+      '“{y}”. For {x} we shall ask somebody who owns a pen.',
+    ],
+  },
   store: {
     threat: [
       'We told you about {x}, and you said “{y}”. I went outside for a while. I am back now, and colder.',
@@ -881,15 +1055,15 @@ export const CRISIS_LINES: Partial<Record<LeaderId, Partial<Record<CrisisTone, r
   },
   indigenous_elder: {
     threat: [
-      'We stood in the road over {x}. You answered “{y}”. The road will still be ours when you are gone.',
-      '“{y}”. I have written it beside {x} in the book. My grandmother kept that book.',
-      'You call it “{y}”. We were there for {x}, and we call it by its name.',
+      'On {x} you said “{y}”. I have sat across from worse people. I cannot think of one now.',
+      '“{y}”. It stands in the minutes of {x}, next to the date and your name, spelled correctly.',
+      'We came to {x} with eleven proposals. You came with “{y}”. I have kept my copies.',
     ],
     victory: [
-      'When {x} came you chose “{y}”. Good. Do it again on a day when nobody films it.',
-      '“{y}”. I told the children about {x} and what you did. They asked if you are always like this. Are you?',
-      'You came for {x}, and “{y}” was the right word. Now stay until the kettle boils.',
-      'About {x}: “{y}” is a beginning. We know a lot about beginnings. We have seen many.',
+      'For {x} you chose “{y}”. I looked for the catch for an hour. I am almost disappointed.',
+      '“{y}”, after {x}. Good. Now put it in writing, with a date, before somebody explains it to you.',
+      'You met {x} with “{y}”. We asked for that in 1998, in 2004 and in 2013. Welcome.',
+      '“{y}” was the right word on {x}. I would applaud, but I am holding the minutes.',
     ],
   },
 };

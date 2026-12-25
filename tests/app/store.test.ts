@@ -7,6 +7,8 @@ import { projectInfo } from '../../src/game/grandProjects';
 import { knownLog } from '../../src/features/feedback/knownLog';
 import type { GameEvt } from '../../src/game/events';
 
+// A whole match is played here, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 vi.mock('../../src/audio/eventSounds', () => ({ playSound: vi.fn(), playEventSound: vi.fn() }));
 vi.mock('../../src/app/music', () => ({
   followTension: vi.fn(), matchMusic: vi.fn(), menuMusic: vi.fn(), worstTension: () => 'cooperation',
@@ -15,9 +17,12 @@ const storage = new FakeStorage();
 vi.stubGlobal('localStorage', storage);
 vi.stubGlobal('window', { localStorage: storage });
 
+const { updateSettings } = await import('../../src/features/settings/settingsStore');
+const { oneScene } = await import('../../src/features/briefing/results');
+const { isQuietTurn } = await import('../../src/features/briefing/quiet');
 const store = await import('../../src/app/store');
 const {
-  getAppState, dispatch, closeMoment, closePanel, openDossier, openFrontPage, openPanel, loadSession, reopenCrisis, reviewBattle, setPresenter, startMatch,
+  getAppState, dispatch, closeMoment, closePanel, openDossier, openFrontPage, openPanel, loadSession, reopenCrisis, reviewBattle, setPresenter, startMatch, openBriefing, dismissSlip, quit,
 } = store;
 
 const queued = (): string[] => {
@@ -37,7 +42,11 @@ const begin = (change: (session: GameSession) => void = () => undefined, seed = 
   closePanel();
 };
 
-beforeEach(() => setPresenter(null));
+beforeEach(() => {
+  setPresenter(null);
+  // Every turn has its briefing here. What the quiet ones do instead has tests of its own below.
+  updateSettings({ briefing: 'full' });
+});
 
 describe('after End Turn (ISS-173)', () => {
   it('opens one briefing, after the card of an act or a pact, and nothing but decisions behind it', () => {
@@ -170,6 +179,156 @@ describe('a crisis that can wait', () => {
     begin(patient);
     closeMoment();
     expect(queued()).toEqual(['crisis']);
+  });
+});
+
+/** The seed of a match whose first turn is quiet. */
+const quietStart = (change: (session: GameSession) => void = () => undefined): number => {
+  for (let seed = 1; seed < 80; seed++) {
+    const session = structuredClone(createSession('china', seed));
+    change(session);
+    const { session: after, events } = runCommand(session, { type: 'end_turn' });
+    if (isQuietTurn(after, events)) return seed;
+  }
+  throw new Error('No quiet turn in 80 matches.');
+};
+
+describe('a quiet turn (ISS-262)', () => {
+  beforeEach(() => updateSettings({ briefing: 'auto' }));
+
+  it('opens no window, and its slip leaves with the first order', () => {
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    expect(queued()).toEqual([]);
+    expect(getAppState().slip?.turn?.events.length).toBeGreaterThan(0);
+    // An order that is refused changes nothing.
+    expect(dispatch({ type: 'fund_project', projectId: 'nothing' }).ok).toBe(false);
+    expect(getAppState().slip).not.toBeNull();
+    const zoneId = Object.keys(getAppState().session!.game.zones).find(id =>
+      runCommand(getAppState().session!, { type: 'zone_action', actionId: 'claim', zoneId: id }).ok)!;
+    expect(dispatch({ type: 'zone_action', actionId: 'claim', zoneId }).ok).toBe(true);
+    expect(getAppState().slip).toBeNull();
+  });
+
+  it('turns into the whole briefing when asked, and can be put away', () => {
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    openBriefing();
+    expect(getAppState()).toMatchObject({ slip: null, moment: { kind: 'briefing', key: 'briefing:1' } });
+    closeMoment();
+    expect(queued()).toEqual([]);
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    dismissSlip();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null });
+  });
+
+  it('is told in full when the player prefers that, after a reload, and at the start of a guided match', () => {
+    const seed = quietStart();
+    updateSettings({ briefing: 'full' });
+    begin(undefined, seed);
+    dispatch({ type: 'end_turn' });
+    expect(queued()).toEqual(['briefing']);
+
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, seed);
+    dispatch({ type: 'end_turn' });
+    loadSession(structuredClone(getAppState().session!));
+    closePanel();
+    expect(getAppState()).toMatchObject({ slip: null, moment: { kind: 'briefing', resumed: true } });
+
+    begin(session => { session.game.guided = true; }, seed);
+    dispatch({ type: 'end_turn' });
+    expect(queued()[0]).toBe('briefing');
+  });
+});
+
+describe('an answer and what it brings (ISS-247)', () => {
+  const choice = (consequences: object, more: object = {}) => ({ id: 'a', label: 'Do it', description: '', consequences, ...more });
+  const withCrisis = (...choices: object[]) => (session: GameSession): void => {
+    session.game.activeCrisis = { ...structuredClone(CRISIS), choices } as never;
+  };
+  const answer = () => dispatch({ type: 'resolve_crisis', choiceId: 'a' });
+
+  it('tells an achievement, the leader, shots and a lost zone on one page', () => {
+    begin(withCrisis(choice({
+      achievementUnlock: 'peacemaker', leaderReaction: { leader: 'putin', context: 'threat' },
+      triggerCombat: { zone: 'svalbard', attacker: 'russia' }, zoneControlChange: { zone: 'svalbard', newController: 'russia' },
+    })));
+    expect(answer().ok).toBe(true);
+    expect(queued()).toEqual(['result']);
+    const { moment } = getAppState();
+    if (moment?.kind !== 'result') throw new Error('no result');
+    expect(moment.result).toMatchObject({ subject: 'Test', title: 'Do it', achievements: ['peacemaker'], leaderLine: { leaderId: 'putin' } });
+    expect(moment.result.battle?.zoneId).toBe('svalbard');
+    expect(moment.result.details.join(' ')).toMatch(/Russia takes Svalbard.*exchange fire/);
+    // The scene is there to be watched, and the page comes back after it.
+    reviewBattle(moment.result.battle!);
+    expect(getAppState().moment?.kind).toBe('battle');
+    closeMoment();
+    expect(getAppState().moment).toMatchObject({ kind: 'result', read: true });
+    closeMoment();
+    expect(queued()).toEqual([]);
+  });
+
+  it('gives luck a page and leaves a plain answer to the slip', () => {
+    begin(withCrisis(choice({ legitimacyChange: 5 }, { successChance: 50, failureConsequences: { legitimacyChange: -5 } })));
+    answer();
+    expect(queued()).toEqual(['result']);
+    begin(withCrisis(choice({ legitimacyChange: 5, leaderReaction: { leader: 'putin', context: 'threat' } })));
+    answer();
+    expect(getAppState()).toMatchObject({ moment: null, slip: { result: { stamp: 'Decided', leaderLine: { leaderId: 'putin' } } } });
+  });
+
+  it('tells the first of two answers at the top of the second question', () => {
+    begin(session => {
+      withCrisis(choice({ legitimacyChange: 5 }))(session);
+      session.game.nuclearPrompt = { level: 'defcon2', cause: 'A test' };
+    });
+    expect(queued()).toEqual(['nuclear', 'crisis']);
+    expect(dispatch({ type: 'resolve_nuclear', choice: 'maintain' }).ok).toBe(true);
+    expect(getAppState().moment).toMatchObject({ kind: 'crisis', told: { stamp: 'Holding' } });
+    expect(queued()).toEqual(['crisis']);
+  });
+
+  it('keeps an open question through a reload, the title screen and an attempt to close it', () => {
+    begin(session => {
+      withCrisis(choice({ legitimacyChange: 5 }))(session);
+      session.game.nuclearPrompt = { level: 'defcon2', cause: 'A test' };
+    });
+    const back = (): void => { const kept = structuredClone(getAppState().session!); quit(); loadSession(kept); closePanel(); };
+    back();
+    expect(queued()).toEqual(['nuclear', 'crisis']);
+    dispatch({ type: 'resolve_nuclear', choice: 'maintain' });
+    back();
+    expect(queued()).toEqual(['crisis']);
+    closeMoment();
+    expect(queued()).toEqual(['crisis']);
+    expect(dispatch({ type: 'end_turn' }).ok).toBe(false);
+    answer();
+    back();
+    expect(queued()).toEqual([]);
+  });
+
+  it('shows the launch, and then the end', () => {
+    begin(session => { session.game.nuclearPrompt = { level: 'defcon2', cause: 'A test' }; });
+    dispatch({ type: 'resolve_nuclear', choice: 'escalate' });
+    expect(getAppState().moment).toMatchObject({ kind: 'result', result: { stamp: 'Launch confirmed' } });
+    closeMoment();
+    expect(getAppState().screen).toBe('over');
+  });
+});
+
+describe('an order and what it brings', () => {
+  const achievement = (id: string) => ({ key: id, kind: 'achievement', achievementId: id }) as const;
+  const line = { key: 'line', kind: 'leader', leaderId: 'putin', tone: 'threat', message: 'Hm.' } as const;
+  const battle = { key: 'b', kind: 'battle', battle: {}, playerFaction: 'usa' } as never;
+
+  it('is one scene, with rewards and the leader in it', () => {
+    expect(oneScene([], line)).toEqual([line]);
+    expect(oneScene([achievement('a')], null)).toEqual([achievement('a')]);
+    expect(oneScene([achievement('a'), achievement('b')], line)).toMatchObject([{ kind: 'achievement', achievementId: 'a', more: { achievements: ['b'], leaderLine: { message: 'Hm.' } } }]);
+    expect(oneScene([battle, achievement('a')], line)).toMatchObject([{ kind: 'battle', more: { achievements: ['a'], leaderLine: { leaderId: 'putin' } } }]);
   });
 });
 

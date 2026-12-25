@@ -97,7 +97,7 @@ export const tickProjects = (state: GameState): void => {
         kind: 'deal', actor: project.owner, target: project.partner, zoneId: project.zoneId, importance: 2,
         title: project.kind === 'icebreaker' ? 'New icebreakers launched' : `${project.name} completed`,
         text: project.kind === 'icebreaker'
-          ? `+${ICEBREAKER.capacity} icebreakers. More ships raise extraction and toll income.`
+          ? `+${ICEBREAKER.capacity} icebreakers. More ships raise extraction and toll income, and open frozen zones. The ice has been given notice.`
           : 'The last payment has arrived.',
         data: { dealId: project.id, dealName: project.name, status: 'expired' },
       });

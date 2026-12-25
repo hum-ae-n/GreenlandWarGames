@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { START_YEAR, yearOf } from '../game/calendar';
 import { RULES } from '../game/rules';
 import { DIFFICULTIES } from '../game/difficulty';
 import { VICTORY_GOALS } from '../game/victory';
@@ -29,7 +30,7 @@ const STEPS: Step[] = [
     title: 'The race for the Arctic',
     icon: 'ice',
     text:
-      `The ice is melting and the great powers are moving in. You lead one of them for ${RULES.maxTurns} turns, from summer 2030 to winter 2039. ` +
+      `The ice is melting and the great powers are moving in. You lead one of them for ${RULES.maxTurns} turns, from summer ${START_YEAR} to winter ${yearOf(RULES.maxTurns)}. ` +
       'The match saves itself after every turn.',
     points: [
       ['Win', `by completing one of ${VICTORY_GOALS.length - 1} goals before a rival does, or with the most points after turn ${RULES.maxTurns}.`],

@@ -133,13 +133,31 @@ const WORLD_TOPICS: Record<string, string> = {
   act_3: 'the final act of the race',
   pact_formed: 'the pact against the leader',
   pact_broken: 'the end of the pact',
+  route_nsr: 'the ice-free Northern Sea Route',
+  route_nwp: 'the ice-free Northwest Passage',
+  route_pole: 'the shortcut over the North Pole',
+  tap_closed: 'the last gas tap',
+  ships_in_ice: 'the four ships in the ice',
+  lease_sale: 'the auction nobody came to',
+  sanctions_waiver: 'the sanctions and their exemption',
+  warship_price: 'the price of the warships',
+  eastbound_convoy: 'the convoy that went east',
+  pipeline_toast: 'the pipeline without a price',
+  night_map: 'the map posted at night',
+  peace_prize: 'the peace prize',
+  council_chair: "the Council's new chair",
+  greenland_mine: 'the mine without a hole',
+  china_investment: 'the timetable for the ice',
+  greenland_referendum: 'the small print of independence',
 };
+
+/** These happen a few times in a match at most and change its rules, so they lead the page. */
+const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr', 'route_nwp', 'route_pole'];
 
 /** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
   WEIGHT[kind]
-  // A new act or the pact happens a few times in a match at most.
-  + (evt.kind === 'world' && evt.data.eventId in WORLD_TOPICS ? 30 : 0)
+  + (evt.kind === 'world' && FRONT_PAGE.includes(evt.data.eventId) ? 30 : 0)
   + (evt.importance - 1) * 4
   + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
   + (evt.actor === player || evt.target === player ? 6 : 0);
@@ -211,7 +229,8 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     }
     case 'opportunity': {
       const topic = offerSubject(evt.title);
-      return { ...base, what: topic, topic };
+      // In the middle of a sentence: "What does a passage without ice mean for Canada?"
+      return { ...base, what: topic, topic: topic.replace(/^(An?|The) /, article => article.toLowerCase()) };
     }
     case 'project': {
       const what = grandProjectName(evt.data.projectId);

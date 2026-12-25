@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
+import { ZONE_FACTS } from '../../data/zoneFacts';
+import { iceView } from '../../game/ice';
 import type { ZoneActionId } from '../../game/rules';
 import { apOf, isBlocked } from '../../game/rules';
 import { relationOf } from '../../game/commands/effects';
@@ -89,6 +91,26 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
 const Reason: React.FC<{ game: GameState; text?: string }> = ({ game, text }) =>
   isSpent(game, text) ? null : <span className="zone-order-reason">{text}</span>;
 
+const PHONE = '(max-width: 767px), (max-height: 500px)';
+const watchPhone = (changed: () => void): (() => void) => {
+  const query = window.matchMedia?.(PHONE);
+  query?.addEventListener('change', changed);
+  return () => query?.removeEventListener('change', changed);
+};
+const isPhone = (): boolean => window.matchMedia?.(PHONE).matches ?? false;
+
+/** The dry line under the name. A phone shows one line of it, and the rest on a tap. */
+const ZoneFact: React.FC<{ text: string }> = ({ text }) => {
+  const phone = useSyncExternalStore(watchPhone, isPhone, () => false);
+  const [open, setOpen] = useState(false);
+  if (!phone) return <p className="zone-fact">{text}</p>;
+  return (
+    <button type="button" className={`zone-fact is-fold${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span>{text}</span>
+    </button>
+  );
+};
+
 /** Results appear as toasts from the shell; only the intelligence report needs a place to be read here. */
 export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch, onClose, zoneId, onPlanOperation }) => {
   const { game } = session;
@@ -121,6 +143,8 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
   const paused = venture ? venturePause(game, venture) : null;
 
   const spent = apOf(game, player) <= 0;
+  const ice = iceView(game, player, zoneId);
+  const fact = ZONE_FACTS[zoneId];
 
   const stats: { icon: OrderIconName; label: string; value: number | string }[] = [
     { icon: 'oil', label: 'Oil', value: zone.resources.oil },
@@ -149,6 +173,10 @@ export const ZoneActionBar: React.FC<ZoneActionBarProps> = ({ session, dispatch,
               </button>
             )}
           </div>
+          {ice.level === 'locked' && (
+            <p className={`zone-ice${ice.shut ? ' is-shut' : ''}`}><OrderIcon name="ice" size={14} />{ice.text}</p>
+          )}
+          {fact && <ZoneFact key={zoneId} text={fact} />}
           <div className="zone-owner-row">
             <span className="zone-owner">{owner ? game.factions[owner].shortName : 'Unclaimed'}</span>
             {relation && <span className={`zone-level zone-level-${relation.tensionLevel}`}>{relation.tensionLevel}</span>}

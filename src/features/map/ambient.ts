@@ -1,4 +1,5 @@
 import type { Season } from '../../types/game';
+import { breakersNeeded, routeOpenedOn } from '../../game/ice';
 import type { Camera } from './camera';
 import { along, smoothPath } from './geometry';
 import { ROUTES, TOWNS } from './land';
@@ -50,7 +51,9 @@ export class Ambient {
   private season: Season = 'summer';
   private glints: Glint[] = [];
   private floes: Floe[] = [];
-  private lanes: Vec[][] = [];
+  private lanes: { path: Vec[]; ships: number; route?: string }[] = [];
+  /** Named routes without ships for now, because the film has yet to open them. */
+  quiet: ReadonlySet<string> = new Set();
   /** Aurora or low sun: a small picture that the page scales up under the names. */
   readonly sky = makeCanvas(AURORA_W, AURORA_H);
   /** World rectangle that the sky picture covers. */
@@ -85,8 +88,10 @@ export class Ambient {
       this.floes.push({ x, y, sprite: kinds[k], size: [27, 18, 11][k], phase: hash(i, 14) });
     }
     this.lanes = ROUTES
-      .filter(r => r.zones.every(z => (scene.state.zones[z]?.iceMonths ?? 12) <= (season === 'summer' ? 11 : 7) + (75 - globalIceExtent) / 12))
-      .map(r => smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10));
+      .map(r => ({ ...r, open: r.route !== undefined && routeOpenedOn(scene.state, r.route) !== undefined }))
+      // The way across the pole has no traffic before it opens for good.
+      .filter(r => r.open || (r.route !== 'pole' && r.zones.every(z => breakersNeeded(scene.state, z) === 0)))
+      .map(r => ({ path: smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10), ships: r.open ? 5 : 2, route: r.route }));
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, now: number, still: boolean): void {
@@ -129,10 +134,11 @@ export class Ambient {
   }
 
   private drawShips(ctx: CanvasRenderingContext2D, t: number): void {
-    this.lanes.forEach((path, i) => {
-      for (let k = 0; k < 2; k++) {
-        const raw = (t / (95 + i * 14) + k * 0.5 + i * 0.23) % 1;
-        const back = k === 1;
+    this.lanes.forEach(({ path, ships, route }, i) => {
+      if (route && this.quiet.has(route)) return;
+      for (let k = 0; k < ships; k++) {
+        const raw = (t / (95 + i * 14) + k / ships + i * 0.23) % 1;
+        const back = k % 2 === 1;
         const u = back ? 1 - raw : raw;
         const p = along(path, u);
         ctx.fillStyle = 'rgba(225,244,250,0.5)';

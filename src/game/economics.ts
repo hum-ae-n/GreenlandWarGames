@@ -4,6 +4,7 @@ import { adjust } from './commands/effects';
 import { createStartingSupplyChains, createStartingTradeDeals } from './commands/economyData';
 import { tickProjects } from './commands/projects';
 import { emit } from './events';
+import { routeIncome, shippingFactor } from './ice';
 import { priceFactors } from './modifiers';
 import { random } from './rng';
 import { RULES } from './rules';
@@ -150,6 +151,10 @@ const zoneFactors = (state: GameState, faction: FactionId, tech: TechBonuses = t
   return { extraction: (1 + tech.extraction / 100) * standard, shipping: (1 + tech.shipping / 100) * standard };
 };
 
+/** The same for one zone: ice stops its shipping, and an open route brings more of it. */
+const factorsIn = (state: GameState, faction: FactionId, zone: MapZone, by: ZoneFactors): ZoneFactors =>
+  ({ ...by, shipping: by.shipping * shippingFactor(state, faction, zone.id) });
+
 /** Income from one zone at fixed prices. */
 const zoneBase = (zone: MapZone, by: ZoneFactors): number =>
   (zone.resources.oil + zone.resources.gas) * 0.5 * by.extraction + zone.resources.shipping * 0.3 * by.shipping;
@@ -167,12 +172,12 @@ const zonesOf = (state: GameState, faction: FactionId): MapZone[] =>
 /** The part of the zones' income that does not follow the market. The turn pays it first. */
 export const zoneBaseIncome = (state: GameState, faction: FactionId): number => {
   const by = zoneFactors(state, faction);
-  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, by), 0);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, factorsIn(state, faction, zone, by)), 0);
 };
 
 const zoneMarketIncome = (state: GameState, prices: EconomicState['marketPrices'], faction: FactionId): number => {
   const by = zoneFactors(state, faction);
-  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneMarket(zone, prices, by), 0);
+  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneMarket(zone, prices, factorsIn(state, faction, zone, by)), 0);
 };
 
 /** All that a power's zones pay in a turn at these prices. Give `tech` to ask what other technologies would bring. */
@@ -180,7 +185,10 @@ export const zoneIncome = (
   state: GameState, prices: EconomicState['marketPrices'], faction: FactionId, tech?: TechBonuses,
 ): number => {
   const by = zoneFactors(state, faction, tech);
-  return zonesOf(state, faction).reduce((sum, zone) => sum + zoneBase(zone, by) + zoneMarket(zone, prices, by), 0);
+  return zonesOf(state, faction).reduce((sum, zone) => {
+    const here = factorsIn(state, faction, zone, by);
+    return sum + zoneBase(zone, here) + zoneMarket(zone, prices, here);
+  }, 0);
 };
 
 /** Share of its economy that a power loses each turn while this chain is broken, 0 to 1. */
@@ -245,7 +253,8 @@ export const applyEconomicEffects = (state: GameState, economics: EconomicState)
   updateMarketPrices(state, economics);
 
   (Object.keys(state.factions) as FactionId[]).forEach(id => {
-    state.factions[id].resources.economicOutput += Math.round(zoneMarketIncome(state, economics.marketPrices, id));
+    state.factions[id].resources.economicOutput +=
+      Math.round(zoneMarketIncome(state, economics.marketPrices, id)) + routeIncome(state, id);
   });
 };
 
