@@ -6,7 +6,6 @@ import type { GameEvt } from '../game/events';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
-import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../game/victory';
 import type { GoalProgress } from '../game/victory';
 
@@ -172,19 +171,6 @@ export const onShowZone = (listener: ZoneListener): (() => void) => {
   };
 };
 
-/** "Ends next turn: Shipping Rights", the soonest first. Null when everything runs on. A deal with nothing left on its clock has no end. */
-export const endingNext = ({ game, economy }: GameSession): string | null => {
-  const me = game.playerFaction;
-  const soon = [
-    ...economy.tradeDeals.filter(d => d.isActive && d.factions.includes(me)).map(d => ({ name: d.name.split(' with ')[0], left: d.turnsRemaining })),
-    ...treatiesOf(game, me).map(({ name, turnsLeft }) => ({ name, left: turnsLeft ?? 0 })),
-  ].filter(({ left }) => left === 1 || left === 2).sort((a, b) => a.left - b.left);
-  if (soon.length === 0) return null;
-  // The last of them sets the date for all.
-  const when = soon[soon.length - 1].left === 1 ? 'this turn' : 'next turn';
-  return soon.length === 1 ? `Ends ${when}: ${soon[0].name}` : `${soon.length} papers end by ${when}`;
-};
-
 /** The one-line state shown under each panel button. */
 export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'reputation' | 'objectives', string> => {
   const { game, economy, tech } = session;
@@ -194,7 +180,7 @@ export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | '
   const aim = percent === null ? `${place} of ${MAJOR_POWERS.length} on points` : `${goal.name} ${percent}%`;
   const danger = dangerLevels(game).reduce((worst, d) => (d.danger > worst.danger ? d : worst));
   return {
-    economy: endingNext(session) ?? (deals === 0 ? 'No trade deals' : `${deals} trade ${deals === 1 ? 'deal' : 'deals'}`),
+    economy: deals === 0 ? 'No trade deals' : `${deals} trade ${deals === 1 ? 'deal' : 'deals'}`,
     tech: research.currentTech
       ? `${research.turnsRemaining} ${research.turnsRemaining === 1 ? 'turn' : 'turns'} left`
       : 'Nothing in progress',

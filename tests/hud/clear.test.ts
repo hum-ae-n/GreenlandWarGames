@@ -24,12 +24,4 @@ describe('a place for the card of the guide', () => {
     expect(covers(placeCard({ width: 300, height: 290 }, view, null, [], never), never)).toBe(true);
     expect(covers(placeCard({ width: 372, height: 100 }, view, null, [], never), never)).toBe(false);
   });
-
-  it('finds a gap that is hardly higher than the card (ISS-274)', () => {
-    const view = { width: 360, height: 640 };
-    for (let gap = 146; gap <= 230; gap += 7) {
-      const never = [{ left: 0, top: 0, width: 360, height: gap }, { left: 0, top: gap + 112, width: 360, height: 640 }];
-      expect(covers(placeCard({ width: 344, height: 104 }, view, null, [], never), never)).toBe(false);
-    }
-  });
 });

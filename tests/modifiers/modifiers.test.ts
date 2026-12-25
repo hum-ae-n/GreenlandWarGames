@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { checkPolicy } from '../../src/game/actions';
 import { canWait, rollCrisis, stepCrisis } from '../../src/game/commands/crisis';
 import { previewCommand, runCommand } from '../../src/game/commands';
 import { dealOdds } from '../../src/game/commands/deals';
 import { eventSeverity } from '../../src/game/difficulty';
-import { tensionPercent } from '../../src/game/drama';
-import { applyEconomicEffects, openMarket } from '../../src/game/economics';
+import { openMarket } from '../../src/game/economics';
 import { openFlashpoints, stepFlashpoints } from '../../src/game/flashpoints';
 import { collectIncome, coolTensions, incomeForecast } from '../../src/game/forecast';
 import { trayGoals } from '../../src/game/goals';
@@ -15,7 +12,7 @@ import { fundProject, nextWaveTurn, projectRefund, stepGrandProjects } from '../
 import { UNIT_SPECS, UNIT_TYPES } from '../../src/game/military';
 import {
   LADDER, LADDER_NUMBERS, MAX_MODIFIERS, MODIFIERS, MODIFIER_NUMBERS, USUAL, canCombine, hasLadderRule, hasModifier,
-  ladderRulesOf, modifiersOf, sanctionEnds, sanctionShame, seasonOfShipping, stepModifiers, treatyWorth,
+  ladderRulesOf, modifiersOf, stepModifiers,
 } from '../../src/game/modifiers';
 import { checkBuild, checkMove, checkOperation, unitsOf } from '../../src/game/operations';
 import { treatyOdds } from '../../src/game/reputation';
@@ -23,12 +20,9 @@ import { RULES, apAllowance, apOf, isBlocked } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import type { GameSession, MatchOptions } from '../../src/game/session';
 import { TECH_TREE, startResearch, turnsLeft, turnsToResearch } from '../../src/game/technology';
-import { MAJOR_POWERS, pointParts } from '../../src/game/victory';
+import { MAJOR_POWERS } from '../../src/game/victory';
 import { canSee } from '../../src/game/visibility';
-import { shippingFactor } from '../../src/game/ice';
-import { calculateVictoryPoints } from '../../src/game/state';
-import { zoneYield } from '../../src/game/zoneActions';
-import { runWorldEvents, stepDisputes, summerMelt } from '../../src/game/worldEvents';
+import { runWorldEvents, summerMelt } from '../../src/game/worldEvents';
 import type { FactionId } from '../../src/types/game';
 import { playMatch } from '../engine/bots';
 
@@ -357,120 +351,6 @@ describe('modifiers', () => {
     expect(price(play('watchful_public'))).toBe(price(start()) * M.watchful.times);
     says(textOf('watchful_public'), M.watchful.times);
   });
-
-  it('signed and disputed: treaties count double, and are read twice', () => {
-    const s = play('signed_disputed');
-    expect(treatyWorth(s.game, RULES.treatyPoints)).toBe(M.disputed.times * RULES.treatyPoints);
-    expect(treatyWorth(start().game, RULES.treatyPoints)).toBe(RULES.treatyPoints);
-    says(textOf('signed_disputed'), M.disputed.times * RULES.treatyPoints, RULES.treatyPoints, M.disputed.chance, M.disputed.tension);
-    // Two powers with a paper from this match, and none of the other pairs.
-    const pair = relation(s, 'usa', 'norway');
-    pair.treaties.push('Arctic Security Pact');
-    const heat = (r: typeof pair): number => tensionPercent(r.tensionLevel, r.tensionValue);
-    let quarrels = 0;
-    const turns = 4000;
-    for (let i = 0; i < turns; i++) {
-      Object.assign(pair, { tensionLevel: 'competition', tensionValue: 30 });
-      const before = heat(pair);
-      const others = s.game.relations.filter(r => r !== pair).map(heat);
-      s.game.eventQueue = [];
-      s.game.track = undefined;
-      // Only the paper: no storm, no season, no surprises.
-      stepDisputes(s.game);
-      expect(s.game.relations.filter(r => r !== pair).map(heat)).toEqual(others);
-      const told = s.game.eventQueue!.filter(e => e.kind === 'world' && e.data.eventId === 'treaty_misread');
-      if (told.length > 0) {
-        quarrels++;
-        expect(heat(pair) - before).toBe(M.disputed.tension);
-        expect(told[0]).toMatchObject({ target: 'norway', title: 'Norway reads the Arctic Security Pact differently' });
-        expect(told[0].text).toContain(`rises by ${M.disputed.tension}.`);
-      } else expect(heat(pair)).toBe(before);
-    }
-    expect(Math.abs((100 * quarrels) / turns - M.disputed.chance)).toBeLessThan(2);
-    const plain = start();
-    relation(plain, 'usa', 'norway').treaties.push('Arctic Security Pact');
-    const cursor = plain.game.rng!.cursor;
-    stepDisputes(plain.game);
-    expect(plain.game.rng!.cursor).toBe(cursor);
-  });
-
-  it('waiver season: sanctions are free of shame, and over after three turns', () => {
-    const s = play('waiver_season');
-    expect(sanctionShame(s.game, 15)).toBe(0);
-    expect(sanctionShame(start().game, 15)).toBe(15);
-    s.game.turn = 5;
-    // Turns 5, 6 and 7 are three turns.
-    expect(sanctionEnds(s.game)).toBe(5 + M.waiver.turns - 1);
-    expect(sanctionEnds(s.game, 6)).toBe(6);
-    expect(sanctionEnds(s.game, 12)).toBe(7);
-    expect(sanctionEnds(start().game)).toBeUndefined();
-    expect(sanctionEnds(start().game, 12)).toBe(12);
-    expect(canCombine(['waiver_season', 'free_trade'])).toBe(false);
-    says(textOf('waiver_season'), M.waiver.turns);
-  });
-
-  it('forty days: twice the shipping in summer, none in winter', () => {
-    const s = play('forty_days');
-    s.game.season = 'summer';
-    expect(seasonOfShipping(s.game)).toBe(M.season.times);
-    s.game.season = 'winter';
-    expect(seasonOfShipping(s.game)).toBe(0);
-    expect(seasonOfShipping(start().game)).toBe(1);
-    says(textOf('forty_days'), M.season.times);
-  });
-});
-
-// The rules of these three live in files that ask modifiers.ts for a number. This block runs for each file that does.
-const asks = (file: string, helper: string): boolean => readFileSync(resolve(__dirname, '../../src/game', file), 'utf8').includes(`${helper}(`);
-
-describe('the last three, in the rules', () => {
-  it.runIf(asks('state.ts', 'treatyWorth') && asks('victory.ts', 'treatyWorth'))('signed and disputed: the points on the table', () => {
-    const points = (s: GameSession): number => {
-      relation(s, 'usa', 'norway').treaties.push('Arctic Security Pact');
-      return calculateVictoryPoints(s.game, 'usa');
-    };
-    const bare = calculateVictoryPoints(start().game, 'usa');
-    expect(points(start()) - bare).toBe(RULES.treatyPoints);
-    expect(points(play('signed_disputed')) - bare).toBe(M.disputed.times * RULES.treatyPoints);
-    const s = play('signed_disputed');
-    relation(s, 'usa', 'norway').treaties.push('Arctic Security Pact');
-    expect(pointParts(s.game, 'usa').treaties).toBe(M.disputed.times * RULES.treatyPoints);
-  });
-
-  it.runIf(asks('commands/deals.ts', 'sanctionEnds') && asks('economics.ts', 'sanctionShame'))('waiver season: imposed for nothing, gone after three turns', () => {
-    const impose = (s: GameSession) => {
-      Object.assign(relation(s, 'usa', 'russia'), { tensionLevel: 'confrontation', tensionValue: 30 });
-      s.game.factions.usa.resources.legitimacy = 50;
-      return runCommand(s, { type: 'impose_sanction', sanctionType: 'trade_embargo', target: 'russia' }).session;
-    };
-    expect(impose(start()).game.factions.usa.resources.legitimacy).toBeLessThan(50);
-    const s = impose(play('waiver_season'));
-    expect(s.game.factions.usa.resources.legitimacy).toBe(50);
-    const running = (): number => s.economy.activeSanctions.filter(x => x.imposedBy.includes('usa') && x.targetFaction === 'russia').length;
-    const hurt: number[] = [];
-    for (let i = 0; i < 5; i++, s.game.turn++) {
-      s.economy.activeSanctions.forEach(x => { x.worldReaction = 'opposed'; });
-      if (running() > 0) hurt.push(i);
-      applyEconomicEffects(s.game, s.economy);
-    }
-    expect(hurt).toHaveLength(M.waiver.turns);
-    expect(running()).toBe(0);
-  });
-
-  it.runIf(asks('ice.ts', 'seasonOfShipping'))('forty days: income and tolls follow the season', () => {
-    for (const [season, times] of [['summer', M.season.times], ['winter', 0]] as const) {
-      const [plain, short] = [start(), play('forty_days')].map(s => {
-        s.game.season = season;
-        s.game.globalIceExtent = 10;
-        Object.values(s.game.zones).forEach(z => { z.iceMonths = 0; });
-        const zone = Object.values(s.game.zones).find(z => z.controller === 'usa' && z.type === 'chokepoint')!;
-        return { factor: shippingFactor(s.game, 'usa', zone.id), toll: zoneYield(s.game, 'usa', 'toll', zone.id).amount };
-      });
-      expect(plain.factor).toBeGreaterThan(0);
-      expect(short.factor).toBeCloseTo(plain.factor * times);
-      expect(Math.abs(short.toll - plain.toll * times)).toBeLessThanOrEqual(1);
-    }
-  });
 });
 
 describe('the ladder', () => {
@@ -663,8 +543,8 @@ describe('whole matches', () => {
           quiet.game.attackPlans = [];
           const { events } = runCommand(quiet, { type: 'end_turn' });
           const undisturbed = !events.some(e => e.turn === s.game.turn && (
-            // The price of an alarm is announced apart from income. A new act, a pact, an ambition, a countdown and a quarrel over a comma are news only.
-            (e.kind === 'world' && !/^(nuclear_cost|act_|pact_|ambition_declared|final_countdown|treaty_misread)/.test(e.data.eventId)) || e.kind === 'discovery'
+            // The price of an alarm is announced apart from income. A new act and a pact are news only.
+            (e.kind === 'world' && !/^(nuclear_cost|act_|pact_)/.test(e.data.eventId)) || e.kind === 'discovery'
             || (e.kind === 'environment' && e.importance > 1)
             || (e.kind === 'capture' && e.data.peaceful)
             || (e.kind === 'flashpoint' && e.data.status === 'settled' && e.data.winner === faction)
@@ -679,7 +559,6 @@ describe('whole matches', () => {
       expect(session.game.outcome).toBeTruthy();
       checkNumbers(session, modifiers.join('+'));
     }
-    // Ambitions, sessions and dated treaties leave fewer turns on which nothing but income happens.
-    expect(compared).toBeGreaterThan(14);
+    expect(compared).toBeGreaterThan(20);
   });
 });

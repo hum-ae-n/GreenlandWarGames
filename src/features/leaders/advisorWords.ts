@@ -20,10 +20,6 @@ export type AdviceKind =
   | 'goal'
   /** {x} is a whole sentence each time. */
   | 'contest' | 'project' | 'intent' | 'expand' | 'late'
-  /** {x} is a whole sentence: who wins in how many turns, and which treaty is about to end. */
-  | 'countdown' | 'finish' | 'treaty'
-  /** Nothing declared yet, and a sentence about ships that nobody sends. */
-  | 'ambition' | 'delivery'
   | 'research' | 'unarmed'
   /** {x} is the zone, {y} whoever holds it. */
   | 'zone_free' | 'zone_foreign'
@@ -63,11 +59,6 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     intent: ['{x} For once we got the letter first.', '{x} I would answer that today.'],
     expand: ['{x} There is not even a queue.', '{x} I would put a towel on it.', '{x} I have checked twice. No catch, only wind.'],
     late: ['{x} Last orders, as we say.', '{x} Time to find our coats and some points.'],
-    countdown: ['{x} I would like to speak to the manager.', '{x} Pull the cord. Any cord.'],
-    finish: ['{x} Walk. Do not run. Do not wave.', '{x} Do not touch anything. Not even that.'],
-    treaty: ['{x} Like a railcard, only with frigates.', '{x} I have looked for the pen.'],
-    ambition: ['No ambition declared yet. It pays in three steps, and people like to know where the bus goes.', 'No ambition yet, and one pays in three steps. Put it on the front of the bus, in big letters.'],
-    delivery: ['The ships we bought are not coming: we cooperate with nobody. Signal failure, on our side.', 'No friend, no ships, and we cooperate with nobody. The replacement bus does not float.'],
     research: [
       'Our laboratories are idle, and research pays off all match. They have started a newsletter.',
       'No research is running. It pays off for the rest of the match, and the crossword does not.',
@@ -117,11 +108,6 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     intent: ['{x} I know this from a very tired man.', '{x} My cousin heard it in the sauna.'],
     expand: ['{x} A field without a fence is an invitation!', '{x} Take it before somebody asks who said so!', '{x} No owner? In my house that means me.'],
     late: ['{x} I never had a last turn. Avoid it.', '{x} Hurry! History closes at six.'],
-    countdown: ['{x} Impossible! I was not asked!', '{x} Lock the hall, and lose the key!'],
-    finish: ['{x} I have already moved the statue.', '{x} Nobody breathe. That is an order.'],
-    treaty: ['{x} I never read the end of anything!', '{x} Sign again! With the big stamp!'],
-    ambition: ['No ambition declared! It pays in three steps. I declare mine every five years, and it wins.', 'No ambition yet, and it pays! Say it loudly. Nobody checks the second half.'],
-    delivery: ['Our bought ships do not come: we cooperate with nobody! I offered a tractor. It almost floats.', 'No friend, no ships! I am standing right here, but I have no harbour.'],
     research: [
       'Our laboratories are idle, and research pays off all match! Quick, before they start to think.',
       'No research is running! It pays off all match, and keeps them away from the windows.',
@@ -174,11 +160,6 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     intent: ['{x} It came to me in a dream, and in an email!', '{x} My spies are everywhere! Both of them!'],
     expand: ['{x} It has waited for us since the dawn of time!', '{x} Plant the flag! I will come and nod at it!', '{x} No owner! What a scandal! Fix it!'],
     late: ['{x} The victory speech is ready! Nine hours!', '{x} Only victory remains! And some paperwork!'],
-    countdown: ['{x} This was not in my newspaper!', '{x} Somebody must faint! As a delay!'],
-    finish: ['{x} I am crying! Everybody is crying!', '{x} Release the doves! Not yet! Now! No!'],
-    treaty: ['{x} Papers! I sign them with both hands!', '{x} For ever is so short these days!'],
-    ambition: ['We have declared no ambition! It pays in three steps! I have nine, and two before breakfast!', 'No ambition yet! It pays! Announce the greatest one, and then announce that it is done!'],
-    delivery: ['The ships from our friend are not coming! We cooperate with nobody! I respect that, but still!', 'No friend, no ships! I too have looked for a friend! There was a form!'],
     research: [
       'Our laboratories are idle! It pays off all match! I invented three things before breakfast!',
       'No research is running! It pays off all match! I will come and point at a machine!',
@@ -228,11 +209,6 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     intent: ['{x} I read it on somebody else\'s phone.', '{x} I golf with people who know things.'],
     expand: ['{x} I ran round it this morning. Nobody.', '{x} Let us be there before the working group is.', '{x} Empty, flat and perfect for skiing.'],
     late: ['{x} Now we sprint. Quietly, we are Europe.', '{x} The last kilometre is the honest one.'],
-    countdown: ['{x} We could still trip them. Diplomatically.', '{x} I can hear the finish-line music.'],
-    finish: ['{x} Eyes down, shoulders loose.', '{x} This is where one waves too early.'],
-    treaty: ['{x} Milk lasts longer in my fridge.', '{x} Renew it. It is cheaper than therapy.'],
-    ambition: ['No ambition declared yet. It pays in three steps, and one runs better with a finish line.', 'No ambition declared yet. It pays. All twenty-seven agree that we should want something.'],
-    delivery: ['The ships we bought are waiting: we cooperate with nobody. Even runners need one friend.', 'No friend, no delivery. Get one power back to cooperation. I suggest a sauna.'],
     research: [
       'Our laboratories are idle, and research pays off all match. And we have so many ministers.',
       'No research is running. It pays off all match, like anything you start early and hate.',

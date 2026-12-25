@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { finishLines } from '../../game/finishLine';
 import type { GameSession } from '../../game/session';
 import { heldZones, turnWords } from './turnWords';
 import './shortcuts.css';
@@ -10,15 +9,8 @@ interface TurnVoiceProps {
   hold?: boolean;
 }
 
-/** A clock that is running, the player's own last: whoever hears it needs to know before anything else. */
-const countdownIn = (session: GameSession): string | undefined => {
-  const running = finishLines(session).filter(line => line.running);
-  return (running.find(line => !line.mine) ?? running[0])?.title;
-};
-
 /** Says once after each turn what it brought, for screen readers. A match that was just started or loaded says nothing. */
-export const TurnVoice: React.FC<TurnVoiceProps> = ({ session, hold = false }) => {
-  const { game } = session;
+export const TurnVoice: React.FC<TurnVoiceProps> = ({ session: { game }, hold = false }) => {
   const [words, setWords] = useState('');
   /** The turn last spoken about, and the zones the player held then. */
   const told = useRef({ turn: game.turn, held: heldZones(game) });
@@ -26,9 +18,9 @@ export const TurnVoice: React.FC<TurnVoiceProps> = ({ session, hold = false }) =
   useEffect(() => {
     if (hold || game.turn === told.current.turn) return;
     // An older turn means that another match took this one's place.
-    if (game.turn > told.current.turn && !game.outcome) setWords(turnWords(told.current.held, game, countdownIn(session)));
+    if (game.turn > told.current.turn && !game.outcome) setWords(turnWords(told.current.held, game));
     told.current = { turn: game.turn, held: heldZones(game) };
-  }, [session, game, hold]);
+  }, [game, hold]);
 
   return <p className="turn-voice" role="status" aria-live="polite" aria-atomic="true">{words}</p>;
 };

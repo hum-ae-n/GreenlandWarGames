@@ -259,13 +259,12 @@ describe('the hook', () => {
     s.game.factions.russia.victoryPoints = s.game.factions.usa.victoryPoints + 14;
 
     const steps: [HookKind, () => void][] = [
-      // A clock that runs comes before everything, an attack included.
-      ['finish', () => {
+      ['attack', () => { s.game.attackPlans = []; }],
+      ['danger', () => { s.game.factions.usa.resources.legitimacy = 80; }],
+      ['goal', () => {
         s.game.track!.streaks = {};
         zones.forEach((z, i) => { z.controller = owners[i]; });
       }],
-      ['attack', () => { s.game.attackPlans = []; }],
-      ['danger', () => { s.game.factions.usa.resources.legitimacy = 80; }],
       ['opportunity', () => { s.game.opportunities = []; }],
       ['research', () => { s.tech.currentResearch = null; }],
       ['deal', () => { s.economy.tradeDeals = []; }],

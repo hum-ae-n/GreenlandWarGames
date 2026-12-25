@@ -78,11 +78,8 @@ const aimOf = ({ game }: GameSession, faction: FactionId, name: string): string 
   return `${name} made no move that you know of`;
 };
 
-/**
- * Each major rival's main move, from public events and those aimed at the player. Hidden moves are left out entirely.
- * `told` names events that the page tells in another place: the row then speaks about something else.
- */
-export const rivalMoves = (session: GameSession, events: GameEvt[], told?: ReadonlySet<string>): RivalMove[] => {
+/** Each major rival's main move, from public events and those aimed at the player. Hidden moves are left out entirely. */
+export const rivalMoves = (session: GameSession, events: GameEvt[]): RivalMove[] => {
   const { game } = session;
   const me = game.playerFaction;
   const owners = Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller]));
@@ -94,7 +91,6 @@ export const rivalMoves = (session: GameSession, events: GameEvt[], told?: Reado
       .map((evt, order) => ({ evt, order, rank: consequence(evt) }))
       .filter((e): e is typeof e & { rank: number } =>
         e.evt.actor === faction && e.rank !== null && mayReport(e.evt, me, owners)
-        && !told?.has(e.evt.id)
         && !(e.evt.kind === 'battle' && e.evt.data.captured && taken.has(`${faction}:${e.evt.zoneId}`)))
       // Between equals, the one that was aimed at the player counts more.
       .sort((a, b) => a.rank - b.rank || Number(b.evt.target === me) - Number(a.evt.target === me) || a.order - b.order);

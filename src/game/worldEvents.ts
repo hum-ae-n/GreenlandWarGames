@@ -2,13 +2,13 @@
 import type { FactionId, GameState, Resources, TensionLevel } from '../types/game';
 import { deltaParts, joinList, shortName, signed } from './commands/effects';
 import { eventSeverity } from './difficulty';
-import { keepCount, tensionStep } from './drama';
+import { tensionStep } from './drama';
 import { emit } from './events';
 import { offCooldown, startCooldown } from './history';
-import { MODIFIER_NUMBERS, disputeOdds, meltPerSummer, stormSize } from './modifiers';
-import { chance, pick, random } from './rng';
+import { meltPerSummer, stormSize } from './modifiers';
+import { chance, random } from './rng';
 import { MAJOR_FACTIONS, RULES } from './rules';
-import { STARTING_TREATIES, addResources, getTensionBetween, meltIce, updateTension } from './state';
+import { addResources, getTensionBetween, meltIce, updateTension } from './state';
 
 type Deposits = { oil?: number; gas?: number; minerals?: number; shipping?: number };
 
@@ -450,43 +450,8 @@ const moveStorm = (state: GameState): void => {
   });
 };
 
-/** How two governments come to read one sheet of paper. */
-const MISREADINGS: readonly ((them: string) => string)[] = [
-  them => `Article four says "shall". ${them} has always understood "shall we?".`,
-  them => `There is a comma on page nine. ${them} has sent a delegation to it.`,
-  them => `Both sides signed the same page. ${them} was holding it the other way up.`,
-  them => `The word "joint" appears eleven times. ${them} would like eight of them back.`,
-];
-
-/**
- * Signed and disputed: every pair with a treaty from this match may fall out over it. Only the player's own quarrels are
- * reported; what others do to each other shows in their relations.
- */
-export const stepDisputes = (state: GameState): void => {
-  const odds = disputeOdds(state);
-  if (odds === 0) return;
-  // The rules store three times the tension that the player reads.
-  const change = MODIFIER_NUMBERS.disputed.tension * 3;
-  state.relations.forEach(({ factions: [a, b], treaties }) => {
-    const signed = treaties.filter(name => !(STARTING_TREATIES[`${a}|${b}`] ?? []).includes(name));
-    if (signed.length === 0 || !chance(state, odds)) return;
-    if (a === state.playerFaction || b === state.playerFaction) {
-      const them = shortName(state, a === state.playerFaction ? b : a);
-      const paper = pick(state, signed);
-      emit(state, {
-        kind: 'world', actor: 'world', importance: 2, target: a === state.playerFaction ? b : a,
-        title: `${them} reads the ${paper} differently`,
-        text: `${pick(state, MISREADINGS)(them)} Tension with ${them} rises by ${tensionStep(change)}. The treaty holds.`,
-        data: { eventId: 'treaty_misread' },
-      });
-    }
-    updateTension(state, a, b, change);
-  });
-};
-
 /** The season, what the calendar holds, and up to two surprises. */
 export const runWorldEvents = (state: GameState): void => {
-  keepCount(state);
   const melt = summerMelt(state);
   if (melt > 0) {
     meltIce(state, melt);
@@ -499,7 +464,6 @@ export const runWorldEvents = (state: GameState): void => {
   }
 
   moveStorm(state);
-  stepDisputes(state);
 
   // What the calendar holds takes the place of the first surprise, so that a turn never gets longer by it.
   const scripted = SCRIPTED_EVENTS[state.turn];

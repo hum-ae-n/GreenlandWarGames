@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { useState } from 'react';
 import type { FactionId, SanctionType, TradeDealType } from '../types/game';
 import {
   chainLoss, dealCalm, dealIncome, getEconomicSummary, SANCTION_TEMPLATES, TRADE_DEAL_TEMPLATES,
@@ -7,26 +7,22 @@ import { tensionStep } from '../game/drama';
 import type { EconomicState, SupplyChainDependency, TradeDeal } from '../game/economics';
 import { previewCommand } from '../game/commands';
 import {
-  DEAL_TYPES, dealOdds, LIFT_TENSION, SANCTION_TYPES, TRADERS,
+  cancelTension, DEAL_TYPES, dealOdds, LIFT_TENSION, SANCTION_TYPES, TRADERS,
 } from '../game/commands/deals';
 import { calculateDealEffects } from '../game/commands/economyData';
 import { describeDelta, mergeDelta, signed } from '../game/commands/effects';
 import { ICEBREAKER, PORT, projectsOf, VENTURE, venturePause } from '../game/commands/projects';
 import type { Project } from '../game/commands/projects';
-import { liftedBy } from '../game/rivalDiplomacy';
 import type { GameSession, PanelProps } from '../game/session';
-import { endingTreaties, treatyIncome } from '../game/treaties';
 import { ActionPips, CostTags, FactionPicker, OrderNoteBox } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
-import { ContractList } from '../features/contracts';
 import { useOrder } from '../features/zone/useOrder';
 import './EconomicsPanel.css';
 
-type Tab = 'overview' | 'contracts' | 'deals' | 'sanctions' | 'supply';
+type Tab = 'overview' | 'deals' | 'sanctions' | 'supply';
 
 const TABS: { id: Tab; name: string }[] = [
   { id: 'overview', name: 'Overview' },
-  { id: 'contracts', name: 'Contracts' },
   { id: 'deals', name: 'Deals' },
   { id: 'sanctions', name: 'Sanctions' },
   { id: 'supply', name: 'Supply' },
@@ -44,7 +40,7 @@ const durationText = (turns: number): string => (turns > 0 ? `${turns} turns` : 
 
 const perTurn = (deal: Pick<TradeDeal, 'effects' | 'factions'>, faction: FactionId): string => {
   const calm = dealCalm(deal as TradeDeal);
-  const parts = [describeDelta(dealIncome(deal as TradeDeal, faction)), calm ? `${signed(tensionStep(-calm))} tension` : ''];
+  const parts = [describeDelta(dealIncome(deal as TradeDeal, faction)), calm ? `${signed(-calm)} tension` : ''];
   return parts.filter(Boolean).join(', ') || 'nothing';
 };
 
@@ -60,7 +56,7 @@ const contractIncome = ({ game, economy }: GameSession) => {
     economicOutput: p.kind === 'port' ? PORT.perTurn
       : p.kind === 'venture' && !venturePause(game, p) ? VENTURE.perTurn : 0,
   }));
-  return mergeDelta(...deals, ...projects, treatyIncome(game, player));
+  return mergeDelta(...deals, ...projects);
 };
 
 const PRICES: { key: keyof EconomicState['marketPrices']; name: string; icon: 'oil' | 'gas' | 'minerals' | 'shipping' }[] = [
@@ -73,11 +69,9 @@ const PRICES: { key: keyof EconomicState['marketPrices']; name: string; icon: 'o
 export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClose }) => {
   const { game, economy } = session;
   const player = game.playerFaction;
-  const ending = endingTreaties(game, player).length;
-  const punished = economy.activeSanctions.some(s => s.targetFaction === player);
-  // What is about to end, or hurts, is why most people open this panel.
-  const [tab, setTab] = useState<Tab>(ending > 0 || punished ? 'contracts' : 'overview');
+  const [tab, setTab] = useState<Tab>('overview');
   const [faction, setFaction] = useState<FactionId | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const { note, send, clear } = useOrder(dispatch);
 
   const summary = getEconomicSummary(game, economy, player);
@@ -87,8 +81,20 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
 
   const openTab = (next: Tab): void => {
     setTab(next);
+    setConfirming(null);
     clear();
   };
+
+  /** Asks once more before an order that hurts relations. */
+  const confirmButton = (id: string, label: string, sure: string, run: () => void) =>
+    confirming === id ? (
+      <div className="eco-confirm">
+        <button type="button" className="eco-btn eco-btn-bad" onClick={() => { setConfirming(null); run(); }}>{sure}</button>
+        <button type="button" className="eco-btn" onClick={() => setConfirming(null)}>Keep it</button>
+      </div>
+    ) : (
+      <button type="button" className="eco-btn" onClick={() => setConfirming(id)}>{label}</button>
+    );
 
   const meter = (label: string, value: number, tone: 'good' | 'warn', hint: string) => (
     <div className="eco-meter">
@@ -106,7 +112,7 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
       </div>
       <div className="eco-block">
         <h3>Contracts pay next turn</h3>
-        <p className="eco-income">{describeDelta(contractIncome(session)) || 'Nothing yet. Sign a treaty or a deal, or start a venture.'}</p>
+        <p className="eco-income">{describeDelta(contractIncome(session)) || 'Nothing yet. Sign a deal or start a venture.'}</p>
       </div>
       <div className="eco-block">
         <h3>Market prices</h3>
@@ -177,11 +183,22 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
           <div className="eco-offers">{DEAL_TYPES.map(type => dealOffer(type, faction))}</div>
         </>
       ) : <p className="eco-empty">Choose a partner to see terms and odds.</p>}
-      {summary.activeDeals.length > 0 && (
-        <button type="button" className="eco-btn" onClick={() => openTab('contracts')}>
-          {summary.activeDeals.length} running {summary.activeDeals.length === 1 ? 'deal' : 'deals'}: renew or cancel under Contracts
-        </button>
-      )}
+      <div className="eco-block">
+        <h3>Running deals</h3>
+        {summary.activeDeals.length === 0 && <p className="eco-empty">No running deals.</p>}
+        {summary.activeDeals.map(deal => {
+          const partner = deal.factions[0] === player ? deal.factions[1] : deal.factions[0];
+          return (
+            <div key={deal.id} className="eco-row">
+              <strong>{deal.name}</strong>
+              <span>With {nameOf(partner)}. You get {perTurn(deal, player)} a turn.</span>
+              <span>{deal.turnsRemaining > 0 ? `${deal.turnsRemaining} turns left` : 'Runs until cancelled'}</span>
+              {confirmButton(deal.id, 'Cancel deal', `Cancel: +${tensionStep(cancelTension(deal))} tension`,
+                () => send({ type: 'cancel_deal', dealId: deal.id }))}
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 
@@ -228,10 +245,8 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
             <div key={sanction.id} className="eco-row">
               <strong>{sanction.name}</strong>
               <span>
-                By {sanction.imposedBy.map(nameOf).join(', ')}, {sanction.turnsActive} {sanction.turnsActive === 1 ? 'turn' : 'turns'}. World reaction: {sanction.worldReaction}.
+                By {sanction.imposedBy.map(nameOf).join(', ')}, {sanction.turnsActive} turns. World reaction: {sanction.worldReaction}.
               </span>
-              {sanction.reason && <span>{sanction.reason}</span>}
-              {sanction.untilTurn !== undefined && <span>{liftedBy(game, sanction)}</span>}
               {sanction.targetFaction === player && <span className="eco-reason">This one hurts you every turn.</span>}
               {sanction.imposedBy.includes(player) && (
                 <>
@@ -296,20 +311,12 @@ export const EconomicsPanel: React.FC<PanelProps> = ({ session, dispatch, onClos
             key={id} type="button" aria-pressed={tab === id} onClick={() => openTab(id)}
             className={`eco-tab ${tab === id ? 'eco-tab-on' : ''}`}
           >
-            {name}{id === 'contracts' && ending > 0 && <i className="eco-mark" title={`${ending} about to end`}><span>{ending} about to end</span></i>}
+            {name}
           </button>
         ))}
       </div>
       <div className="eco-content" key={tab}>
         {tab === 'overview' && overview()}
-        {tab === 'contracts' && (
-          <>
-            <OrderNoteBox note={note} onDismiss={clear} />
-            <Suspense fallback={<p className="eco-empty">The archive is looking for the key.</p>}>
-              <ContractList session={session} send={send} />
-            </Suspense>
-          </>
-        )}
         {tab === 'deals' && deals()}
         {tab === 'sanctions' && sanctions()}
         {tab === 'supply' && supply()}

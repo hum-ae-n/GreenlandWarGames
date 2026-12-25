@@ -1,12 +1,20 @@
-import { factionColor } from '../../ui/factionVisuals';
+import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
+import type { IntentKind } from '../../game/rivalMind';
 import type { ZoneGeo } from './geometry';
 import { CORNERS, hexPath } from './geometry';
-import type { FlashpointMark, SupportMark } from './types';
-import { clamp, lerp, mix, rgba } from './util';
+import { drawSprite } from './sprites';
+import type { SpriteName } from './sprites';
+import type { FlashpointMark, IntentMark, ProjectMark, SupportMark } from './types';
+import { TAU, clamp, lerp, mix, rgba } from './util';
 
-/** Pictures of the long game: grand projects, contested objectives and local support. */
+/** Pictures of the long game: rivals' intents, grand projects and contested objectives. */
 
 export const PRIZE_COLOR = '#ffd24a';
+
+export const INTENT_ICONS: Record<IntentKind, SpriteName> = {
+  expand: 'flag', strike: 'strike', build: 'hammer', fortify: 'shield', court: 'talk',
+  pressure: 'squeeze', invest: 'coin', project: 'crane', contest: 'cup', campaign: 'ballot', consolidate: 'hold',
+};
 
 /**
  * A tower that rises floor by floor. Paid floors stand in the builder's colour, the rest is scaffolding.
@@ -61,6 +69,71 @@ export const drawSite = (
   ctx.fill();
 };
 
+/** A project on the map: its tower on a small dark plate, so that it stands out from units and ice. */
+export const drawProjectMark = (ctx: CanvasRenderingContext2D, m: ProjectMark, x: number, y: number, r: number): void => {
+  const size = clamp(r * 0.46, 19, 62);
+  const color = factionColor(m.faction);
+  ctx.fillStyle = 'rgba(4,10,20,0.72)';
+  ctx.fillRect(x - size * 0.56, y - size * 0.72, size * 1.12, size * 1.3);
+  ctx.fillStyle = m.finished ? PRIZE_COLOR : color;
+  ctx.fillRect(x - size * 0.56, y + size * 0.52, size * 1.12, Math.max(2, size * 0.07));
+  drawSite(ctx, x, y + size * 0.46, size, color, m.paid, m.stages, m.finished);
+};
+
+const FONT = "system-ui, 'Segoe UI', Roboto, sans-serif";
+
+/** What a rival is up to. A firm ring for a known zone, a broken one with a question mark for a rough idea. */
+export const drawIntentMark = (ctx: CanvasRenderingContext2D, m: IntentMark, x: number, y: number, r: number): void => {
+  const radius = clamp(r * 0.2, 10, 25);
+  const color = factionColor(m.by);
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, TAU);
+  ctx.fillStyle = mix(color, '#050d18', 0.8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(3,9,18,0.9)';
+  ctx.lineWidth = Math.max(3.5, radius * 0.34);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, radius * 0.2);
+  if (!m.exact) ctx.setLineDash([radius * 0.55, radius * 0.36]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawSprite(ctx, INTENT_ICONS[m.kind], color, x, y, radius * 1.24);
+  if (m.exact) return;
+  const s = Math.max(12, radius * 0.95);
+  ctx.font = `900 ${s}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(3,9,18,0.95)';
+  ctx.lineWidth = s * 0.34;
+  ctx.strokeText('?', x + radius * 0.92, y - radius * 0.62);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('?', x + radius * 0.92, y - radius * 0.62);
+};
+
+/** The clock of a contested objective: a cup, the turns left and whose lead it is. Stands on the upper edge of the zone. */
+export const drawPrizeClock = (ctx: CanvasRenderingContext2D, m: FlashpointMark, x: number, y: number, r: number): void => {
+  const size = clamp(r * 0.17, 12, 20);
+  const color = m.leader ? factionColor(m.leader) : PRIZE_COLOR;
+  const code = m.leader && r > 58 ? ` ${FACTION_VISUALS[m.leader].code}` : '';
+  const text = `${m.turnsLeft}${code}`;
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = ctx.measureText(text).width + size * 2.15;
+  const h = size * 1.55;
+  ctx.fillStyle = 'rgba(3,9,18,0.95)';
+  ctx.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = mix(color, '#050d18', 0.82);
+  ctx.fillRect(x - w / 2 + 2, y - h / 2 + 2, w - 4, h - 4);
+  drawSprite(ctx, 'cup', undefined, x - w / 2 + size * 0.95, y, size * 1.05);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x - w / 2 + size * 1.7, y + 0.5);
+};
+
 /** The rim of a contested objective, in the leader's colour, or gold while nobody leads. World units. */
 export const drawPrizeRim = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: FlashpointMark, now: number, still: boolean, px: number): void => {
   const color = m.leader ? factionColor(m.leader) : PRIZE_COLOR;
@@ -69,20 +142,23 @@ export const drawPrizeRim = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: Fla
   ctx.fillStyle = rgba(color, 0.05 + swell * 0.07);
   ctx.fill();
   ctx.strokeStyle = 'rgba(3,9,18,0.8)';
-  ctx.lineWidth = Math.max(8, 4.6 * px);
+  ctx.lineWidth = Math.max(11, 6 * px);
   ctx.stroke();
-  ctx.strokeStyle = mix(color, '#ffffff', 0.25);
-  ctx.lineWidth = Math.max(4.4, 2.5 * px);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(6, 3.4 * px);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = Math.max(1.6, px);
   ctx.stroke();
 };
 
 /** Support as a ring that closes round the zone from the top, clockwise, in the campaigner's colour. World units. */
 export const drawSupportRing = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: SupportMark, now: number, still: boolean, px: number): void => {
   const color = mix(factionColor(m.by), '#ffffff', 0.2);
-  const scale = 0.86;
+  const scale = 0.8;
   hexPath(ctx, geo.c, scale);
-  ctx.strokeStyle = 'rgba(3,9,18,0.6)';
-  ctx.lineWidth = Math.max(8, 4.2 * px);
+  ctx.strokeStyle = 'rgba(3,9,18,0.78)';
+  ctx.lineWidth = Math.max(11, 5.6 * px);
   ctx.stroke();
   // The first corner is the one that points up, wherever the list begins.
   const top = CORNERS.reduce((best, k, i) => (k.y < CORNERS[best].y ? i : best), 0);
@@ -104,7 +180,36 @@ export const drawSupportRing = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, m: 
   const due = m.support >= 65;
   ctx.globalAlpha = still || !due ? 1 : 0.78 + 0.22 * Math.sin(now / 420);
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(5.4, 2.8 * px);
+  ctx.lineWidth = Math.max(7, 3.4 * px);
   ctx.stroke();
   ctx.globalAlpha = 1;
+};
+
+/** The plate under a zone that is being won over: who, how far, and the first turn it could vote. Stands on the lower edge. */
+export const drawSupportPlate = (ctx: CanvasRenderingContext2D, all: SupportMark[], x: number, y: number, r: number): void => {
+  const [m] = all;
+  const small = r < 50;
+  const size = clamp(r * 0.15, 10, 17);
+  const color = mix(factionColor(m.by), '#ffffff', 0.12);
+  const more = all.length > 1 ? ` +${all.length - 1}` : '';
+  const text = `${m.support}%${m.voteTurn === null ? '' : ` T${m.voteTurn}`}${small ? '' : more}`;
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = ctx.measureText(text).width + size * 2;
+  const h = size * 1.55;
+  ctx.fillStyle = 'rgba(3,9,18,0.95)';
+  ctx.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);
+  ctx.fillStyle = mix(color, '#050d18', 0.8);
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y + h / 2 - 3, (w * clamp(m.support, 0, 100)) / 100, 3);
+  if (m.mine) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  }
+  drawSprite(ctx, 'ballot', color, x - w / 2 + size * 0.85, y - 1, size * 1.05);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x - w / 2 + size * 1.6, y);
 };

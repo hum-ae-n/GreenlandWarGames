@@ -29,51 +29,23 @@ const LOOKS: Record<AlertKind, { icon: IconName; label: string }> = {
 
 const priceOf = (cost: ActionCost): string => [`${cost.ap} AP`, describeCost(cost)].filter(Boolean).join(', ');
 
-interface VoteButtonsProps {
-  alert: HudAlert;
-  /** The rest of the story is open. */
-  asked: boolean;
-  onAsk(): void;
-  onShowZone(zoneId: string): void;
-}
-
-const VoteButtons: React.FC<VoteButtonsProps> = ({ alert, asked, onAsk, onShowZone }) => {
-  const { ok, why, cost } = alert.vote!;
+const VoteButtons: React.FC<{ alert: HudAlert; onShowZone(zoneId: string): void }> = ({ alert, onShowZone }) => {
+  const { ok, reason, cost } = alert.vote!;
   const zoneId = alert.zoneId!;
   return (
     <div className="alert__buttons">
-      <button type="button" className="alert__ask" aria-expanded={asked} aria-label={asked ? 'Say less' : 'What does this mean?'} onClick={onAsk}>
-        <Icon name={asked ? 'chevronUp' : 'help'} size={18} />
-      </button>
-      <button type="button" className="alert__quiet" title={`Show ${alert.title} on the map`} onClick={() => onShowZone(zoneId)}>
-        <Icon name="locate" size={18} /><span className="alert__sr">Show</span>
-      </button>
-      <button type="button" disabled={!ok} onClick={() => dispatch({ type: 'answer_campaign', zoneId })}>
-        Answer<small>{why ?? priceOf(cost)}</small>
+      <button type="button" className="alert__quiet" onClick={() => onShowZone(zoneId)}>Show</button>
+      <button type="button" disabled={!ok} title={reason} onClick={() => dispatch({ type: 'answer_campaign', zoneId })}>
+        Answer<small>{priceOf(cost)}</small>
       </button>
     </div>
   );
 };
 
-/** What the others behind the first line are, in a few words. */
-const othersOf = ({ kind, others = [] }: HudAlert): string => {
-  const n = others.length;
-  switch (kind) {
-    case 'vote': return `${n} more ${n === 1 ? 'zone' : 'zones'}`;
-    case 'attack': return `${n} more under threat`;
-    case 'offer': return `${n} more ${n === 1 ? 'offer ends' : 'offers end'}`;
-    default: return `${n} more like it`;
-  }
-};
-
-type Fold = 'why' | 'others' | 'rest';
-
-/** One place for everything urgent: the first in full, what is like it behind one word, and the rest behind another. */
+/** One place for everything urgent: the first in full, the others behind a count. */
 export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, onShowZone, onOpenOffers }) => {
-  // One at a time, and closed again when a new turn begins.
-  const [opened, setOpened] = useState<{ fold: Fold; turn: number } | null>(null);
-  const open = opened?.turn === turn ? opened.fold : null;
-  const toggle = (fold: Fold) => (): void => setOpened(open === fold ? null : { fold, turn });
+  const [openOn, setOpenOn] = useState(0);
+  const open = openOn === turn;
   const [first, ...rest] = alerts;
 
   // The last turn before a vote is announced, once.
@@ -92,8 +64,6 @@ export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, onShowZone, 
     else onShowZone(zoneId!);
   };
   const verb = ({ kind }: HudAlert): string => (kind === 'crisis' ? 'Answer' : kind === 'offer' ? 'View' : 'Show');
-  const { others = [], more } = first;
-  const listed = open === 'others' ? others : open === 'rest' ? rest.flatMap(alert => [alert, ...(alert.others ?? [])]) : [];
 
   return (
     <section className="alerts" aria-label="Alerts">
@@ -105,36 +75,24 @@ export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, onShowZone, 
         <Icon name={LOOKS[first.kind].icon} size={18} />
         <p>
           <span className="alert__sr">{LOOKS[first.kind].label}. </span>
-          <strong>{first.title}</strong>
-          <small>{first.text}</small>
+          <strong title={first.title}>{first.title}</strong>
+          <small>{first.text}{first.vote && !first.vote.ok && ` ${first.vote.reason}`}</small>
         </p>
-        {open === 'why' && <p className="alert__why">{more}</p>}
-        {first.vote ? <VoteButtons alert={first} asked={open === 'why'} onAsk={toggle('why')} onShowZone={onShowZone} />
+        {first.vote ? <VoteButtons alert={first} onShowZone={onShowZone} />
           : <button type="button" data-guide={first.kind === 'crisis' ? 'crisis' : undefined} onClick={() => act(first)}>{verb(first)}</button>}
       </div>
-      {(others.length > 0 || rest.length > 0) && (
-        <div className="alerts__folds">
-          {others.length > 0 && (
-            <button type="button" className={`alerts__count is-${first.kind}`} aria-expanded={open === 'others'} onClick={toggle('others')}>
-              {othersOf(first)}<Icon name={open === 'others' ? 'chevronUp' : 'chevronDown'} size={16} />
-            </button>
-          )}
-          {rest.length > 0 && (
-            <button type="button" className="alerts__count" aria-expanded={open === 'rest'} onClick={toggle('rest')}>
-              {others.length === 0 && (
-                <span className="alerts__kinds" aria-hidden="true">
-                  {rest.map(({ id, kind }) => <i key={id} className={`is-${kind}`}><Icon name={LOOKS[kind].icon} size={14} /></i>)}
-                </span>
-              )}
-              {`${rest.length} more ${rest.length === 1 ? 'alert' : 'alerts'}`}
-              <Icon name={open === 'rest' ? 'chevronUp' : 'chevronDown'} size={16} />
-            </button>
-          )}
-        </div>
+      {rest.length > 0 && (
+        <button type="button" className="alerts__count" aria-expanded={open} onClick={() => setOpenOn(open ? 0 : turn)}>
+          <span className="alerts__kinds" aria-hidden="true">
+            {[...new Set(rest.map(a => a.kind))].map(kind => <i key={kind} className={`is-${kind}`}><Icon name={LOOKS[kind].icon} size={14} /></i>)}
+          </span>
+          {open ? 'Fewer alerts' : `${rest.length} more ${rest.length === 1 ? 'alert' : 'alerts'}`}
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+        </button>
       )}
-      {listed.length > 0 && (
+      {open && rest.length > 0 && (
         <ul className="alerts__more">
-          {listed.map(alert => (
+          {rest.map(alert => (
             <li key={alert.id}>
               <button
                 type="button" className={`is-${alert.kind}`} onClick={() => act(alert)}

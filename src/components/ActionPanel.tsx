@@ -5,8 +5,6 @@ import type { PolicyAction } from '../game/actions';
 import { relationOf, signed } from '../game/commands/effects';
 import { diplomacyPrice, tensionReasons, treatyOdds } from '../game/reputation';
 import type { PanelProps } from '../game/session';
-import { treatyTerms } from '../game/treaties';
-import { EndingTreaties } from '../features/contracts';
 import { ProjectCards } from '../features/projects';
 import { ActionPips, CostTags, FactionPicker, OrderNoteBox, isSpent } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
@@ -57,16 +55,14 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
     [session, player, category, target, selectedZone],
   );
 
-  /** The treaty they would sign next. */
-  const next = target ? nextTreaty(game, player, target) : null;
-
   /** What this order is aimed at. */
   const aim = (action: PolicyAction): string | null => {
     if (action.needsOwnZone) return zone && zone.controller === player ? `In ${zone.name}` : null;
     if (!action.needsTarget || !target) return null;
     const name = game.factions[target].shortName;
     if (action.id !== 'propose_treaty') return `Aimed at ${name}`;
-    return next && `${name}: ${next}`;
+    const treaty = nextTreaty(game, player, target);
+    return treaty && `${name}: ${treaty}`;
   };
 
   /** Why the numbers below are not the usual ones. */
@@ -114,7 +110,6 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       )}
 
       <OrderNoteBox note={note} onDismiss={clear} />
-      {category === 'diplomatic' && <EndingTreaties session={session} send={send} />}
       {why.map(line => <p key={line} className="act-why">{line}</p>)}
 
       <ul className="act-list" key={category}>
@@ -134,7 +129,6 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
                     In that chance: {treatyParts.map(({ label, points }) => `${label} ${signed(Math.round(points))}`).join('. ')}.
                   </span>
                 )}
-                {action.id === 'propose_treaty' && next && <span className="act-terms">{treatyTerms(next)}</span>}
                 <span className="act-effect">{describePolicy(game, player, action)}</span>
                 {until !== null && <span className="act-force">In force until the end of turn {until}.</span>}
                 {!outlook.ok && !isSpent(game, outlook.reason) && <span className="act-reason">{outlook.reason}</span>}

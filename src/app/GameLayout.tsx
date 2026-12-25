@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
@@ -31,7 +31,7 @@ import {
   ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
   preloadBattle, preloadCards, preloadDialogs,
 } from './slots';
-import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, undoOrder, useApp } from './store';
+import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, useApp } from './store';
 import { TopBar } from './TopBar';
 import { useBattlePending, usePlayback } from './usePlayback';
 import './GameLayout.css';
@@ -77,7 +77,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const lastEvents = useApp(app => app.lastEvents);
   const notice = useApp(app => app.notice);
   const slip = useApp(app => app.slip);
-  const undone = useApp(app => app.undone);
   /** Nothing else has the stage: no film, no moment, no panel. */
   const free = useApp(app => app.presenting === null && app.moment === null && app.panel === null);
   // How a battle ended is told by its scene. Until then the lists keep their old numbers and nothing pops up.
@@ -98,7 +97,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const [planTarget, setPlanTarget] = useState<string | null>(null);
   const [validTargets, setTargets] = useState(NO_TARGETS);
   const [bar, setBar] = useState<BarInset>({ bottom: 0, right: 0 });
-  const [columnFull, setColumnFull] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
 
   const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
@@ -197,7 +195,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
   useShortcuts({
     endTurn: () => requestEndTurn(apOf(game, game.playerFaction)),
-    undo: undoOrder,
     zone: step => {
       const zoneId = stepZone(zonesOfInterest(game, threats, claimable), selectedZone, step);
       if (!zoneId) return;
@@ -223,9 +220,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         onRival={openDossier}
         onShowZone={goToZone}
         onOpenOffers={() => showSection('actions')}
-        onFull={setColumnFull}
       />
-      <Advisor session={told.current} selectedZone={selectedZone} startOpen={!compact} full={columnFull && !compact && !narrow} onShowZone={goToZone} />
+      <Advisor session={told.current} selectedZone={selectedZone} startOpen={!compact} onShowZone={goToZone} />
     </>
   );
 
@@ -234,13 +230,12 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       case 'world': return world;
       case 'actions':
         return (
-          // What these lists say about the last order goes when it is taken back.
-          <Fragment key={undone}>
+          <>
             <NoActionsNote game={game} dispatch={dispatch} />
             <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
             <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} onShowZone={goToZone} />
-          </Fragment>
+          </>
         );
       case 'military':
         return (

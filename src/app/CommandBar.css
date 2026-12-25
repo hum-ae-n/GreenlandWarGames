@@ -61,34 +61,6 @@
   padding: 7px 12px 7px 0;
 }
 
-.undo {
-  flex: none;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  align-self: stretch;
-  min-width: 52px;
-  min-height: 44px;
-  margin-right: -6px;
-  padding: 0 6px;
-  background: var(--bg-raised);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  color: var(--accent);
-  font: 600 var(--text-xs)/1.1 var(--font-ui);
-  cursor: pointer;
-  transition: transform var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
-}
-
-.undo:hover:not([aria-disabled='true']) { background: color-mix(in srgb, var(--accent) 18%, var(--bg-raised)); }
-.undo:hover:not([aria-disabled='true']) svg { transform: rotate(-30deg); }
-.undo svg { transition: transform var(--dur-fast); }
-.undo:active:not([aria-disabled='true']) { transform: scale(0.95); }
-.undo[aria-disabled='true'] { background: none; border-color: var(--line); color: var(--text-dim); cursor: help; }
-
-.cmdbar__btn small.is-ending { color: var(--warn); }
-
 .endturn__btn {
   display: flex;
   align-items: center;
@@ -174,9 +146,6 @@
 }
 
 /* Phones */
-.tabbar .undo { width: 44px; min-width: 44px; margin: 0 0 0 auto; padding: 0; }
-.tabbar .undo span { display: none; }
-
 .tabbar {
   position: relative;
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
@@ -185,7 +154,7 @@
 }
 
 .tabbar .endturn {
-  --endturn-width: 156px;
+  --endturn-width: 178px;
   position: relative;
   justify-content: space-between;
   gap: 8px;
@@ -286,9 +255,9 @@
 @media (max-height: 500px) {
   .tabbar { display: flex; flex-direction: row-reverse; align-items: stretch; }
   .tabbar__tabs { flex: 1; }
-  .tabbar .endturn { --endturn-width: 150px; flex: none; width: min(44%, 372px); }
+  .tabbar .endturn { --endturn-width: 158px; flex: none; width: min(44%, 372px); }
 }
 
 @media (max-width: 379px) {
-  .tabbar .endturn { --endturn-width: 146px; }
+  .tabbar .endturn { --endturn-width: 160px; }
 }

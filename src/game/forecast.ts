@@ -2,7 +2,6 @@
 import type { FactionId, GameState, Resources } from '../types/game';
 import { nuclearToll } from './commands/nuclear';
 import { nextTreaty } from './actions';
-import { adjust } from './commands/effects';
 import { tensionStep } from './drama';
 import { applyEconomicEffects, chainLoss, zoneBaseIncome, zoneIncome } from './economics';
 import { projectIncome } from './grandProjects';
@@ -16,7 +15,6 @@ import { RULES } from './rules';
 import type { GameSession } from './session';
 import { addResources, capResources, meltIce, updateTension } from './state';
 import { TECH_TREE, applyTechEffects, sumBonuses } from './technology';
-import { treatyIncome } from './treaties';
 import type { TechBonuses, TechEffects } from './technology';
 import { summerMelt } from './worldEvents';
 
@@ -56,7 +54,7 @@ export interface IncomeResult {
   wasted: number;
 }
 
-/** Mutates. Zones, deals, sanctions, technology, projects, treaties, limits, then recovery and blockades. */
+/** Mutates. Zones, deals, sanctions, technology, limits, then recovery and blockades. */
 export const collectIncome = ({ game: state, economy, tech }: GameSession): IncomeResult => {
   const player = state.factions[state.playerFaction].resources;
   const before = { ...player };
@@ -72,10 +70,6 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
     const { economicOutput = 0, influencePoints = 0 } = projectIncome(state, id);
     state.factions[id].resources.economicOutput += economicOutput;
     state.factions[id].resources.influencePoints += influencePoints;
-    const paper = treatyIncome(state, id);
-    // No treaty raises a government that has already fallen.
-    if (state.factions[id].resources.legitimacy <= 0) delete paper.legitimacy;
-    adjust(state, id, paper);
   });
 
   player.economicOutput = Math.max(0, player.economicOutput - costs.due.economy);

@@ -3,7 +3,6 @@ import { inThirdPerson } from '../../app/leaderLines';
 import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
 import type { LeaderId, PortraitMood } from '../../components/PixelArt';
 import { nextTreaty } from '../../game/actions';
-import { clockOf } from '../../game/ambitions';
 import { previewCommand } from '../../game/commands';
 import { SANCTION_TYPES } from '../../game/commands/deals';
 import { relationOf } from '../../game/commands/effects';
@@ -14,12 +13,11 @@ import { rivalView } from '../../game/rivalMind';
 import type { RivalView } from '../../game/rivalMind';
 import type { ActionCost } from '../../game/rules';
 import type { GameCommand, GameSession, PanelProps } from '../../game/session';
-import { MAJOR_POWERS, endName } from '../../game/victory';
+import { MAJOR_POWERS } from '../../game/victory';
 import type { FactionId, TensionLevel } from '../../types/game';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
-import { PowerAmbition } from '../finish/Ambitions';
 import { CostTags, OrderNoteBox } from '../zone/OrderBits';
 import { useOrder } from '../zone/useOrder';
 import { policyOutlook } from '../zone/outlook';
@@ -54,7 +52,7 @@ const Card: React.FC<{ icon: IconName; title: string; className?: string; childr
 
 // ---------------------------------------------------------------- what they want
 
-const Agendas: React.FC<{ session: GameSession; view: RivalView; major: boolean }> = ({ session, view, major }) => {
+const Agendas: React.FC<{ view: RivalView; major: boolean }> = ({ view, major }) => {
   const { publicAgenda, hiddenAgenda } = view;
   if (!publicAgenda) {
     return (
@@ -69,12 +67,6 @@ const Agendas: React.FC<{ session: GameSession; view: RivalView; major: boolean 
   }
   return (
     <Card icon="objectives" title="What they want">
-      {major && (
-        <div className="dossier__agenda is-ambition">
-          <span className="dossier__tag">To win the match</span>
-          <PowerAmbition session={session} faction={view.faction} named={false} />
-        </div>
-      )}
       <div className="dossier__agenda">
         <span className="dossier__tag">In public</span>
         <strong>{publicAgenda.name}</strong>
@@ -189,16 +181,7 @@ const deedsFor = (session: GameSession, faction: FactionId): Deed[] => {
   const sanction = sanctions.find(s => s.check.ok) ?? sanctions[0];
   const template = SANCTION_TEMPLATES[sanction.type];
 
-  const meet: GameCommand = { type: 'call_session', target: faction };
-  const council = previewCommand(session, meet);
-  const clock = clockOf(game, faction);
-
   return [
-    ...(clock ? [{
-      id: 'session', icon: 'clock' as const, title: 'Emergency session', cost: council.cost, command: meet,
-      reason: council.ok ? undefined : council.reason,
-      text: `Its clock stands at ${clock.held} of ${clock.needed} turns for ${endName(clock.type)}. This takes one back.`,
-    }] : []),
     {
       id: 'treaty', icon: 'dove', title: 'Propose treaty', cost: offered.cost, command: offer,
       reason: offered.ok ? undefined : offered.reason,
@@ -220,8 +203,7 @@ const deedsFor = (session: GameSession, faction: FactionId): Deed[] => {
 
 /** People go by their last name, offices by all of it. */
 const spokenName = (leader: LeaderId): string =>
-  // Three of the four words are the last name.
-  leader === 'eu_president' ? LEADER_NAMES[leader].split(' ').slice(1).join(' ') : ['nato_chief', 'indigenous_elder'].includes(leader) ? `the ${LEADER_NAMES[leader]}` : LEADER_NAMES[leader].split(' ').pop()!;
+  ['nato_chief', 'eu_president', 'indigenous_elder'].includes(leader) ? `the ${LEADER_NAMES[leader]}` : LEADER_NAMES[leader].split(' ').pop()!;
 
 /** One rival at a time: who leads it, what it wants, what it remembers, what it does next, and what you can do about it. */
 export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, faction, onFaction, onTalk, onShowZone }) => {
@@ -307,7 +289,7 @@ export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, f
         </div>
 
         <div className="dossier__right">
-          <Agendas session={session} view={view} major={major} />
+          <Agendas view={view} major={major} />
           <Memories session={session} view={view} />
           <Card icon="handshake" title="Between you">
             {bonds.length === 0 && <p className="dossier__dim">No treaties, no deals, no sanctions.</p>}
@@ -348,7 +330,7 @@ export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, f
           {deedsFor(session, shown).map(({ id, icon, title, text, cost, reason, command }) => (
             // Stays reachable by keyboard when it is not possible, so that the reason can be read.
             <button
-              key={id} type="button" className={`dossier__deed${id === 'session' ? ' is-urgent' : ''}`} aria-disabled={!!reason}
+              key={id} type="button" className="dossier__deed" aria-disabled={!!reason}
               onClick={() => { if (!reason) send(command); }}
             >
               <strong><Icon name={reason ? 'lock' : icon} size={18} />{title}</strong>

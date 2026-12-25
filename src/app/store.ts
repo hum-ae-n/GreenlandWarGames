@@ -7,12 +7,11 @@ import { autosave, clearAutosave } from '../features/save/saveStore';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
-import { undoProblem } from '../game/undo';
 import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
 import { automaticLine, crisisLine, greetingFor } from './leaderLines';
-import { briefingOf, cardOf, enqueue, isCard, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
+import { briefingOf, cardOf, enqueue, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderLine, LeaderTone, Moment, Slip } from './moments';
 import { isQuietButForQuestions } from '../features/briefing/quiet';
 import { isAnswer, needsPage, oneScene, resultOf } from '../features/briefing/results';
@@ -35,24 +34,11 @@ export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
   | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news'
-  | 'dossier' | 'career' | 'rules' | 'shortcuts' | 'ambition';
+  | 'dossier' | 'career' | 'rules' | 'shortcuts';
 
 export interface Notice {
   id: number;
   text: string;
-  /** Good news, such as an order taken back, has a heading of its own. Without one it is a refusal. */
-  title?: string;
-}
-
-/** What Undo would do now. */
-export interface Undo {
-  /** The match before the last order. Null while there is nothing that can be taken back. */
-  before: GameSession | null;
-  /** What was ordered: "USA claims Fram Strait". */
-  what: string;
-  /** Why the button is off. Empty when it is on. */
-  why: string;
-  lastLineTurn: number;
 }
 
 export type Presentation = 'order' | 'turn';
@@ -82,9 +68,6 @@ export interface AppState {
   newsTurn: number;
   /** The power whose file the dossier shows. Null until one has been opened; the dossier then picks the first rival. */
   dossierOf: FactionId | null;
-  undo: Undo;
-  /** Counts orders taken back. Lists that remember the result of an order start clean with it. */
-  undone: number;
 }
 
 /**
@@ -103,13 +86,8 @@ const IN_THE_FILM: EventKind[] = [
 const FIRST_LINE_TURN = 1;
 /** Nobody turns more pages than this between End turn and the next order. What is left is told by the slip. */
 export const MAX_PAGES = 3;
-/** After the account of the turn and its question, how a throw of the dice fell is told by the slip. Shots fired and rewards still get a page. */
-const ENOUGH_PAGES = 2;
 /** The first turns of a guided match show the whole briefing, so that the player learns what is in it. */
 const GUIDED_BRIEFINGS = 3;
-
-const NO_UNDO: Undo = { before: null, what: '', why: 'Nothing to regret yet. Give it time.', lastLineTurn: 0 };
-const UNDONE: Undo = { ...NO_UNDO, why: 'One regret at a time. That was it.' };
 
 const freshMatch = {
   lastEvents: NO_EVENTS,
@@ -123,8 +101,6 @@ const freshMatch = {
   lastLineTurn: FIRST_LINE_TURN,
   newsTurn: 0,
   dossierOf: null,
-  undo: NO_UNDO,
-  undone: 0,
 };
 
 let state: AppState = { screen: 'select', session: null, matchId: 0, ...freshMatch };
@@ -143,7 +119,7 @@ const settled = (next: AppState): AppState => {
   if (next.queue.length > 0) {
     const [moment, ...queue] = next.queue;
     // Cards are announcements, and a page that comes back has been turned before.
-    const isNew = !isCard(moment) && !('read' in moment && moment.read);
+    const isNew = moment.kind !== 'act' && moment.kind !== 'pact' && !('read' in moment && moment.read);
     return { ...next, moment, queue, pages: next.pages + Number(isNew) };
   }
   if (next.session?.game.outcome) return { ...next, screen: 'over' };
@@ -307,8 +283,7 @@ const afterAnswer = (before: GameSession, session: GameSession, command: AnswerC
   const next = queue.findIndex(isDecision);
   if (next >= 0) return { moment, slip, pages, queue: queue.map((m, i) => (i === next ? { ...m, told: result } as Moment : m)) };
   const key = `result:${session.game.turn}:${result.subject}`;
-  const room = getSettings().briefing === 'full' || result.battle || result.achievements.length > 0 ? MAX_PAGES : ENOUGH_PAGES;
-  if (session.game.outcome || (needsPage(result) && pages < room)) return { moment, slip, pages, queue: enqueue(queue, [{ key, kind: 'result', result }]) };
+  if (session.game.outcome || (needsPage(result) && pages < MAX_PAGES)) return { moment, slip, pages, queue: enqueue(queue, [{ key, kind: 'result', result }]) };
   return { moment, pages, queue, slip: { ...slip, key, result } };
 };
 
@@ -320,16 +295,6 @@ const afterOrder = (session: GameSession, events: GameEvt[], line: Moment | null
     moment: state.moment, slip: null, pages: 0,
     queue: enqueue(waiting, [...decisions, ...oneScene(momentsFromEvents(events, session), line)]),
   };
-};
-
-/** What the order is called when it is taken back. Some change so little that they have no headline. */
-const headlineOf = (events: GameEvt[]): string =>
-  (events.find(evt => evt.scope === 'you') ?? events[0])?.title ?? 'Your last order';
-
-const undoAfter = (before: GameSession, after: GameSession, command: GameCommand, events: GameEvt[]): Undo => {
-  if (command.type === 'end_turn') return NO_UNDO;
-  const why = undoProblem(before, after, command, events);
-  return { before: why ? null : before, what: headlineOf(events), why: why ?? '', lastLineTurn: state.lastLineTurn };
 };
 
 export const dispatch = (command: GameCommand): CommandResult => {
@@ -368,7 +333,6 @@ export const dispatch = (command: GameCommand): CommandResult => {
     panel: urgent || endsTurn || session.game.outcome ? null : state.panel,
     ...stage,
     lastLineTurn: line ? session.game.turn : state.lastLineTurn,
-    undo: undoAfter(before, session, command, events),
   });
   save(session);
   followTension(session.game, intensityOf(session.game));
@@ -377,35 +341,6 @@ export const dispatch = (command: GameCommand): CommandResult => {
   if (presenting) present(session, events, presenting);
   else playOrderSounds(session, events, false);
   return result;
-};
-
-const UNDO_LINES = [
-  'The archive shows nothing. The archivist shows concern.',
-  'Officially it never happened. Unofficially there is a T-shirt.',
-  'The press release has been released back.',
-  'Three ambassadors have been told that they misheard.',
-  'The ink was wet, and so is the excuse.',
-];
-
-/** Takes the last order back: the match, its log and its save are as they were before it. False when that is not possible now. */
-export const undoOrder = (): boolean => {
-  const { undo, session } = state;
-  // While something plays or asks, what is on screen belongs to the match as it is.
-  if (!session || state.presenting || state.moment || state.queue.length > 0) return false;
-  if (!undo.before) {
-    refuse(session, undo.why);
-    return false;
-  }
-  const { game } = undo.before;
-  const text = UNDO_LINES[(game.turn * 3 + apOf(game, game.playerFaction)) % UNDO_LINES.length];
-  update({
-    session: undo.before, lastEvents: NO_EVENTS, lastLineTurn: undo.lastLineTurn, slip: null, undo: UNDONE, undone: state.undone + 1,
-    notice: { id: ++noticeId, title: `Taken back: ${undo.what}`, text },
-  });
-  save(undo.before);
-  followTension(game, intensityOf(game));
-  playSound('tick');
-  return true;
 };
 
 /** The mounted map registers how things are shown. Without one, moments follow at once. */
@@ -475,7 +410,7 @@ const noteSeen = (session: GameSession, key: string): void => {
 export const closeMoment = (): void => {
   const open = state.moment;
   if (!open || !state.session) return;
-  if (isCard(open)) noteSeen(state.session, open.key);
+  if (open.kind === 'act' || open.kind === 'pact') noteSeen(state.session, open.key);
   const unanswered = pendingDecisions(state.session).filter(
     m => m.key === open.key || !state.queue.some(waiting => waiting.key === m.key),
   );

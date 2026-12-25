@@ -110,50 +110,14 @@ export const matchRival = (state: GameState): FactionId | null => {
   return first ?? null;
 };
 
-type Result = CrisisChoice['consequences'];
-
-/** Whoever is behind a crisis: the rival of the match, or nobody that anybody can name. */
-interface Culprit {
-  id: FactionId | undefined;
-  /** One text when there is a name to put in it, another when there is none. */
-  say: (named: (name: string, adjective: string) => string, nameless: string) => string;
-  /**
-   * The same result with tension towards the culprit added, and what its leader says to it.
-   * Without a culprit there is nobody to be angry with. What would have cost peace then costs a little reputation.
-   */
-  heat: (amount: number, result?: Result, context?: string) => Result;
-}
-
-const culpritOf = (state: GameState): Culprit => {
-  const id = matchRival(state);
-  if (!id) return {
-    id: undefined,
-    say: (_, nameless) => nameless,
-    heat: (amount, result = {}) =>
-      (amount > 0 ? { ...result, legitimacyChange: (result.legitimacyChange ?? 0) - Math.max(2, Math.round(amount / 8)) } : result),
-  };
-  return {
-    id,
-    say: words => words(named(state, id), ADJECTIVES[id]),
-    heat: (amount, result = {}, context) => ({
-      ...result, tensionChange: [{ faction: id, amount }],
-      ...(context ? { leaderReaction: { leader: leaderOf(id), context } } : {}),
-    }),
-  };
-};
-
 // ---------------------------------------------------------------- what a match remembers
 
 /** Answers that come back later: in a second crisis, and in the last pages of the match. */
 export interface CrisisMarks {
   /** The base the generals announced. `settled` once it had a date, a builder or an end. */
-  base?: { zoneId: string; since: number; settled: boolean; returned?: boolean; answer?: string; answered?: number };
+  base?: { zoneId: string; since: number; settled: boolean; returned?: boolean };
   /** The arrested ship with a café on board. */
   cafe?: { turn: number; owner: FactionId };
-  /** The arrested ship and what the player answered, the café included. */
-  ship?: { turn: number; owner: FactionId; answer: string };
-  /** What the career counts, up to and including this turn. */
-  counted?: { votesLost: number; dug: number; upTo: number };
 }
 
 declare module '../types/game' {
@@ -187,35 +151,11 @@ export const noteCrisisAnswer = (
     const before = state.crisisMarks?.base;
     state.crisisMarks = {
       ...state.crisisMarks,
-      base: { zoneId: crisis.targetZone, since: before?.since ?? state.turn, settled: !NO_DATE.includes(choiceId), returned: before?.returned, answer: choiceId, answered: state.turn },
+      base: { zoneId: crisis.targetZone, since: before?.since ?? state.turn, settled: !NO_DATE.includes(choiceId), returned: before?.returned },
     };
   }
-  if (crisis.id.startsWith(SHIP_CRISIS) && crisis.instigator) {
-    const { turn } = state;
-    const owner = crisis.instigator;
-    state.crisisMarks = {
-      ...state.crisisMarks, ship: { turn, owner, answer: choiceId }, ...(choiceId === 'open_cafe' ? { cafe: { turn, owner } } : {}),
-    };
-  }
-};
-
-/**
- * Counts what the career will ask about since the last count: votes the player lost, and orders to dig something up.
- * Called once a turn, because the log forgets its first turns, and once more when the match is over.
- */
-export const keepCount = (state: GameState): { votesLost: number; dug: number } => {
-  const { votesLost = 0, dug = 0, upTo = 0 } = state.crisisMarks?.counted ?? {};
-  const me = state.playerFaction;
-  // The turn under way can still bring more, so it is counted when it is over.
-  const last = state.outcome ? state.turn : state.turn - 1;
-  const fresh = (state.log ?? []).filter(e => e.turn > upTo && e.turn <= last);
-  const total = {
-    votesLost: votesLost + fresh.filter(e => e.kind === 'capture' && e.data.peaceful && e.data.previousOwner === me).length,
-    dug: dug + fresh.filter(e => e.actor === me && ((e.kind === 'zone_action' && e.data.actionId === 'extract')
-      || (e.kind === 'policy' && e.data.actionId === 'resource_extraction'))).length,
-  };
-  if (last > upTo && total.votesLost + total.dug > 0) state.crisisMarks = { ...state.crisisMarks, counted: { ...total, upTo: last } };
-  return total;
+  if (crisis.id.startsWith(SHIP_CRISIS) && choiceId === 'open_cafe' && crisis.instigator)
+    state.crisisMarks = { ...state.crisisMarks, cafe: { turn: state.turn, owner: crisis.instigator } };
 };
 
 /** The mayor asks a second time, once in a match, as long as the town is still the player's. */
@@ -252,7 +192,7 @@ export const CRISES: { id: string; make: CrisisMaker; when?: (state: GameState) 
   { id: 'cyber', make: s => createCyberAttackCrisis(s) },
   { id: 'sabotage', make: s => createResourceSabotageCrisis(s), when: s => zonesOf(s).some(z => z.resources.oil > 3) },
   { id: 'climate', make: s => createClimateEmergencyCrisis(s) },
-  { id: 'ally', make: s => createAlliedRequestCrisis(s), when: s => allyOf(s) !== null },
+  { id: 'ally', make: s => createAlliedRequestCrisis(s) },
   { id: 'arrest', make: s => createArrestedShipCrisis(s), when: canArrest },
   { id: 'base', make: s => createBaseCrisis(s), when: s => !s.crisisMarks?.base && townsOf(s).length > 0 },
 ];
@@ -368,14 +308,14 @@ const createRehearsalCrisis = (state: GameState, targetZone: string, rival: Fact
 });
 
 const createSubmarineDetectedCrisis = (state: GameState, targetZone: string): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
 
   return {
     id: nextId(state, 'crisis_sub'),
     type: 'submarine_detected',
     title: 'Somebody is under your ice',
-    description: `Sonar has found a submarine ${whereOf(state, targetZone)}. ${say((_, adjective) => `It is ${adjective}`, 'It does not say whose it is')}, it is very quiet, and it has parked next to something you would rather not discuss. It has been there long enough to receive post.`,
-    instigator: id,
+    description: `Sonar has found a submarine ${whereOf(state, targetZone)}. It is ${ADJECTIVES[enemyFaction]}, it is very quiet, and it has parked next to something you would rather not discuss. It has been there long enough to receive post.`,
+    instigator: enemyFaction,
     targetZone,
     urgency: 'immediate',
     turnsToRespond: 1,
@@ -384,46 +324,63 @@ const createSubmarineDetectedCrisis = (state: GameState, targetZone: string): Cr
         id: 'depth_charge',
         label: 'Knock on the roof',
         description: 'Warning charges, close enough to spill the captain\'s tea. It surfaces, or leaves, or takes it personally.',
-        consequences: heat(25, { legitimacyChange: -5 }, 'threat'),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 25 }],
+          legitimacyChange: -5,
+          leaderReaction: { leader: enemyFaction === 'russia' ? 'putin' : 'trump', context: 'threat' },
+        },
         successChance: 80,
-        failureConsequences: heat(40, { legitimacyChange: -15 }),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 40 }],
+          legitimacyChange: -15,
+        },
       },
       {
         id: 'track_silently',
         label: 'Follow it quietly',
         description: 'Find out where it goes and what it listens to. If it turns round, both crews will pretend to be whales.',
-        consequences: { influenceChange: 15, achievementUnlock: 'shadow_hunter' },
+        consequences: {
+          influenceChange: 15,
+          achievementUnlock: 'shadow_hunter',
+        },
         successChance: 60,
-        failureConsequences: heat(15),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 15 }],
+        },
       },
       {
         id: 'diplomatic_protest',
         label: 'Write a letter',
-        description: say(
-          () => 'A formal protest. The submarine does not open its mail, but its government has to.',
-          'A formal protest, to whom it may concern. Several governments write back that it does not concern them.'),
-        consequences: heat(10, { legitimacyChange: 5 }),
+        description: 'A formal protest. The submarine does not open its mail, but its government has to.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 10 }],
+          legitimacyChange: 5,
+        },
       },
       {
         id: 'ignore',
         label: 'See nothing',
         description: 'The sonar operator is sent to have his ears checked. They are glad. Your allies are not fooled, and nor is the operator.',
-        // Nobody to calm down, but the allies have questions either way.
-        consequences: heat(-5, { legitimacyChange: -10, militaryReadinessChange: -5, influenceChange: -15 }),
+        consequences: {
+          legitimacyChange: -10,
+          militaryReadinessChange: -5,
+          tensionChange: [{ faction: enemyFaction, amount: -5 }], // They appreciate non-escalation
+          influenceChange: -15, // Allies question your resolve
+        },
       },
     ],
   };
 };
 
 const createAircraftInterceptCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
 
   return {
     id: nextId(state, 'crisis_aircraft'),
     type: 'aircraft_intercept',
     title: 'Two planes and no manners',
-    description: `Two ${say((_, adjective) => `${adjective} military aircraft`, 'military aircraft without markings')} are heading for your airspace very fast. You have asked them eleven times who they are. They have turned the radio down. You have minutes to decide.`,
-    instigator: id,
+    description: `Two ${ADJECTIVES[enemyFaction]} military aircraft are heading for your airspace very fast. You have asked them eleven times who they are. They have turned the radio down. You have minutes to decide.`,
+    instigator: enemyFaction,
     urgency: 'immediate',
     turnsToRespond: 1,
     choices: [
@@ -431,48 +388,63 @@ const createAircraftInterceptCrisis = (state: GameState): CrisisEvent => {
         id: 'scramble_intercept',
         label: 'Send up fighters',
         description: 'Your pilots fly alongside and wave them out. Fuel is not free, and neither is the waving.',
-        consequences: heat(20, { economicChange: -10 }),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 20 }],
+          economicChange: -10,
+        },
       },
       {
         id: 'weapons_lock',
         label: 'Aim at them',
         description: 'Lock on with the targeting radar. A red lamp lights up in their cockpit, and somebody up there has to stay sensible.',
-        consequences: heat(35, {}, 'threat'),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 35 }],
+          leaderReaction: { leader: enemyFaction === 'russia' ? 'putin' : 'trump', context: 'threat' },
+        },
         successChance: 90,
-        // A fight needs somebody to fight with.
-        failureConsequences: heat(60, id ? { triggerCombat: { zone: 'high_arctic_east', attacker: id } } : { militaryReadinessChange: -10 }),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 60 }],
+          triggerCombat: { zone: 'high_arctic_east', attacker: enemyFaction },
+        },
       },
       {
         id: 'observe_only',
         label: 'Watch and take notes',
         description: 'You learn how they fly, and they learn that you let them. Your air force will sulk for a week.',
-        consequences: heat(5, { militaryReadinessChange: -5, influenceChange: 10 }),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 5 }],
+          militaryReadinessChange: -5, // Seen as passive
+          influenceChange: 10, // Gathering intel
+        },
       },
     ],
   };
 };
 
 const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'china' ? 'usa' : 'china';
 
   return {
     id: nextId(state, 'crisis_diplo'),
     type: 'diplomatic_incident',
     title: 'Your bird expert is arrested',
-    description: `${say(name => `${upper(name)} has arrested one of your people at its Arctic research station`, 'One of your people has been arrested at an international research station')}, for spying. He told them that he was counting birds. It was dark, it was February, and he had four passports.`,
-    instigator: id,
+    description: `${upper(named(state, enemyFaction))} has arrested one of your people at its Arctic research station, for spying. He told them that he was counting birds. It was dark, it was February, and he had four passports.`,
+    instigator: enemyFaction,
     urgency: 'urgent',
     turnsToRespond: 2,
     timeout: {
       text: 'The trial goes ahead without you. Asked to name one bird, he names your whole department instead.',
-      consequences: heat(15, { legitimacyChange: -20, influenceChange: -25 }),
+      consequences: { legitimacyChange: -20, influenceChange: -25, tensionChange: [{ faction: enemyFaction, amount: 15 }] },
     },
     choices: [
       {
         id: 'deny_everything',
         label: 'Never heard of him',
         description: 'Your government has no such person. Nobody believes it, least of all the person.',
-        consequences: heat(10, { legitimacyChange: -15 }),
+        consequences: {
+          legitimacyChange: -15,
+          tensionChange: [{ faction: enemyFaction, amount: 10 }],
+        },
       },
       {
         id: 'negotiate_release',
@@ -492,22 +464,26 @@ const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
         id: 'public_demand',
         label: 'Demand him back loudly',
         description: 'A matter of human rights, with a podium and a large photograph of him next to a bird.',
-        consequences: heat(20, { legitimacyChange: 10 }, 'threat'),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 20 }],
+          legitimacyChange: 10,
+          leaderReaction: { leader: enemyFaction === 'china' ? 'xi' : 'trump', context: 'threat' },
+        },
       },
     ],
   };
 };
 
 const createTerritorialIncursionCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
   const targetZone = pick(state, zonesOf(state)).id;
 
   return {
     id: nextId(state, 'crisis_incursion'),
     type: 'territorial_incursion',
     title: 'Warships on a short cut',
-    description: `${say((_, adjective) => `${adjective} warships`, 'Warships that have lost their flags')} have turned up ${whereOf(state, targetZone)} without asking. They call it freedom of navigation. The navigation has stopped in the middle and is taking pictures.`,
-    instigator: id,
+    description: `${ADJECTIVES[enemyFaction]} warships have turned up ${whereOf(state, targetZone)} without asking. They call it freedom of navigation. The navigation has stopped in the middle and is taking pictures.`,
+    instigator: enemyFaction,
     targetZone,
     urgency: 'immediate',
     turnsToRespond: 1,
@@ -516,42 +492,53 @@ const createTerritorialIncursionCrisis = (state: GameState): CrisisEvent => {
         id: 'naval_intercept',
         label: 'Escort them out',
         description: 'Your warships sail beside them, very close and very slowly, like a shop detective.',
-        consequences: heat(30, { economicChange: -15 }),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 30 }],
+          economicChange: -15,
+        },
       },
       {
         id: 'warning_shots',
         label: 'Fire across the bow',
         description: 'It is clear in every language. If somebody over there is slow at languages, there will be fighting.',
-        consequences: heat(50, { legitimacyChange: -20 }, 'threat'),
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 50 }],
+          legitimacyChange: -20,
+          leaderReaction: { leader: enemyFaction === 'russia' ? 'putin' : 'trump', context: 'threat' },
+        },
         successChance: 75,
-        failureConsequences: heat(80, id ? { triggerCombat: { zone: targetZone, attacker: id } } : { militaryReadinessChange: -15 }),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 80 }],
+          triggerCombat: { zone: targetZone, attacker: enemyFaction },
+        },
       },
       {
         id: 'diplomatic_channel',
         label: 'Pick up the hotline',
-        description: say(
-          () => 'You ask them to leave, with a deadline and a please. The music while you hold costs influence.',
-          'You call every capital in turn and ask for their ships back. The music while you hold costs influence.'),
-        consequences: heat(15, { influenceChange: -10 }),
+        description: 'You ask them to leave, with a deadline and a please. The music while you hold costs influence.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 15 }],
+          influenceChange: -10,
+        },
       },
     ],
   };
 };
 
 const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'china' : 'russia';
 
   return {
     id: nextId(state, 'crisis_defector'),
     type: 'defector_intel',
     title: 'A general with two suitcases',
-    description: `A senior ${say((_, adjective) => `${adjective} officer wants to change sides`, 'officer wants to change sides, and will say which side he is on once he is on yours')}. He offers submarine routes, missile positions and his honest opinion of his colleagues. It is the catch of the decade, or a trap with excellent references.`,
-    instigator: id,
+    description: `A senior ${ADJECTIVES[enemyFaction]} officer wants to change sides. He offers submarine routes, missile positions and his honest opinion of his colleagues. It is the catch of the decade, or a trap with excellent references.`,
+    instigator: enemyFaction,
     urgency: 'urgent',
     turnsToRespond: 2,
     timeout: {
       text: 'He waits at the border until somebody else meets him. Your number is in his pocket, with a heart next to it.',
-      consequences: heat(20, { influenceChange: -20, legitimacyChange: -5 }),
+      consequences: { influenceChange: -20, legitimacyChange: -5, tensionChange: [{ faction: enemyFaction, amount: 20 }] },
     },
     choices: [
       {
@@ -563,7 +550,11 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
           achievementUnlock: 'intelligence_coup',
         },
         successChance: 50,
-        failureConsequences: heat(40, { unitLoss: 'random_aircraft', legitimacyChange: -20 }),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 40 }],
+          unitLoss: 'random_aircraft',
+          legitimacyChange: -20,
+        },
       },
       {
         id: 'demand_proof',
@@ -573,7 +564,11 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
           influenceChange: 15,
         },
         successChance: 70,
-        failureConsequences: heat(15, { influenceChange: -10, legitimacyChange: -5 }),
+        failureConsequences: {
+          influenceChange: -10,
+          legitimacyChange: -5,
+          tensionChange: [{ faction: enemyFaction, amount: 15 }],
+        },
       },
       {
         id: 'reject_trap',
@@ -711,24 +706,25 @@ const createIndigenousBlockadeCrisis = (state: GameState): CrisisEvent => {
 };
 
 const createCyberAttackCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'china' ? 'russia' : 'china';
 
   return {
     id: nextId(state, 'crisis_cyber'),
     type: 'cyber_attack',
     title: 'Every screen says hello',
-    description: `Somebody is inside your Arctic command network. The maps are gone, two bases cannot open their own doors, and every printer is printing its manual. The trail leads ${say(name => `to ${name}. It is a tidy trail, with signposts`, 'round in a circle, past your own front door')}.`,
-    instigator: id,
+    description: `Somebody is inside your Arctic command network. The maps are gone, two bases cannot open their own doors, and every printer is printing its manual. The trail leads to ${named(state, enemyFaction)}. It is a tidy trail, with signposts.`,
+    instigator: enemyFaction,
     urgency: 'immediate',
     turnsToRespond: 1,
     choices: [
       {
         id: 'counter_hack',
         label: 'Hack them back',
-        description: say(
-          () => 'Your best people are nineteen and very motivated. If it fails, the next lights to go out are yours.',
-          'Your best people are nineteen and very motivated. They only lack an address. If they guess wrong, the next lights to go out are yours.'),
-        consequences: heat(25, { economicChange: -15 }),
+        description: 'Your best people are nineteen and very motivated. If it fails, the next lights to go out are yours.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 25 }],
+          economicChange: -15,
+        },
         successChance: 60,
         failureConsequences: {
           militaryReadinessChange: -20,
@@ -746,26 +742,28 @@ const createCyberAttackCrisis = (state: GameState): CrisisEvent => {
       },
       {
         id: 'public_attribution',
-        label: say(() => 'Name them in public', 'Admit it in public'),
-        description: say(
-          () => 'Publish the evidence, with arrows on it. They will deny everything, in a statement that comes out of your printer.',
-          'Publish what you know, which is one page with a question mark. It is so honest that nobody has a statement ready.'),
-        consequences: id ? heat(15, { legitimacyChange: 10 }, 'negotiation') : { legitimacyChange: 6 },
+        label: 'Name them in public',
+        description: 'Publish the evidence, with arrows on it. They will deny everything, in a statement that comes out of your printer.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 15 }],
+          legitimacyChange: 10,
+          leaderReaction: { leader: enemyFaction === 'china' ? 'xi' : 'putin', context: 'negotiation' },
+        },
       },
     ],
   };
 };
 
 const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
-  const { id, say, heat } = culpritOf(state);
+  const enemyFaction: FactionId = state.playerFaction === 'russia' ? 'usa' : 'russia';
   const targetZone = pick(state, zonesOf(state).filter(z => z.resources.oil > 3)).id;
 
   return {
     id: nextId(state, 'crisis_sabotage'),
     type: 'resource_sabotage',
     title: 'A hole in the pipeline',
-    description: `Something has blown up your oil pipeline ${whereOf(state, targetZone)}. The experts rule out age, weather and seals. ${say(name => `${upper(name)} has sent its condolences. They`, 'Condolences have come in from everywhere. One card is unsigned, and it')} arrived an hour before the explosion.`,
-    instigator: id,
+    description: `Something has blown up your oil pipeline ${whereOf(state, targetZone)}. The experts rule out age, weather and seals. ${upper(named(state, enemyFaction))} has sent its condolences. They arrived an hour before the explosion.`,
+    instigator: enemyFaction,
     targetZone,
     urgency: 'urgent',
     turnsToRespond: 2,
@@ -776,47 +774,64 @@ const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
     choices: [
       {
         id: 'military_response',
-        label: say(() => 'Break something of theirs', 'Break something of somebody\'s'),
-        description: say(
-          () => 'Strike their pipes in return. It is simple and loud, and history will call it the plumbing war.',
-          'Strike a pipe in return, any pipe. It is simple and loud, and the owner will certainly come forward.'),
-        consequences: heat(50, { economicChange: -20, legitimacyChange: -15 }, 'threat'),
+        label: 'Break something of theirs',
+        description: 'Strike their pipes in return. It is simple and loud, and history will call it the plumbing war.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 50 }],
+          economicChange: -20,
+          legitimacyChange: -15,
+          leaderReaction: { leader: enemyFaction === 'russia' ? 'putin' : 'trump', context: 'threat' },
+        },
         successChance: 70,
-        failureConsequences: heat(70, { economicChange: -40, legitimacyChange: -30 }),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 70 }],
+          economicChange: -40,
+          legitimacyChange: -30,
+        },
       },
       {
         id: 'economic_sanctions',
         label: 'Impose sanctions',
-        description: say(
-          () => 'It hurts them, and it hurts you. The allies who join in will mention it at dinner for years.',
-          'Against persons unknown. It hurts you, and possibly them. The allies who join in will mention it at dinner for years.'),
-        consequences: heat(20, { economicChange: -30, legitimacyChange: 15, influenceChange: 20 }),
+        description: 'It hurts them, and it hurts you. The allies who join in will mention it at dinner for years.',
+        consequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 20 }],
+          economicChange: -30, // Sanctions hurt both sides
+          legitimacyChange: 15,
+          influenceChange: 20,
+        },
       },
       {
         id: 'covert_response',
         label: 'Answer in the dark',
-        description: say(
-          () => 'Something of theirs stops working, and nobody knows why. If somebody finds out why, everybody will.',
-          'Something stops working somewhere, and nobody knows why. If somebody finds out why, everybody will.'),
+        description: 'Something of theirs stops working, and nobody knows why. If somebody finds out why, everybody will.',
         consequences: {
           influenceChange: 25,
           economicChange: -15,
         },
         successChance: 55,
-        failureConsequences: heat(40, { legitimacyChange: -25 }, 'threat'),
+        failureConsequences: {
+          tensionChange: [{ faction: enemyFaction, amount: 40 }],
+          legitimacyChange: -25,
+          leaderReaction: { leader: enemyFaction === 'russia' ? 'putin' : 'trump', context: 'threat' },
+        },
       },
       {
         id: 'absorb_loss',
         label: 'Buy a new pipe',
         description: 'Repair it and say nothing. It is the grown-up answer, and they will mistake it for fear.',
-        consequences: heat(-10, { economicChange: -40, legitimacyChange: 5, militaryReadinessChange: -10 }),
+        consequences: {
+          economicChange: -40,
+          legitimacyChange: 5,
+          militaryReadinessChange: -10,
+          tensionChange: [{ faction: enemyFaction, amount: -10 }],
+        },
       },
     ],
   };
 };
 
 const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
-  const { say, heat } = culpritOf(state);
+  const blamed = (['russia', 'china'] as const).filter(f => f !== state.playerFaction).map(f => named(state, f)).join(' and ');
   return {
     id: nextId(state, 'crisis_climate'),
     type: 'nuclear_accident', // Reusing type for similar urgency
@@ -869,49 +884,34 @@ const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
       {
         id: 'blame_others',
         label: 'Bring a chart',
-        description: `The chart proves that it was ${say(name => name, 'the ice itself')}. It is a new chart. The ink is still wet, like everything else.`,
-        consequences: heat(20, { legitimacyChange: -10, influenceChange: 5 }),
+        description: `The chart proves that it was ${blamed}. It is a new chart. The ink is still wet, like everything else.`,
+        consequences: {
+          legitimacyChange: -10,
+          tensionChange: [
+            { faction: 'russia', amount: 10 },
+            { faction: 'china', amount: 10 },
+          ],
+          influenceChange: 5,
+        },
       },
     ],
   };
 };
 
-/** Whose spare key the player has, best friend first. */
-const ALLIES: Partial<Record<FactionId, readonly FactionId[]>> = {
-  usa: ['canada', 'norway'], russia: ['china'], china: ['russia'], eu: ['norway', 'canada'],
-};
-
-/**
- * Who calls for help: an old friend, unless it is the very power this match is a quarrel with, or not on speaking terms
- * any more. Null when no friend is left to call.
- */
-const allyOf = (state: GameState): FactionId | null => {
-  const rival = matchRival(state);
-  return (ALLIES[state.playerFaction] ?? ['canada']).find(f => f !== rival && !['crisis', 'conflict'].includes(
-    state.relations.find(r => r.factions.includes(state.playerFaction) && r.factions.includes(f))?.tensionLevel ?? 'cooperation')) ?? null;
-};
-
-const ALLY_CRISIS = 'crisis_ally';
-
-/** The friend that called, read from the name of the crisis. Null for any other crisis, and for one from an older match. */
-export const callerOf = (crisisId: string): FactionId | null => {
-  const name = crisisId.startsWith(`${ALLY_CRISIS}_`) ? crisisId.slice(ALLY_CRISIS.length + 1).split('_')[0] : '';
-  return name in ADJECTIVES ? name as FactionId : null;
-};
-
 const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
-  const { id: enemyFaction, say } = culpritOf(state);
-  const allyFaction = allyOf(state)!;
+  // Determine ally based on player faction
+  const allyFaction: FactionId = state.playerFaction === 'usa' ? 'canada' :
+                                  state.playerFaction === 'russia' ? 'china' :
+                                  state.playerFaction === 'china' ? 'russia' :
+                                  state.playerFaction === 'eu' ? 'norway' : 'canada';
+  const enemyFaction: FactionId = state.playerFaction === 'russia' || state.playerFaction === 'china' ? 'usa' : 'russia';
   const allyLeader = leaderOf(allyFaction);
-  /** Tension with the friend, and with whoever is pushing it, when that has a name. */
-  const between = (enemy: number, ally: number): { faction: FactionId; amount: number }[] =>
-    [...(enemyFaction ? [{ faction: enemyFaction, amount: enemy }] : []), { faction: allyFaction, amount: ally }];
 
   return {
-    id: nextId(state, `${ALLY_CRISIS}_${allyFaction}`),
+    id: nextId(state, 'crisis_ally'),
     type: 'allied_request',
     title: 'Your ally is on the phone',
-    description: `${state.factions[allyFaction].shortName} feels pushed ${say(name => `by ${name}`, 'by somebody, and will not say by whom over the phone,')} and has found your defence agreement in a drawer. Page one says "at once". They have underlined it. If you refuse, the drawer will soon have room for something else.`,
+    description: `${state.factions[allyFaction].shortName} feels pushed by ${named(state, enemyFaction)} and has found your defence agreement in a drawer. Page one says "at once". They have underlined it. If you refuse, the drawer will soon have room for something else.`,
     urgency: 'urgent',
     turnsToRespond: 2,
     timeout: {
@@ -926,7 +926,10 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
         label: 'Send the fleet',
         description: 'You keep your word in front of everybody. It costs fuel, and your own coast becomes a very quiet place.',
         consequences: {
-          tensionChange: between(40, -30),
+          tensionChange: [
+            { faction: enemyFaction, amount: 40 },
+            { faction: allyFaction, amount: -30 },
+          ],
           economicChange: -30,
           militaryReadinessChange: -15, // Forces committed elsewhere
           legitimacyChange: 15,
@@ -938,7 +941,10 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
         label: 'Send one ship and a band',
         description: 'It is help, technically. Your ally counts the ships. It does not take long.',
         consequences: {
-          tensionChange: between(20, 10), // They're disappointed
+          tensionChange: [
+            { faction: enemyFaction, amount: 20 },
+            { faction: allyFaction, amount: 10 }, // They're disappointed
+          ],
           economicChange: -15,
           militaryReadinessChange: -5,
         },
@@ -948,7 +954,10 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
         label: 'Send warm words',
         description: 'You stand beside them in spirit. The spirit has no radar, and your ally has pointed that out.',
         consequences: {
-          tensionChange: between(10, 25), // Betrayed
+          tensionChange: [
+            { faction: enemyFaction, amount: 10 },
+            { faction: allyFaction, amount: 25 }, // Betrayed
+          ],
           legitimacyChange: -10,
           influenceChange: -15,
           leaderReaction: { leader: allyLeader, context: 'threat' },

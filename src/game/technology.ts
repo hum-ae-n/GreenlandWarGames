@@ -162,26 +162,14 @@ export const TECH_TREE: Record<string, Technology> = {
   // Infrastructure Tier 1
   polar_research_stations: {
     id: 'polar_research_stations',
-    name: 'Open Research Stations',
-    description: 'Real scientists, real instruments, and the door is not locked',
+    name: 'Polar Research Stations',
+    description: 'Establish scientific presence in the Arctic',
     category: 'infrastructure',
     tier: 1,
     cost: { influencePoints: 20, economicOutput: 30, turnsToResearch: 2 },
     prerequisites: [],
     effects: { legitimacy: 2, influence: 2 },
-    flavor: 'Everybody may read the data. So far, that has kept the generals away.',
-  },
-
-  listening_stations: {
-    id: 'listening_stations',
-    name: 'Weather Stations with Ears',
-    description: 'Officially they measure the wind. They face the neighbours',
-    category: 'infrastructure',
-    tier: 1,
-    cost: { influencePoints: 20, economicOutput: 30, turnsToResearch: 2 },
-    prerequisites: [],
-    effects: { intelligence: 15, defence: 5, readiness: 2 },
-    flavor: 'Eleven antennas, one thermometer. The thermometer is for visitors.',
+    flavor: 'Multi-purpose facilities supporting science and sovereignty claims.',
   },
 
   arctic_ports: {
@@ -262,26 +250,14 @@ export const TECH_TREE: Record<string, Technology> = {
 
   nuclear_icebreakers: {
     id: 'nuclear_icebreakers',
-    name: 'Icebreakers Built at Home',
-    description: 'Your own yard, your own reactors, your own delay',
+    name: 'Nuclear Icebreaker Fleet',
+    description: 'Powerful nuclear-powered icebreakers',
     category: 'economic',
     tier: 2,
     cost: { influencePoints: 35, economicOutput: 70, turnsToResearch: 4 },
     prerequisites: ['arctic_shipping_routes', 'naval_modernization'],
-    effects: { icebreakers: 3, shipping: 25, economy: 4, legitimacy: 1 },
-    flavor: 'Three ministers will launch it, two of them before it floats.',
-  },
-
-  friendly_icebreakers: {
-    id: 'friendly_icebreakers',
-    name: 'Icebreakers from a Friend',
-    description: 'Good ships, soon and cheaply, from somebody who has done this before',
-    category: 'economic',
-    tier: 2,
-    cost: { influencePoints: 25, economicOutput: 45, turnsToResearch: 2 },
-    prerequisites: ['arctic_shipping_routes'],
-    effects: { icebreakers: 2, shipping: 12, treaties: 4 },
-    flavor: 'The manual is excellent and in another language. So is the off switch.',
+    effects: { icebreakers: 3, shipping: 25, economy: 4 },
+    flavor: 'Unsurpassed ice-breaking capability for year-round Arctic access.',
   },
 
   // Diplomatic Tier 2
@@ -437,61 +413,6 @@ export const TECH_TREE: Record<string, Technology> = {
   },
 };
 
-/** Two answers to one question. Starting or finishing either closes the other for the match. */
-export interface TechPair {
-  ids: readonly [string, string];
-  /** What the player reads about a closed half, by its id. */
-  closed: Readonly<Record<string, string>>;
-}
-
-export const TECH_PAIRS: readonly TechPair[] = [
-  {
-    ids: ['polar_research_stations', 'listening_stations'],
-    closed: {
-      polar_research_stations: 'You put ears on the weather stations instead. The scientists have asked for their kettle back.',
-      listening_stations: 'You opened the stations to everybody instead. The antennas now receive a children\'s choir.',
-    },
-  },
-  {
-    ids: ['nuclear_icebreakers', 'friendly_icebreakers'],
-    closed: {
-      nuclear_icebreakers: 'You bought them instead. The shipyard has sent a card.',
-      friendly_icebreakers: 'You are building them yourself instead. Your friend has offered to come and watch.',
-    },
-  },
-];
-
-const pairOf = (id: string): TechPair | undefined => TECH_PAIRS.find(pair => pair.ids.includes(id));
-
-/** The other half of a pair, or undefined. */
-export const rivalTechOf = (id: string): string | undefined => pairOf(id)?.ids.find(other => other !== id);
-
-/** Why this technology is closed for good: "You bought the icebreakers instead." Null when it is not. */
-export const closedBy = (tech: Pick<TechState, 'researched' | 'currentResearch'>, id: string): string | null => {
-  const rival = rivalTechOf(id);
-  // An older match can know both halves, and what is known stays known.
-  if (!rival || tech.researched.includes(id) || tech.currentResearch === id) return null;
-  return tech.researched.includes(rival) || tech.currentResearch === rival ? pairOf(id)?.closed[id] ?? null : null;
-};
-
-/** Researched, or its counterpart is, where either will do as a base for something later. */
-export const knows = (tech: Pick<TechState, 'researched'>, id: string): boolean => {
-  const rival = rivalTechOf(id);
-  return tech.researched.includes(id) || (rival !== undefined && tech.researched.includes(rival));
-};
-
-/** Who would sell and send ships: the power you get on with best. Null while you cooperate with nobody who has a harbour. */
-export const shipSeller = (state: GameState): FactionId | null =>
-  state.relations
-    .filter(r => r.factions.includes(state.playerFaction) && r.tensionLevel === 'cooperation')
-    .map(r => ({ id: r.factions.find(f => f !== state.playerFaction)!, tension: r.tensionValue }))
-    .filter(({ id }) => id !== 'nato' && id !== 'indigenous')
-    .sort((a, b) => a.tension - b.tension || a.id.localeCompare(b.id))[0]?.id ?? null;
-
-/** True while the project under way stands still, because nobody is friendly enough to deliver. */
-export const waitsForFriend = (state: GameState, tech: Pick<TechState, 'currentResearch'>): boolean =>
-  tech.currentResearch === 'friendly_icebreakers' && shipSeller(state) === null;
-
 // Initialize tech state for a faction
 export const createInitialTechState = (): TechState => ({
   researched: [],
@@ -509,11 +430,8 @@ export const getAvailableTechs = (techState: TechState): Technology[] => {
     // Currently researching?
     if (techState.currentResearch === tech.id) return false;
 
-    // Decided the other way for good?
-    if (closedBy(techState, tech.id) !== null) return false;
-
     // All prerequisites met?
-    return tech.prerequisites.every(prereq => knows(techState, prereq));
+    return tech.prerequisites.every(prereq => techState.researched.includes(prereq));
   });
 };
 
@@ -547,11 +465,8 @@ export const startResearch = (
     return { success: false, reason: `Already researching ${current}` };
   }
 
-  const closed = closedBy(techState, techId);
-  if (closed) return { success: false, reason: closed };
-
   // Check prerequisites
-  const prereqsMet = tech.prerequisites.every(p => knows(techState, p));
+  const prereqsMet = tech.prerequisites.every(p => techState.researched.includes(p));
   if (!prereqsMet) {
     return { success: false, reason: 'Prerequisites not met' };
   }
@@ -591,9 +506,6 @@ export const processResearch = (
     techState.currentResearch = null;
     return { completed: false };
   }
-
-  // Ships that nobody sends do not arrive.
-  if (waitsForFriend(state, techState)) return { completed: false };
 
   // Advance progress
   techState.researchProgress++;
@@ -670,10 +582,8 @@ export const getResearchSummary = (techState: TechState): {
   turnsRemaining: number;
   availableCount: number;
 } => {
+  const totalTechs = Object.keys(TECH_TREE).length;
   const totalResearched = techState.researched.length;
-  // Of each pair only one can be had, unless an older match already knows both.
-  const halves = TECH_PAIRS.filter(({ ids }) => !ids.every(id => techState.researched.includes(id))).length;
-  const totalTechs = Object.keys(TECH_TREE).length - halves;
   const currentTech = techState.currentResearch ? TECH_TREE[techState.currentResearch] : null;
   const turnsRemaining = turnsLeft(techState);
   const availableCount = getAvailableTechs(techState).length;

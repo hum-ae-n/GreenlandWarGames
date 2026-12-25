@@ -1,5 +1,5 @@
 import type { GameState } from '../../types/game';
-import { breakersNeeded, icebreakersOf, isLockedFor, openRoutes } from '../../game/ice';
+import { breakersNeeded, isLockedFor, openRoutes } from '../../game/ice';
 import { hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { ROUTES } from './land';
@@ -19,19 +19,12 @@ export interface ZoneIce {
   kind: IceKind;
   /** Icebreakers it takes. */
   needed: number;
-  /** Icebreakers the player lacks. 0 when it can pass. */
-  missing: number;
 }
 
 /** What lies on a zone in this state, seen by the player. Null for open water. */
 export const zoneIce = (state: GameState, zoneId: string): ZoneIce | null => {
   const needed = breakersNeeded(state, zoneId);
-  if (needed === 0) return null;
-  const me = state.playerFaction;
-  // Without a missing icebreaker nothing is closed: an armed one on the spot keeps a channel open.
-  return isLockedFor(state, me, zoneId)
-    ? { kind: 'shut', needed, missing: needed - icebreakersOf(state, me) }
-    : { kind: 'pass', needed, missing: 0 };
+  return needed === 0 ? null : { kind: isLockedFor(state, state.playerFaction, zoneId) ? 'shut' : 'pass', needed };
 };
 
 /** World units per pixel of the plates: half a terrain pixel, so that they lie on top of it. */
@@ -97,8 +90,7 @@ const paint = (sheet: number, kind: IceKind): HTMLCanvasElement => {
       const thick = 1 - clamp((depth - 0.1) / 0.42, 0, 1);
       let a = crack ? 0.4 + thick * 0.25 : lit ? 0.4 + thick * 0.55 : 0.2 + thick * 0.68;
       if (kind === 'pass') {
-        // Broken up: only the rim keeps thick floes, and the water shows through.
-        a *= thick > 0.35 ? 0.62 : 0.34;
+        a *= 0.66;
         const off = Math.abs(wy - leadAt(sheet, wx));
         const half = 8 + hash(x >> 1, sheet) * 4;
         if (off < half) {
@@ -166,7 +158,7 @@ export const tracePath = (ctx: CanvasRenderingContext2D, path: Vec[]): void => {
   path.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
 };
 
-/** Routes that are open for good: one calm line, drawn once, under the borders and everything that stands on a zone. */
+/** Routes that are open for good: a buoyed channel, drawn once with the zones. */
 export const drawRoutes = (ctx: CanvasRenderingContext2D, scene: Scene, px: number): void => {
   openRoutes(scene.iceState).filter(route => !scene.unopened.has(route.id)).forEach(route => {
     const path = lanePath(route.id);
@@ -174,14 +166,39 @@ export const drawRoutes = (ctx: CanvasRenderingContext2D, scene: Scene, px: numb
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     tracePath(ctx, path);
-    ctx.strokeStyle = 'rgba(6,26,44,0.34)';
+    ctx.strokeStyle = 'rgba(6,26,44,0.5)';
     ctx.lineWidth = Math.max(9, 5 * px);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(150,236,232,0.5)';
-    ctx.lineWidth = Math.max(3.4, 1.9 * px);
+    ctx.setLineDash([0.1, 17]);
+    ctx.strokeStyle = 'rgba(126,240,232,0.95)';
+    ctx.lineWidth = Math.max(5, 2.8 * px);
     ctx.stroke();
+    ctx.setLineDash([]);
   });
   ctx.lineCap = 'butt';
+};
+
+/** A dot with a number: how many icebreakers this zone asks for. Screen pixels. */
+export const drawIceBadge = (
+  ctx: CanvasRenderingContext2D, needed: number, x: number, y: number, r: number, flake: (x: number, y: number, size: number) => void,
+): void => {
+  const size = clamp(r * 0.135, 9, 16);
+  const text = String(needed);
+  ctx.font = `800 ${size}px system-ui, 'Segoe UI', Roboto, sans-serif`;
+  const w = size * 1.75 + ctx.measureText(text).width;
+  const h = size * 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+  ctx.fillStyle = '#0c2f4a';
+  ctx.strokeStyle = '#eefaff';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fill();
+  flake(x - w / 2 + size * 0.78, y, size * 1.05);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x - w / 2 + size * 1.42, y + 0.5);
 };
 
 /** Points round a zone where its ice breaks. The same ones every time. */

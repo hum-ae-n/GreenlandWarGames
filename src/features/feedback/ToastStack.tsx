@@ -13,8 +13,6 @@ import './ToastStack.css';
 export interface ToastNotice {
   id: number;
   text: string;
-  /** Set when it is not a refusal. */
-  title?: string;
 }
 
 export interface ToastStackProps {
@@ -117,8 +115,8 @@ export function ToastStack({ events, notice }: ToastStackProps) {
     if (!notice || notice.id === lastNotice.current) return;
     lastNotice.current = notice.id;
     setToast({
-      key: `notice|${notice.id}`, label: notice.title ? 'Done' : 'Refused', title: notice.title ?? 'Not done', text: notice.text,
-      color: notice.title ? 'var(--accent)' : 'var(--warn, #ffc93c)', lifetime: REFUSAL_MS, warning: !notice.title,
+      key: `notice|${notice.id}`, label: 'Refused', title: 'Not done', text: notice.text,
+      color: 'var(--warn, #ffc93c)', lifetime: REFUSAL_MS, warning: true,
     });
   }, [notice]);
 

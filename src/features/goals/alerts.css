@@ -1,5 +1,5 @@
-/* The one alert slot: what is most urgent in full, what is like it and the rest behind a word each. */
-.alerts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font: var(--text-m)/1.3 var(--font-ui); color: var(--text); }
+/* The one alert slot: what is most urgent in full, the others behind a count. */
+.alerts { display: grid; gap: 4px; min-width: 0; font: var(--text-m)/1.3 var(--font-ui); color: var(--text); }
 
 .alerts .is-vote, .alerts .is-attack, .alerts .is-crisis { --tone: var(--bad); }
 .alerts .is-watch { --tone: var(--warn); }
@@ -26,7 +26,7 @@
 .alert.is-last > svg { animation: alert-pulse 1.4s ease-in-out infinite; }
 
 .alert p { margin: 0; min-width: 0; }
-.alert strong { display: block; font-size: var(--text-m); line-height: 1.25; text-wrap: pretty; }
+.alert strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-m); line-height: 1.25; text-wrap: pretty; }
 .alert small { display: block; color: var(--tone); font-size: var(--text-xs); line-height: 1.3; }
 .alert.is-vote p small { color: var(--text); font-size: var(--text-s); }
 
@@ -41,19 +41,15 @@
   cursor: pointer;
 }
 .alert button:hover:not(:disabled) { filter: brightness(1.12); }
-.alert button:disabled { background: none; border-style: dashed; color: var(--text); cursor: not-allowed; }
-.alert button.alert__ask { display: grid; place-items: center; width: 32px; padding: 0; background: none; border-color: transparent; color: var(--tone); }
-.alert__why { grid-column: 1 / -1; padding-left: 26px; font-size: var(--text-s); line-height: 1.35; }
-.alert__buttons { grid-column: 1 / -1; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; }
-.alert__buttons .alert__quiet { display: grid; place-items: center; width: 38px; padding: 0; background: none; color: var(--tone); }
-.alert__buttons small { display: block; color: inherit; font-size: var(--text-xs); font-weight: 600; }
+.alert button:disabled { opacity: .5; cursor: not-allowed; }
+.alert__buttons { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; margin-right: 0; }
+.alert__buttons .alert__quiet { background: none; color: var(--tone); }
+.alert__buttons small { display: block; color: inherit; font-weight: 600; }
 
-.alerts__folds { display: flex; flex-wrap: wrap; gap: 0 4px; }
 .alerts__count {
-  flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 24px;
   padding: 0 6px;
   background: none;
@@ -61,7 +57,6 @@
   border-radius: var(--radius-small);
   color: var(--text-dim);
   font: 600 var(--text-s)/1.2 var(--font-ui);
-  white-space: nowrap;
   cursor: pointer;
 }
 .alerts__count:hover { background: var(--bg-raised); color: var(--text); }
@@ -90,7 +85,7 @@
 .alerts__more button:hover { border-color: var(--tone); }
 .alerts__more svg:first-child { color: var(--tone); }
 .alerts__more svg:last-child { color: var(--text-dim); }
-.alerts__more strong, .alerts__more small { display: block; line-height: 1.25; text-wrap: pretty; }
+.alerts__more strong, .alerts__more small { display: block; overflow: hidden; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .alerts__more strong { font-size: var(--text-s); }
 .alerts__more small { color: var(--text-dim); font-size: var(--text-xs); }
 
@@ -102,7 +97,6 @@
 
 @media (max-width: 767px), (max-height: 500px) {
   .alert button, .alerts__count, .alerts__more button { min-height: var(--touch); }
-  .alert button.alert__ask, .alert__buttons .alert__quiet { width: var(--touch); min-height: var(--touch); }
   .alerts__more { max-height: none; }
 }
 

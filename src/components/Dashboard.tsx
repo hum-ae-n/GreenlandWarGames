@@ -19,8 +19,6 @@ interface DashboardProps {
   onRival: (faction: FactionId) => void;
   onShowZone: (zoneId: string) => void;
   onOpenOffers: () => void;
-  /** True while the column is so full that the advisor under it has folded. */
-  onFull?: (full: boolean) => void;
 }
 
 const openRace = (): void => openPanel('objectives');
@@ -45,14 +43,12 @@ const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? String(n) : '±
 
 /**
  * How much is put away before the column has to scroll, in fine steps, so that little room is given away for
- * nothing. The advisor under it gives way first. Each entry lists every step taken so far. Dashboard.css says what each one does.
+ * nothing. Each entry lists every step taken so far. Dashboard.css says what each one does.
  */
 const STEPS = Array.from({ length: 9 }, (_, taken) => Array.from({ length: taken }, (_, i) => i + 1).join(' '));
 
-/** Puts one thing away at a time until the rest of the column fits under the table. Tells whether the advisor had to fold. */
-const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>, onFull?: (full: boolean) => void): void => {
-  const tell = useRef(onFull);
-  tell.current = onFull;
+/** Puts one thing away at a time until the rest of the column fits under the table. */
+const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>): void => {
   // After every render, because every order may change what there is to say.
   useLayoutEffect(() => {
     const [frame, body] = [root.current, rest.current];
@@ -63,14 +59,10 @@ const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLEl
         return body.scrollHeight <= body.clientHeight + 1;
       };
       const step = STEPS.find(fits);
-      // On the fullest of evenings the last step stands, and the edge that fades out says that there is more below.
-      if (step === undefined) frame.dataset.fit = STEPS[STEPS.length - 1];
-      else {
-        // The smaller powers are one short row: what the later steps freed may be enough to have them back.
-        const withThem = step.replace(' 3', '');
-        if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
-      }
-      tell.current?.(frame.dataset.fit !== '');
+      if (step === undefined) return;
+      // The smaller powers are one short row: what the later steps freed may be enough to have them back.
+      const withThem = step.replace(' 2', '');
+      if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
     };
     fit();
     let waiting = 0;
@@ -117,11 +109,11 @@ const Power: React.FC<{ row: PowerRow; relation?: RelationView; onRival: (factio
 };
 
 /** How the match stands. The four great powers and what is urgent never move; only what lies below them scrolls. */
-export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZone, onOpenOffers, onFull }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZone, onOpenOffers }) => {
   const { game } = session;
   const root = useRef<HTMLDivElement>(null);
   const rest = useRef<HTMLDivElement>(null);
-  useFit(root, rest, onFull);
+  useFit(root, rest);
   const openPlace = (place: GoalPlace): void => (place === 'actions' ? onOpenOffers() : openPanel(place));
   // A reward should land where it can be seen, not behind the briefing.
   const covered = useApp(app => app.presenting !== null || app.moment !== null || app.panel !== null);

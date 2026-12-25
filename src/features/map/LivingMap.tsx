@@ -1,16 +1,15 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
-import { ICE, SEA_ROUTES, breakersNeeded, iceView, isRush, routeOpenedOn } from '../../game/ice';
+import { ICE, SEA_ROUTES, iceView, isRush, routeOpenedOn } from '../../game/ice';
+import { isBlocked } from '../../game/rules';
+import { canSee } from '../../game/visibility';
 import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
 import { MapLegend } from './MapLegend';
-import { NO_MARKS } from './marks';
-import type { MarkState } from './marks';
+import { INTENT_WORDS } from './objectiveMarks';
 import type { PhotoModeProps } from './PhotoMode';
-import { factsOf, signWords, signsOf } from './signs';
-import type { ZoneSign } from './signs';
 import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, SupportMark, ThreatMark } from './types';
 import './LivingMap.css';
 
@@ -20,8 +19,6 @@ const NO_INTENTS: IntentMark[] = [];
 const NO_PROJECTS: ProjectMark[] = [];
 const NO_FLASHPOINTS: FlashpointMark[] = [];
 const NO_SUPPORTS: SupportMark[] = [];
-/** For the legend while a battle's result is still secret. */
-const NOTHING_KNOWN: ReadonlyMap<string, ZoneSign[]> = new Map();
 
 const TYPE_NAMES: Record<string, string> = {
   territorial: 'Territory', eez: 'Economic zone', continental_shelf: 'Continental shelf',
@@ -37,7 +34,6 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     gameState, selectedZone, onZoneSelect,
     validTargets = NO_ZONES, claimable = NO_ZONES, threatened = NO_THREATS,
     intents = NO_INTENTS, projects = NO_PROJECTS, flashpoints = NO_FLASHPOINTS, supports = NO_SUPPORTS,
-    frontRunner = null,
   }, ref,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -80,8 +76,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
   useLayoutEffect(() => engineRef.current?.setState(gameState), [gameState]);
   useEffect(
-    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner }),
-    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner],
+    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports }),
+    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports],
   );
 
   const openPhoto = useCallback(() => {
@@ -128,33 +124,34 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   );
   /** A battle is over whose result the player has yet to see: nothing here may give it away. */
   const veiled = engineRef.current?.scene.veiled ?? false;
-  /** Every sign on the map, the same ones in the same order as the picture has them. */
-  const signs = useMemo(() => {
-    const marks: MarkState = { ...NO_MARKS, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports };
-    return new Map(Object.keys(gameState.zones).map(id =>
-      [id, signsOf(factsOf(gameState, id), marks, gameState.playerFaction, gameState.turn)]));
-  }, [gameState, validTargets, claimable, threatened, intents, projects, flashpoints, supports]);
-  /** Weather is seen by everybody, the rest waits until the result is out. */
-  const known = (id: string): ZoneSign[] => (signs.get(id) ?? []).filter(s => !veiled || s.kind === 'storm' || s.kind === 'ice');
-  /** All there is to say about a zone besides its owner, the most important first. */
-  const linesOf = (id: string): string[] => {
-    const all = known(id).filter(s => s.kind !== 'choke');
-    const watch = veiled ? undefined : threatened.find(t => t.zoneId === id && t.level === 'watch');
-    // Ice that does not stop the player has no sign, only a line.
-    const ice = breakersNeeded(gameState, id) > 0 && !all.some(s => s.kind === 'ice') ? iceView(gameState, gameState.playerFaction, id).text : '';
+  /** What a zone is part of besides its owner, in words. */
+  const objectivesIn = (id: string): string[] => (veiled ? [] : [
+    ...flashpoints.filter(f => f.zoneId === id).map(f =>
+      `Contested: ${f.turnsLeft} ${f.turnsLeft === 1 ? 'turn' : 'turns'} left, ${f.leader ? `${ownerName(gameState, f.leader)} leads` : 'nobody leads'}`),
+    ...supports.filter(s => s.zoneId === id).map(s =>
+      `${ownerName(gameState, s.by)} has ${s.support}% support here, ${s.voteTurn === null ? 'too late for a vote' : `vote on turn ${s.voteTurn} at the earliest`}`),
+    ...projects.filter(p => p.zoneId === id).map(p =>
+      `Grand project of ${ownerName(gameState, p.faction)}, ${p.finished ? 'finished' : `stage ${p.paid} of ${p.stages}`}`),
+    ...intents.filter(m => m.zoneId === id).map(m =>
+      `${ownerName(gameState, m.by)} ${INTENT_WORDS[m.kind]}${m.exact ? ' here' : ', exact place unknown'}`),
+  ]);
+  /** Ice and sea routes, in words. */
+  const waterIn = (id: string): string[] => {
+    const { text } = iceView(gameState, gameState.playerFaction, id);
     const route = SEA_ROUTES.find(r => r.zones.includes(id) && routeOpenedOn(gameState, r.id) !== undefined);
-    const news = all.filter(s => s.kind !== 'garrison');
     return [
-      ...news.map(s => signWords(gameState, id, s)),
-      ...(watch ? [`${ownerName(gameState, watch.by)} has forces in reach`] : []),
-      ...(!veiled && claimable.includes(id) ? ['You can claim it'] : []),
-      ...(ice ? [ice] : []),
+      ...(text ? [text] : []),
       ...(route ? [`${route.name}, open all year: shipping pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more${isRush(gameState, id) ? ', and everybody has noticed' : ''}`] : []),
-      ...all.filter(s => s.kind === 'garrison').map(s => signWords(gameState, id, s)),
     ];
   };
   const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
+  const tipThreat = tip && threatened.find(t => t.zoneId === tip.id);
+  const tipNote = !tip ? null
+    : isBlocked(gameState, tip.id) ? 'Closed by weather'
+      : tipThreat ? `${ownerName(gameState, tipThreat.by)} ${tipThreat.level === 'danger' ? 'is about to attack' : 'has forces in reach'}`
+        : claimable.includes(tip.id) ? 'You can claim it'
+          : !canSee(gameState, gameState.playerFaction, tip.id) ? 'Forces unknown' : null;
 
   return (
     <div
@@ -174,16 +171,12 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
             <i style={{ background: factionColor(tipOwner) }} />
             {ownerName(gameState, tipOwner)}, {TYPE_NAMES[tip.type]?.toLowerCase()}
           </span>
-          {linesOf(tip.id).map(line => <em key={line}>{line}</em>)}
+          {tipNote && <em>{tipNote}</em>}
+          {[...waterIn(tip.id), ...objectivesIn(tip.id)].map(line => <em key={line}>{line}</em>)}
         </div>
       )}
 
-      {legendOpen !== null && (
-        <MapLegend
-          gameState={gameState} ownerOf={ownerOf} startOpen={legendOpen} signs={veiled ? NOTHING_KNOWN : signs}
-          claimable={claimable.length > 0} watched={threatened.some(t => t.level === 'watch')} frontRunner={frontRunner}
-        />
-      )}
+      {legendOpen !== null && <MapLegend gameState={gameState} ownerOf={ownerOf} startOpen={legendOpen} />}
 
       <div className="living-map__zoom" data-map-ui>
         {!veiled && (
@@ -223,9 +216,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
               onClick={() => onZoneSelect(selectedZone === z.id ? null : z.id)}
             >
               {z.name}, {ownerName(gameState, ownerOf(z.id))}
-              {z.type === 'chokepoint' ? ', chokepoint' : ''}
-              {validTargets.includes(z.id) ? ', valid target' : ''}
-              {linesOf(z.id).map(line => `. ${line}`).join('')}
+              {validTargets.includes(z.id) ? ', valid target' : !veiled && claimable.includes(z.id) ? ', you can claim it' : ''}
+              {!veiled && threatened.some(t => t.zoneId === z.id && t.level === 'danger') ? ', attack expected' : ''}
+              {isBlocked(gameState, z.id) ? ', closed by weather' : ''}
+              {[...waterIn(z.id), ...objectivesIn(z.id)].map(line => `. ${line}`).join('')}
             </button>
           </li>
         ))}

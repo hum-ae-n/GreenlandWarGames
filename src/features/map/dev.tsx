@@ -1,6 +1,6 @@
 /**
  * Workbench for the map and the turn film, not part of the game. Run `npx vite --port 5201` and open
- * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1&routes=nsr&breakers=9&winner=russia
+ * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1&routes=nsr&breakers=9
  */
 import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -74,8 +74,6 @@ const EFFECTS: Record<string, RichEffect> = {
     routes: [{ path: ['svalbard', 'fram_strait'], units: ['surface_fleet', 'submarine', 'icebreaker_combat'] }],
   },
   nuclear: { kind: 'wide', picture: 'nuclear', rising: true },
-  ambition: { kind: 'realm', faction: 'russia', zoneIds: ['murmansk', 'kara', 'laptev', 'east_siberian', 'chukchi_ru', 'nsr_west', 'nsr_east'], mood: 'ambition' },
-  countdown: { kind: 'realm', faction: 'russia', zoneIds: ['murmansk', 'kara', 'laptev', 'east_siberian', 'chukchi_ru', 'nsr_west', 'nsr_east'], mood: 'countdown' },
 };
 
 const evt = <K extends EventKind>(i: number, e: Omit<EventInput<K>, 'text'> & { data: EventData[K] }): GameEvt => ({
@@ -106,9 +104,9 @@ const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'proj
   claimable: ['north_pole', 'high_arctic_west'],
   threatened: [{ zoneId: 'alaska', by: 'russia', level: 'danger' }, { zoneId: 'beaufort_us', by: 'canada', level: 'watch' }],
   intents: [
-    { by: 'russia', kind: 'strike', zoneId: 'svalbard', exact: true }, { by: 'china', kind: 'court', zoneId: 'nsr_west', exact: false },
+    { by: 'russia', kind: 'strike', zoneId: 'svalbard', exact: true }, { by: 'china', kind: 'court', zoneId: 'nsr_central', exact: false },
     { by: 'canada', kind: 'project', zoneId: 'nwp_west', exact: true }, { by: 'denmark', kind: 'fortify', zoneId: 'greenland_south', exact: false },
-    { by: 'eu', kind: 'contest', zoneId: 'giuk_gap', exact: false },
+    { by: 'eu', kind: 'contest', zoneId: 'iceland', exact: false },
   ],
   projects: [
     { projectId: 'a', zoneId: 'kara', faction: 'russia', paid: 1, stages: 3, finished: false },
@@ -179,7 +177,7 @@ const Bench = () => {
         </div>
       )}
       <div style={{ position: 'relative', flex: 1 }}>
-        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} frontRunner={query.get('winner') as FactionId | null} {...marks} />}
+        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} {...marks} />}
       </div>
       {playing && <Playback game={state} what="turn" controls={controls} />}
     </div>

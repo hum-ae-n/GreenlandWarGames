@@ -10,21 +10,16 @@ interface AdvisorProps {
   session: GameSession;
   selectedZone: string | null;
   startOpen: boolean;
-  /** The column above has no room for the counsel. It folds, unless the player opened it on this turn. Dashboard.css does the folding. */
-  full?: boolean;
   onShowZone: (zoneId: string) => void;
 }
 
 /** Counsel on what matters most right now. Sits in the page, so it never covers the map. */
-export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, full = false, onShowZone }) => {
+export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, onShowZone }) => {
   const { game } = session;
-  /** Closed by hand stays closed. Opened by hand it stays for that turn, and then the column decides again. */
-  const [chosen, choose] = useState<{ open: boolean; turn: number } | null>(null);
-  const byHand = chosen && (!chosen.open || chosen.turn === game.turn) ? chosen.open : null;
+  const [chosen, setOpen] = useState<boolean | null>(null);
   // The goals and the standings above come first where there is not enough height for everything.
   const roomy = useMediaQuery('(min-height: 860px)');
-  const unfolded = byHand ?? (startOpen && roomy);
-  const open = unfolded && (byHand === true || !full);
+  const open = chosen ?? (startOpen && roomy);
   const [index, setIndex] = useState(0);
   const tips = useMemo(() => adviceFor(session, selectedZone), [session, selectedZone]);
   const { leader, title } = ADVISORS[game.playerFaction];
@@ -37,17 +32,16 @@ export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOp
   const { zoneId } = tip;
 
   return (
-    <section className={`advisor advisor--${tip.tone}${byHand ? ' is-by-hand' : ''}`} aria-label="Advisor">
-      <button className="advisor__head" onClick={() => choose({ open: !open, turn: game.turn })} aria-expanded={open}>
+    <section className={`advisor advisor--${tip.tone}`} aria-label="Advisor">
+      <button className="advisor__head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <PixelPortrait leader={leader} size={36} />
         <span>
           <strong>{LEADER_NAMES[leader]}</strong>
-          {unfolded && <small className="advisor__title">{title}</small>}
-          <small className={`advisor__short${unfolded ? ' is-spare' : ''}`}>{tip.message}</small>
+          <small>{open ? title : tip.message}</small>
         </span>
         <Icon name={open ? 'chevronDown' : 'chevronUp'} />
       </button>
-      {unfolded && (
+      {open && (
         <div className="advisor__body">
           <div className="advisor__tip" key={tip.id}>
             <p>{tip.message}</p>

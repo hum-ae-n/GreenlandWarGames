@@ -39,12 +39,6 @@
 
 .slip__body { flex: 0 1 auto; display: grid; gap: 8px; min-height: 0; padding: 2px 14px 10px; overflow-y: auto; overscroll-behavior: contain; }
 
-.slip__head h2 { margin-right: auto; }
-.slip__rest { flex: none; display: flex; align-items: center; gap: 3px; min-height: 36px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius-small); color: var(--accent); font: 600 var(--text-s)/1 var(--font-ui); cursor: pointer; }
-.slip__rest:hover { background: var(--bg-raised); }
-/* There is more below than fits: the last line fades, and the button above opens the slip. */
-.slip.has-more .slip__body { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
-
 .slip__place { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .slip__place strong { font-size: 18px; }
 .slip__place b { font: 700 var(--text-l)/1 var(--font-mono); }
@@ -102,11 +96,10 @@ button.slip__hook:hover { border-color: var(--tone); }
 
 /* Phones: under the line with the goals, which opens over it. */
 .shell--compact .slip,
-.shell--narrow .slip { margin: 68px 8px 0; z-index: calc(var(--z-hud) - 1); }
-.shell--compact .slip { width: min(420px, calc(100% - 16px - var(--bar-right, 0px))); max-height: calc(100% - 68px - 62px - var(--bar-bottom, 0px)); }
+.shell--narrow .slip { margin: 62px 8px 0; z-index: calc(var(--z-hud) - 1); }
+.shell--compact .slip { width: min(420px, calc(100% - 16px - var(--bar-right, 0px))); max-height: calc(100% - 62px - 62px - var(--bar-bottom, 0px)); }
 .shell--compact .slip__close { width: 44px; height: 44px; }
-.shell--compact .slip__more,
-.shell--compact .slip__rest { min-height: 44px; }
+.shell--compact .slip__more { min-height: 44px; }
 .shell--compact button.slip__hook { min-height: 44px; }
 
 /* With the orders of a zone open the map is so low that the zoom buttons come up beside it. */
@@ -122,26 +115,11 @@ button.slip__hook:hover { border-color: var(--tone); }
   .shell--compact .slip,
   .shell--compact:has(.stage__zone) .slip { justify-self: end; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 16px); margin: 8px 66px 8px 8px; }
   /* The orders of a zone take the right half. What is left is the corner under the goals. */
-  .shell--compact:has(.stage__zone) .slip { justify-self: start; width: min(360px, calc(100% - 78px - var(--bar-right, 0px))); max-height: calc(100% - 130px); margin: 68px 8px 0; }
+  .shell--compact:has(.stage__zone) .slip { justify-self: start; width: min(360px, calc(100% - 78px - var(--bar-right, 0px))); max-height: calc(100% - 124px); margin: 62px 8px 0; }
   .shell--compact .slip__head { padding-top: 0; }
-}
-
-/* Opened by hand it may lie over the orders below, until it is closed. */
-.shell--compact .slip.is-open { z-index: var(--z-panel); max-height: calc(100% - 76px); }
-
-/* The line of a countdown and a reward stand under the goals, and the slip under both. */
-.shell--compact:has(.gt--compact > :is(.gt-finish, .gt-paid)) .slip { margin-top: 124px; max-height: calc(100% - 124px - 12px - var(--bar-bottom, 0px)); }
-.shell--compact:has(.gt--compact > .gt-finish):has(.gt--compact > .gt-paid) .slip { margin-top: 176px; max-height: calc(100% - 176px - 12px - var(--bar-bottom, 0px)); }
-@media (max-height: 500px) {
-  .shell--compact:not(:has(.stage__zone)):has(.gt--compact > :is(.gt-finish, .gt-paid)) .slip { margin-top: 8px; max-height: calc(100% - 16px); }
 }
 
 .calm .slip { animation: none; }
 @media (prefers-reduced-motion: reduce) { .slip { animation: none; } }
 
 @keyframes slip-in { from { opacity: 0; transform: translateX(-40px); } }
-
-/* On a short phone an open zone leaves so little map that the slip may use the last of it, or not even its heading would fit. */
-@media (max-height: 700px) and (min-height: 501px) {
-  .shell--compact:has(.stage__zone) .slip:not(.is-open) { max-height: calc(100% - 76px - var(--bar-bottom, 0px)); }
-}

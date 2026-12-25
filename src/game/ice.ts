@@ -94,7 +94,7 @@ export interface IceView {
   have: number;
   /** Locked for this power. */
   shut: boolean;
-  /** One short line for a button or a bar: why it is shut, or that it is not. Empty when open. */
+  /** One short sentence for a button or a bar. Empty when open. */
   text: string;
 }
 
@@ -107,12 +107,8 @@ const SHUT_LINES = [
   'Your admiral suggests binoculars.',
   'Strongly worded letters bounce off.',
   'It has never lost a staring contest.',
-  'It recognises no flag, yours included.',
-  'It does not do deadlines.',
 ];
-const PASS_LINES = [
-  'Carry on.', 'The ice was informed.', 'It will grumble.', 'Mind the paint.', 'Crunch responsibly.', 'The ice will lodge a protest.',
-];
+const PASS_LINES = ['Carry on.', 'The ice was informed.', 'It will grumble.', 'Mind the paint.'];
 
 /** The same line for the same zone all turn long, so that a button does not change its mind. */
 const lineFor = (lines: readonly string[], state: GameState, zoneId: string): string =>
@@ -123,19 +119,17 @@ export const iceView = (state: GameState, faction: FactionId, zoneId: string): I
   const have = icebreakersOf(state, faction);
   if (needed === 0) return { level: 'open', needed, have, shut: false, text: '' };
   const shut = isLockedFor(state, faction, zoneId);
-  const you = faction === state.playerFaction;
-  const { shortName } = state.factions[faction];
-  if (!shut) {
-    // The good news first: nothing is closed here.
-    const text = needed > have
-      ? `Ice, but ${you ? 'your' : `${shortName}'s`} armed icebreaker keeps it open. It is very proud.`
-      : `Ice, but ${you ? 'your' : `${shortName}'s`} ${have === 1 ? 'icebreaker is' : `${have} icebreakers are`} enough (${needed} needed).`
-        + (you ? ` ${lineFor(PASS_LINES, state, zoneId)}` : '');
-    return { level: 'locked', needed, have, shut, text };
-  }
   const until = state.season === 'winter' && breakersNeeded(state, zoneId, 'summer') === 0 ? 'until summer' : 'all year';
-  const count = `Needs ${needed} ${needed === 1 ? 'icebreaker' : 'icebreakers'}, ${you ? 'you have' : `${shortName} has`} ${have}.`;
-  return { level: 'locked', needed, have, shut, text: `Frozen ${until}. ${count}${you ? ` ${lineFor(SHUT_LINES, state, zoneId)}` : ''}` };
+  const you = faction === state.playerFaction;
+  if (!shut && needed > have) {
+    const whose = you ? 'your' : `${state.factions[faction].shortName}'s`;
+    return { level: 'locked', needed, have, shut, text: `Frozen ${until}, but ${whose} armed icebreaker keeps it open. It is very proud.` };
+  }
+  const count = `Needs ${needed} ${needed === 1 ? 'icebreaker' : 'icebreakers'}, ${you ? 'you have' : `${state.factions[faction].shortName} has`} ${have}.`;
+  return {
+    level: 'locked', needed, have, shut,
+    text: `Frozen ${until}. ${count}${you ? ` ${lineFor(shut ? SHUT_LINES : PASS_LINES, state, zoneId)}` : ''}`,
+  };
 };
 
 // ---------------------------------------------------------------- sea routes

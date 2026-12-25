@@ -3,7 +3,6 @@
 import type { FactionId, GameState } from '../types/game';
 import { ACTS, ACT_STARTS, actOf, nameInText, pactParts } from './acts';
 import { checkPolicy, nextTreaty } from './actions';
-import { startYearOf, yearOf } from './calendar';
 import { joinList, relationOf, shortName, tensionScore } from './commands/effects';
 import { announceEnd, effectProblem } from './commands/offerEffects';
 import type { OfferEffect } from './commands/offerEffects';
@@ -410,120 +409,7 @@ const whales: Story = {
   },
 };
 
-/** The year the Danish warships are promised for. The offer is read on the turn after it was made. */
-const dueShips = (state: GameState): string => {
-  const year = yearOf(state.turn + 1, startYearOf(state));
-  return year < 2030 ? 'are due in 2030' : year === 2030 ? 'are due this year' : 'were due in 2030';
-};
-
-const field: Story = {
-  id: 'field', name: 'The field in Frederikshavn',
-  chapters: [
-    (state, { partner }) => ({
-      title: 'A shipyard needs a field',
-      text: `Denmark has ordered five Arctic warships for 36 billion kroner, up from 15. They ${dueShips(state)}. The yard for them is still a field, and the field is Inger's. She grows barley. Copenhagen, ${nameInText(state, partner)} and a man with a drone have all made offers, so she asks you what you would do.`,
-      partner: 'denmark',
-      answers: [
-        { id: 'sell', label: 'Advise her to sell to the navy', cost: { ip: 10 }, effects: [tension('denmark', -18), gain({ legitimacy: 2 })] },
-        { id: 'buy', label: 'Buy the field yourself', cost: { eo: 25 }, effects: [gain({ influencePoints: 18 }), tension('denmark', 6)] },
-        { id: 'keep', label: 'Tell her that barley is a plan', ap: 0, effects: [gain({ legitimacy: 1 }), tension('denmark', 3)] },
-      ],
-      silence: { text: 'You never wrote back. Inger sowed barley again and put out a chair, in case the shipyard comes.', effects: [gain({ influencePoints: -4 })] },
-    }),
-    (state, past) => {
-      const has = past.told[0];
-      return {
-        title: 'The field has a festival on it',
-        text: `${after(past, {
-          sell: 'On your advice Inger sold her field to the navy, all but the summers, which nobody had thought to ask for.',
-          buy: 'You bought the field from Inger and forgot to tell her what to do with it.',
-          keep: 'You told Inger that barley is a plan. She now has a better one.',
-          [SILENT]: 'You never answered Inger, so she stopped asking governments.',
-        })} Eleven thousand people are dancing where the shipyard should stand. The warships cost one billion more each time somebody says "warships". Everybody would like a decision, and Inger would like the toilets paid.`,
-        partner: 'denmark',
-        answers: [
-          { id: 'yard', label: 'Pay for the first wall', cost: { eo: has === 'sell' ? 20 : 30 }, end: 'yard',
-            effects: [gain({ icebreakerCapacity: 1, legitimacy: 3 }), tension('denmark', -24)] },
-          { id: 'festival', label: 'Back the festival', cost: { ip: 15 }, end: 'festival',
-            effects: [income(state, 'Festival in Frederikshavn', has === 'buy' ? 6 : 5), tension('denmark', 3)] },
-          { id: 'hulls', label: 'Order the hulls somewhere cheaper', cost: { eo: 15 }, end: 'gate',
-            effects: [gain({ militaryReadiness: has === 'keep' ? 13 : 11, influencePoints: 5 }), tension('denmark', 9)] },
-        ],
-        silence: { text: 'The festival was sold out. The shipyard sent a man to measure the field. He stayed for the last band.', effects: [gain({ influencePoints: -5 })], end: 'barley' },
-      };
-    },
-  ],
-  ends: {
-    yard: { title: 'The shipyard has a wall', text: 'It is one wall, but it is on time. The first ship is expected as soon as there are three more.' },
-    festival: { title: 'A festival beats a fleet', text: 'It earns money, frightens nobody and needs no dry dock. The navy has booked a stand, for soup.' },
-    gate: { title: 'Five hulls arrive and do not fit', text: 'They are forty centimetres wider than the harbour gate. Inger has measured the gate for free, and will measure the minister next.' },
-    barley: { title: 'The barley comes in on time', text: 'It is the only part of the warship programme to do so. Inger has been asked to run the rest and has said that she is busy.' },
-  },
-};
-
-/** The state that sold her the block, as it reads to this player. */
-const seller = (state: GameState, yours: string, theirs: string): string => (state.playerFaction === 'usa' ? yours : theirs);
-/** What it does to relations with Washington. Whoever is Washington pays in reputation instead. */
-const washington = (state: GameState, change: number): OfferEffect =>
-  (state.playerFaction === 'usa' ? gain({ legitimacy: change > 0 ? -1 : 1 }) : tension('usa', change));
-
-const block: Story = {
-  id: 'block', name: 'Block twenty-three',
-  chapters: [
-    state => ({
-      title: 'She only wanted the restroom',
-      text: `Alaska put sixty blocks of Arctic oil up for auction, and the oil companies stayed at home. Dolores, a retired school bus driver, raised her hand to ask for the restroom. She now owns block twenty-three. ${
-        seller(state, 'It was your auction, so she would like a word with you', 'Washington has sent her a hard hat, so she is asking you')}: what does one do with it?`,
-      zoneId: 'beaufort_us', ...(state.playerFaction === 'usa' ? {} : { partner: 'usa' as const }),
-      answers: [
-        { id: 'buy', label: 'Buy the block from her', cost: { eo: 30 }, effects: [gain({ influencePoints: 20 }), washington(state, 6)] },
-        { id: 'lawyer', label: 'Send her a lawyer', cost: { ip: 10 }, effects: [gain({ legitimacy: 3 }), washington(state, 3)] },
-        { id: 'drill', label: 'Tell her to drill', ap: 0, effects: [gain({ economicOutput: 6, legitimacy: -1 })] },
-      ],
-      silence: { text: 'You did not reply. Dolores read the contract herself, all three hundred pages, in the parked bus.', effects: [gain({ influencePoints: -4 })] },
-    }),
-    (state, past) => {
-      const told = past.told[0];
-      const caribou: Answer = {
-        id: 'leave', label: 'Leave it to the caribou', cost: { ip: 10 }, end: 'caribou',
-        effects: [gain({ legitimacy: 3 }), kindness('environmental_protection', 'a better name on the environment')],
-      };
-      const answers: Answer[] = told === 'buy' ? [
-        { id: 'sell', label: 'Sell to whoever shouts loudest', cost: { ip: 5 }, end: 'sold', effects: [gain({ economicOutput: 45 }), washington(state, 6)] },
-        caribou,
-      ] : told === 'drill' ? [
-        { id: 'baths', label: 'Put money into the baths', cost: { eo: 20 }, end: 'baths', effects: [income(state, 'The baths on block twenty-three', 6), gain({ legitimacy: 1 })] },
-        { ...caribou, label: 'Pay to fill in the hole', cost: { eo: 20 } },
-      ] : [
-        { id: 'halves', label: 'Go halves with Dolores', cost: { eo: 20 }, end: 'halves', effects: [income(state, 'Half of block twenty-three', 6), washington(state, 3)] },
-        caribou,
-      ];
-      return {
-        title: 'Everybody wants block twenty-three',
-        text: after(past, {
-          buy: 'You bought block twenty-three from Dolores. The oil companies reason that nobody buys such a thing without a secret. They are now bidding for the secret.',
-          lawyer: 'The lawyer you sent Dolores has found page 212, on which the owner decides who may use the only road. Nine oil companies are in her kitchen, and she is out of chairs.',
-          drill: 'You told Dolores to drill, so she rented a drill. There was no oil. There is hot water, and the neighbours have brought towels.',
-          [SILENT]: 'You never answered Dolores, so she read page 212 by herself. It gives her the only road. Nine oil companies are being polite to her on a bus.',
-        }),
-        zoneId: 'beaufort_us', ...(state.playerFaction === 'usa' ? {} : { partner: 'usa' as const }), answers,
-        silence: {
-          text: `${seller(state, 'Your own officials have', 'Washington has')} bought the block back, for eleven times the price. Dolores drove them to the signing and charged the fare.`,
-          effects: [gain({ influencePoints: -5 })], end: 'fare',
-        },
-      };
-    },
-  ],
-  ends: {
-    sold: { title: 'Block twenty-three changes hands', text: 'The new owner has paid a fortune for the secret. It is where the restroom is.' },
-    caribou: { title: 'Caribou get block twenty-three', text: 'They were already using it. They have not asked for a press conference, which sets them apart.' },
-    halves: { title: 'A bus driver enters the oil trade', text: 'Dolores charges every company for the road, there and back. No drill has moved. Business is excellent.' },
-    baths: { title: 'Baths open on block twenty-three', text: 'It is the first investment in that auction to run warm. The energy secretary has been asked to shower first.' },
-    fare: { title: 'An auction ends where it began', text: 'Block twenty-three is for sale again. Dolores has asked for a seat near the door, and will keep both hands down.' },
-  },
-};
-
-export const STORIES: readonly Story[] = [greenland, crew, cable, cod, leak, whales, field, block];
+export const STORIES: readonly Story[] = [greenland, crew, cable, cod, leak, whales];
 
 const storyById = (id: string): Story | undefined => STORIES.find(s => s.id === id);
 

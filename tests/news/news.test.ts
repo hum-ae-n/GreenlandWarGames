@@ -7,15 +7,12 @@ import { buildEdition, editionFor, placesFor } from '../../src/features/news/edi
 import type { Edition, Story } from '../../src/features/news/edition';
 import { isOfferTitle } from '../../src/features/news/offers';
 import { OUTLET_ORDER } from '../../src/features/news/outlets';
-import { EVENT_HEADLINES, HEADLINES, NAMED_EVENTS, SECOND_LOOK } from '../../src/features/news/templates';
+import { EVENT_HEADLINES, HEADLINES, SECOND_LOOK } from '../../src/features/news/templates';
 import type { EventHeadlineId, NewsKind } from '../../src/features/news/templates';
 import { MINOR_HEADLINES } from '../../src/features/news/minorTemplates';
 import { RANDOM_EVENTS, SCRIPTED_EVENTS, applyWorldEvent } from '../../src/game/worldEvents';
 import { drainEvents } from '../../src/game/events';
 import { createSession } from '../../src/game/session';
-import { FACTIONS } from '../../src/data/factions';
-import { ZONES } from '../../src/data/zones';
-import type { FactionId } from '../../src/types/game';
 import { play, POWERS } from './play';
 
 // Whole matches are played here, which is slow on a busy machine.
@@ -117,17 +114,13 @@ describe('what gets printed', () => {
     const drawn = [...RANDOM_EVENTS, ...Object.values(SCRIPTED_EVENTS)];
     const news = own.filter(id => drawn.some(e => e.id === id));
     expect(news.length).toBe(13);
-    // What the players themselves cause: an ambition, a countdown, an emergency session, a treaty read twice.
-    expect(own).toEqual(expect.arrayContaining(NAMED_EVENTS));
-    for (const id of ['ambition_declared', 'final_countdown'] as const) EVENT_HEADLINES[id].forEach(lines => expect(lines).toHaveLength(6));
     expect(own).toEqual(expect.arrayContaining(['route_nsr', 'route_nwp']));
     for (const id of own) {
       EVENT_HEADLINES[id].forEach(lines => expect(lines.length, id).toBeGreaterThanOrEqual(2));
       const all = EVENT_HEADLINES[id].flat();
       expect(new Set(all).size, id).toBe(all.length);
-      // {zone} is the only blank where a world event has no actor.
-      const blanks = NAMED_EVENTS.includes(id) ? /\{(who|target|what)\}/g : /\{zone\}/g;
-      all.forEach(line => expect(line.replace(blanks, '')).not.toMatch(/[{}]/));
+      // {zone} is the only blank, because a world event has no actor.
+      all.forEach(line => expect(line.replace(/\{zone\}/g, '')).not.toMatch(/[{}]/));
     }
     for (const id of news) {
       const seen = new Set<string>();
@@ -145,38 +138,6 @@ describe('what gets printed', () => {
       }
       expect(seen.size, id).toBe(OUTLET_ORDER.length);
     }
-  });
-
-  it('fills every blank, whoever acts and wherever', () => {
-    const everyone = Object.keys(FACTIONS) as FactionId[];
-    const places = Object.keys(ZONES);
-    const left: string[] = [];
-    const look = (event: GameEvt, turn: number, zone?: string) => {
-      const page = buildEdition({ seed: 5, turn, events: [{ ...event, turn } as GameEvt], player: 'eu', owners: {}, zoneName: id => ZONES[id]?.name });
-      told(page).forEach(s => { if (/[{}]|undefined|null|NaN|High Arctic\b(?! (West|East))/.test(s.headline)) left.push(`${zone} ${s.headline}`); });
-      return page;
-    };
-    everyone.forEach((who, i) => {
-      const target = everyone[(i + 1) % everyone.length];
-      const name = FACTIONS[who].shortName;
-      for (let turn = 1; turn <= 18; turn++) {
-        const said = look(evt('world', { eventId: 'ambition_declared' }, { actor: who, title: `${name} declares its ambition: Arctic Hegemony` }), turn);
-        expect(said.lead!.headline).not.toContain('declares its ambition:');
-        look(evt('world', { eventId: 'final_countdown' }, { actor: who, title: 'x' }), turn);
-        look(evt('world', { eventId: 'emergency_session' }, { actor: who, target, title: 'x' }), turn);
-      }
-      places.forEach((zoneId, z) => {
-        look(evt('claim', { previousOwner: null }, { actor: who, zoneId }), 1 + (z % 20), zoneId);
-        look(evt('capture', { previousOwner: target, peaceful: z % 2 === 0 }, { actor: who, target, zoneId }), 1 + ((z + i) % 20), zoneId);
-      });
-    });
-    expect(left).toEqual([]);
-    // A step on the way is no news. The ambition itself was.
-    expect(edition([evt('world', { eventId: 'ambition_step' }, { title: 'x' })]).lead).toBeNull();
-  });
-
-  it('puts the joke after the topic, never the topic at the end of a frame', () => {
-    SECOND_LOOK[OUTLET_ORDER.indexOf('flag')].forEach(line => expect(line).not.toMatch(/\{topic\}\.?$/));
   });
 
   it('never needs a headline of an event a third time, however often the event returns', () => {

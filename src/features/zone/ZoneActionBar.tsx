@@ -91,27 +91,22 @@ const latestReport = (game: GameState, zoneId: string): GameEvt<'intel'> | null 
 const Reason: React.FC<{ game: GameState; text?: string }> = ({ game, text }) =>
   isSpent(game, text) ? null : <span className="zone-order-reason">{text}</span>;
 
-/** A phone with no height to spare. */
-const TIGHT = '(max-width: 767px) and (max-height: 760px), (max-height: 500px)';
-const watchTight = (changed: () => void): (() => void) => {
-  const query = window.matchMedia?.(TIGHT);
+const PHONE = '(max-width: 767px), (max-height: 500px)';
+const watchPhone = (changed: () => void): (() => void) => {
+  const query = window.matchMedia?.(PHONE);
   query?.addEventListener('change', changed);
   return () => query?.removeEventListener('change', changed);
 };
-const isTight = (): boolean => window.matchMedia?.(TIGHT).matches ?? false;
+const isPhone = (): boolean => window.matchMedia?.(PHONE).matches ?? false;
 
-/**
- * The dry line under the name. A phone shows all of it as long as the first order still has its place;
- * on one with little height it is one line, and the rest comes with a tap.
- */
+/** The dry line under the name. A phone shows one line of it, and the rest on a tap. */
 const ZoneFact: React.FC<{ text: string }> = ({ text }) => {
-  const tight = useSyncExternalStore(watchTight, isTight, () => false);
+  const phone = useSyncExternalStore(watchPhone, isPhone, () => false);
   const [open, setOpen] = useState(false);
-  if (!tight) return <p className="zone-fact">{text}</p>;
+  if (!phone) return <p className="zone-fact">{text}</p>;
   return (
     <button type="button" className={`zone-fact is-fold${open ? ' is-open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
       <span>{text}</span>
-      <OrderIcon name="chevron" size={14} />
     </button>
   );
 };

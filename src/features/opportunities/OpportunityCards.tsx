@@ -37,7 +37,7 @@ const Chapters: React.FC<{ offer: Opportunity }> = ({ offer: { story } }) => (st
 ) : null);
 
 const iconFor = (offer: Opportunity): IconName =>
-  (offer.kind === 'story' ? 'log' : offer.kind === 'treaty' ? 'handshake' : offer.kind === 'deal' ? 'coins' : offer.kind === 'pact' ? 'swords' : 'opportunity');
+  (offer.kind === 'story' ? 'log' : offer.kind === 'treaty' ? 'handshake' : offer.kind === 'pact' ? 'swords' : 'opportunity');
 
 interface CardProps {
   session: GameSession;
@@ -130,7 +130,7 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
           <Fold
             key={`${offer.id}|${last}`} icon={iconFor(offer)} title={offer.title} urgent={last} open={last && i === 0}
             accent={offer.partner ? factionColor(offer.partner) : undefined} badge={last ? 'Last turn' : `${left} turns`}
-            mark={(offer.kind === 'treaty' || offer.kind === 'deal') && offer.partner ? <Emblem faction={offer.partner} size={24} /> : undefined}
+            mark={offer.kind === 'treaty' && offer.partner ? <Emblem faction={offer.partner} size={24} /> : undefined}
             note={offer.story ? `${offer.story.name}, chapter ${offer.story.chapter} of ${offer.story.chapters}` : open === 0 ? 'No answer you can pay' : `${open} of ${offer.options.length} open`}
           >
             <OfferCard session={session} offer={offer} onTake={take} onShowZone={onShowZone} />

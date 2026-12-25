@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { victoryRace } from '../../game/goals';
 import type { RaceLine } from '../../game/goals';
-import { RULES, ambitionOf } from '../../game/rules';
-import type { AmbitionId } from '../../game/rules';
+import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
-import { endName, pointParts, progressTo } from '../../game/victory';
+import { endName, goalProgress, pointParts } from '../../game/victory';
 import type { PointSource } from '../../game/victory';
 import { factionColor } from '../../ui/factionVisuals';
 import { FactionIcon } from '../../components/PixelArt';
@@ -118,13 +117,9 @@ const Lane: React.FC<{ line: RaceRow; session: GameSession; arrived: boolean }> 
   const { faction, points, now, before, pending, parts, place, percent, goal, goalPercent, detail } = line;
   const me = faction === game.playerFaction;
   const name = me ? 'You' : game.factions[faction].shortName;
-  const said = ambitionOf(game, faction)?.id;
-  const early = useMemo(() => (goal === 'points' ? null : progressTo(session, faction, goal as AmbitionId)), [session, faction, goal]);
-  const held = !!early && early.held > 0;
+  const early = useMemo(() => goalProgress(session, faction).find(g => g.type === goal)!, [session, faction, goal]);
+  const held = goal !== 'points' && early.held > 0;
   const close = goal !== 'points' && (held || goalPercent >= CLOSE);
-  const leadIn = said === goal
-    ? (me ? (close ? 'Close to what you declared.' : 'Your declared ambition.') : close ? 'Close to what it declared.' : 'Its declared ambition.')
-    : close ? 'Close to an early win.' : 'Could win early.';
   const gained = before === null ? 0 : now - before;
   const at = arrived ? percent : percent * (before === null ? 0 : Math.min(1, before / Math.max(1, points)));
   return (
@@ -160,9 +155,9 @@ const Lane: React.FC<{ line: RaceRow; session: GameSession; arrived: boolean }> 
           <span key={source}><i style={{ '--strength': SOURCES[source].strength } as CSSProperties} />{SOURCES[source].name} {n}</span>
         ))}
       </span>
-      {early && (
+      {goal !== 'points' && (
         <span className="race__goal">
-          {leadIn} <strong>{endName(goal)}:</strong> {detail}.
+          {close ? 'Close to an early win. ' : 'Could win early. '}<strong>{endName(goal)}:</strong> {detail}.
           {held && ` Held ${early.held} of ${early.needed} turns.`}
           {!me && close && <em> {early.counter}</em>}
         </span>

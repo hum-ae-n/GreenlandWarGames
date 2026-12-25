@@ -53,7 +53,7 @@ export const Credits: React.FC<{ onBack(): void }> = ({ onBack }) => {
           ))}
         </ul>
         <p className="credits-cast-note">Leaders as of December 2026. The ice is allowed to change. They are not.</p>
-        <p className="credits-legal">© 2026 Kaipability Ltd. All Rights Reserved. This is a game, not real life.</p>
+        <p className="credits-legal">© 2025 Kaipability Ltd. All Rights Reserved. This is a game, not real life.</p>
       </div>
     </div>
   );

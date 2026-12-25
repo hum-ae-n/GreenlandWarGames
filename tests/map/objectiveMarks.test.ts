@@ -35,7 +35,7 @@ describe('marks of the long game', () => {
     }
     expect(rough).toBeGreaterThan(0);
     expect(exact).toBeGreaterThan(0);
-  }, 120_000);
+  }, 30000);
 
   it('show who builds, how far, and who leads a contest for how long', () => {
     const [site] = GRAND_PROJECTS;

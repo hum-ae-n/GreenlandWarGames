@@ -3,8 +3,6 @@ import type { FactionId, GameState, MilitaryUnitState, Resources } from '../../t
 import { endPact, joinPact, leavePact, nameInText, PACT } from '../acts';
 import { TREATY_TENSION } from '../actions';
 import { tensionPercent, tensionStep } from '../drama';
-import { dealCalm, dealIncome } from '../economics';
-import type { TradeDealType } from '../economics';
 import { emit } from '../events';
 import { garrisonOf, isAlive, setStrength, UNIT_SPECS } from '../military';
 import type { UnitType } from '../military';
@@ -14,9 +12,6 @@ import { chance, nextId } from '../rng';
 import { RULES } from '../rules';
 import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { callOff, planOf } from '../threats';
-import { nextLine, signTreaty, signingText, TREATY, treatyPays } from '../treaties';
-import { draftDeal } from './deals';
-import { calculateDealEffects, TRADE_DEAL_TEMPLATES, DEAL_WORDS } from './economyData';
 import { addGarrison, deltaParts, joinList, shortName, signed } from './effects';
 import { zoneIntel } from './intel';
 import { addProject, PORT } from './projects';
@@ -40,9 +35,6 @@ export type OfferEffect =
   /** The answer to a treaty that a rival has proposed and paid for. A refusal gives its influence back. */
   | { kind: 'sign'; with: FactionId; name: string }
   | { kind: 'decline'; with: FactionId; name: string; refund: number }
-  /** The answer to a trade deal that a rival has proposed and paid for. */
-  | { kind: 'contract'; with: FactionId; type: TradeDealType }
-  | { kind: 'no_contract'; with: FactionId; type: TradeDealType; refund: number }
   /** The pact against the leader: one member walks out, it breaks up, or the player joins it. */
   | { kind: 'leave_pact'; who: FactionId }
   | { kind: 'end_pact' }
@@ -63,20 +55,6 @@ const unitName = (unit: { type: string }): string => UNIT_SPECS[unit.type as Uni
 
 const depositList = (add: Deposits): string =>
   (Object.entries(add) as [string, number][]).map(([kind, amount]) => `+${amount} ${kind}`).join(', ');
-
-/** "you get +8 economy a turn, Norway gets +8 economy a turn, -1 tension a turn, all for 8 turns". */
-const contractTerms = (state: GameState, from: FactionId, type: TradeDealType): string => {
-  const me = state.playerFaction;
-  const deal = { factions: [from, me], effects: calculateDealEffects(type, from) } as Parameters<typeof dealIncome>[0];
-  const calm = dealCalm(deal);
-  const { defaultDuration } = TRADE_DEAL_TEMPLATES[type];
-  return [
-    `you get ${joinList(deltaParts(dealIncome(deal, me))) || 'nothing'} a turn`,
-    `${shortName(state, from)} gets ${joinList(deltaParts(dealIncome(deal, from))) || 'nothing'} a turn`,
-    calm ? `${signed(tensionStep(-calm))} tension a turn` : '',
-    defaultDuration > 0 ? `all for ${defaultDuration} turns` : 'until cancelled',
-  ].filter(Boolean).join(', ');
-};
 
 /** One effect as a few plain words with its number. */
 const describeEffect = (state: GameState, effect: OfferEffect): string => {
@@ -106,7 +84,7 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
     case 'unit':
       return `a new ${UNIT_SPECS[effect.unitType].name} at ${effect.strength}% strength in ${state.zones[effect.zoneId].name}`;
     case 'treaty':
-      return `${shortName(state, effect.with)} signs the ${effect.name} (${RULES.treatyPoints} points, for ${TREATY.turns} turns)`;
+      return `${shortName(state, effect.with)} signs the ${effect.name} (${RULES.treatyPoints} points)`;
     case 'income':
       return `+${PORT.perTurn} economy a turn for ${effect.turns} turns`;
     case 'intel':
@@ -116,14 +94,9 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
     case 'stand_down':
       return `${shortName(state, effect.by)} calls off its attack`;
     case 'sign':
-      return `${shortName(state, effect.with)} signs the ${effect.name}: ${RULES.treatyPoints} points for each of you${
-        treatyPays(effect.name) ? `, ${treatyPays(effect.name)} a turn` : ''} for ${TREATY.turns} turns, ${signed(tensionStep(TREATY_TENSION))} tension`;
+      return `${shortName(state, effect.with)} signs the ${effect.name}: ${RULES.treatyPoints} points for each of you, ${signed(tensionStep(TREATY_TENSION))} tension`;
     case 'decline':
       return `no treaty, and ${nameInText(state, effect.with)} keeps its ${effect.refund} influence`;
-    case 'contract':
-      return contractTerms(state, effect.with, effect.type);
-    case 'no_contract':
-      return `no deal, and ${nameInText(state, effect.with)} keeps its ${effect.refund} influence`;
     case 'leave_pact':
       return `${shortName(state, effect.who)} leaves the pact${
         (state.pact?.members.length ?? 0) <= PACT.members ? ', which breaks it' : ''}`;
@@ -180,14 +153,6 @@ export const effectProblem = (state: GameState, effect: OfferEffect): string | n
       return planOf(state, effect.by) ? null : `${shortName(state, effect.by)} has no attack to call off.`;
     case 'sign':
       return getTensionBetween(state, me, effect.with)?.treaties.includes(effect.name) ? 'That treaty is already signed.' : null;
-    case 'contract': {
-      // The terms of the price list, as checkDeal reads them.
-      const level = getTensionBetween(state, me, effect.with)?.tensionLevel;
-      const needs = TRADE_DEAL_TEMPLATES[effect.type].tensionRequirement;
-      const calm = level === 'cooperation' || level === 'competition';
-      if (!level || level === 'conflict' || (needs !== 'any' && !calm)) return `Relations with ${shortName(state, effect.with)} are too hostile now.`;
-      return needs === 'cooperation' && level !== 'cooperation' ? `Needs cooperation with ${shortName(state, effect.with)}.` : null;
-    }
     case 'leave_pact':
       return state.pact?.against === me && state.pact.members.includes(effect.who) ? null
         : `${shortName(state, effect.who)} is in no pact against you.`;
@@ -276,7 +241,7 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       });
       return `a new ${UNIT_SPECS[effect.unitType].name} joins you in ${state.zones[effect.zoneId].name}`;
     case 'treaty':
-      signTreaty(state, me, effect.with, effect.name);
+      getTensionBetween(state, me, effect.with)!.treaties.push(effect.name);
       if (state.playerReputation) applyDecision(state.playerReputation, 'treaty_signed', 0.5);
       return `${shortName(state, effect.with)} signs the ${effect.name}`;
     case 'income':
@@ -301,7 +266,7 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
     }
     case 'sign': {
       const them = shortName(state, effect.with);
-      signTreaty(state, me, effect.with, effect.name);
+      getTensionBetween(state, me, effect.with)!.treaties.push(effect.name);
       updateTension(state, me, effect.with, TREATY_TENSION);
       const { tensionLevel, tensionValue } = getTensionBetween(state, me, effect.with)!;
       const now = tensionPercent(tensionLevel, tensionValue);
@@ -309,7 +274,7 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       emit(state, {
         kind: 'policy', actor: me, target: effect.with, importance: 2,
         title: `${shortName(state, me)} and ${them} sign the ${effect.name}`,
-        text: `Tension with ${them} is now ${now} of 100. ${signingText(state, me, effect.with, effect.name)}`,
+        text: `Tension with ${them} is now ${now} of 100.`,
         data: { actionId: 'propose_treaty', accepted: true },
       });
       return `the ${effect.name} is signed, and tension with ${them} is now ${now} of 100`;
@@ -317,24 +282,6 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
     case 'decline':
       addResources(state, effect.with, { influencePoints: effect.refund });
       return `no treaty with ${shortName(state, effect.with)}`;
-    case 'contract': {
-      const them = shortName(state, effect.with);
-      const deal = draftDeal(state, effect.type, effect.with, me, me);
-      (state.dealsToFile ??= []).push(deal);
-      const { name } = TRADE_DEAL_TEMPLATES[effect.type];
-      // The player signs, so goals and reputation count it like a deal of the player's own.
-      emit(state, {
-        kind: 'deal', actor: me, target: effect.with, importance: 2,
-        title: `${shortName(state, me)} and ${them} sign the ${name}`,
-        text: `${them} pays the influence. ${deal.turnsRemaining > 0 ? `Runs for ${deal.turnsRemaining} turns.` : 'Runs until cancelled.'} ${
-          nextLine(state, `signed ${effect.type}`, DEAL_WORDS[effect.type].signed)}`,
-        data: { dealId: deal.id, dealName: deal.name, status: 'signed' },
-      });
-      return `the ${name} is signed: ${contractTerms(state, effect.with, effect.type)}`;
-    }
-    case 'no_contract':
-      addResources(state, effect.with, { influencePoints: effect.refund });
-      return `no deal with ${shortName(state, effect.with)}`;
     case 'leave_pact': {
       const over = leavePact(state, effect.who);
       if (over) announceEnd(state);

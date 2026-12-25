@@ -12,8 +12,6 @@ export interface Memory {
   who: FactionId;
   other?: FactionId;
   zoneId?: string;
-  /** The name of a treaty. */
-  paper?: string;
 }
 
 /** The names a line may use. `who` and `other` are ready for the middle of a sentence. */
@@ -24,7 +22,6 @@ export interface Names {
   whose: string;
   other: string;
   zone: string;
-  paper: string;
 }
 
 type Line = (n: Names) => string;
@@ -59,7 +56,6 @@ export const namesFor = (memory: Memory, me: FactionId): Names => {
     turn: memory.turn, who, whose: `${who}'s`,
     other: memory.other ? name(memory.other).replace('your government', 'you') : 'a rival',
     zone: memory.zoneId ? spokenZone(ZONES[memory.zoneId]?.name ?? memory.zoneId) : 'the High Arctic',
-    paper: memory.paper ?? 'treaty',
   };
 };
 
@@ -238,25 +234,6 @@ export const EARNED: readonly Thread[] = [
       [n => `${n.whose} sanctions of turn ${n.turn} are the toughest in history. They do not apply on days ending in y.`],
       [n => `The waiver for ${n.whose} sanctions of turn ${n.turn} has been extended. It now also covers people who have not heard of the sanctions.`],
       [n => `${n.whose} sanctions against ${n.other} have been in full force since turn ${n.turn}, in a binder. The binder is on a shelf. The shelf has a waiver.`],
-    ],
-  },
-  {
-    // A treaty has a date now, so somebody has to keep saving it.
-    id: 'renewal', butt: null, onWho: true,
-    starts: evt => (evt.kind === 'policy' && evt.data.actionId === 'renew_treaty' && isGreat(evt.actor)
-      ? { turn: evt.turn, who: evt.actor, other: evt.target, paper: / renews the (.+) with /.exec(evt.title)?.[1] } : null),
-    lines: [
-      [
-        n => `On turn ${n.turn} ${n.who} renewed the ${n.paper} with ${n.other}. Both sides had meant to read it this time.`,
-        n => `The ${n.paper} that ${n.who} renewed on turn ${n.turn} was signed in the usual hall. The caterers know it better than the lawyers.`,
-      ],
-      [
-        n => `The ${n.paper}, saved by ${n.who} on turn ${n.turn}, has been found to contain a recipe. It is the only part that anybody has carried out.`,
-        n => `Since ${n.who} renewed the ${n.paper} on turn ${n.turn}, two ministers have retired from the working group. They were waiting for the working group.`,
-      ],
-      [
-        n => `School classes now visit the ${n.paper}, which ${n.who} renewed on turn ${n.turn}. It has not been opened since. The guide says that this is why it holds.`,
-      ],
     ],
   },
 ];

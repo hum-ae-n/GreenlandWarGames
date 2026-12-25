@@ -13,7 +13,7 @@ export const SECTION_KEYS = [
 export type ShortcutSection = (typeof SECTION_KEYS)[number]['id'];
 
 export type Shortcut =
-  | { type: 'endTurn' | 'undo' | 'music' | 'photo' | 'list' | 'close' }
+  | { type: 'endTurn' | 'music' | 'photo' | 'list' | 'close' }
   /** 1 for the next zone of interest, -1 for the one before. */
   | { type: 'zone'; step: 1 | -1 }
   | { type: 'section'; id: ShortcutSection };
@@ -31,7 +31,6 @@ export interface ShortcutRow {
 
 export const SHORTCUTS: ShortcutRow[] = [
   { caps: ['E'], key: 'e', does: 'End turn', group: 'Turn', run: { type: 'endTurn' } },
-  { caps: ['U'], key: 'u', does: 'Undo the last order', group: 'Turn', run: { type: 'undo' } },
   { caps: ['N'], key: 'n', shift: false, does: 'Next important zone', group: 'Map', run: { type: 'zone', step: 1 } },
   { caps: ['Shift', 'N'], key: 'n', shift: true, does: 'The one before', group: 'Map', run: { type: 'zone', step: -1 } },
   { caps: ['P'], key: 'p', does: 'Photo mode', group: 'Map', run: { type: 'photo' } },

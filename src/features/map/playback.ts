@@ -63,8 +63,6 @@ const WORLD = 7;
 const NUCLEAR = 8;
 const PRIZES = 8.5;
 const INCOME = 9;
-/** The last picture before the card of the countdown opens. */
-const FINALE = 10;
 /** Beats kept for each part: a leading rival, the smaller powers together, the world. */
 const CAPS: Record<number, number> = { 1: 2, 2: 2, 3: 2, 4: 2, [OTHERS]: 2, [WORLD]: 2, [NUCLEAR]: 1 };
 /** A fight between others is over sooner than one of the player's own. */
@@ -392,21 +390,6 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       case 'discovery':
       case 'environment':
       case 'world': {
-        if (e.kind === 'world' && (e.data.eventId === 'ambition_declared' || e.data.eventId === 'final_countdown')) {
-          const final = e.data.eventId === 'final_countdown';
-          const who = actor ?? e.target;
-          const realm = Object.values(state.zones).filter(z => z.controller === who).map(z => z.id);
-          if (who && realm.length > 0) {
-            // It touches no zone, so it holds none back. The dark covers the whole map, so the camera shows all of it.
-            const beat = add(e, i, [], final ? 140 : 84, {
-              kind: 'news', section: final ? FINALE : sectionOf(who), faction: who,
-              steps: [[{ kind: 'realm', faction: who, zoneIds: realm, mood: final ? 'countdown' : 'ambition' }]],
-              caption: fromTitle(state, who, e.title),
-            });
-            if (!final) beat.focus = realm;
-          } else if (!final) headline(e, i, 84, null);
-          return;
-        }
         if (e.kind === 'world' && hasCard(e.data.eventId)) return;
         const route = e.kind === 'world' ? SEA_ROUTES.find(r => e.data.eventId === `route_${r.id}`) : undefined;
         if (route) {

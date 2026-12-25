@@ -4,13 +4,11 @@
 import type { FactionId, GameState, Resources } from '../types/game';
 import { stepActs } from './acts';
 import { runRivals } from './ai';
-import { stepAmbitions } from './ambitions';
 import { stepCrisis } from './commands/crisis';
 import { deltaParts, joinList, shortName } from './commands/effects';
 import { stepNuclear } from './commands/nuclear';
 import { ACHIEVEMENTS, generateEnvironmentalEvent, generateResourceDiscovery } from './drama';
 import { emit } from './events';
-import { announceCountdown, stepSessions } from './finishLine';
 import { stepFlashpoints } from './flashpoints';
 import { collectIncome, coolTensions } from './forecast';
 import { updateGoals } from './goals';
@@ -19,7 +17,6 @@ import { eventsThisTurn, recordTurn, trackOf } from './history';
 import { stepIce } from './ice';
 import { closeOpportunities, offerOpportunities } from './opportunities';
 import { stepModifiers } from './modifiers';
-import { stepRivalDiplomacy } from './rivalDiplomacy';
 import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rivalMind';
 import { RULES, realmUpkeep, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
@@ -28,7 +25,6 @@ import { stepStories } from './stories';
 import { stepCampaigns } from './support';
 import { processResearch } from './technology';
 import { dropLostPlans, measurePlans } from './threats';
-import { stepTreaties } from './treaties';
 import { settleMatch, updateStreaks } from './victory';
 import { runWorldEvents } from './worldEvents';
 
@@ -226,13 +222,10 @@ export const resolveTurn = (session: GameSession): void => {
   runWorldEvents(state);
   stepModifiers(state);
   stepIce(state);
-  stepSessions(state);
-  stepRivalDiplomacy(session);
   runRivals(state);
   rememberTurn(state);
   stepCampaigns(state);
   rememberVotes(state);
-  stepTreaties(state);
   dropLostPlans(state);
   stepFlashpoints(state);
   stepCrisis(state);
@@ -249,7 +242,6 @@ export const resolveTurn = (session: GameSession): void => {
     state.factions[id].victoryPoints = calculateVictoryPoints(state, id);
   });
   updateStreaks(session);
-  stepAmbitions(session);
   updateGoals(session);
   const over = settleMatch(state);
   measurePlans(state);
@@ -258,7 +250,6 @@ export const resolveTurn = (session: GameSession): void => {
     stepActs(state);
     offerOpportunities(state);
     stepStories(state);
-    announceCountdown(session);
   }
   recordTurn(state);
   state.phase = 'planning';

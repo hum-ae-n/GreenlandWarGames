@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runRivals } from '../../src/game/ai';
 import { drainEvents } from '../../src/game/events';
 import type { GameEvt } from '../../src/game/events';
@@ -12,9 +12,6 @@ import { getTechsByTier } from '../../src/game/technology';
 import { MAJOR_POWERS, VICTORY_GOALS, evaluateEnd, goalInfo, goalProgress, updateStreaks } from '../../src/game/victory';
 import type { VictoryType } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
-
-// Many turns of rivals are played here, which is slow on a busy machine.
-vi.setConfig({ testTimeout: 120_000 });
 
 const { end } = RULES;
 const at = (player: FactionId, turn = end.militaryFromTurn): GameSession => {
@@ -119,8 +116,7 @@ describe('a goal of its own for each power (ISS-217)', () => {
   });
 
   it('puts the number of the power into the goal for the match', () => {
-    // Before Act II, which would ask what to win by first.
-    const s = at('eu', 6);
+    const s = at('eu');
     treaties(s, 'eu', endOf('eu').diplomaticTreaties - 1);
     // Without peace on all sides, or that would be the nearer goal.
     s.game.relations.find(r => r.factions.includes('eu') && r.factions.includes('russia'))!.tensionLevel = 'competition';
@@ -187,10 +183,6 @@ describe('rivals that can count', () => {
       for (let i = 0; i < count; i++) own.treaties.push(`Signed ${i}`);
       const friends = s.game.relations.find(r => r.factions.includes('russia') && r.factions.includes('china'))!;
       Object.assign(friends, { tensionLevel: 'cooperation', tensionValue: 0 });
-      // China collects treaties too, and there is no ground to win in the meantime.
-      s.game.ambitions = { china: { id: 'diplomatic', declaredTurn: 7, stepsDone: 3 } };
-      MAJOR_POWERS.forEach(f => { s.game.factions[f].victoryPoints = 200; });
-      Object.values(s.game.zones).filter(z => !z.controller).forEach(z => setZoneController(s.game, z.id, 'canada'));
     }, e => e.kind === 'policy' && e.data.actionId === 'propose_treaty' && e.actor === 'china' && e.target === 'russia');
     expect(offers(0)).toBeGreaterThan(0);
     expect(offers(end.diplomaticTreaties - 1)).toBe(0);

@@ -14,7 +14,7 @@ import { playMatch } from '../engine/bots';
 import type { BotName } from '../engine/bots';
 
 // Whole matches are played here, which is slow on a busy machine.
-vi.setConfig({ testTimeout: 600_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: 240_000 });
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 101);
 const BOTS: BotName[] = ['passive', 'claimer', 'competent'];
@@ -37,8 +37,7 @@ describe.each(MAJOR_POWERS)('everything said at the end of a turn as %s', factio
 
           const hook = forwardHook(session);
           kinds.add(hook.kind);
-          // A clock that an emergency session holds at one turn is the news of every evening it does so.
-          if (hook.title === before && !/ wins? in \d turn/.test(hook.title)) repeated++;
+          if (hook.title === before) repeated++;
           before = hook.title;
           const said = `${hook.title} ${hook.text}`;
           expect(said, where).not.toMatch(/undefined|NaN|null|\.\.|[{}]/);

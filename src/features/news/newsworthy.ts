@@ -93,8 +93,7 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
     case 'environment':
       return 'weather';
     case 'world':
-      // A step towards an ambition is bookkeeping. The front page had the ambition itself.
-      return isPublic(evt) && evt.data.eventId !== 'ambition_step' ? 'world' : null;
+      return isPublic(evt) ? 'world' : null;
     case 'tension':
       return RISING.indexOf(evt.data.to) > RISING.indexOf(evt.data.from) ? 'worse' : 'better';
     case 'nuclear': {
@@ -150,12 +149,10 @@ const WORLD_TOPICS: Record<string, string> = {
   greenland_mine: 'the mine without a hole',
   china_investment: 'the timetable for the ice',
   greenland_referendum: 'the small print of independence',
-  emergency_session: 'the emergency session',
-  treaty_misread: 'the comma in the treaty',
 };
 
 /** These happen a few times in a match at most and change its rules, so they lead the page. */
-const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr', 'route_nwp', 'route_pole', 'final_countdown'];
+const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr', 'route_nwp', 'route_pole'];
 
 /** How big a story is. Depends on nothing but the event, so the order of a page never changes. */
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
@@ -211,10 +208,7 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'crisis_resolved': return { ...base, what: evt.title.split(': ')[0], topic: `the way ${who} handled the crisis` };
     case 'discovery': return { ...base, topic: `the find in ${zone}` };
     case 'environment': return { ...base, what: evt.data.name, topic: `the weather up north` };
-    case 'world': return evt.data.eventId === 'ambition_declared'
-      // "The USA declares its ambition: Arctic Hegemony"
-      ? { ...base, what: afterColon(evt.title), topic: `the ambition of ${who}` }
-      : { ...base, topic: evt.data.eventId === 'final_countdown' ? `the countdown for ${who}` : WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
+    case 'world': return { ...base, topic: WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
     case 'tension': return { ...base, what: evt.data.to, topic: `the mood between ${who} and ${target}` };
     case 'nuclear': {
       const level = READINESS_NAMES[evt.data.to];

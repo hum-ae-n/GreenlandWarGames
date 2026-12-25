@@ -35,7 +35,6 @@
 .act-name { font-size: 15px; font-weight: 700; line-height: 1.25; }
 .act-effect { font-size: 13px; line-height: 1.35; color: var(--text-dim); }
 .act-aim { font-size: 14px; font-weight: 600; color: var(--accent); }
-.act-terms { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--good); }
 .act-reason { font-size: 13px; line-height: 1.35; color: var(--warn); }
 
 .act-parts, .act-why { font-size: 13px; line-height: 1.35; color: var(--text-dim); }

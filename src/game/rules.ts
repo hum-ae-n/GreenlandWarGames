@@ -44,16 +44,6 @@ export const RULES = {
   policyAp: 1,
   dealAp: 1,
   sanctionAp: 1,
-  /** An emergency session sets every running clock of one power back by a turn. */
-  session: {
-    ap: 1, ip: 25,
-    /** Added for each session there has been about the same power. Delegates remember, and so do their hotels. */
-    again: 15,
-    /** Raw tension between the two. */
-    tension: 6,
-    /** Chance each turn that a rival who may and can calls one: on the last turn before a win, and before that. */
-    chance: { last: 70, early: 25 },
-  },
   buildAp: 1,
   moveAp: 1,
   operationAp: 1,
@@ -76,14 +66,14 @@ export const RULES = {
     peaceFromTurn: 8,
     /** How many final-tier technologies the scientific goal needs. */
     scientificTechs: 2,
-    /** Turns in a row with both. No early victory takes fewer than two, so that a countdown always comes first. */
-    scientificTurns: 2,
+    /** Turns in a row with both. One is enough for a power that has mastered two of them. */
+    scientificTurns: 1,
     /**
      * Each great power has one early victory that is nearer for it than for the others, whoever plays it.
      * Only the threshold differs. Read the numbers of a power with endOf.
      */
     own: {
-      usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 3 },
+      usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 4 },
       russia: { goal: 'military', militaryRivalShare: 0.33 },
       china: { goal: 'economic', economicIncome: 130 },
       eu: { goal: 'diplomatic', diplomaticTreaties: 7 },
@@ -183,46 +173,6 @@ export const RULES = {
   },
 } as const;
 
-/** What a power has declared it wants to win by. Rivals do not research, so none of them declares 'scientific'. */
-export type AmbitionId = 'hegemonic' | 'economic' | 'diplomatic' | 'military' | 'scientific' | 'nobel_peace';
-
-export interface Ambition {
-  id: AmbitionId;
-  declaredTurn: number;
-  /** How many of its three steps have been paid. */
-  stepsDone: number;
-  /** What the first two steps ask for, fixed on the day of the speech. The third is the goal itself. */
-  marks?: [number, number];
-}
-
-declare module '../types/game' {
-  interface GameState {
-    /** Missing before the first declaration, and in matches saved before round 7. Read it with ambitionOf. */
-    ambitions?: Partial<Record<FactionId, Ambition>>;
-  }
-}
-
-/** Every number of a declared ambition. */
-export const AMBITIONS = {
-  /** The first turn on which the player can declare one, and on which end a rival may. */
-  fromTurn: 7,
-  /** On these turn ends one rival after the other declares. */
-  lastTurn: 17,
-  choices: 3,
-  /**
-   * What declaring a goal takes off it: a little of the threshold, and one turn of holding it (treaties: only the
-   * threshold). The turns never go below two, because
-   * then somebody could win without a countdown.
-   */
-  eases: { turns: 1, fewestTurns: 2, zones: 2, income: 5, treaties: 2, share: 0.07, legitimacy: 15 },
-  /** What the three steps pay, each once: a third of the way, two thirds, and the day the clock starts. */
-  steps: [{ influencePoints: 20 }, { economicOutput: 40 }, { influencePoints: 25 }],
-  /** Support that each campaign order brings on top against a power whose declared goal is on the clock. */
-  exposed: 10,
-} as const;
-
-export const ambitionOf = (state: Pick<GameState, 'ambitions'>, faction: FactionId): Ambition | undefined => state.ambitions?.[faction];
-
 /** The goals of which one is nearer for some power. */
 export type OwnGoal = 'military' | 'hegemonic' | 'economic' | 'diplomatic' | 'scientific';
 
@@ -245,42 +195,6 @@ export const ownGoalOf = (faction: FactionId): OwnGoal | undefined => OWN_ENDS[f
 export const endOf = (faction: FactionId): EndNumbers => {
   const { hegemonicZones, economicIncome, diplomaticTreaties, militaryRivalShare, scientificTechs, scientificTurns } = RULES.end;
   return { hegemonicZones, economicIncome, diplomaticTreaties, militaryRivalShare, scientificTechs, scientificTurns, ...OWN_ENDS[faction] };
-};
-
-/** Everything a power needs for each early victory, a declared ambition included. */
-export interface EndNeeds extends EndNumbers {
-  scientificLegitimacy: number;
-  /** Turns in a row. Never fewer than two. */
-  turns: Record<AmbitionId, number>;
-}
-
-/** What this power needs in this match. A threshold without the match is in endOf. */
-export const needOf = (state: Pick<GameState, 'ambitions'>, faction: FactionId): EndNeeds => {
-  const base = endOf(faction);
-  const { hegemonicTurns, economicTurns, diplomaticTurns, militaryTurns, peaceTurns, scientificLegitimacy } = RULES.end;
-  const need: EndNeeds = {
-    ...base, scientificLegitimacy,
-    turns: {
-      hegemonic: hegemonicTurns, economic: economicTurns, diplomatic: diplomaticTurns, military: militaryTurns,
-      scientific: base.scientificTurns, nobel_peace: peaceTurns,
-    },
-  };
-  const id = ambitionOf(state, faction)?.id;
-  if (!id) return need;
-  const { turns, fewestTurns, zones, income, treaties, share, legitimacy } = AMBITIONS.eases;
-  // Two treaties less are worth more than a turn less, and a family photograph takes its time anyway.
-  if (id !== 'diplomatic') need.turns[id] = Math.max(Math.min(need.turns[id], fewestTurns), need.turns[id] - turns);
-  switch (id) {
-    case 'hegemonic': need.hegemonicZones -= zones; break;
-    case 'economic': need.economicIncome -= income; break;
-    case 'diplomatic': need.diplomaticTreaties -= treaties; break;
-    case 'military': need.militaryRivalShare += share; break;
-    case 'scientific': need.scientificLegitimacy -= legitimacy; break;
-    // Peace has no threshold that could come down. Three friends are three friends.
-    case 'nobel_peace': break;
-  }
-  need.scientificTurns = need.turns.scientific;
-  return need;
 };
 
 declare module '../types/game' {

@@ -13,7 +13,6 @@ import {
 import { campaignsAgainst, easeCampaigns, openCampaigns, SUPPORT } from './support';
 import { updateTension } from './state';
 import { ridesAlong } from './operations';
-import { signTreaty, signingText, TREATY } from './treaties';
 import { neighborsOf } from './adjacency';
 import {
   addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
@@ -72,7 +71,7 @@ const DRAFTS: PolicyDraft[] = [
   {
     id: 'propose_treaty', name: 'Propose treaty', category: 'diplomatic',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 50,
-    text: step => `If signed: ${step(TREATY_TENSION)} tension, and a treaty for ${TREATY.turns} turns that pays both sides. If refused, you keep the influence.`,
+    text: step => `If signed: ${step(TREATY_TENSION)} tension and a treaty on record. If refused, you keep the influence.`,
   },
   {
     id: 'arctic_council_motion', name: 'Arctic Council motion', category: 'diplomatic',
@@ -281,9 +280,9 @@ export const performPolicy = (
         break;
       }
       const treaty = nextTreaty(state, actor, target!)!;
-      signTreaty(state, actor, target!, treaty);
+      relationOf(state, actor, target!)!.treaties.push(treaty);
       const effect = shift(TREATY_TENSION);
-      report(`${name} and ${rival} sign the ${treaty}`, `${sentence(effect)} ${signingText(state, actor, target!, treaty)}`);
+      report(`${name} and ${rival} sign the ${treaty}`, sentence(effect));
       break;
     }
     case 'arctic_council_motion': {

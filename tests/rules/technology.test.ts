@@ -183,5 +183,5 @@ describe('technologies (ISS-125)', () => {
       }));
       expect(runCommand(s, { type: 'end_turn' }).ok).toBe(true);
     }
-  }, 60_000);
+  });
 });

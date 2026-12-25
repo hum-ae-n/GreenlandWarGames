@@ -6,7 +6,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   vote: [
     [
       '{zone} votes to leave {target} and join {who}',
-      'Count complete in {zone}: {who} it is, says a woman with a pencil',
+      'Count complete in {zone}: {who} it is',
       'Long queues, calm streets: {zone} chooses {who}',
       '{target} concedes {zone} after a peaceful vote',
       'What made {zone} change its mind about {target}?',
@@ -15,7 +15,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       'LANDSLIDE! {zone} swaps {target} for {who}',
       '{who} wins {zone} at the ballot box. Cheapest takeover yet',
-      'Voters leave {target} on read: {zone} goes to {who}',
+      'Voters dump {target}: {zone} goes to {who}',
       '{zone} has spoken, and it said {who}',
       'Pencils beat ships: {who} picks up {zone}',
     ],
@@ -36,7 +36,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{who} courts the people of {zone}; support at {result}',
       'Town halls fill up in {zone} as {who} makes its case',
       'Would {zone} be better off with {who}? Residents debate',
-      '{who} campaigns in {zone}. {target} suddenly remembers the road repairs',
+      '{target} under pressure as {who} campaigns in {zone}',
       'Leaflets, soup and promises: {who} comes to {zone}',
     ],
     [
@@ -49,7 +49,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{who} listens to the people of {zone}',
       'Children in {zone} wave the flag of {who} of their own accord',
-      'Friendship tour of {who} reaches {zone}. Friendship is compulsory, the soup is not',
+      'Friendship tour of {who} reaches {zone}',
       '{zone} discovers how much it likes {who}',
       '{target} says nothing is wrong in {zone}. {who} smiles',
     ],
@@ -57,9 +57,9 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   treaty: [
     [
       '{who} and {target} sign a treaty; the small print runs long',
-      '{who} and {target} have a pact. We welcome it, from a safe distance',
+      'Cautious welcome for the pact between {who} and {target}',
       '{target} and {who} agree on paper. Now comes the hard part',
-      'What {who} and {target} promised each other, and what they wrote down',
+      'Treaty signed: what {who} and {target} promised',
     ],
     [
       'DONE DEAL: {who} and {target} shake on it',
@@ -68,50 +68,50 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} extends the hand of friendship to {target}',
-      '{target} is delighted to sign with {who}, and has been told so',
-      'Two flags, one table, no eye contact: {who} and {target} agree',
+      '{target} is delighted to sign with {who}',
+      'Two flags, one table: {who} and {target} agree',
     ],
   ],
   deal: [
     [
-      '{who} and {target} sign the {what}. Someone has already lost page four',
+      '{who} and {target} sign the {what}',
       'What is in the {what} between {who} and {target}?',
       'Watchdog to study the {what} signed by {who}',
-      '{target} says yes to the {what}, and then asks what it says',
+      '{target} says yes to the {what}',
     ],
     [
       'CHA-CHING! {who} lands the {what}',
-      'Money moves north. {who} and {target} wave it off',
+      'Money moves north: {who} and {target} sign',
       'The {what} is signed. Who gets the cheque?',
     ],
     [
       '{who} shares its prosperity with {target}',
-      'Prosperity guaranteed by the {what}. The guarantee is not included',
-      '{target} so grateful for the {what} that it cannot find words. We found some',
+      'Prosperity guaranteed by the {what}',
+      '{target} grateful for the {what}',
     ],
   ],
   sanction: [
     [
       '{who} imposes {what} on {target}',
       'Who pays for the {what} against {target}?',
-      '{target} faces {what}. Effects expected in weeks, statements since breakfast',
-      '{who} penalises {target}. A small port nobody asked will pay for it',
+      '{target} faces {what}; effects may take weeks to show',
+      'Small ports worry as {who} penalises {target}',
     ],
     [
       'FROZEN OUT! {who} slaps {what} on {target}',
-      '{target} hit where it hurts: {what}. It says it felt nothing, twice',
+      '{target} hit where it hurts: {what}',
       'Dump it all? {who} turns the screws on {target}',
     ],
     [
       '{who} teaches {target} a lesson in manners',
-      'Measured and just: {what} for {target}. The ruler was ours',
+      'Measured and just: {what} for {target}',
       '{who} acts with regret, and with {what}',
     ],
   ],
   blockade: [
     [
       '{who} closes the sea lanes at {zone}',
-      'Ferries wait as {who} blockades {zone}. The gulls have been let through',
+      'Ferries wait as {who} blockades {zone}',
       '{zone} cut off: supplies for {target} at risk',
       'Can {who} do that? Lawyers look at {zone}',
     ],
@@ -121,70 +121,70 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Tanker queue at {zone}, and the meter is running',
     ],
     [
-      '{who} supervises traffic at {zone} until there is none',
+      '{who} supervises traffic at {zone}',
       'Safer seas: {who} pauses shipping at {zone}',
-      '{zone} has never been so quiet. {who} takes a bow',
+      '{zone} enjoys a quiet spell under {who}',
     ],
   ],
   threat: [
     [
-      '{who} gathers forces near {zone} and calls it a picnic',
-      '{who} is moving close to {zone}, in the manner of a cat',
+      '{who} gathers forces near {zone}',
+      'Unusual movements by {who} close to {zone}',
       'Residents of {zone} ask what {who} is planning',
-      '{target} counts the ships of {who} off {zone}, and then counts its own, quickly',
+      '{target} on watch as {who} moves towards {zone}',
     ],
     [
       'RED ALERT: {who} lines up on {zone}',
-      '{zone} is about to be very popular. Ask {who}',
+      'Something big is coming to {zone}. Ask {who}',
       'Evacuate your portfolio: {who} eyes {zone}',
     ],
     [
       '{who} holds a routine stroll near {zone}',
-      'Nothing unusual about the ships off {zone}. There are just all of them',
+      'Nothing unusual about the ships off {zone}',
       '{who} admires the view of {zone} in large numbers',
     ],
   ],
   crisis: [
     [
-      '{what}: what we know so far fits on a napkin, and here is the napkin',
-      '{what}. Emergency talks tonight, sandwiches at eight',
+      '{what}: what we know so far',
+      'Emergency talks tonight: {what}',
       'Governments scramble for answers. {what}',
-      '{what}. Our reporter is there, and would like to come home',
+      'Live from the north: {what}',
     ],
     [
       'PANIC STATIONS! {what}',
-      '{what}. Markets hate it. Markets also hated Tuesday',
+      '{what}. Markets hate this one',
       'Breaking, shaking, tanking: {what}',
     ],
     [
-      '{what}. Remain calm. This is the third time we have said so',
-      '{what}. Leaders are fully prepared and will come out shortly',
+      '{what}. Remain calm',
+      'Leaders fully prepared. {what}',
       '{what}? The authorities saw it coming',
     ],
   ],
   answer: [
     [
-      '{what}, says {who}, and means it until Thursday',
-      '{who} makes its choice. Nine experts would have made the other one',
-      '{who} explains its answer to the crisis. The explanation is under review',
+      '{who} settles on a course: {what}',
+      'Reactions pour in after {who} makes its choice',
+      '{who} explains its answer to the crisis',
       'Was it the right call? {who} chose: {what}',
     ],
     [
       '{who} MAKES THE CALL: {what}',
       'Crisis call: {who} goes with {what}',
-      '{who} makes its move. Relief rally lasts four minutes',
+      'Relief rally? {who} makes its move',
     ],
     [
-      '{what}: a wise decision by {who}, as all of them are',
+      'A wise decision by {who}: {what}',
       '{who} handles the crisis before lunch',
-      '{who} acts so decisively that nobody saw the hesitation',
+      'Decisive as ever, {who} acts',
     ],
   ],
   discovery: [
     [
-      'Survey team goes out for samples, returns with {what}',
+      'Survey team reports {what}',
       '{what}: scientists want a second look',
-      '{what}. The locals had wondered when somebody would ask',
+      'Found in the cold: {what}',
       'What does {what} mean for the people who live there?',
     ],
     [
@@ -193,53 +193,53 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Drop everything, buy drills: {what}',
     ],
     [
-      '{what}: nature rewards {who} for owning it',
+      'Nature rewards {who}: {what}',
       '{what}, and it was no accident',
-      '{what}. The nation unwraps it and keeps the paper',
+      'A gift to the nation: {what}',
     ],
   ],
   weather: [
     [
-      '{what}. Forecasters urge care, and a hat',
-      '{what}, says the weather desk, which has a window',
-      '{what} changes everybody\'s plans and has none of its own',
+      '{what}: forecasters urge care',
+      'Weather desk: {what}',
+      '{what} changes plans across the north',
       'Researchers log another entry: {what}',
     ],
     [
       '{what}! Heating oil goes vertical',
       'Snow day for shipping? {what}',
-      '{what}. Short the ice, long the socks',
+      'Short the ice: {what}',
     ],
     [
-      '{what}. The snowploughs are ready, and so is the band',
+      '{what}, and the snowploughs are ready',
       'Bracing conditions build character: {what}',
       '{what}. Hats have been issued',
     ],
   ],
   world: [
     [
-      '{what}, and it is not even lunchtime',
-      '{what}, confirm several sources who sit next to each other',
-      '{what}. We go in depth, as far as the budget allows',
-      '{what}. Here is the background. The foreground is on fire',
+      '{what}',
+      '{what}, several sources confirm',
+      'In depth: {what}',
+      '{what}. Here is the background',
     ],
     [
-      'JUST IN, STILL WARM: {what}',
+      'JUST IN: {what}',
       '{what}, and your money is not ready',
-      '{what}. Analysts are pointing at things',
+      'Big mover of the day: {what}',
     ],
     [
-      '{what}. All is well, all will be well, all was always well',
-      '{what}. Officials are pleased, on instruction',
+      '{what}. All is well',
+      'Officials pleased: {what}',
       '{what}, as foreseen in the plan',
     ],
   ],
   worse: [
     [
       'Relations between {who} and {target} worsen to {what}',
-      '{who} and {target} slide into {what}, holding the handrail',
+      '{who} and {target} slide into {what}',
       'Envoys leave early as {who} and {target} reach {what}',
-      'How did {who} and {target} get to {what}? Separately, and shouting',
+      'How did {who} and {target} get here? {what} explained',
     ],
     [
       'IT IS ON: {who} and {target} in {what}',
@@ -249,13 +249,13 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{who} stays patient with a difficult {target}',
       '{target} disappoints {who} once more',
-      '{who} and {target} exchange frank views, and then furniture',
+      '{who} and {target} exchange frank views',
     ],
   ],
   better: [
     [
-      '{who} and {target} ease back to {what}. The crockery has been counted',
-      'Quiet diplomacy between {who} and {target} pays off, says somebody who may not say so',
+      '{who} and {target} ease back to {what}',
+      'Quiet diplomacy pays off for {who} and {target}',
       'A thaw between {who} and {target}, for now',
       'Hotline works again: {who} and {target} at {what}',
     ],
@@ -266,13 +266,13 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} generously forgives {target}',
-      '{target} sees reason. {who} had left it where it could be found',
-      'Warm words between {who} and {target}. They are being kept in a flask',
+      '{target} sees reason; {who} smiles',
+      'Warm words between {who} and {target}',
     ],
   ],
   alert: [
     [
-      'Readiness raised to {what}. We are advised not to describe the colour',
+      'Nuclear readiness raised to {what}',
       '{what}: what the new alert level means',
       'Churches open their doors as readiness hits {what}',
       'The clock moves: forces now at {what}',
@@ -283,17 +283,17 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Is {what} priced in? Is anything?',
     ],
     [
-      '{what} is only a precaution, repeats a man with a suitcase',
+      '{what} is a precaution, and a sensible one',
       'Our forces are awake. {what} declared',
       'Sleep well: readiness raised to {what}',
     ],
   ],
   relief: [
     [
-      'Readiness lowered to {what}. Everybody breathes out, in turn',
+      'Nuclear readiness lowered to {what}',
       'A breath of relief as alert falls to {what}',
       '{what}: how close was it?',
-      'Forces stand down to {what}, and look for their other shoe',
+      'Forces stand down to {what}',
     ],
     [
       'Everybody out of the bunker: {what}',
@@ -302,13 +302,13 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       'Firmness works: alert eased to {what}',
-      '{what} again, exactly as planned by nobody in particular',
+      '{what} again, as planned all along',
       'Calm heads win. {what} declared',
     ],
   ],
   goal: [
     [
-      '{who} moves closer to {what}. The others move closer to each other',
+      '{who} moves closer to {what}',
       'Can anyone stop {who}? {what} within reach',
       '{what}: how far has {who} come?',
       'Rivals uneasy as {who} nears {what}',
@@ -319,44 +319,44 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Smart money says {who} gets {what}',
     ],
     [
-      '{who} marches towards {what}, in step, waving',
+      '{who} marches towards {what}',
       '{what} awaits {who}, and rightly so',
       'Seamstresses prepare banners: {who} nears {what}',
     ],
   ],
   research: [
     [
-      '{who} finishes {what}. The kettle in the laboratory is off for the first time in years',
+      '{who} completes work on {what}',
       'Peer review welcomes {what}',
-      '{what} leaves the lab. The lab locks the door behind it',
+      'New in the lab: {what}',
       'What can {what} do? {who} has the first results',
     ],
     [
       'GAME CHANGER: {who} cracks {what}',
-      'Get in early on {what}. Earlier. No, before that',
+      'Get in early on {what}',
       'Lab coats are the new suits: {who} has {what}',
     ],
     [
       'Genius of {who} delivers {what}',
-      '{what} works first time, every time, in the film',
+      '{what} works, first time, every time',
       'The future belongs to {who}: {what} is ready',
     ],
   ],
   build: [
     [
       '{who} deploys new forces: {what}',
-      '{who} adds {what} to the north. The north had not asked for one',
+      'More hardware in the north as {who} adds {what}',
       '{zone} gets new neighbours: {what}',
       '{who} confirms {what} for {zone}',
     ],
     [
       '{who} goes shopping: {what}',
       'Shipyards and steel rally on {what}',
-      '{what}: {who} unwraps it at once and loses the instructions',
+      'New toys for {who}: {what}',
     ],
     [
       'Proud launch: {what} joins {who}',
-      '{who} strengthens peace with {what}. Peace has put on weight',
+      '{who} strengthens peace with {what}',
       'Bands play in {zone} for {what}',
     ],
   ],
@@ -364,24 +364,24 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       'Noted by historians: {what} for {who}',
       '{who} earns a footnote: {what}',
-      'Profile: how {who} came to {what}, and who was standing in front of the camera',
-      '{what}: what it took, and who will be paying for it',
+      'Profile: how {who} came to {what}',
+      '{what}, and what it took',
     ],
     [
       'ACHIEVEMENT UNLOCKED! {who}: {what}',
-      '{who} wins {what}. Mantelpiece futures firm',
+      '{who} cashes in on {what}',
       'Trophy cabinet full? {what} for {who}',
     ],
     [
       'Medals all round: {what} for {who}',
-      '{who} modestly accepts {what}, for an hour and forty minutes',
+      '{who} modestly accepts {what}',
       'A grateful nation celebrates {what}',
     ],
   ],
   venture: [
     [
       '{who} makes its choice on {topic}',
-      '{who} and {topic}: what we know, what we think, what our lawyer thinks',
+      'What we know about {who} and {topic}',
       '{who} steps in over {topic}; locals want details',
       'Quiet decision, loud questions: {who} and {topic}',
     ],
@@ -391,9 +391,9 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Who cashes in on {topic}? {who}, we hear',
     ],
     [
-      '{who} settles {topic} with one steady hand. The other was in a pocket',
+      '{who} settles {topic} with a steady hand',
       'A wise word from {who} on {topic}',
-      '{who} has taken care of {topic}. Please do not look under the cloth',
+      'Trust {who} to take care of {topic}',
     ],
   ],
   project: [
@@ -401,7 +401,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Work moves ahead on the {what}: {who} has paid {result}',
       'Cranes in the snow: {who} builds at the {what}',
       '{who} puts its name to the {what}. Can it finish?',
-      'Neighbours watch {who} work on the {what}. They have brought chairs',
+      'Neighbours watch {who} work on the {what}',
     ],
     [
       'BIG CONCRETE! {who} pours money into the {what}',
@@ -410,13 +410,13 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} builds the future: {result} of the {what}',
-      '{who} and its {what}: on time and on budget. Both have been moved',
+      'On time and on budget: {who} and its {what}',
       'Workers sing as {who} advances the {what}',
     ],
   ],
   monument: [
     [
-      '{who} now owns the {what} at {zone}, and the bill for the ribbon',
+      '{who} now owns the {what} at {zone}',
       'The {what} is finished. {who} was first',
       'After years of drawings: {who} opens the {what}',
       'What the {what} in {zone} means for coastal towns',
@@ -429,13 +429,13 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{who} gives the world the {what}',
       'A wonder rises in {zone}, thanks to {who}',
-      'Generations will thank {who} for the {what}. The first one starts on Monday',
+      'Generations will thank {who} for the {what}',
     ],
   ],
   contest: [
     [
-      'Several powers want {zone} by a fixed date. {zone} had other plans that week',
-      'Rivals gather at {zone}. There is one toilet',
+      'Several powers want {zone}, and there is a deadline',
+      'All eyes on {zone} as rivals gather',
       'Who will prevail in {zone}? The clock is running',
       '{zone} did not ask to be this popular',
     ],
@@ -445,14 +445,14 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{zone} is the hottest square on the board',
     ],
     [
-      'Destiny calls at {zone}. It has been asked to wait outside',
+      'Destiny calls at {zone}',
       '{zone} awaits its rightful guardian',
       'May the finest flag fly over {zone}',
     ],
   ],
   prize: [
     [
-      '{who} comes out ahead in {zone}. The others were only passing, all of them',
+      '{who} comes out ahead in {zone}',
       'The contest for {zone} is over: {who} wins',
       '{zone} decided. Losing sides ask for a recount, {who} does not',
       'How {who} won {zone}, day by day',
@@ -465,15 +465,15 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{who} prevails at {zone}, as foretold',
       'Fair play rewarded: {who} wins {zone}',
-      '{who} wins {zone}. The runner-up is thanked for the contrast',
+      'A deserved triumph for {who} in {zone}',
     ],
   ],
   anger: [
     [
-      '{who} protests against {target}. The chandelier is still swinging',
+      '{who} protests against {target}',
       'Sharp words from {who} for {target}',
       '{who} summons the ambassador of {target}',
-      '{who} is unhappy with {target}, and has brought a list',
+      'Relations sour: {who} is unhappy with {target}',
     ],
     [
       '{who} is FUMING, and {target} is the reason',
@@ -482,16 +482,16 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} expects better manners from {target}',
-      'The patience of {who} with {target} has limits. They have been published',
+      'The patience of {who} with {target} has limits',
       '{who} will remember what {target} did',
     ],
   ],
   praise: [
     [
-      '{who} says something nice about {target}. Interpreters ask for a second opinion',
+      'Warm words from {who} for {target}',
       '{who} thanks {target}. Diplomats look surprised',
       'A rare thaw: {who} speaks well of {target}',
-      '{who} and {target} agree on something. A plaque is being considered',
+      '{who} and {target} find something to agree on',
     ],
     [
       'Aww! {who} loves {target} today',
@@ -499,26 +499,26 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{target} is in the good books of {who}. For now',
     ],
     [
-      '{who} salutes {target} for having finally listened to {who}',
-      '{target} earns the respect of {who}. It may collect it on weekdays',
+      '{who} salutes the good sense of {target}',
+      '{target} earns the respect of {who}',
       'Flowers for {target}, with regards from {who}',
     ],
   ],
   end: [
     [
-      '{what}. What happens now? We have nine experts and nobody to ask them',
+      '{what}. What happens now?',
       'The Arctic question is settled: {what}',
       'The struggle that changed the north: {what}',
-      '{what}. For the record, we had it down as a draw',
+      'For the record: {what}',
     ],
     [
       'GAME OVER! {what}',
-      '{what}. The closing bell has gone, and somebody has taken it home',
+      'Closing bell: {what}',
       '{what}. Settle your bets',
     ],
     [
       '{what}. It was never in doubt',
-      '{what}. A new era begins. The old one is asked to use the side door',
+      'A new era begins: {what}',
       '{what}, exactly as promised',
     ],
   ],

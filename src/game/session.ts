@@ -1,5 +1,4 @@
 import type { FactionId, GameState, SanctionType, TradeDealType } from '../types/game';
-import type { AmbitionId } from './ambitions';
 import { createInitialEconomicState, openMarket } from './economics';
 import type { EconomicState } from './economics';
 import { createInitialTechState } from './technology';
@@ -72,11 +71,6 @@ export type GameCommand =
   | { type: 'defer_crisis' }
   | { type: 'campaign'; zoneId: string }
   | { type: 'answer_campaign'; zoneId: string }
-  | { type: 'declare_ambition'; ambition: AmbitionId }
-  /** An emergency session of the Arctic Council: sets the running clock of a rival back by one turn. */
-  | { type: 'call_session'; target: FactionId }
-  | { type: 'renew_treaty'; partner: FactionId; name: string; forever?: boolean }
-  | { type: 'give_notice'; partner: FactionId; name: string }
   | { type: 'end_turn' };
 
 export interface CommandResult {

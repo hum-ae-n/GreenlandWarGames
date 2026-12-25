@@ -33,8 +33,8 @@ export const ACTS: Record<ActNumber, ActInfo> = {
   2: {
     number: 2, label: 'Act II', title: 'The race to build',
     mood: 'Every harbour wants a crane, and every crane wants a flag.',
-    ruleName: 'Ambitions and crash programmes',
-    rule: 'Say what you want to win by and it gets nearer, for you and for three others. The first grand project stage each turn takes no action point.',
+    ruleName: 'Crash programmes',
+    rule: 'The first grand project stage you pay each turn takes no action point. Your rivals get the same.',
   },
   3: {
     number: 3, label: 'Act III', title: 'No more neutral water',
@@ -45,7 +45,7 @@ export const ACTS: Record<ActNumber, ActInfo> = {
 };
 
 /** News with a full-screen card of its own. The film and the briefing do not tell it a second time. */
-export const hasCard = (eventId: string): boolean => ['act_2', 'act_3', 'pact_formed', 'final_countdown'].includes(eventId);
+export const hasCard = (eventId: string): boolean => ['act_2', 'act_3', 'pact_formed'].includes(eventId);
 
 export const PACT = {
   /** Support that each campaign order of a member against the leader brings on top. */
