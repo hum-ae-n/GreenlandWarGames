@@ -1,7 +1,10 @@
+import { scenarioInfo } from '../../data/scenarios';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { ENDING_NAMES, dayName, ordinal, powerName } from './names';
-import type { CareerNews } from './profile';
+import { Stars } from '../scenario/Stars';
+import { STAR_REMARKS } from '../scenario/remarks';
+import type { CareerNews, ScenarioResult } from './profile';
 import './CareerNewsList.css';
 
 interface Line {
@@ -33,11 +36,34 @@ const linesOf = ({ achievements, unlocked, ladder, daily, best }: CareerNews): L
   return lines;
 };
 
+const ScenarioStars: React.FC<{ result: ScenarioResult }> = ({ result }) => {
+  const info = scenarioInfo(result.id);
+  if (!info) return null;
+  return (
+    <section className="career-stars" aria-label={`Scenario ${info.name}`}>
+      <Stars count={result.stars} size={46} landing />
+      <h3>{info.name}: {result.stars} of 3{result.best && <em>Your best so far</em>}</h3>
+      <p>{STAR_REMARKS[info.id]?.[result.stars]}</p>
+      <ul>
+        {info.orders.map((order, i) => (
+          <li key={order} className={result.done[i] ? 'is-done' : undefined}>
+            <Icon name={result.done[i] ? 'check' : 'close'} size={16} />
+            <span>{order}<span className="career-stars__sr">{result.done[i] ? ': done' : ': not done'}</span></span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 /** The lines on the end screen about what this match added. */
 export const CareerNewsList: React.FC<{ news: CareerNews }> = ({ news }) => {
   const lines = linesOf(news);
-  if (lines.length === 0) return <p className="career-news__none">This match is in your career.</p>;
+  const stars = news.scenario && <ScenarioStars result={news.scenario} />;
+  if (lines.length === 0) return stars ?? <p className="career-news__none">This match is in your career.</p>;
   return (
+    <>
+    {stars}
     <ul className="career-news" aria-label="Added to your career">
       {lines.map((line, i) => (
         <li key={line.key} className={`career-news__item is-${line.tone}`} style={{ '--n': i } as React.CSSProperties}>
@@ -49,5 +75,6 @@ export const CareerNewsList: React.FC<{ news: CareerNews }> = ({ news }) => {
         </li>
       ))}
     </ul>
+    </>
   );
 };

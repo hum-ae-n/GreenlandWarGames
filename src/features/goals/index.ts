@@ -1,6 +1,6 @@
-// The three goals on show and the race between the four great powers. See dev.html for both in every state.
+// The goals on show and what is urgent. The race and the next step have files of their own, so that the first turn does without them.
+// See dev.html for all of them in every state.
 export { GoalTray } from './GoalTray';
-export { VictoryRace } from './VictoryRace';
 export type { GoalPlace } from './GoalTray';
 export { AlertSlot } from './AlertSlot';
 export { alertsFor } from './alerts';

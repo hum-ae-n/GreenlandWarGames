@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { scenarioInfo } from '../../data/scenarios';
 import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { ENDING_NAMES, LEVEL_NAMES, dayName, ordinal, powerName } from './names';
@@ -30,6 +31,7 @@ export const MatchesTab: React.FC<MatchesTabProps> = ({ profile, recap, failed }
         const sound = recap?.isRecord(record) ?? false;
         const place = record.table.findIndex(row => row?.faction === record.faction);
         const points = record.table[place]?.points;
+        const scenario = scenarioInfo(profile.news[record.id]?.scenario?.id);
         const open = shown?.id === record.id ? shown.what : null;
         return (
           <li key={record.id} className="career-match" style={{ '--power': factionColor(record.faction) } as React.CSSProperties}>
@@ -41,6 +43,7 @@ export const MatchesTab: React.FC<MatchesTabProps> = ({ profile, recap, failed }
               <small>
                 {LEVEL_NAMES[record.difficulty]}
                 {record.ladderRank ? `, rank ${record.ladderRank}` : ''}
+                {scenario ? `, scenario ${scenario.name}` : ''}
                 {record.daily ? `, daily of ${dayName(record.daily)}` : ''}
                 {typeof points === 'number' ? `. ${Math.round(points)} points, ${ordinal(place + 1)}` : ''}
               </small>

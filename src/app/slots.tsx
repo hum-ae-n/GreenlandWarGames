@@ -5,12 +5,12 @@
  */
 import { lazy } from 'react';
 import { preloadFinish } from '../features/finish';
+import { preloadUltimatum } from '../features/opportunities';
 
 export { LivingMap } from '../features/map';
 export { ZoneActionBar } from '../features/zone/ZoneActionBar';
 export { ToastStack } from '../features/feedback/ToastStack';
 export { NewsTicker } from '../features/news/NewsTicker';
-export { TurnLog } from '../features/feedback/TurnLog';
 export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
 export { FlashpointCard, ProjectDone } from '../features/projects';
@@ -31,9 +31,10 @@ export const preloadDialogs = (): void => {
   Promise.all([importBriefing(), importSlip()]).catch(() => undefined);
 };
 
-/** A crisis, a discovery and the front page all need an order or a finished turn, so they set out with the first of either. */
+/** A crisis, a discovery, an ultimatum and the front page all need an order or a finished turn, so they set out with the first of either. */
 export const preloadAnswers = (): void => {
   Promise.all([importFrontPage(), importCrisis()]).catch(() => undefined);
+  preloadUltimatum();
 };
 
 /** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
@@ -75,6 +76,7 @@ export const AfterScene = lazy(() => importCrisis().then(m => ({ default: m.Afte
 export const TurnSlip = lazy(() => importSlip().then(m => ({ default: m.TurnSlip })));
 export const Guide = lazy(() => import('../features/guide').then(m => ({ default: m.Guide })));
 export const Tutorial = lazy(() => import('../components/Tutorial').then(m => ({ default: m.Tutorial })));
+export const TurnLog = lazy(() => import('../features/feedback/TurnLog').then(m => ({ default: m.TurnLog })));
 export const MilitaryPanel = lazy(() =>
   import('../components/MilitaryPanel').then(m => ({ default: m.MilitaryPanel })));
 export const EconomicsPanel = lazy(() =>

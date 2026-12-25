@@ -159,7 +159,8 @@ describe('rival behaviour', () => {
           expect(state.turn).toBeGreaterThanOrEqual(FIRST_WAR_TURN);
           battles++;
           odds += e.data.odds;
-          expect(e.data.odds).toBeGreaterThan(45);
+          // An ultimatum may be sent with a weaker hand than any other attack, and is a bluff more often for it.
+          expect(e.data.odds).toBeGreaterThan(35);
           pairs.add(`${e.data.attacker}>${e.data.defender}`);
         });
       });

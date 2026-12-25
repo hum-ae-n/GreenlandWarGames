@@ -12,7 +12,7 @@ import { FactionIcon } from '../../components/PixelArt';
 import type { FactionIconId } from '../../components/PixelArt';
 import type { FactionId } from '../../types/game';
 import { CountUp } from '../juice';
-import './goals.css';
+import './race.css';
 
 /** From here on a rival is close enough to an early victory that the player should know what stops it. */
 const CLOSE = 60;

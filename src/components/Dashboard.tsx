@@ -4,6 +4,7 @@ import { LEVEL_COUNT, nuclearStatus, pactLine, powerTable, relationsOf } from '.
 import type { PowerRow, RelationView } from '../app/hud';
 import type { GameSession } from '../game/session';
 import { trayGoals } from '../game/goals';
+import { finishLinesOf } from '../game/finishLine';
 import { MAJOR_POWERS } from '../game/victory';
 import { FACTIONS } from '../data/factions';
 import { AlertSlot, GoalTray, alertsFor } from '../features/goals';
@@ -127,6 +128,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
   const covered = useApp(app => app.presenting !== null || app.moment !== null || app.panel !== null);
   const [now, soon] = useMemo(() => trayGoals(session), [session]);
   const alerts = useMemo(() => alertsFor(session, now, soon), [session, now, soon]);
+  // A countdown is the one thing that may shout.
+  const near = finishLinesOf(session).length > 0;
   const relations = relationsOf(game);
   const smaller = relations.filter(r => !MAJOR_POWERS.includes(r.faction));
   const worst = smaller[0];
@@ -155,17 +158,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
         )}
       </section>
 
-      <AlertSlot alerts={alerts} turn={game.turn} onShowZone={onShowZone} onOpenOffers={onOpenOffers} />
+      <AlertSlot alerts={alerts} turn={game.turn} quiet={near} onShowZone={onShowZone} onOpenOffers={onOpenOffers} />
 
       <div className="world__rest" ref={rest}>
         <GoalTray session={session} hold={covered} onShowZone={onShowZone} onOpenRace={openRace} onOpenPlace={openPlace} />
 
         {nuclear.step > 0 && !nuclearGoal && (
           <details className={`world__fold world__nuclear level-${Math.min(4, nuclear.step + 1)}`} key={game.nuclearReadiness}>
-            <summary>
+            <summary title={`${nuclear.label}: ${nuclear.cause}`}>
               <Icon name="nuclear" size={16} />
               <strong>{nuclear.label}</strong>
-              <span>{nuclear.cause}</span>
+              <span>{nuclear.short}</span>
             </summary>
             <p>{nuclear.cause}</p>
           </details>

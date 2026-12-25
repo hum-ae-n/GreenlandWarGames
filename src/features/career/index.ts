@@ -8,7 +8,7 @@ import { frameOpen, readProfile, writeProfile } from './profile';
 import type { CareerNews } from './profile';
 import { tally } from './tally';
 
-export type { CareerNews, DailyResult, Profile } from './profile';
+export type { CareerNews, DailyResult, Profile, ScenarioResult } from './profile';
 export { readProfile, unlockedModifiers } from './profile';
 export { CareerNewsList } from './CareerNewsList';
 

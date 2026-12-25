@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 7 built, rounds 8 and 9 to come, not yet merged into `main`)
+## v3 (rounds 1 to 8 built, round 9 to come, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -832,3 +832,90 @@ What the playtest and a second look at the running game found. Nothing in the ga
 - **Humour:** still sharp. Best: "Officially it never happened. Unofficially there is a T-shirt." and "I hear China is near-Arctic now. By that rule I am near-tall." Flattest: the towel in the very first advice, "There is always another count, and it begins at zero." and "The invoices are in the post." They are rewritten in round 8 (ISS-307).
 - **Not checked:** eighteen rows of round 7 one by one, the levels Observer and Commander in the browser, the daily operation, and as ever a person playing, the sound, other browsers and real phones.
 - **Round 8, "Something at stake every turn":** one line to win by with its order marked on the map, a bookmaker whose odds move every turn, ultimatums and rivals that mean them, four short scenarios, map styles, and phones that show everything. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 10. The smaller first turn moves to round 9.
+
+### Round 8: something at stake every turn
+
+**One line to win by**
+- From turn 7 the goal for the match stands first and largest: its name, how far it is, what the next step pays, and under it the one order that brings it closer, with the price and what it adds. One press gives it. Orders that roll dice open their page instead, with the partner already chosen.
+- When it cannot be done yet, the line says what is missing and when ("15 influence are needed and you have 9").
+- A white arrow and a beam of light mark the zone on the map. No other mark looks like it.
+- The other two goals are one line each. On phones the closed strip shows the line and a button with the price.
+- Only one thing raises its voice: the countdown first, then an ultimatum or a vote, then the line. Under a countdown the alerts go quiet.
+
+**Rivals make demands, and mean them**
+- Every announced attack on you is now an ultimatum with a demand: money, influence, notice on a treaty, the end of a campaign, or your word to leave a zone alone.
+- You can pay, refuse, or call the bluff for 15 influence. If it was a bluff, the rival loses legitimacy and you gain influence. If not, it comes, and is harder to stop. Two bars show how likely it is to attack and to win, and move as you fortify.
+- It is an offer in the Actions section, not a window. One at a time, with a pause after each.
+- All three newsrooms report what became of it, and two running jokes bring it up again later.
+
+**The odds on you**
+- After every turn Tobias Ebb of "Ebb & Daughter, Nuuk", who rents out boats and takes no bets, names the odds of all four powers and what moved them. He is invented. His daughter is right more often.
+- The Objectives panel shows the odds of the whole match as lines. The ending recalls the longest odds the winner ever had, or the favourite who lost.
+- Whoever is losing is told by turn 12, with one way back or the plain statement that there is none.
+
+**Four short scenarios**, open from the start, 7 to 10 turns each, with three orders from above and up to three stars
+- January 2026 (USA), The Winter Convoy (Russia), Purely Scientific (China) and Twenty-Seven Jumpers (EU). The first and the last begin with facts from [GEOPOLITICS.md](GEOPOLITICS.md), the other two are set in 2032 and 2031 and are invented.
+- The orders stand at the top of the Actions section. The best stars are kept in the career. Rematch starts the same scenario again.
+
+**The map**
+- Three looks to open by playing: Sea chart (finish a match), Night pass (win one) and War room (see three endings). They change at once, under Settings. Colours and marks of the powers stay the same.
+- In Act III what does not concern you shrinks to dots, the units of one owner stand as one marker, and sea lanes fade. Pointing, tapping or zooming in brings it all back.
+- When an attack on you is announced, the map goes dark around the two zones.
+
+**The daily operation** has a headline and a briefing of its own, 72 in turn, 18 for each power. No date's match has changed.
+
+**Phones and the guide**
+- The choice of an ambition has a title, and nothing shows under its button. The button that launches an attack names its target and is always in view, also at 360x640. On a phone on its side the board stands beside the sheet, not under it.
+- A card of the guide leaves after two turns, with one dry goodbye.
+
+**Words:** over 110 remarks of the bookmaker, press releases of every power for its ultimatums, headlines for them, one remark for each number of stars in each scenario, and the eighteen flattest lines of round 7 rewritten.
+
+**Rules and numbers that changed**
+
+| Rule | Round 7 | Round 8 |
+|---|---|---|
+| Announced attack on you | A tenth are bluffs, no demand | An ultimatum. 10 to 65% are bluffs, and the card shows the chance |
+| Economic Leadership for China | 126 | 139 |
+| Military Supremacy for Russia | 40% | 39% |
+| Legitimacy for Climate Science Leadership | 85 | 88 |
+| Arctic Peace | Offered with two calm friends | Offered to you from one. Once declared, whatever calms a great power counts 1.5 times |
+| Campaign in the leader's zones for a power without a zone | From turn 5 | From turn 3, with 10 more support an order |
+| Ice | A month of open sea for 5 points of ice | For 4 points |
+| Diplomat | Rivals slip 14% of the time | 9% |
+| Commander | 110 economy and 80 influence for each rival, a fourth action every 3 turns | 140 and 110, every 2 turns. Each of your zones beyond the third costs three times as much, and your countdown to an early win is one turn longer |
+| Difficulty stars | China 2, USA 3 | USA 2, China 3 |
+
+**A finding about round 7:** its "nine of ten attacks called off" was mostly a fault in the report. After a won invasion the plan stayed open and was then counted as called off. In truth most of them came (ISS-291).
+
+**Balance**, simulated on the finished tree, competent player: Diplomat 200 matches a row, Observer 100, Commander 200.
+
+| Diplomat | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Wins | 60% | 56% | 57% | 43% | 35-60% |
+| Not decided on points | 35% | 35% | 51% | 43% | 35-60% |
+| Turns from turn 8 without a change in zones | 55% | 61% | 58% | 64% | 65% or less |
+| Grand projects finished by the player | 0.7 | 0.8 | **0.3** | 1.1 | 0.4 or more |
+| Ultimatums a match | 2.5 | 1.8 | 2.1 | 1.7 | |
+| Attacks that came | 0.5 | 0.5 | 0.5 | 0.3 | 0.4 or more |
+
+| Wins | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Observer | 67% | **83%** | 59% | 74% | 55-80% |
+| Commander | 43% | 38% | 30% | 33% | 25-45% |
+
+- Before the longer countdown the USA won 51% on Commander. Dearer zones alone did not help, and more actions for rivals helped nobody but the player: they spend them on each other.
+- Passive and claiming players win 0-1% on all three levels. The earliest early win was on turn 13. No unwarned invasion and no error in 5,200 matches.
+
+**Weight:** the first turn is 449 KB (limit 450), the title 75. To stay under it the ultimatum, the log and the smaller pages of the title now load when they are needed.
+
+**How it was checked:** build, lint and all 1383 tests pass. All four scenarios were played from the title to the stars at 1440x900 and 360x640. Whole matches at player speed with all four powers and at four sizes ran without a page error, with at most two screens after 89% of turns and never more than three (79% in the one match with the EU). One turn on which a countdown, an ultimatum, a pact and four alerts came together was looked at in four sizes, and gave two repairs (ISS-313, ISS-314). Ten saves from rounds 1 to 7 load and play to the end, four of them with an open attack plan. The crash script survived 10 of 10. The scripts `opening`, `turn`, `features`, `edges`, `ground`, `overlap`, `endings`, `round5-*` and `round7-*` pass, and so do the new ones: `round8-spine`, `round8-desk`, `round8-map`, `round8-fit` and `round8-scenarios`. Pictures are in `qa/round-8`.
+
+**Missed or left**
+- **A player who does nothing but press the button of the line wins too often:** 84 of 96 matches on Diplomat and 71 of 96 on Commander from turn 7 on, the EU every time. The scripted player that the numbers are balanced with does not follow its goal as closely. The most important thing to look at in round 9 (ISS-308).
+- Several numbers sit on the edge of their band (ISS-309).
+- A passive China or EU is never threatened, because it has nothing to take (ISS-310).
+- Arctic Peace is much easier for China than for the others (ISS-311).
+- The favourite of turn 16 wins 60% of all matches only when those already decided are counted. Of those still open it is about half (ISS-312).
+- Music tracks as unlocks stay out (ISS-220).
+- No person has played the round yet.
+

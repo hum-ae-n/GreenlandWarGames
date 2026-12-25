@@ -58,6 +58,20 @@ describe('the running jokes', () => {
     expect(renewal.starts!({ ...event, data: { actionId: 'propose_treaty', accepted: true } } as GameEvt)).toBeNull();
   });
 
+  it('remember an ultimatum and an ultimatum that was paid, by the turn and by whoever sent it', () => {
+    const threat = { id: 't', turn: 6, actor: 'russia', target: 'usa', scope: 'you', importance: 2, zoneId: 'alaska', kind: 'threat', title: 'Russia is massing next to Alaska Coast',
+      text: 'Give in, refuse or call the bluff under Actions.', data: { by: 'russia', zoneId: 'alaska' } } as unknown as GameEvt;
+    const home = { ...threat, id: 'h', turn: 7, kind: 'world', text: 'Its demand has been met. It owes you nothing.', data: { eventId: 'attack_called_off' } } as unknown as GameEvt;
+    for (const [id, evt, other] of [['deadline', threat, home], ['receipt', home, threat]] as const) {
+      const thread = EARNED.find(t => t.id === id)!;
+      expect(thread.starts!(evt)).toEqual({ turn: evt.turn, who: 'russia', zoneId: 'alaska' });
+      expect(thread.starts!(other)).toBeNull();
+      thread.lines.flat().forEach(line => expect(line(namesFor(thread.starts!(evt)!, 'usa'))).toMatch(/turn [67]/));
+    }
+    // A threat from before there were ultimatums starts nothing.
+    expect(EARNED.find(t => t.id === 'deadline')!.starts!({ ...threat, text: 'It may attack.' } as GameEvt)).toBeNull();
+  });
+
   it('name the turn that started them in every line', () => {
     const names = namesFor({ turn: 37, who: 'usa', other: 'china', zoneId: 'kara' }, 'eu');
     EARNED.forEach(t => t.lines.flat().forEach(line => expect(line(names), t.id).toContain('turn 37')));

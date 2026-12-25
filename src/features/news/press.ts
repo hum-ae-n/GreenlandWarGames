@@ -9,6 +9,8 @@ import { OUTLET_ORDER } from './outlets';
 import type { OutletId } from './outlets';
 import { EVENT_HEADLINES, HEADLINES, SECOND_LOOK } from './templates';
 import type { HeadlineSet, NewsKind } from './templates';
+import { ultimatumStep } from './ultimatum';
+import { ULTIMATUM_HEADLINES } from './ultimatumTemplates';
 
 export { NewsScene } from './NewsScene';
 export { isOfferTitle } from './offers';
@@ -43,10 +45,11 @@ const fill = (text: string, facts: Facts): string =>
 
 /** The headline for a place in the paper. Turn and place walk through a shuffled list, so repeats stay far apart. */
 const templateFor = (kind: NewsKind, seed: number, turn: number, place: number, evt: GameEvt): Template => {
+  const step = ultimatumStep(evt);
   const own = evt.kind === 'world' && Object.prototype.hasOwnProperty.call(EVENT_HEADLINES, evt.data.eventId)
     ? evt.data.eventId as keyof typeof EVENT_HEADLINES : null;
-  const key = own ?? kind;
-  const list = shuffled(flatten(key, own ? EVENT_HEADLINES[own] : HEADLINES[kind]), seed, key);
+  const key = step ?? own ?? kind;
+  const list = shuffled(flatten(key, step ? ULTIMATUM_HEADLINES[step] : own ? EVENT_HEADLINES[own] : HEADLINES[kind]), seed, key);
   return list[((turn - 1) * placesFor(kind) + place) % list.length];
 };
 

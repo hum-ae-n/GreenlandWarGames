@@ -66,7 +66,8 @@
   overscroll-behavior: contain;
 }
 
-[data-look='panel'] .dlg__content { padding: 24px; }
+/* --dlg-foot is the room under the content. A bar that sticks to the foot reaches down through it. */
+[data-look='panel'] .dlg__content { --dlg-foot: 24px; padding: 24px 24px var(--dlg-foot); }
 
 /* The close button has a strip of its own inside the frame, so it can never cover what a panel puts at the top. */
 .dlg__close + .dlg__content {
@@ -184,10 +185,16 @@
   .dlg--panel .dlg__body { animation-name: dlg-sheet; }
 
   [data-look='panel'] .dlg__content {
-    padding: 0 calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left));
+    --dlg-foot: calc(20px + var(--safe-bottom));
+    padding: 0 calc(16px + var(--safe-right)) var(--dlg-foot) calc(16px + var(--safe-left));
   }
 
   [data-look='scene'] { padding: 12px 12px calc(16px + var(--safe-bottom)); }
+}
+
+/* The laboratory's button stays at the thumb (TechPanel.css). It stands on the foot too, or the card shows under it. */
+@media (max-width: 900px) {
+  [data-look='panel'] .dlg__content .tech__action { bottom: calc(-1 * var(--dlg-foot)); }
 }
 
 @keyframes dlg-sheet {

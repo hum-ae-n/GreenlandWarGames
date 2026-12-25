@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adviceFor } from '../../src/app/advisorTips';
-import { endingNext, onShowZone, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus, winsWithEndTurn } from '../../src/app/hud';
+import { endingNext, nuclearStatus, onShowZone, pactLine, panelStatus, relationsOf, rivalsOf, showZone, victoryStatus, winsWithEndTurn } from '../../src/app/hud';
 import { createSession } from '../../src/game/session';
 import { claimableZones } from '../../src/game/threats';
 import { finishLines } from '../../src/game/finishLine';
@@ -77,6 +77,33 @@ describe('the advisor', () => {
     const session = createSession('usa', 7);
     session.game.factions.usa.resources.influencePoints = 0;
     expect(adviceFor(session, null).some(tip => tip.id === 'expand')).toBe(false);
+  });
+});
+
+describe('the two lines of the left column that used to be cut (ISS-302)', () => {
+  /** What fits beside the icon at 1440x900, in the type of the column. Measured in the browser by round8-spine.cjs. */
+  const ROOM = { pact: 32, mood: 21 };
+
+  it('names everybody in a pact, and keeps the sentence for the tooltip', () => {
+    const { game } = createSession('usa', 7);
+    expect(pactLine(game)).toBeNull();
+    for (const against of majors) for (const members of [majors.filter(f => f !== against), majors.filter(f => f !== against).slice(0, 2)]) {
+      const line = pactLine({ ...game, pact: { against, members, startedTurn: 6 } })!;
+      expect(line.text.length, line.text).toBeLessThanOrEqual(ROOM.pact);
+      expect(line.text).not.toMatch(/undefined/);
+      expect(line.full).toMatch(/^Pact against .+: .+ and .+\. They work together against the leader\.$/);
+      expect(line.onYou).toBe(against === 'usa');
+    }
+    expect(pactLine({ ...game, pact: { against: 'russia', members: ['eu', 'usa'], startedTurn: 6 } })!.text).toBe('You and EU vs Russia');
+  });
+
+  it('has a short mood for every alert, and the cause in full', () => {
+    const { game } = createSession('usa', 7);
+    for (const nuclearReadiness of ['elevated', 'defcon3', 'defcon2', 'defcon1'] as const) {
+      const { short, cause } = nuclearStatus({ ...game, nuclearReadiness });
+      expect(short.length, short).toBeLessThanOrEqual(ROOM.mood);
+      expect(cause).toBe('Tension between the great powers');
+    }
   });
 });
 

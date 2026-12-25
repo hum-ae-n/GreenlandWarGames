@@ -6,7 +6,7 @@ import { ownsProject } from './grandProjects';
 import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
-import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed } from './rules';
+import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed, zoneUpkeep } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
@@ -330,7 +330,7 @@ export const describeZoneAction = (
     case 'claim': {
       const upset = [...claimWitnesses(state, actor, zoneId)].map(([f, n]) => `${shortName(state, f)} ${step(n)}`);
       const held = heldBy(state, actor);
-      const run = held >= RULES.realm.freeZones ? `. It costs ${RULES.realm.upkeep} economy a turn to run` : '';
+      const run = held >= RULES.realm.freeZones ? `. It costs ${zoneUpkeep(state, actor)} economy a turn to run` : '';
       const dear = held > CLAIM.plainZones
         ? `. ${CLAIM.step} influence dearer for each zone beyond ${CLAIM.plainZones}: you hold ${held}, and the flag shop has noticed` : '';
       return `${upset.length ? `Yours at once. Tension: ${upset.join(', ')}` : 'Yours at once, and nobody objects'}${run}${dear}`;

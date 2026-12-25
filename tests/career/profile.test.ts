@@ -1,5 +1,6 @@
 import { keepCount } from '../../src/game/drama';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSession } from '../../src/game/session';
 import type { MatchRecord } from '../../src/features/recap/record';
 import { Storage, match } from './helpers';
 
@@ -65,6 +66,55 @@ describe('recording a match', () => {
     const profile = career.readProfile();
     expect(profile.counts).toMatchObject({ votes: 2, 'medal:peacemaker': 1, quiet: 1, 'win:diplomat': 1 });
     expect(profile.achievements).toHaveProperty('quiet_win');
+  });
+});
+
+describe('a scenario', () => {
+  const play = (id: string, orders: { result?: 'victory' | 'defeat'; points?: number; treaty?: boolean }) => {
+    const { record } = match({ id, ...orders });
+    const session = createSession('usa', 7, { scenario: 'january_2026' });
+    session.game.outcome = { ...record.outcome } as never;
+    if (orders.treaty) session.game.relations.find(r => r.factions.join() === 'usa,canada')!.treaties.push('Arctic Security Pact');
+    return { record, session };
+  };
+
+  it('counts as a match and keeps its best stars, but is no measure for whole matches', async () => {
+    const career = await load();
+    const one = play('a', { points: 900 });
+    const first = career.recordMatch(one.record, one.session);
+    expect(first).toMatchObject({ best: false, ladder: null, scenario: { id: 'january_2026', stars: 1, done: [false, false, true], best: true } });
+    expect(career.readProfile()).toMatchObject({ played: 1, won: 1, best: {}, scenarios: { january_2026: 1 } });
+    expect(career.recordMatch(one.record, one.session)).toEqual(first);
+
+    const two = play('b', { treaty: true });
+    expect(career.recordMatch(two.record, two.session)?.scenario).toMatchObject({ stars: 2, best: true });
+    const none = play('c', { result: 'defeat' });
+    expect(career.recordMatch(none.record, none.session)?.scenario).toMatchObject({ stars: 0, best: false });
+    expect(career.readProfile().scenarios).toEqual({ january_2026: 2 });
+    expect(career.readProfile().played).toBe(3);
+  });
+
+  it('reads careers from before there were any, and leaves out nonsense', async () => {
+    const career = await load();
+    const { scenarios, ...old } = career.emptyProfile();
+    expect(scenarios).toEqual({});
+    storage.data.set(career.CAREER_KEY, JSON.stringify({ ...old, played: 4 }));
+    expect(career.readProfile()).toMatchObject({ played: 4, scenarios: {} });
+    const file = JSON.parse(career.exportCareer(career.emptyProfile()));
+    delete file.profile.scenarios;
+    expect(career.importCareer(JSON.stringify(file), sound)).toMatchObject({ ok: true, profile: { scenarios: {} } });
+    file.profile.scenarios = { january_2026: 3 };
+    expect(career.importCareer(JSON.stringify(file), sound)).toMatchObject({ ok: true, profile: { scenarios: { january_2026: 3 } } });
+    file.profile.scenarios = { january_2026: 7 };
+    expect(career.importCareer(JSON.stringify(file), sound).ok).toBe(false);
+  });
+
+  it('has two achievements', async () => {
+    const career = await load();
+    const value = (id: string, scenarios: Record<string, number>) =>
+      career.careerAchievements().find(a => a.id === id)!.value({ ...career.emptyProfile(), scenarios });
+    expect(value('scenario_three', { a: 1, b: 3 })).toBe(3);
+    expect(value('scenario_all', { a: 1, b: 3, c: 0 })).toBe(2);
   });
 });
 
@@ -212,6 +262,7 @@ describe('unlocks and the ladder', () => {
       'fromBehind', 'quiet', 'votes', 'projects', 'contests', 'win:diplomat', 'win:commander', 'rank', 'winMod',
       'winThreeMods', 'dailies', 'dailyWins', 'nowOurs', 'noTimeline', 'extractions',
     ]) full.counts[key] = 50;
+    full.scenarios = { a: 3, b: 1, c: 1, d: 2 };
     for (let i = 0; i < 12; i++) full.counts[`medal:${i}`] = full.counts[`mod:${i}`] = 1;
     expect(all.filter(a => a.value(full) < a.goal).map(a => a.id)).toEqual([]);
   });

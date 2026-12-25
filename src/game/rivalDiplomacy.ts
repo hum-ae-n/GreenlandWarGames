@@ -26,7 +26,7 @@ declare module '../types/game' {
 /** Every number of the rule. */
 export const DIPLOMACY = {
   /** Trade deals offered to the player. */
-  offers: { fromTurn: 3, most: 4, rest: 3, chance: 38, answerTurns: 2, desk: 3 },
+  offers: { fromTurn: 3, most: 3, rest: 3, chance: 30, answerTurns: 2, desk: 3 },
   /** Trade deals between rivals. */
   deals: { most: 3, chance: 10 },
   /** Sanctions by rivals, on anybody. */

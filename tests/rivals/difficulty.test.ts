@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stepAmbitions } from '../../src/game/ambitions';
 import { CHALLENGE, DIFFICULTIES, applyDifficulty, difficultyOf, eventSeverity, planningOf } from '../../src/game/difficulty';
 import type { DifficultyId } from '../../src/game/difficulty';
-import { RULES, apAllowance } from '../../src/game/rules';
+import { RULES, apAllowance, needOf, realmUpkeep } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import { MAJOR_POWERS } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
@@ -53,6 +53,34 @@ describe('difficulty (ISS-106)', () => {
       rivals.forEach(f => expect([apAllowance(easy.state, f), apAllowance(even.state, f)]).toEqual([RULES.actionPoints, RULES.actionPoints]));
     }
     [me, 'canada' as const, 'norway' as const, 'denmark' as const].forEach(f => expect(hard.gained(f)).toEqual(nothing));
+  });
+
+  it('makes a large realm dearer for the player on Commander, and says so', () => {
+    const extra = 7 - RULES.realm.freeZones;
+    DIFFICULTIES.forEach(({ id, summary: words }) => {
+      const dearer = words.includes('each zone beyond your third costs you three times as much to run');
+      expect(dearer, id).toBe(id === 'commander');
+      expect(realmUpkeep(at(id, 'russia').state, 'russia')).toBe(extra * RULES.realm.upkeep * (dearer ? 3 : 1));
+      expect(realmUpkeep(at(id, 'usa').state, 'russia')).toBe(extra * RULES.realm.upkeep);
+    });
+    expect(RULES.realm.freeZones).toBe(3);
+  });
+
+  it('gives rivals one more turn to stop the player on Commander, and says so', () => {
+    DIFFICULTIES.forEach(({ id, summary: words }) => {
+      const longer = words.includes('your countdown to an early win takes a turn longer') ? 1 : 0;
+      expect(longer, id).toBe(id === 'commander' ? 1 : 0);
+      MAJOR_POWERS.forEach(me => {
+        const { state } = at(id, me);
+        MAJOR_POWERS.forEach(f => {
+          const usual = needOf({}, f);
+          const need = needOf(state, f);
+          for (const goal of ['hegemonic', 'economic', 'diplomatic', 'military', 'scientific', 'nobel_peace'] as const)
+            expect(need.turns[goal]).toBe(usual.turns[goal] + (f === me ? longer : 0));
+          expect(need.scientificTurns).toBe(need.turns.scientific);
+        });
+      });
+    });
   });
 
   it('states the size of crises, and plans better the harder it gets', () => {

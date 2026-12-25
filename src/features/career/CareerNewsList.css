@@ -63,6 +63,38 @@
   font-size: var(--text-m);
 }
 
+/* The stars of a scenario, before everything else. */
+.career-stars {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 16px 14px;
+  background: radial-gradient(ellipse at 50% 0, rgba(255, 201, 60, 0.18), transparent 65%), var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.career-stars h3 { font-size: 18px; line-height: 1.25; }
+
+.career-stars h3 em {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--warn);
+  font: 700 13px var(--font-mono);
+}
+
+.career-stars p { max-width: 52ch; font-size: 15px; line-height: 1.45; text-wrap: balance; }
+
+.career-stars ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.career-stars li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; color: var(--text-dim); font-size: 14px; line-height: 1.35; }
+.career-stars li svg { margin-top: 2px; color: var(--bad); }
+.career-stars li.is-done { color: var(--text); }
+.career-stars li.is-done svg { color: var(--good); }
+
+.career-stars__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 @keyframes career-news-in {
   from { opacity: 0; transform: translateX(-18px); }
 }

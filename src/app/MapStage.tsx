@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../features/map/objectiveMarks';
 import type { MapHandle } from '../features/map/types';
 import { finishLinesOf } from '../game/finishLine';
+import { nextStepOf } from '../game/nextStep';
 import type { GameSession } from '../game/session';
 import type { Threat } from '../game/threats';
 import { Icon } from '../ui/Icon';
@@ -69,6 +70,8 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   );
   /** The rival who is nearest to a win, once its clock runs. */
   const frontRunner = useMemo(() => finishLinesOf(session).find(l => l.running && !l.mine)?.faction ?? null, [session]);
+  /** Where the order stands that brings the player's goal closer. The same answer as the line in the left column. */
+  const nextZones = useMemo(() => nextStepOf(session)?.zones, [session]);
 
   const drag = useDragHandle(bar, direction => {
     if (direction === 'up') setSize(folded ? 'half' : 'full');
@@ -138,6 +141,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
               threatened={threatened}
               {...objectives}
               frontRunner={frontRunner}
+              nextZones={nextZones}
             />
           </MapErrorBoundary>
         </div>

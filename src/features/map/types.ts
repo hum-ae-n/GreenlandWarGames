@@ -128,4 +128,6 @@ export interface LivingMapProps {
   supports?: SupportMark[];
   /** A rival whose countdown to a win is running. Its realm glows slowly. */
   frontRunner?: FactionId | null;
+  /** Where the player's next step is, the best zone first. The first gets a beacon, two more a small arrow. */
+  nextZones?: string[];
 }

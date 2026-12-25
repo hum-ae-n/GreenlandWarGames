@@ -4,6 +4,7 @@ import { FACTIONS } from '../../data/factions';
 import { ZONES } from '../../data/zones';
 import type { GameEvt } from '../../game/events';
 import type { FactionId } from '../../types/game';
+import { ultimatumStep } from '../news/ultimatum';
 
 /** What a thread remembers: the event of this match that started it. */
 export interface Memory {
@@ -185,6 +186,40 @@ export const EARNED: readonly Thread[] = [
       [
         n => `The emergency of turn ${n.turn} has been promoted. It is a department now, with a deputy emergency and its own car park.`,
       ],
+    ],
+  },
+  {
+    // The ultimatum: the threat goes away, the deadline stays on in the building.
+    id: 'deadline', butt: null, onWho: true, every: 4,
+    starts: evt => (ultimatumStep(evt) === 'ultimatum' && isGreat(evt.actor) ? { turn: evt.turn, who: evt.actor, zoneId: evt.zoneId } : null),
+    lines: [
+      [
+        n => `The ultimatum that ${n.who} sent on turn ${n.turn} was typed twice. The first copy demanded ${n.zone} from the photocopier.`,
+        n => `${n.who} sent its ultimatum of turn ${n.turn} by registered post. Nobody was in, so ${n.zone} can collect it at the counter.`,
+      ],
+      [
+        n => `The deadline that ${n.who} set on turn ${n.turn} has been extended to cover people who were in the canteen.`,
+        n => `${n.who} still has the podium from its ultimatum of turn ${n.turn}. It is hired by the day, and nobody dares to give it notice.`,
+      ],
+      [
+        n => `The red line that ${n.who} drew on turn ${n.turn} has been repainted. It is orange now, and a little further back.`,
+        n => `An intern has found the "or else" from the ultimatum of turn ${n.turn}. ${n.who} had filed it under catering.`,
+      ],
+      [
+        n => `${n.whose} ultimatum of turn ${n.turn} is a school text now. Pupils are asked what the author wanted. So was the author.`,
+      ],
+      [
+        n => `The last chance that ${n.who} gave on turn ${n.turn} celebrates its anniversary. It has been given eleven times since, and it still fits.`,
+      ],
+    ],
+  },
+  {
+    id: 'receipt', butt: null, onWho: true,
+    starts: evt => (ultimatumStep(evt) === 'ultimatum_paid' && isGreat(evt.actor) ? { turn: evt.turn, who: evt.actor, zoneId: evt.zoneId } : null),
+    lines: [
+      [n => `${n.who} got what it asked for on turn ${n.turn} and has entered it in the books as "friendship, various".`],
+      [n => `An auditor asks ${n.who} about the payment of turn ${n.turn}. He is told that ${n.zone} was never in danger, and shown the door that it was never in danger behind.`],
+      [n => `${n.who} has framed the envelope from turn ${n.turn}. It hangs beside a map of ${n.zone}, and both are described as gifts.`],
     ],
   },
   {

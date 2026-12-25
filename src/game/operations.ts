@@ -17,7 +17,7 @@ import type { BattleReason, BattleSetup, HomeDefence, OperationStance, Operation
 import { movePrice, operationPrice, unitPrice } from './modifiers';
 import { nextId } from './rng';
 import { orderTension } from './reputation';
-import { RULES, apAllowance, apOf, canPay, isBlocked, pay } from './rules';
+import { RULES, apAllowance, apOf, canPay, isBlocked, pay, promiseProblem } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { getTensionBetween, setZoneController, updateTension } from './state';
@@ -328,6 +328,8 @@ const targetProblem = (
   }
   const name = nameOf(state, target);
   if (target === actor) return 'You cannot target yourself.';
+  const promised = operation === 'invasion' || operation === 'strike' || operation === 'blockade' ? promiseProblem(state, actor, zone.id) : null;
+  if (promised) return promised;
   if (!targetsIn(state, actor, zone.id).includes(target)) return `${name} has nothing in ${zone.name}.`;
   const units = unitsAt(state, zone.id, target);
   switch (operation) {

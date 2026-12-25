@@ -2,6 +2,7 @@ import type { GameState } from '../../types/game';
 import { RULES } from '../../game/rules';
 import type { PictureParts } from './engine';
 import { drawLabels } from './labels';
+import type { Look } from './looks';
 import { drawMarks } from './marks';
 import { drawStatic } from './staticLayer';
 import type { Shown } from './types';
@@ -60,17 +61,20 @@ export const drawCaption = (ctx: CanvasRenderingContext2D, w: number, y: number,
   ctx.fillText(right, w - pad, mid);
 };
 
-/** The dark corners that a style sheet draws on screen: clear up to 58% of the way to a corner. */
-const drawVignette = (ctx: CanvasRenderingContext2D, w: number, h: number): void => {
+/** The dark corners and the lines that a style sheet draws on screen: clear up to 58% of the way to a corner. */
+const drawGlass = (ctx: CanvasRenderingContext2D, w: number, h: number, { glass: { corner, lines } }: Look): void => {
   ctx.save();
   ctx.translate(w / 2, h / 2);
   ctx.scale(1, h / w);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w * Math.SQRT1_2);
-  g.addColorStop(0.58, 'rgba(3,8,16,0)');
-  g.addColorStop(1, 'rgba(3,8,16,0.5)');
+  g.addColorStop(0.58, corner.replace(/[\d.]+\)$/, '0)'));
+  g.addColorStop(1, corner);
   ctx.fillStyle = g;
   ctx.fillRect(-w / 2, -w / 2, w, w);
   ctx.restore();
+  if (!lines) return;
+  ctx.fillStyle = lines.color;
+  for (let y = h - 1; y > 0; y -= lines.every) ctx.fillRect(0, y, w, 1);
 };
 
 /** The map as it is on screen, drawn anew at the size of the picture so that every name stays sharp. */
@@ -85,7 +89,7 @@ export const drawPhoto = (parts: PictureParts, show: Shown, caption: PhotoCaptio
 
   // Everything below works in screen pixels.
   ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
-  ctx.fillStyle = '#060d18';
+  ctx.fillStyle = scene.look.deep;
   ctx.fillRect(0, 0, w, h);
   const put = (from: HTMLCanvasElement, smooth: boolean): void => {
     ctx.imageSmoothingEnabled = smooth;
@@ -112,7 +116,7 @@ export const drawPhoto = (parts: PictureParts, show: Shown, caption: PhotoCaptio
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(effects, effects.offsetLeft, effects.offsetTop, effects.offsetWidth, effects.offsetHeight);
   }
-  drawVignette(ctx, w, h);
+  drawGlass(ctx, w, h, scene.look);
   drawCaption(ctx, w, h - CAPTION_H, caption);
   // Gives the memory back at once instead of waiting for collection.
   layer.width = layer.height = 0;

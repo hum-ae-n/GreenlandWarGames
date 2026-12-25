@@ -25,6 +25,11 @@
 .alert.is-vote.is-last { background: color-mix(in srgb, var(--tone) 26%, var(--bg-panel)); }
 .alert.is-last > svg { animation: alert-pulse 1.4s ease-in-out infinite; }
 
+/* Under a countdown: the same words and the same button, in an indoor voice. */
+.alerts.is-quiet .alert { background: var(--bg-raised); border-color: var(--line); box-shadow: none; }
+.alerts.is-quiet .alert > svg { animation: none; }
+.alerts.is-quiet .alert button:not(:disabled) { background: none; color: var(--tone); }
+
 .alert p { margin: 0; min-width: 0; }
 .alert strong { display: block; font-size: var(--text-m); line-height: 1.25; text-wrap: pretty; }
 .alert small { display: block; color: var(--tone); font-size: var(--text-xs); line-height: 1.3; }

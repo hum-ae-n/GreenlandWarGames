@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAILY_VERSION, dailyMatch, dailySpec, utcDate } from '../../src/features/career/daily';
+import { dailyNews } from '../../src/features/career/headlines';
 import { recordMatch } from '../../src/features/career';
 import { readProfile } from '../../src/features/career/profile';
-import { canCombine } from '../../src/game/modifiers';
+import { MODIFIERS, canCombine } from '../../src/game/modifiers';
 import { Storage, match } from './helpers';
 
 const dates = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
@@ -37,6 +38,24 @@ describe('the daily operation', () => {
 
   it('only picks modifiers that go together', () => {
     for (const date of dates) expect(canCombine(dailySpec(date).modifiers)).toBe(true);
+  });
+
+  it('has a headline of its own on each of 60 days in a row, wherever they begin (GEO-29)', () => {
+    const many = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10)).map(d => dailyNews(dailySpec(d)));
+    for (let i = 0; i + 60 <= many.length; i++) expect(new Set(many.slice(i, i + 60).map(n => n.headline)).size).toBe(60);
+    expect(dailyNews(dailySpec('2026-12-25'))).toEqual(dailyNews(dailySpec('2026-12-25')));
+    for (const { headline, briefing } of many) {
+      expect(headline.length).toBeLessThanOrEqual(36);
+      expect(briefing.length).toBeLessThanOrEqual(230);
+    }
+  });
+
+  it('says something about every modifier', () => {
+    const spec = dailySpec('2026-12-25');
+    const plain = dailyNews({ ...spec, modifiers: [] }).briefing;
+    const told = MODIFIERS.map(({ id }) => dailyNews({ ...spec, modifiers: [id] }).briefing);
+    expect(told.every(text => text.startsWith(plain) && text.length > plain.length)).toBe(true);
+    expect(new Set(told).size).toBe(MODIFIERS.length);
   });
 
   it('starts a match that carries its date', () => {

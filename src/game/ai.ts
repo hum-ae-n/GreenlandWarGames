@@ -31,8 +31,9 @@ import { getTensionBetween, newTreaties } from './state';
 import {
   SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, isRestless, mayStart, openCampaigns, runCampaign,
 } from './support';
-import { activePlans, announceAttack, callOff, heatBetween, mayPlan, planOf } from './threats';
-import type { AttackPlan } from './threats';
+import { activePlans, callOff, closeUltimatum, countFate, heatBetween, mayPlan, planOf } from './threats';
+import type { AttackFate, AttackPlan } from './threats';
+import { bluffText, isBoughtOff, threaten } from './ultimatum';
 import { canSee } from './visibility';
 import { checkZoneAction, performZoneAction, relevantZoneActions, zoneActionCost, zoneYield } from './zoneActions';
 
@@ -151,7 +152,9 @@ const WARLIKE = 0.2;
  * Rivals plan against the player more often than they march, since a warned attack comes late and may come to nothing.
  * A few zones added to the starting ones pass without comment. Each one after that gives them more reason to.
  */
-const PLOTTING = { base: 1.8, tolerated: 2, perZone: 0.5, most: 4.2 };
+const PLOTTING = { base: 4.1, tolerated: 2, perZone: 0.5, most: 6 };
+/** What the ground next to one of the player's zones is worth on top to a rival that is planning something. Plans need somebody standing there. */
+const GATHERING = 26;
 /** Every similar order in the last two turns makes another one this much less attractive. */
 const REPEAT_PENALTY = 5;
 /** Legitimacy a rival keeps in hand after an attack. The bolder it is, the less it keeps. */
@@ -652,6 +655,13 @@ const warWords = (state: GameState, operation: OperationType, target: FactionId,
   }
 };
 
+/** The board as this rival will find it when its next turn comes: rested units and all its action points. For attacks that are only announced now. */
+const nextTime = (state: GameState, me: FactionId): GameState => ({
+  ...state,
+  actionPoints: { ...state.actionPoints, [me]: RULES.actionPoints },
+  militaryUnits: state.militaryUnits.map(u => (u.owner === me && u.acted ? { ...u, acted: false } : u)),
+});
+
 const warIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
   if (!mood.plotting) return [];
@@ -659,6 +669,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
   const aggression = (profile.priorities.military + profile.riskTolerance) / 200;
   const lowestOdds = oddsWanted(profile);
   const operations: OperationType[] = ['invasion', 'strike', 'blockade', 'intercept'];
+  const later = nextTime(state, me);
 
   return Object.keys(state.zones).flatMap(zoneId => {
     const zone = state.zones[zoneId];
@@ -669,7 +680,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       if (operation === 'invasion' && MINORS.includes(me) && ZONES[zoneId].controller !== me) return [];
       // The player is warned a turn ahead, so an invasion of their zone starts as a plan.
       const warned = operation === 'invasion' && zone.controller === state.playerFaction;
-      if (warned ? !mayPlan(state, me, zoneId) : !mood.belligerent) return [];
+      if (warned ? !mayPlan(state, me, zoneId) || isBoughtOff(state, me) : !mood.belligerent) return [];
       // A zone about to vote may have left the player before the troops have packed.
       if (warned && campaignsIn(state, zoneId).some(c => earliestVote(state, c) <= state.turn)) return [];
       // Nobody can warn the owner of a zone that has none, so the player's units there may be struck but not overrun.
@@ -677,11 +688,12 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
       // Hunting ships in someone else's waters is for open crises; at home it is always fair.
       const atHome = zone.controller === me || blockadeAt(state, zoneId)?.target === me;
       if (operation === 'intercept' && !atHome && heatWith(state, me, target) < 1) return [];
-      const unitIds = suggestForce(state, me, operation, zoneId, target, lowestOdds + 6);
+      const board = warned ? later : state;
+      const unitIds = suggestForce(board, me, operation, zoneId, target, lowestOdds + 6);
       if (unitIds.length === 0) return [];
       const order: OperationOrder = { operation, unitIds, zoneId, target };
-      const preview = checkOperation(state, me, order);
-      if (!preview.ok || preview.odds < lowestOdds) return [];
+      const preview = checkOperation(board, me, order);
+      if (!preview.ok || preview.odds < lowestOdds - (warned ? RULES.threats.nerve : 0)) return [];
       if (legitimacy - (preview.cost.legitimacy ?? 0) < legitimacyReserve(profile)) return [];
       const worth = {
         invasion: 30 + zoneValue(zone) * (profile.priorities.territorial / 100),
@@ -709,7 +721,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
         run: () => {
           mood.attacks++;
           // The point is paid when the attack comes. Planning it still takes up one of the rival's orders this turn.
-          if (warned) announceAttack(state, me, zoneId);
+          if (warned) threaten(state, me, zoneId, preview.odds);
           else performOperation(state, me, order);
         },
       }];
@@ -793,7 +805,7 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
       const front = unit.type === 'ground_forces' && neighborsOf(zoneId).some(id => {
         const owner = state.zones[id].controller;
         return owner !== null && isEnemy(mood, owner);
-      }) ? 12 * military : 0;
+      }) ? (12 + (mood.plotting && neighborsOf(zoneId).some(id => state.zones[id].controller === state.playerFaction) ? GATHERING : 0)) * military : 0;
       return claim + front + prize;
     };
     const here = usefulness(unit.location);
@@ -817,42 +829,69 @@ const unitIdeas = (state: GameState, mood: Mood): Idea[] => {
 
 // ---------------------------------------------------------------- announced attacks
 
-/** Why the attack no longer makes sense for the rival, in words for the player, or null when it goes ahead. */
-const secondThoughts = (state: GameState, me: FactionId, plan: AttackPlan, order: OperationOrder): string | null => {
+/** Why it would stay at home, in words for the player, and what kind of reason that is. */
+interface SecondThought {
+  fate: AttackFate;
+  text: string;
+}
+
+/** Why the attack no longer makes sense for the rival, or null when it goes ahead. Rolls no dice. */
+const secondThoughts = (state: GameState, me: FactionId, plan: AttackPlan, preview: ReturnType<typeof checkOperation>): SecondThought | null => {
   const profile = AI_PROFILES[me];
   const player = state.playerFaction;
   const name = state.factions[me].shortName;
   const zone = state.zones[plan.zoneId];
-  if (hasTreaty(state, me, player) || heatBetween(state, me, player) <= plan.calmBelow)
-    return `Relations have calmed enough for ${name} to send its forces home.`;
-  const preview = checkOperation(state, me, order);
-  if (banned(state, me, 'invasion')) return `${name} may not attack in this match.`;
-  if (isBlocked(state, zone.id)) return `The weather over ${zone.name} makes an attack impossible.`;
-  if (!preview.ok) return `${name} no longer has the forces in place to attack ${zone.name}.`;
-  if (preview.odds < oddsWanted(profile) - RULES.threats.oddsSlack)
-    return `${zone.name} is defended too well now for ${name} to risk it.`;
+  const { firm, oddsSlack } = RULES.threats;
+  if (hasTreaty(state, me, player) || heatBetween(state, me, player) <= plan.calmBelow - (plan.firm ? firm.calm : 0))
+    return { fate: 'calm', text: `Relations have calmed enough for ${name} to send its forces home.` };
+  if (banned(state, me, 'invasion')) return { fate: 'rule', text: `${name} may not attack in this match.` };
+  if (isBlocked(state, zone.id)) return { fate: 'weather', text: `The weather over ${zone.name} makes an attack impossible.` };
+  if (!preview.ok) return { fate: 'forces', text: `${name} no longer has the forces in place to attack ${zone.name}.` };
+  // A weak hand was weak when it was announced. What counts is whether it has got worse.
+  if (preview.odds < Math.min(oddsWanted(profile), plan.win ?? 100) - (plan.firm ? firm.oddsSlack : oddsSlack))
+    return { fate: 'defended', text: `${zone.name} is defended too well now for ${name} to risk it.` };
   const { legitimacy } = state.factions[me].resources;
   // Backing down in public costs standing too, so half the usual reserve is enough.
   if (legitimacy - (preview.cost.legitimacy ?? 0) < legitimacyReserve(profile) / 2)
-    return `${name} cannot afford the outcry an attack on ${zone.name} would bring.`;
-  return chance(state, RULES.threats.bluffChance) ? `It was a show of strength. ${name} had other plans all along.` : null;
+    return { fate: 'outcry', text: `${name} cannot afford the outcry an attack on ${zone.name} would bring.` };
+  return null;
+};
+
+const weigh = (state: GameState, plan: AttackPlan): { order: OperationOrder; win: number; off: SecondThought | null } => {
+  const player = state.playerFaction;
+  const unitIds = suggestForce(state, plan.by, 'invasion', plan.zoneId, player, oddsWanted(AI_PROFILES[plan.by]) + 6);
+  const order: OperationOrder = { operation: 'invasion', unitIds, zoneId: plan.zoneId, target: player };
+  const preview = checkOperation(state, plan.by, order);
+  return { order, win: preview.odds, off: secondThoughts(state, plan.by, plan, preview) };
+};
+
+/** An announced attack as it stands now: its odds of winning, and why it would stay at home if the turn ended here. Changes nothing. */
+export const attackOutlook = (state: GameState, plan: AttackPlan): { win: number; off: SecondThought | null } => {
+  const { win, off } = weigh(state, plan);
+  return { win, off };
 };
 
 /** Carries out or drops what this rival announced last turn. Runs before it thinks of anything new. */
 const settlePlan = (state: GameState, me: FactionId): void => {
   const plan = activePlans(state).find(p => p.by === me && p.turn === state.turn);
   if (!plan) return;
-  const player = state.playerFaction;
-  if (state.zones[plan.zoneId].controller !== player) {
+  closeUltimatum(state, plan);
+  if (state.zones[plan.zoneId].controller !== state.playerFaction) {
     // Somebody else took the zone in the meantime, so there is nothing left to tell the player.
     plan.calledOff = true;
+    countFate(state, 'overtaken');
     return;
   }
-  const unitIds = suggestForce(state, me, 'invasion', plan.zoneId, player, oddsWanted(AI_PROFILES[me]) + 6);
-  const order: OperationOrder = { operation: 'invasion', unitIds, zoneId: plan.zoneId, target: player };
-  const why = secondThoughts(state, me, plan, order);
-  if (why) callOff(state, plan, why);
-  else performOperation(state, me, order);
+  const { order, off } = weigh(state, plan);
+  // Whether it is a bluff was settled with the announcement. Older saves settle it here.
+  const bluff = !off && !plan.firm && (plan.bluff ?? chance(state, RULES.threats.bluffChance));
+  if (off) callOff(state, plan, off.text, off.fate);
+  else if (bluff) callOff(state, plan, bluffText(state, plan), 'bluff');
+  else {
+    plan.done = true;
+    performOperation(state, me, order);
+    countFate(state, state.zones[plan.zoneId].controller === me ? 'won' : 'beaten');
+  }
 };
 
 // ---------------------------------------------------------------- choosing
@@ -877,7 +916,7 @@ const VOTES = {
   /** Several campaigns at once stay unfinished, and two powers in one zone spoil it for each other. */
   spread: 6, crowded: 6,
   /** Pulling down whoever is first. */
-  leader: 26,
+  leader: 26, foresight: 1.3,
   /** Doors that stand open. */
   restless: 8,
   /** Nobody starts without the means for the second order. */
@@ -913,7 +952,7 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
       key: 'campaign', kind: 'campaign', focus: 'diplomatic', zoneId: o.zoneId, target: o.against,
       score: (VOTES.base + zoneValue(zone) * VOTES.value) * drive + o.support * VOTES.momentum
         + (o.orders === 1 ? VOTES.lastStep : 0) + (wantsBack(state, me, o.zoneId) ? 6 : 0)
-        + (leaderOf(state) === o.against ? VOTES.leader : 0) + (isRestless(state, o.zoneId) ? VOTES.restless : 0)
+        + (leaderOf(state) === o.against ? VOTES.leader * (mood.looksAhead ? VOTES.foresight : 1) : 0) + (isRestless(state, o.zoneId) ? VOTES.restless : 0)
         - (o.support === 0 ? others * VOTES.spread + (purse < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0)
         - pain(o.check.cost),
       words: `campaign for the support of ${zone.name}, held by ${nameFor(state, o.against)}`,

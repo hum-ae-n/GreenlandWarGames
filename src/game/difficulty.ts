@@ -47,6 +47,10 @@ interface Level extends DifficultyInfo {
   planning: Planning;
   /** Share of the full size of what a crisis or a bad event takes. */
   severity: number;
+  /** Multiplies what the player pays for running a zone beyond the free ones. 1 if missing. */
+  upkeep?: number;
+  /** Turns that the player's countdown to an early win takes longer. 0 if missing. */
+  longerClock?: number;
   /** Every so many turns each rival great power has one more action. */
   extraAction?: number;
   /** Extra economy and influence at the start, for the player or for each rival great power. */
@@ -65,17 +69,19 @@ const LEVELS: Record<DifficultyId, Level> = {
   diplomat: {
     id: 'diplomat', name: 'Diplomat',
     summary: 'Nobody gets a bonus: rivals play by your rules and sometimes miss their best move, and crises and disasters cost you their normal price.',
-    planning: { slip: 14, noise: 18, looksAhead: false, declares: true, boldness: 1 },
+    planning: { slip: 9, noise: 16, looksAhead: false, declares: true, boldness: 1 },
     severity: 1,
     gift: null,
   },
   commander: {
     id: 'commander', name: 'Commander',
-    summary: 'Each rival great power starts with 110 extra economy and 80 extra influence, has a fourth action every 3 turns, seldom misses its best move, plans a turn further ahead, works against whoever leads and attacks you more often, and crises and disasters cost you 25% more.',
-    planning: { slip: 0, noise: 5, looksAhead: true, declares: true, boldness: 1.5 },
+    summary: 'Each rival great power starts with 140 extra economy and 110 extra influence, has a fourth action every 2 turns, seldom misses its best move, plans a turn further ahead, works against whoever leads and attacks you more often, each zone beyond your third costs you three times as much to run, your countdown to an early win takes a turn longer, and crises and disasters cost you 25% more.',
+    planning: { slip: 0, noise: 5, looksAhead: true, declares: true, boldness: 1.9 },
     severity: 1.25,
-    extraAction: 3,
-    gift: { to: 'rivals', economy: 110, influence: 80 },
+    upkeep: 3,
+    longerClock: 1,
+    extraAction: 2,
+    gift: { to: 'rivals', economy: 140, influence: 110 },
   },
 };
 
@@ -85,8 +91,8 @@ export const DIFFICULTIES: readonly DifficultyInfo[] =
 /** From 200 simulated matches per power against rivals of the default level, played by the competent bot of tests/engine/bots.ts. */
 export const CHALLENGE: Partial<Record<FactionId, ChallengeRating>> = {
   russia: { stars: 1, why: 'Seven zones from the start, and each has discovered the ballot box.' },
-  china: { stars: 2, why: 'No zones to start with, but everybody already owes you money.' },
-  usa: { stars: 3, why: 'Three zones, strong friends, and a tone that is testing them.' },
+  usa: { stars: 2, why: 'Three zones, strong friends, and a tone that is testing them.' },
+  china: { stars: 3, why: 'No zones to start with, but everybody already owes you money.' },
   eu: { stars: 4, why: 'No zones, no ground forces, and 24 languages to apologise in.' },
 };
 
@@ -98,6 +104,17 @@ export const planningOf = (state: GameState): Planning => LEVELS[difficultyOf(st
 
 /** Multiplies the size of what a crisis or a bad event takes. */
 export const eventSeverity = (state: GameState): number => LEVELS[difficultyOf(state)].severity;
+
+/** Multiplies what a power pays for running a zone beyond the free ones. */
+export const upkeepFactor = (state: GameState, faction: FactionId): number =>
+  (faction === state.playerFaction ? LEVELS[difficultyOf(state)].upkeep ?? 1 : 1);
+
+/** What a rule needs to know of a match to read its level. Without a power there is no player, and every number is the usual one. */
+export type LevelView = Partial<Pick<GameState, 'difficulty' | 'playerFaction'>>;
+
+/** Turns that this power's countdown to an early win takes longer than the rules say. */
+export const longerClock = (state: LevelView, faction: FactionId): number =>
+  (faction === state.playerFaction ? LEVELS[state.difficulty ?? DEFAULT_DIFFICULTY].longerClock ?? 0 : 0);
 
 /** One on the turns on which the level gives this rival another action, otherwise none. */
 export const extraActionOf = (state: GameState, faction: FactionId): 0 | 1 => {

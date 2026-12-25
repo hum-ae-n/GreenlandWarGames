@@ -48,8 +48,8 @@ const Screens: React.FC = () => {
 
   const onStart = useCallback((next: NewMatch) => {
     importGame().catch(() => undefined);
-    // A daily operation says nothing about whether the player wants to be shown around.
-    if (!next.guided && !next.daily) declineGuide();
+    // A daily operation or a scenario says nothing about whether the player wants to be shown around.
+    if (!next.guided && !next.daily && !next.scenario) declineGuide();
     const length = introLength();
     if (!length) {
       launch(next);
@@ -85,7 +85,12 @@ const Screens: React.FC = () => {
       )}
       {stage === 'intro' && match && (
         <Suspense fallback={<Splash />}>
-          <Intro faction={match.match.faction} length={match.length} onDone={() => launch(match.match)} />
+          <Intro
+            faction={match.match.faction}
+            length={match.length}
+            scenario={match.match.scenario}
+            onDone={() => launch(match.match)}
+          />
         </Suspense>
       )}
       {stage === 'opening' && <Splash />}

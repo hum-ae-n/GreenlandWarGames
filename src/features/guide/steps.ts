@@ -9,6 +9,7 @@ import { claimableZones, threatsTo } from '../../game/threats';
 import { MAJOR_POWERS } from '../../game/victory';
 import { rivalMoves } from '../briefing/rivals';
 import { lastTurnEvents } from '../briefing/summary';
+import { TURNS_UP } from './progress';
 import type { GuideProgress, StepId } from './progress';
 
 /** Marked in the interface with data-guide. 'claim' is the order in the bar of an open zone. */
@@ -26,13 +27,31 @@ export interface GuideCard {
   read: boolean;
   /** 1-based, for steps only. */
   step?: number;
+  /** One line about the step that was given up on just now. */
+  farewell?: string;
 }
 
 export const STEPS: readonly StepId[] = ['claim', 'end', 'move', 'spend', 'crisis', 'goal', 'done'];
 /** The farewell is not something to do. */
 export const STEP_COUNT = STEPS.length - 1;
 
-type Card = Omit<GuideCard, 'id' | 'step' | 'read'> & { read?: boolean };
+type Card = Omit<GuideCard, 'id' | 'step' | 'read' | 'farewell'> & { read?: boolean };
+
+/** Said once, in the card after the one nobody acted on. */
+const FAREWELLS: Partial<Record<StepId, string>> = {
+  claim: 'The empty zones and I will stop waiting by the phone.',
+  move: 'Fine. Your rivals can narrate themselves.',
+  crisis: 'The crisis says it can find its own way to you.',
+  goal: 'Goals withdrawn. They were going stale on the screen.',
+};
+
+/** True once a card has been up on enough earlier turns. */
+const wornOut = ({ shown }: GuideProgress, id: string, turn: number): boolean =>
+  (shown?.[id]?.filter(t => t < turn).length ?? 0) >= TURNS_UP;
+
+/** The last turn of a step: the claim is bound to the start of the guide, the others to how long they were up. */
+const expired = (step: StepId, progress: GuideProgress, turn: number): boolean =>
+  wornOut(progress, step, turn) || (step === 'claim' && turn > progress.fromTurn + 1);
 
 const worth = ({ game }: GameSession, zoneId: string): number => {
   const { shipping, oil, gas } = game.zones[zoneId].resources;
@@ -189,15 +208,22 @@ export const nextCard = (
   session: GameSession, progress: GuideProgress, tips: readonly string[], claimOpen: boolean,
 ): GuideCard | null => {
   if (session.game.outcome || progress.left) return null;
+  const { turn } = session.game;
+  let farewell: string | undefined;
   for (const [i, step] of STEPS.entries()) {
     const card = stepCard(step, session, progress, claimOpen);
-    if (card) return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }) };
+    if (!card) continue;
+    if (expired(step, progress, turn)) {
+      if (progress.shown?.[step]?.includes(turn - 1)) farewell = FAREWELLS[step] ?? farewell;
+      continue;
+    }
+    return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }), ...(farewell ? { farewell } : {}) };
   }
-  if (progress.tipTurn >= session.game.turn) return null;
+  if (progress.tipTurn >= turn) return null;
   for (const { id, card: find } of TIPS) {
-    if (tips.includes(id)) continue;
+    if (tips.includes(id) || wornOut(progress, `tip:${id}`, turn)) continue;
     const card = find(session);
-    if (card) return { ...card, id: `tip:${id}`, read: true };
+    if (card) return { ...card, id: `tip:${id}`, read: true, ...(farewell ? { farewell } : {}) };
   }
   return null;
 };

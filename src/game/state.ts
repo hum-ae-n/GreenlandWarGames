@@ -4,13 +4,13 @@ import { ZONES } from '../data/zones';
 import { generateStartingUnits } from './military';
 import { START_YEAR } from './calendar';
 import { emit } from './events';
-import { nuclearHeat, readinessFor, tensionPercent } from './drama';
+import { nuclearHeat, readinessFor, tensionHeat, tensionPercent } from './drama';
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
 import { treatyWorth } from './modifiers';
 import { newSeed, seedRng } from './rng';
-import { RULES, refreshActionPoints } from './rules';
+import { AMBITIONS, MAJOR_FACTIONS, RULES, ambitionOf, refreshActionPoints } from './rules';
 
 const STARTING_ICE = 75;
 
@@ -86,6 +86,14 @@ export const STARTING_TREATIES: Readonly<Record<string, readonly string[]>> = Ob
 export const startingFriends = (faction: FactionId, others: readonly FactionId[]): number =>
   STARTING_RELATIONS.filter(r =>
     r.tensionLevel === 'cooperation' && r.factions.includes(faction) && r.factions.some(f => others.includes(f))).length;
+
+/** How much warmer relations between this power and the other great powers are than on turn 1, in stored points. Below zero when they are worse. */
+export const thawOf = (state: GameState, faction: FactionId): number =>
+  STARTING_RELATIONS.reduce((sum, before) => {
+    if (!before.factions.includes(faction) || !before.factions.every(f => MAJOR_FACTIONS.includes(f))) return sum;
+    const now = getTensionBetween(state, ...before.factions);
+    return now ? sum + tensionHeat(before.tensionLevel, before.tensionValue) - tensionHeat(now.tensionLevel, now.tensionValue) : sum;
+  }, 0);
 
 const UNIT_FACTIONS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'norway', 'denmark'];
 
@@ -181,6 +189,10 @@ const LEVEL_NAMES: Record<TensionLevel, string> = {
   conflict: 'open conflict',
 };
 
+/** Two great powers of which one has declared that it wants to win by peace. */
+const isPeaceTalk = (state: GameState, a: FactionId, b: FactionId): boolean =>
+  MAJOR_FACTIONS.includes(a) && MAJOR_FACTIONS.includes(b) && [a, b].some(f => ambitionOf(state, f)?.id === 'nobel_peace');
+
 /**
  * Changes tension and moves the level when it passes 0 or 100. The end of one level is the middle of the next,
  * and what is left of the change counts there, so calming by 15 calms by 15 wherever it starts.
@@ -194,10 +206,11 @@ export const updateTension = (
 ): void => {
   const relation = getTensionBetween(state, f1, f2);
   if (!relation || !change) return;
+  const step = change < 0 && isPeaceTalk(state, f1, f2) ? change * AMBITIONS.peaceTalks : change;
 
   const from = relation.tensionLevel;
   const index = TENSION_LEVELS.indexOf(from);
-  relation.tensionValue += change;
+  relation.tensionValue += step;
 
   if (relation.tensionValue >= 100) {
     if (index < TENSION_LEVELS.length - 1) {

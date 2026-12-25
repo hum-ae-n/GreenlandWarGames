@@ -123,6 +123,10 @@
 .title-item:nth-child(6) { --n: 5; }
 .title-item:nth-child(7) { --n: 6; }
 .title-item:nth-child(8) { --n: 7; }
+.title-item:nth-child(9) { --n: 8; }
+
+/* Last in the menu, alone in its row. */
+.title-item--wide { grid-column: 1 / -1; justify-content: center; min-height: 44px; border-left-width: 1px; }
 
 .title-item svg {
   flex: none;
@@ -290,9 +294,11 @@
 /* A phone held sideways has room for the name and the menu, and nothing more. */
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .title-line { display: none; }
-  .title-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(56%, 460px); }
-  .title-item { min-height: 44px; padding: 0 8px; gap: 7px; font-size: 13px; }
-  .title-item--main { min-height: 50px; }
+  .title-menu { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 8px; width: min(56%, 460px); }
+  .title-item { grid-column: span 2; min-height: 44px; padding: 0 8px; gap: 7px; font-size: 13px; }
+  .title-item--main { grid-column: span 3; min-height: 50px; }
+  .title-item--lead { grid-column: 1 / -1; }
+  .title-item--wide { grid-column: 1 / -1; min-height: 40px; }
   .title-item--main strong { font-size: 18px; }
   .title-item small { margin-top: 2px; font-size: 13px; }
 }

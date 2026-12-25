@@ -145,7 +145,7 @@ const captureFx = (
         ctx.lineTo(...point(-130, 120));
         ctx.closePath();
         ctx.clip();
-        drawOwned(ctx, geo, color, edges, me, env.px);
+        drawOwned(ctx, geo, color, edges, me, env.px, scene.look);
         ctx.restore();
         ctx.translate(c.x + dir.x * front, c.y + dir.y * front);
         ctx.rotate(angle);
@@ -171,7 +171,7 @@ const captureFx = (
         ctx.shadowColor = color;
         ctx.shadowBlur = env.still ? 0 : 18;
         ctx.globalAlpha = env.still ? 1 : Math.min(1, glow * 1.6);
-        drawBorder(ctx, geo, mix(color, '#ffffff', 0.4 * glow), edges.slice(0, Math.max(1, Math.ceil(edges.length * Math.min(1, b * 2.2)))), true, env.px);
+        drawBorder(ctx, geo, mix(color, '#ffffff', 0.4 * glow), edges.slice(0, Math.max(1, Math.ceil(edges.length * Math.min(1, b * 2.2)))), true, env.px, scene.look);
         ctx.restore();
         if (!env.still) ring(ctx, c, 40 + easeOut(b) * 90, color, (1 - b) * 0.8, 6 * (1 - b) + 1);
       }
@@ -349,7 +349,7 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
     case 'build': return buildFx(geo, e.faction, e.unitType);
     case 'alert': return alertFx(geo, e.tone);
     case 'float': return floatFx(geo, e.text, e.tone);
-    case 'threat': return threatFx(geo, scene.board.get(e.fromZoneId), e.faction);
+    case 'threat': return threatFx(geo, scene.board.get(e.fromZoneId), e.faction, scene.ownerOf(geo.id) === scene.state.playerFaction);
     case 'work': return workFx(geo, e.faction);
     case 'chance': return chanceFx(geo);
     case 'project': return projectFx(geo, e.faction, e.paid, e.stages, e.status);

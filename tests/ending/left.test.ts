@@ -19,6 +19,7 @@ const sample = (power: FactionId = 'usa'): GameSession => {
   const session = structuredClone(played.get(power)!);
   delete session.game.crisisMarks;
   delete session.game.stories;
+  delete session.game.oddsHistory;
   session.game.log = (session.game.log ?? []).filter(e => !(e.kind === 'world' && e.data.eventId === 'pipeline_toast'));
   return session;
 };
@@ -90,7 +91,9 @@ describe('what the player left behind (GEO-34)', () => {
     const toast = { id: 't', turn: 6, kind: 'world', actor: 'world', scope: 'you', importance: 2, title: '', text: '', data: { eventId: 'pipeline_toast' } } as unknown as GameEvt;
     const line = (power: FactionId): string => {
       const session = sample(power);
-      session.game.log = [...session.game.log!.slice(0, 100), toast, { ...toast, id: 'u', turn: 15 }];
+      // Nothing weightier may have happened: no votes, no battles, and a flag still standing.
+      session.game.log = [toast, { ...toast, id: 'u', turn: 15 }];
+      Object.values(session.game.zones)[0].controller = power;
       return tales(session, 'pipeline')[0];
     };
     expect(line('eu')).toContain('Russia and China toasted their pipeline two times');

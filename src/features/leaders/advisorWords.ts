@@ -67,7 +67,7 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     contest: ['{x} Turning up is half of politics.', '{x} Stand there and look local.'],
     project: ['{x} The first tram line is the hard one.', '{x} Nobody cuts a ribbon for coming second.'],
     intent: ['{x} For once we got the letter first.', '{x} I would answer that today.'],
-    expand: ['{x} There is not even a queue.', '{x} I would put a towel on it.', '{x} I have checked twice. No catch, only wind.'],
+    expand: ['{x} There is not even a queue.', '{x} At home this takes a nine-year inquiry.', '{x} I have checked twice. No catch, only wind.'],
     research: [
       'Our laboratories are idle, and research pays off all match. They have started a newsletter.',
       'No research is running. It pays off for the rest of the match, and the crossword does not.',

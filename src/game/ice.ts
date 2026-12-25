@@ -21,7 +21,7 @@ export const ICE = {
   /** The ice a match starts with. The limits above belong to it. */
   fullIce: 75,
   /** Points of ice that have to melt before one more month fits. Higher makes the zones thaw later. */
-  pointsPerMonth: 5,
+  pointsPerMonth: 4,
   /** Icebreakers for each month over the limit, the same for every power. 0 opens every zone. */
   breakersPerMonth: 2,
   /** An armed icebreaker standing in a zone keeps it open for its own power, whatever the number says. */

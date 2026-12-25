@@ -78,7 +78,7 @@ const WITHIN = 2;
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-const priceOf = (cost: ActionCost): string =>
+export const priceOf = (cost: ActionCost): string =>
   [cost.ap > 0 ? `${cost.ap} AP` : '', describeCost(cost)].filter(Boolean).join(', ') || 'free';
 
 const helpFrom = (label: string, { cost, ok, reason }: CommandPreview, rest: Partial<FinishHelp>): FinishHelp =>
@@ -335,7 +335,7 @@ const missing = (session: GameSession, type: AmbitionId): FinishHelp[] => {
 /** What the front-runner is already doing, once the numbers have been said. */
 const ON_THE_WAY: Record<AmbitionId, string> = {
   hegemonic: 'The new letterhead is printed.',
-  economic: 'The invoices are in the post.',
+  economic: 'An accountant has been seen smiling.',
   diplomatic: 'The family photograph is booked.',
   military: 'The parade has a date.',
   scientific: 'The footnotes are being bound.',

@@ -10,7 +10,7 @@ import { ventureIn } from './commands/projects';
 import { emit } from './events';
 import { isRush } from './ice';
 import { banned } from './modifiers';
-import { RULES, apOf, markUsed, onceKey, pay, wasUsed, zonesTooMany } from './rules';
+import { RULES, apOf, markUsed, onceKey, pay, promiseProblem, wasUsed, zonesTooMany } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
@@ -61,9 +61,9 @@ export const SUPPORT = {
   restless: { zones: RULES.realm.freeZones, gain: 15, drift: 5, turns: 4, fromTurn: 5 },
   /**
    * A foothold. A great power with this many zones or fewer needs no neighbour to campaign in the zones of whoever leads,
-   * and support grows there by itself.
+   * and support grows there by itself. One without any zone need not wait for that, and people are kinder still to it: two orders do.
    */
-  foothold: { zones: 1, gain: 10, drift: 5, fromTurn: 5 },
+  foothold: { zones: 1, gain: 10, drift: 5, fromTurn: 5, landless: { gain: 10, fromTurn: 3 } },
   /**
    * Second ballot. Whoever comes second in a vote keeps this share of its support against the new holder. It rests as long as the zone does.
    */
@@ -187,10 +187,15 @@ export const isRestless = (state: GameState, zoneId: string): boolean => {
   return !!holder && state.restless?.[holder]?.zoneId === zoneId;
 };
 
-/** A power that has all but left the map, asking in a zone of whoever leads. */
+/** A power that has all but left the map, asking in a zone of whoever leads, or of whoever led when it began to ask. */
 export const isFoothold = (state: GameState, by: FactionId, zoneId: string): boolean =>
-  state.turn >= SUPPORT.foothold.fromTurn && isGreat(by) && state.zones[zoneId]?.controller === frontRunner(state)
+  isGreat(by) && (state.zones[zoneId]?.controller === frontRunner(state) || campaignOf(state, by, zoneId)?.against === state.zones[zoneId]?.controller)
+  && state.turn >= (zonesHeld(state, by) === 0 ? SUPPORT.foothold.landless.fromTurn : SUPPORT.foothold.fromTurn)
   && zonesHeld(state, by) <= SUPPORT.foothold.zones;
+
+/** What a foothold adds to one order. */
+const footholdGain = (state: GameState, by: FactionId): number =>
+  SUPPORT.foothold.gain + (zonesHeld(state, by) === 0 ? SUPPORT.foothold.landless.gain : 0);
 
 /** What support for this power grows by in this zone each turn, with or without an order. */
 const tideOf = (state: GameState, by: FactionId, zoneId: string): number =>
@@ -202,7 +207,7 @@ export const gainOf = (state: GameState, by: FactionId, holder: FactionId, zoneI
   SUPPORT.gain + pactBonus(state, by, holder) + exposedBonus(state, holder)
   + (zoneId && isRush(state, zoneId) ? SUPPORT.rush.gain : 0)
   + (zoneId && isRestless(state, zoneId) ? SUPPORT.restless.gain : 0)
-  + (zoneId && isFoothold(state, by, zoneId) ? SUPPORT.foothold.gain : 0)
+  + (zoneId && isFoothold(state, by, zoneId) ? footholdGain(state, by) : 0)
   + (pointsOf(state, by) < pointsOf(state, holder) * SUPPORT.underdog.below ? SUPPORT.underdog.gain : 0);
 
 /** How high support can go when this turn ends. Before the vote can come it stays just short of enough. */
@@ -272,6 +277,8 @@ export const campaignProblem = (state: GameState, actor: FactionId, zoneId: stri
   if (!isGreat(actor)) return 'Only the great powers can win over a zone.';
   if (!holder) return `Nobody holds ${zone.name}. Claim it instead.`;
   if (holder === actor) return `You already hold ${zone.name}.`;
+  const promised = promiseProblem(state, actor, zoneId);
+  if (promised) return promised;
   if (!isGreat(holder)) return `The people of ${zone.name} stand by ${named(state, holder)}. Only zones held by a great power can be won over.`;
   if (isHeartland(zoneId, holder)) return `${zone.name} is the homeland of ${named(state, holder)}. Its people will not change sides.`;
   if (!campaignOf(state, actor, zoneId) && !mayStart(state, actor, zoneId))
@@ -428,6 +435,12 @@ const weaken = (state: GameState, met: Campaign[], amount: number): void => {
     if (c.support === 0) (state.turnedDown ??= {})[`${c.by}:${c.zoneId}`] = state.turn;
   });
   state.campaigns = openCampaigns(state).filter(c => c.support > 0);
+};
+
+/** A power gives its own campaign up. The zone does not want to hear from it for a while, as after an answer that ended it. */
+export const dropCampaign = (state: GameState, by: FactionId, zoneId: string): void => {
+  const mine = campaignOf(state, by, zoneId);
+  if (mine) weaken(state, [mine], SUPPORT.needed);
 };
 
 /**
@@ -678,7 +691,7 @@ const extrasOf = (state: GameState, actor: FactionId, zoneId: string): string[] 
     ...(isRush(state, zoneId) ? [`${SUPPORT.rush.gain} from the rush for the new sea route`] : []),
     ...(isRestless(state, zoneId) ? [`${SUPPORT.restless.gain} from a zone that is restless`] : []),
     ...(exposed > 0 ? [`${exposed} from the speech in which ${named(state, holder!)} said what it wants`] : []),
-    ...(isFoothold(state, actor, zoneId) ? [`${SUPPORT.foothold.gain} from people who like a comeback`] : []),
+    ...(isFoothold(state, actor, zoneId) ? [`${footholdGain(state, actor)} from people who like a comeback`] : []),
   ];
 };
 

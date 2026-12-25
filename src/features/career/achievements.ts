@@ -76,6 +76,10 @@ export const careerAchievements = (): CareerAchievement[] => {
       count('noTimeline')],
     ['step_eleven', 'Step Eleven', 'Give 11 orders to extract resources, over any number of matches. Greenland counts eleven steps to a barrel, and you have now paid for the cake eleven times.',
       'project', 11, 'extraction orders', count('extractions')],
+    ['scenario_three', 'To the Letter', 'Earn all three stars in a scenario. Somebody above has read your report, and is now looking for the mistake.', 'objectives', 3, 'stars in one scenario',
+      p => Math.max(0, ...Object.values(p.scenarios))],
+    ['scenario_all', 'Four Different Ministries', 'Earn a star in each of the 4 scenarios. You have now followed orders for everybody, which is one way of being neutral.', 'files', 4,
+      'scenarios with a star', p => Object.values(p.scenarios).filter(stars => stars > 0).length],
     ['many_endings', 'Seen How It Ends', 'See 6 different endings. Two of them were your fault, and one was beautiful.', 'eye', 6, 'endings seen', p => p.endings.length],
   ];
   return rows.map(([id, name, text, icon, goal, unit, value]) => ({ id, name, text, icon, goal, unit, value }));

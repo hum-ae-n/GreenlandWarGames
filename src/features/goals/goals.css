@@ -1,4 +1,4 @@
-/* The goal tray (gt-) and the race to win (race). Both fill the width they are given. */
+/* The goal tray (gt-). It fills the width it is given. The race has race.css, the line to win by step.css. */
 .gt { min-width: 0; font: var(--text-m)/1.35 var(--font-ui); color: var(--text); }
 .gt h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--text-dim); font-size: var(--text-s); font-weight: 600; }
 .gt-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
@@ -49,11 +49,16 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-goal.is-folded { align-items: center; min-height: 30px; padding: 3px 8px; }
 .gt-goal.is-folded .gt-text, .gt-goal.is-folded .gt-when { display: none; }
 .gt-goal.is-folded strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Beside the line to win by the other goals are a title each, with the count on the right. */
+.gt-goal.is-line.is-folded .gt-when { display: block; float: right; margin-left: 8px; line-height: 1.25rem; }
+.gt-goal.is-line.is-folded :is(.gt-bar, .gt-time, .gt-new, .gt-reward) { display: none; }
+.gt-goal.is-line.is-folded strong { display: block; overflow: visible; }
+.gt-goal.is-line.is-folded > svg:last-child { width: 14px; height: 14px; }
 .gt-bar { display: block; height: 5px; margin: 3px 0; overflow: hidden; background: var(--bg-track); border-radius: 3px; }
 .gt-bar i { display: block; height: 100%; background: var(--tone); transform-origin: left; transition: transform var(--dur-slow) var(--ease); }
 
 /* In a column only the goal for this turn has room for its sentence. The others have it in the list of a phone. */
-.gt:not(.gt--compact) .gt-goal:not(.gt-goal--turn):not(.is-missed) .gt-text { display: none; }
+.gt:not(.gt--compact) .gt-goal:not(.gt-goal--turn, .is-missed, .is-line) .gt-text { display: none; }
 
 .gt-lost { display: flex; gap: 6px; margin: 0 0 4px; padding: 0 2px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
 .gt-lost svg { flex: none; margin-top: 1px; }
@@ -125,7 +130,7 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-ticks .on { background: var(--good); border-color: var(--good); }
 /* Alerts first, then the goals. Never lower than the End turn row. */
 .gt-drop { display: grid; gap: 6px; margin-top: 5px; max-height: calc(100dvh - 268px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); animation: gt-open var(--dur) var(--ease); }
-.gt--compact > .gt-finish { margin-top: 4px; }
+.gt--compact > .gt-finish { margin-bottom: 4px; }
 .gt--compact .gt-paid.is-on { margin: 5px 0 0; box-shadow: var(--shadow); }
 
 @media (max-height: 500px) { .gt-drop { max-height: calc(100dvh - 190px); } }
@@ -136,85 +141,9 @@ button.gt-goal:active { transform: translateY(1px); }
 @keyframes gt-paid { from { opacity: 0; transform: perspective(500px) rotateX(-80deg); } }
 @keyframes gt-leave { to { opacity: 0; transform: perspective(500px) rotateX(80deg); } }
 
-/* The race */
-.race__head { margin: 0 0 8px; padding: 0 10px; }
-.race__head strong { display: block; font-size: var(--text-l); line-height: 1.25; text-wrap: balance; }
-.race__head span { display: block; margin-top: 2px; color: var(--text-dim); font-size: var(--text-s); line-height: 1.4; }
-.race ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.race li {
-  display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) 84px;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-}
-.race .is-me { background: var(--bg-raised); }
-.race .is-close { border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
-.race__who { line-height: 1.2; }
-.race__who strong { display: block; color: var(--power); font-size: var(--text-l); }
-.race__who small { color: var(--text-dim); font-size: var(--text-xs); }
-.race__track {
-  position: relative;
-  height: 30px;
-  /* The flag stands on the point the power has reached, also at the very start. */
-  padding: 0 16px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%),
-    var(--bg-deep);
-  border-radius: 6px;
-}
-.race__lane { position: relative; display: block; height: 100%; }
-.race__bar {
-  position: absolute;
-  inset: 9px auto 9px -16px;
-  display: flex;
-  gap: 2px;
-  width: calc(var(--at) * 100% + 16px);
-  overflow: hidden;
-  border-radius: 6px 0 0 6px;
-  transition: width 900ms var(--ease);
-}
-.race__bar i { flex: var(--share) 1 0; min-width: 0; background: color-mix(in srgb, var(--power) var(--strength), var(--bg-deep)); transition: flex-grow 900ms var(--ease); }
-.race__flag {
-  position: absolute;
-  top: -1px;
-  left: calc(var(--at) * 100% - 16px);
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--bg-deep);
-  border: 2px solid var(--power);
-  border-radius: 6px;
-  transition: left 900ms var(--ease);
-}
-.race__points { font-variant-numeric: tabular-nums; line-height: 1.15; text-align: right; }
-.race__points strong { display: block; font-size: var(--text-xl); }
-.race__points small { display: block; color: var(--text-dim); font-size: var(--text-xs); }
-.race__points .is-up { color: var(--good); }
-.race__points .is-down { color: var(--bad); }
-.race__now { grid-column: 2 / -1; color: var(--text); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
-.race__now b.is-up { color: var(--good); }
-.race__now b.is-down { color: var(--bad); }
-.race__why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-dim); font-size: var(--text-xs); }
-.race__why span { display: inline-flex; align-items: center; gap: 5px; }
-.race__why i { width: 9px; height: 9px; border-radius: 2px; background: color-mix(in srgb, var(--power) var(--strength), var(--bg-deep)); }
-.race__goal { grid-column: 2 / -1; color: var(--text-dim); font-size: var(--text-s); line-height: 1.4; }
-.race__goal strong { color: var(--text); }
-.race__goal em { font-style: normal; color: var(--warn); }
-.race__note { margin: 8px 0 0; padding: 0 10px; color: var(--text-dim); font-size: var(--text-s); }
-
-@media (max-width: 560px) {
-  .race__head, .race__note { padding: 0 6px; }
-  .race li { grid-template-columns: 52px minmax(0, 1fr) 62px; gap: 4px 8px; padding: 8px 6px; }
-  .race__now, .race__why, .race__goal { grid-column: 1 / -1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .gt *, .race * { animation: none !important; transition: none !important; }
+  .gt * { animation: none !important; transition: none !important; }
 }
-.calm .gt *, .calm .race * { animation: none !important; transition: none !important; }
+.calm .gt * { animation: none !important; transition: none !important; }
 
 @media (max-width: 767px), (max-height: 500px) { .gt-goal.is-folded { min-height: var(--touch); } }

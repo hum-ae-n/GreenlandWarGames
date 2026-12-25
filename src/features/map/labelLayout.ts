@@ -84,6 +84,13 @@ export const countAt = (r: number, lines: number): { x: number; y: number; radiu
   return { x: -corner(r, radius, y), y, radius };
 };
 
+/** Dots stand in a column in the right corner, where the sign would be. */
+export const pipAt = (r: number, lines: number, nth: number): { x: number; y: number; radius: number } => {
+  const radius = r < LOW ? clamp(r * 0.11, 3, 4.4) : clamp(r * 0.08, 4.6, 7);
+  const y = Math.max(r * 0.04, nameBottom(r, lines) + 1.2 + radius) + nth * (radius * 2 + 1.5);
+  return { x: corner(r, radius, y) - radius * 0.9, y, radius };
+};
+
 /**
  * The rows between units and plate that hold what a zone in full has besides its plate and its sign. The lowest is number 0.
  * Each keeps clear of the sign, and of the count where there may still be one.
@@ -108,14 +115,25 @@ export const rowBox = (r: number, lines: number, nth: number, beside: { sign: bo
   return between(y, h, halfWidth(r, y + h / 2) - r * 0.05);
 };
 
+/** Units side by side in their box: the width of one, and the middle of each. Null when they would be too small to tell apart. */
+export const unitRow = (r: number, box: Box, shown: number, beside: 'nothing' | 'count' | 'more'): { w: number; y: number; at: number[] } | null => {
+  const wanted = r < LOW ? 23 : clamp(r * (shown === 3 ? 0.46 : 0.52), 24, 84);
+  // The numbers beside the last one need a little room as well.
+  const w = Math.min(wanted, box.w / (shown * 1.1 + { nothing: 0.04, count: 0.24, more: 0.5 }[beside]), box.h / 0.92);
+  if (w < 13) return null;
+  const mid = box.x - w * { nothing: 0, count: 0.13, more: 0.22 }[beside];
+  return { w, y: Math.round(box.y - w * 0.05), at: Array.from({ length: shown }, (_, i) => mid + (i - (shown - 1) / 2) * w * 1.1) };
+};
+
 /** Middle and size of the units, between the name and whatever stands under them. */
-export const unitsBox = (r: number, lines: number, beside: boolean, row: Box | undefined, big = false): Box => {
+export const unitsBox = (r: number, lines: number, beside: boolean, row: Box | undefined, big = false, counted = false): Box => {
   const top = nameBottom(r, lines) + 1;
   const under = row ?? plateBox(r);
   const foot = under.y - under.h / 2 - 1;
   const sign = signAt(r, lines, big);
-  const right = beside ? sign.x - sign.radius - 1.5 : r * 0.8;
-  const left = beside ? -r * (r < LOW ? 0.66 : 0.72) : -r * 0.8;
+  const right = beside ? sign.x - sign.radius - 1.5 : r * 0.75;
+  const count = countAt(r, lines);
+  const left = counted ? count.x + count.radius + 1.5 : beside ? -r * (r < LOW ? 0.66 : 0.72) : -r * 0.75;
   const y = Math.min((top + foot) / 2, top + r * 0.32);
   return { x: (left + right) / 2, y, w: right - left, h: foot - top };
 };

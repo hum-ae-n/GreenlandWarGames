@@ -16,6 +16,7 @@ import { waitsForFriend } from '../game/technology';
 import { claimableZones, threatsTo } from '../game/threats';
 import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, goalProgress, standings } from '../game/victory';
+import { several } from '../features/ending/words';
 import { nuclearStatus, waitingFor } from './hud';
 import { lateWords } from './leaderLines';
 
@@ -225,7 +226,7 @@ export const adviceFor = (session: GameSession, selectedZone: string | null): Ad
     say('expand', opening ? 'chance' : 'plan', opening ? 100 : 74,
       voice('expand', {
         x: others.length === 0 ? `${first} belongs to no one and is in reach.`
-          : `${first} and ${others.length} more free ${others.length === 1 ? 'zone' : 'zones'} are in reach.`,
+          : `${first} and ${several(others.length, 'more free zone')} are in reach.`,
       }),
       `${opening ? 'Start there: choose it' : 'Choose it'} on the map and claim it for ${price.ip} influence.`,
       claimable[0]);

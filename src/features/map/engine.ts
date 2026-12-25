@@ -12,7 +12,8 @@ import type { Fx, RichEffect } from './effects';
 import { FlashLimit } from './fxKit';
 import { Board } from './geometry';
 import { attachInput, moveByKey } from './input';
-import { drawLabels } from './labels';
+import { drawLabels, isBusy } from './labels';
+import { loadLook } from './looks';
 import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
 import { Director } from './director';
@@ -20,6 +21,7 @@ import { setFilm } from './film';
 import { Scene } from './scene';
 import { drawStatic, worldTransform } from './staticLayer';
 import { GLIDE_MS } from './timing';
+import type { MapStyleId } from './styles';
 import type { PlayTurnOptions } from './types';
 import { SHOW_ALL } from './types';
 import type { Shown } from './types';
@@ -126,6 +128,7 @@ export class MapEngine {
 
   constructor(private root: HTMLElement, private stage: HTMLElement, state: GameState, private cb: EngineCallbacks) {
     this.scene = new Scene(state, new Board(state.zones));
+    this.scene.busy = isBusy(this.scene);
     this.ambient.quiet = this.scene.unopened;
     this.backdrop = new Backdrop(stage, this.ambient);
     [this.base, this.live, this.names, this.fx] = ['base', 'live', 'names', 'fx'].map(name => {
@@ -160,6 +163,7 @@ export class MapEngine {
       () => observer.disconnect(),
       () => document.removeEventListener('visibilitychange', visibility),
       subscribeSettings(() => {
+        this.dress();
         this.liveDirty = true;
         this.wake();
       }),
@@ -179,6 +183,28 @@ export class MapEngine {
       }),
     );
     this.resize();
+    this.dress();
+  }
+
+  /** The look asked for last. */
+  private wanted: MapStyleId = 'usual';
+
+  /** Paints the board in the look that the settings ask for. */
+  private dress(): void {
+    const id = getSettings().mapStyle;
+    if (id === this.wanted) return;
+    this.wanted = id;
+    void loadLook(id).then(look => {
+      // Another choice may have come in between.
+      if (this.dead || id !== this.wanted || look === this.scene.look) return;
+      this.scene.look = look;
+      this.backdrop.refresh(this.scene, false);
+      this.place();
+      this.root.style.setProperty('--map-glass', look.css ?? null);
+      this.root.style.setProperty('--map-deep', look.css ? look.deep : null);
+      this.root.dataset.look = look.id;
+      this.touch();
+    });
   }
 
   destroy(): void {
@@ -204,6 +230,7 @@ export class MapEngine {
   setState(next: GameState): void {
     if (next === this.scene.state) return;
     this.scene.setState(next);
+    this.scene.busy = isBusy(this.scene);
     this.backdrop.refresh(this.scene, true);
     this.ambient.schedule(this.scene);
     this.touch();
@@ -291,7 +318,7 @@ export class MapEngine {
       canvas.height = h;
     }
     this.flat.setTransform(scale, 0, 0, scale, 0, 0);
-    this.flat.fillStyle = '#060d18';
+    this.flat.fillStyle = this.scene.look.deep;
     this.flat.fillRect(0, 0, w, h);
     const corner = { x: -m.x, y: -m.y };
     this.backdrop.drawGround(this.flat, cam, corner);
@@ -534,7 +561,7 @@ export class MapEngine {
   /** Nothing is marked while a film plays or a result is still to come. */
   private get shownMarks(): MarkState {
     // A picture shows the board. What answers the pointer or invites an order belongs to the interface.
-    if (this.photo) return this.photo.marks ? { ...this.marks, selected: null, hovered: null, targets: [], claimable: [] } : NO_MARKS;
+    if (this.photo) return this.photo.marks ? { ...this.marks, selected: null, hovered: null, targets: [], claimable: [], next: [] } : NO_MARKS;
     return this.director.busy || this.scene.veiled ? NO_MARKS : this.marks;
   }
 

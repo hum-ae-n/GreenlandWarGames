@@ -104,8 +104,11 @@ export const MilitaryPanel = ({
   const blockades = (game.blockades ?? []).filter(b => b.by === me || b.target === me);
   const shared = { game, me, send };
 
+  /** A target is chosen: on a small screen the head of the panel makes room for the decision. */
+  const aimed = tab === 'plan' && zoneId !== null;
+
   return (
-    <section className="mil-panel" aria-label="Military">
+    <section className={`mil-panel${aimed ? ' mil-panel--aimed' : ''}`} aria-label="Military">
       <header className="mil-head">
         <div>
           <p><b>{ready}</b> of {units.length} units ready</p>

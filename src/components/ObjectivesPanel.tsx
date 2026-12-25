@@ -1,11 +1,14 @@
 import type { CSSProperties } from 'react';
-import { waitingFor } from '../app/hud';
-import { openPanel } from '../app/store';
+import { showZone, waitingFor } from '../app/hud';
+import { closePanel, openPanel } from '../app/store';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
 import { Ambitions } from '../features/finish/Ambitions';
-import { VictoryRace } from '../features/goals';
+import { StepCard } from '../features/goals/StepCard';
+import { VictoryRace } from '../features/goals/VictoryRace';
+import { OddsBoard } from '../features/odds';
 import { AMBITIONS, ambitionOf, mayChoose } from '../game/ambitions';
+import { nextStepOf } from '../game/nextStep';
 import { dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
 import { RULES } from '../game/rules';
 import type { GoalProgress } from '../game/victory';
@@ -71,6 +74,7 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
   const goals = goalProgress(session);
   const said = ambitionOf(game, game.playerFaction)?.id;
   const lead = said ?? leadingGoal(goals).type;
+  const step = nextStepOf(session);
 
   return (
     <section className="goals" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
@@ -87,14 +91,33 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
       )}
       <h2 className="goals__title">The race</h2>
       <VictoryRace session={session} />
+      <OddsBoard session={session} />
 
       <h2 className="goals__title">Declared ambitions</h2>
       {game.turn < AMBITIONS.fromTurn && (
         <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
       )}
       <Ambitions session={session} />
+      {step && (
+        <>
+          <h2 className="goals__title goals__title--step">Your next step</h2>
+          <div className="goals__step">
+            <StepCard
+              step={step} turn={game.turn}
+              onOpenRace={() => document.querySelector('.goals__ways')?.scrollIntoView({ block: 'start' })}
+              onShowZone={zoneId => { closePanel(); showZone(zoneId); }}
+              onOpen={panel => {
+                if (panel !== 'actions' && panel !== 'objectives') return openPanel(panel);
+                closePanel();
+                // The Actions section is behind this panel, or behind its tab.
+                if (panel === 'actions') document.querySelector<HTMLElement>('[data-guide="actions"]')?.click();
+              }}
+            />
+          </div>
+        </>
+      )}
 
-      <h2 className="goals__title">Ways to win</h2>
+      <h2 className="goals__title goals__ways">Ways to win</h2>
       <p className="goals__intro">Finish one before anybody else does. After turn {RULES.maxTurns} the most points win, and the rest call it a moral victory.</p>
 
       <ul className="goals__list">

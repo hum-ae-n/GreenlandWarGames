@@ -217,7 +217,7 @@ export const checkPolicy = (
     return refuse(cost, `Needs ${action.minLegitimacy} legitimacy, you have ${Math.floor(legitimacy)}.`);
 
   if (action.needsTarget) {
-    if (!target) return refuse(cost, 'Choose a faction first.');
+    if (!target) return refuse(cost, 'Pick somebody first. Diplomacy with nobody in particular is a press conference.');
     if (target === actor || !relationOf(state, actor, target)) return refuse(cost, 'You have no relations with them.');
     if (actionId === 'propose_treaty' && !nextTreaty(state, actor, target))
       return refuse(cost, `Every treaty with ${shortName(state, target)} is already signed.`);

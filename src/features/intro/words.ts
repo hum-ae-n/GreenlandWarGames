@@ -1,7 +1,9 @@
+import { scenarioInfo, turnsIn } from '../../data/scenarios';
+import type { ScenarioId } from '../../data/scenarios';
 import { START_YEAR } from '../../game/calendar';
 import type { FactionId } from '../../types/game';
 
-/** The film plays before a new match, so its date is always the first turn's. */
+/** The film plays before a new match, so its date is the first turn's, or that of the scenario. */
 const WHEN = `summer ${START_YEAR}`;
 
 export interface Words {
@@ -35,7 +37,16 @@ const WORDS: Partial<Record<FactionId, Words>> = {
   },
 };
 
-export const wordsFor = (faction: FactionId): Words => WORDS[faction] ?? WORDS.usa!;
+export const wordsFor = (faction: FactionId, scenario?: ScenarioId): Words => {
+  const usual = WORDS[faction] ?? WORDS.usa!;
+  const info = scenarioInfo(scenario);
+  if (!info) return usual;
+  return {
+    place: usual.place.replace(WHEN, `${info.startTurn % 2 === 1 ? 'summer' : 'winter'} ${info.startYear}`),
+    flight: `${info.before.title}.`,
+    stakes: [`${info.name}.`, `${turnsIn(info)} turns, three orders, and no second draft.`],
+  };
+};
 
 /** What each rival is after, for the moment its leader is on screen. */
 export const RIVAL_LINES: Partial<Record<FactionId, string>> = {

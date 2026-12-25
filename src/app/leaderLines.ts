@@ -7,6 +7,7 @@ import { jokes } from '../features/gags';
 import { press } from '../features/news/edition';
 import { late } from '../features/news/late';
 import type { Occasion } from '../features/news/occasions';
+import { slate } from '../features/odds/slate';
 import { autosaveInfo } from '../features/save/saveStore';
 import type { GameEvt } from '../game/events';
 import { OPENINGS, STANCE, TALK, getLeaderForFaction } from '../game/leaders';
@@ -32,7 +33,7 @@ export const lateWords = late(() => Promise.all([
  * Fetches all the words that need a finished turn, the headlines and the running jokes too. The end of the first turn calls it, and so does every turn after
  * it: if the network was away, the next turn tries again. Until then leaders keep quiet, and everything else is said plainly.
  */
-export const loadLateLines = (): Promise<void> => Promise.all([lateWords.load(), press.load(), jokes.load()]).then(() => undefined);
+export const loadLateLines = (): Promise<void> => Promise.all([lateWords.load(), press.load(), jokes.load(), slate.load()]).then(() => undefined);
 
 // Somebody who left in the middle of a match comes back to its briefing, so the words set out while the title is still up.
 if ((autosaveInfo().summary?.turn ?? 1) > 1) void loadLateLines();

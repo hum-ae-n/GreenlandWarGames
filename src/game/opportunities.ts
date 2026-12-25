@@ -52,14 +52,14 @@ export interface Opportunity {
   options: OpportunityOption[];
   /** Who held the zone when the offer was made. It lapses when that changes. */
   holder?: FactionId | null;
-  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty or trade deal, or business with a pact. */
+  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty, trade deal or ultimatum, or business with a pact. */
   kind?: OfferKind;
   story?: StoryMark;
   /** What silence brings. Without it nothing happens. */
   silence?: { text: string; effects: OfferEffect[]; end?: StoryEnd };
 }
 
-export type OfferKind = 'story' | 'treaty' | 'pact' | 'deal';
+export type OfferKind = 'story' | 'treaty' | 'pact' | 'deal' | 'ultimatum';
 
 /** What the match remembers of its stories. */
 export interface StoryMemory {
@@ -285,11 +285,13 @@ export interface OfferDraft {
   story?: StoryMark;
   options: { id: string; label: string; cost: ActionCost; effects: OfferEffect[]; end?: StoryEnd }[];
   silence?: Opportunity['silence'];
+  /** Another event has already told the player. */
+  quiet?: boolean;
 }
 
 /** Puts a special offer on the desk for the coming turn. Runs while a turn is being resolved. */
-export const addOffer = (state: GameState, draft: OfferDraft): void => {
-  const { turns, options, ...rest } = draft;
+export const addOffer = (state: GameState, draft: OfferDraft): Opportunity => {
+  const { turns, options, quiet, ...rest } = draft;
   const offer: Opportunity = {
     ...rest,
     id: nextId(state, 'offer'),
@@ -297,12 +299,13 @@ export const addOffer = (state: GameState, draft: OfferDraft): void => {
     options: options.map(o => ({ ...o, detail: capitalised(describeEffects(state, o.effects)) })),
   };
   state.opportunities = [...(state.opportunities ?? []), offer];
-  emit(state, {
+  if (!quiet) emit(state, {
     kind: 'opportunity', actor: 'world', importance: 2, zoneId: offer.zoneId, target: state.playerFaction,
     title: offer.title,
     text: `${offer.text} ${turns === 1 ? 'It needs an answer next turn.' : `The offer stands for ${turns} turns.`}`,
     data: { opportunityId: offer.id, status: 'offered' },
   });
+  return offer;
 };
 
 /** Takes an offer off the desk without a word. For one that is about to be made again. */

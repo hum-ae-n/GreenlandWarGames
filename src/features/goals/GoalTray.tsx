@@ -1,24 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { dispatch, openPanel } from '../../app/store';
 import { playSound } from '../../audio/eventSounds';
 import type { GameEvt } from '../../game/events';
 import { trayGoals } from '../../game/goals';
 import type { TrayGoal } from '../../game/goals';
 import { finishLinesOf } from '../../game/finishLine';
+import { nextStepOf } from '../../game/nextStep';
 import type { GameSession } from '../../game/session';
 import { FACTIONS } from '../../data/factions';
 import type { Resources } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
-import { FinishBanner } from '../finish';
 import type { FinishBannerProps } from '../finish';
 import { Burst, CountUp } from '../juice';
 import { AlertSlot } from './AlertSlot';
 import { alertsFor } from './alerts';
 import type { HudAlert } from './alerts';
-import { hintOf, isNewChoice, isNewWarning, targetOf } from './firstSeen';
+import { hintOf, isNewChoice, isNewWarning, progressOf, targetOf, whenOf } from './firstSeen';
 import type { GoalPlace, GoalTarget } from './firstSeen';
 import './goals.css';
 
@@ -35,6 +35,16 @@ interface GoalTrayProps {
 }
 
 export type { GoalPlace };
+
+// The line to win by comes with the second act and the countdown after it, so the first turn does without either.
+const importBanner = () => import('../finish/FinishBanner');
+const FinishBanner = lazy(() => importBanner().then(m => ({ default: m.FinishBanner })));
+const importStep = () => import('./StepCard');
+const StepHead = lazy(() => importStep().then(m => ({ default: m.StepHead })));
+const StepButton = lazy(() => importStep().then(m => ({ default: m.StepButton })));
+const StepGo = lazy(() => importStep().then(m => ({ default: m.StepGo })));
+/** The turn on which they are fetched, well before they are needed. */
+const STEP_AHEAD = 5;
 
 type Milestone = GameEvt<'milestone'>;
 
@@ -123,15 +133,20 @@ interface GoalProps {
   /** Goals of the last turn that have just been paid. They lie over this one for a moment. */
   paid: Milestone[];
   onPick: (() => void) | null;
+  /** One line that opens on a press, while something else is the first thing to read. */
+  line?: boolean;
+  /** Stands under the goal. */
+  children?: ReactNode;
 }
 
-const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick }) => {
+const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick, line = false, children }) => {
   const { span, title, text, have, need, status, reason, next, insteadOf } = goal;
   const danger = goal.task.kind === 'survive';
   const fresh = isNewChoice(turn, goal);
   // A warning that says the same as last turn is one line until it is asked for.
   const [openOn, setOpenOn] = useState(0);
-  const folded = danger && old && openOn !== turn;
+  const lined = line && !danger;
+  const folded = (lined || (danger && old)) && openOn !== turn;
   const [done, setDone] = useState(0);
   const before = useRef({ id: goal.id, status });
   useEffect(() => {
@@ -166,11 +181,11 @@ const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick }) =>
       {(folded || onPick) && <Icon name={folded ? 'chevronDown' : target?.open === 'zone' ? 'locate' : 'chevronRight'} size={16} />}
     </>
   );
-  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : danger ? ' is-danger' : ''}${fresh ? ' is-new' : ''}${folded ? ' is-folded' : danger && old ? ' is-opened' : ''}`;
+  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : danger ? ' is-danger' : ''}${fresh ? ' is-new' : ''}${lined ? ' is-line' : ''}${folded ? ' is-folded' : danger && old ? ' is-opened' : ''}`;
   return (
     <li className={paid.length > 0 ? 'is-paid' : undefined}>
       {paid.length > 0 && <Paid paid={paid} />}
-      {insteadOf && (
+      {insteadOf && !(lined && folded) && (
         <p className="gt-lost" role="status">
           <Icon name="close" size={14} />
           <span><b>{insteadOf.title}</b> is out of reach. {firstSentence(insteadOf.reason)}{status === 'open' && ' Try this instead, without a reward:'}</span>
@@ -181,6 +196,7 @@ const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick }) =>
         : onPick && target
         ? <button type="button" className={className} onClick={onPick} title={hintOf(target)}>{body}</button>
         : <div className={className}>{body}</div>}
+      {children}
     </li>
   );
 };
@@ -228,6 +244,12 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   const paid = usePaid(session, hold);
   // Whoever is about to win early matters more than the plan for the evening.
   const near = finishLinesOf(session).length > 0;
+  const step = useMemo(() => nextStepOf(session), [session]);
+  const ahead = game.turn >= STEP_AHEAD;
+  useEffect(() => {
+    // Only a head start: if this fails, the real request reports the problem.
+    if (ahead) Promise.all([importStep(), importBanner()]).catch(() => undefined);
+  }, [ahead]);
   const [open, setOpen] = useState(false);
   const alerts = useMemo(() => (compact ? alertsFor(session, goals[0], goals[1]) : []), [compact, session, goals]);
   const root = useRef<HTMLElement>(null);
@@ -264,19 +286,39 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   const shown = near ? goals.filter(goal => goal.span !== 'match' || goal.task.kind === 'survive') : goals;
   /** Each reward lies over the goal of its own kind. */
   const paidFor = ({ span }: TrayGoal, i: number): Milestone[] =>
-    paid.length === 0 || compact ? NONE_PAID : paid.filter(p => p.data.span === span || (i === 0 && !shown.some(g => g.span === p.data.span)));
+    paid.length === 0 || compact ? NONE_PAID : paid.filter(p => p.data.span === span || (i === 0 && !shown.some(g => g.span === p.data.span) && !(step && p.data.span === 'match')));
   const told = (
     <p className="gt-sr" role="status" key="told">
       {paid.map(p => `Goal reached: ${nameOfGoal(p.title)}. ${p.text}`).join(' ')}
     </p>
   );
+  const last = goals[2];
+  const openers = { onShowZone: (zoneId: string) => { setOpen(false); onShowZone(zoneId); }, onOpen: openFor };
+  /** The goal for the match, in the first place and with its order. While the player still has to choose one, the choice stands there. */
+  const plain = (under?: ReactNode): JSX.Element => {
+    const target = targetOf(last, !!onOpenPlace);
+    return <Goal key="lead" goal={last} turn={game.turn} old={false} target={target} paid={paidFor(last, 2)} onPick={pick(target)}>{under}</Goal>;
+  };
+  const leadPaid = paidFor(last, 2);
+  const lead = step && (
+    <Suspense key="lead" fallback={plain()}>
+      {last.place === 'ambition' ? plain(<StepButton step={step} turn={game.turn} {...openers} />) : (
+        <li className={`gt-lead${leadPaid.length > 0 ? ' is-paid' : ''}`}>
+          {leadPaid.length > 0 && <Paid paid={leadPaid} />}
+          <StepHead step={step} onOpenRace={() => { setOpen(false); onOpenRace(); }} />
+          <StepButton step={step} turn={game.turn} {...openers} />
+        </li>
+      )}
+    </Suspense>
+  );
   const list = (
     <ul className="gt-list">
-      {shown.map((goal, i) => {
+      {lead}
+      {(step ? shown.filter(goal => goal.span !== 'match') : shown).map((goal, i) => {
         const target = targetOf(goal, !!onOpenPlace);
         return (
           <Goal
-            key={goal.task.kind === 'survive' ? 'survive' : goal.id} goal={goal} turn={game.turn} old={!compact && !isNewWarning(game, goal)}
+            key={goal.task.kind === 'survive' ? 'survive' : goal.id} line={!!step} goal={goal} turn={game.turn} old={!compact && !isNewWarning(game, goal)}
             target={target} paid={paidFor(goal, i)} onPick={pick(target)}
           />
         );
@@ -285,7 +327,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   );
   const banner = (small: boolean): JSX.Element | false => near && (
     <div className="gt-finish">
-      <FinishBanner session={session} compact={small} dispatch={dispatch} onShowZone={zoneId => { setOpen(false); onShowZone(zoneId); }} onOpen={openFor} />
+      <Suspense fallback={null}><FinishBanner session={session} compact={small} dispatch={dispatch} {...openers} /></Suspense>
     </div>
   );
   const style = { '--you': factionColor(game.playerFaction) } as CSSProperties;
@@ -305,23 +347,31 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   const danger = alarm ? ['vote', 'attack', 'crisis'].includes(alarm.kind) : next.task.kind === 'survive';
   // On the turn the choice opens the strip says so, unless something worse is going on. The choice is the next press.
   const choice = !alarm && !danger ? shown.find(goal => isNewChoice(game.turn, goal) && goal.status === 'open') : undefined;
-  const lead = choice ?? next;
+  const first = choice ?? next;
+  // Danger keeps the strip. Whatever else is urgent has the badge, and the line to win by is what is read.
+  const follow = !open && !danger && !choice && step?.order ? { step, order: step.order } : null;
   return (
-    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger ? ' is-danger' : ''}${choice ? ' is-new' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
-      <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name={danger ? 'warning' : alarm ? 'clock' : ICONS[lead.span]} size={18} />
-        <span><small>{open ? 'Your goals' : alarm ? (alarm.vote ? 'Votes when this turn ends' : alarm.text) : choice ? 'New: your ambition' : timeOf(next, game.turn)}</small>{!open && <strong>{alarm ? headline(game, alarm) : lead.title}</strong>}</span>
-        {alerts.length > 0
-          ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`} title={`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> alerts</span></span>
-          : <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>}
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
-      </button>
-      {told}
+    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger && !near ? ' is-danger' : ''}${choice ? ' is-new' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
+      {/* A countdown comes before everything else, and nothing beside it raises its voice. */}
       {!open && banner(true)}
+      <div className={follow ? 'gt-row' : undefined}>
+        <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Icon name={danger ? 'warning' : alarm ? 'clock' : ICONS[first.span]} size={18} />
+          {follow
+            ? <span><small>{follow.step.title}: {progressOf(follow.step)}</small><strong>{follow.order.ok ? '' : `${whenOf(follow.order)}: `}{follow.order.label}</strong></span>
+            : <span><small>{open ? 'Your goals' : alarm ? (alarm.vote ? 'Votes when this turn ends' : alarm.text) : choice ? 'New: your ambition' : timeOf(next, game.turn)}</small>{!open && <strong>{alarm ? headline(game, alarm) : first.title}</strong>}</span>}
+          {alerts.length > 0
+            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`} title={`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> alerts</span></span>
+            : <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>}
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
+        </button>
+        {follow && <Suspense fallback={null}><StepGo step={follow.step} {...openers} onWhy={() => setOpen(true)} /></Suspense>}
+      </div>
+      {told}
       {paid.length > 0 && <Paid paid={paid} />}
       {open && (
         <div className="gt-drop">
-          <AlertSlot alerts={alerts} turn={game.turn} onShowZone={zoneId => { setOpen(false); onShowZone(zoneId); }} onOpenOffers={() => { setOpen(false); onOpenPlace?.('actions'); }} />
+          <AlertSlot alerts={alerts} turn={game.turn} onShowZone={openers.onShowZone} onOpenOffers={() => { setOpen(false); onOpenPlace?.('actions'); }} />
           {banner(false)}
           {list}
         </div>

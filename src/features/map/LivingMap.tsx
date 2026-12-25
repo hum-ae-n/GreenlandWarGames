@@ -1,14 +1,17 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
 import { ICE, SEA_ROUTES, breakersNeeded, closedSeasonLine, iceView, isRush, routeOpenedOn } from '../../game/ice';
+import { UNIT_SPECS } from '../../game/military';
 import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
+import { Board } from './geometry';
 import { MapLegend } from './MapLegend';
 import { NO_MARKS } from './marks';
 import type { MarkState } from './marks';
 import type { PhotoModeProps } from './PhotoMode';
+import { Scene } from './scene';
 import { factsOf, signWords, signsOf } from './signs';
 import type { ZoneSign } from './signs';
 import type { FlashpointMark, IntentMark, LivingMapProps, MapHandle, ProjectMark, SupportMark, ThreatMark } from './types';
@@ -37,7 +40,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     gameState, selectedZone, onZoneSelect,
     validTargets = NO_ZONES, claimable = NO_ZONES, threatened = NO_THREATS,
     intents = NO_INTENTS, projects = NO_PROJECTS, flashpoints = NO_FLASHPOINTS, supports = NO_SUPPORTS,
-    frontRunner = null,
+    frontRunner = null, nextZones = NO_ZONES,
   }, ref,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -80,8 +83,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
   useLayoutEffect(() => engineRef.current?.setState(gameState), [gameState]);
   useEffect(
-    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner }),
-    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner],
+    () => engineRef.current?.setMarks({ selected: selectedZone, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner, next: nextZones }),
+    [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner, nextZones],
   );
 
   const openPhoto = useCallback(() => {
@@ -134,6 +137,11 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     return new Map(Object.keys(gameState.zones).map(id =>
       [id, signsOf(factsOf(gameState, id), marks, gameState.playerFaction, gameState.turn)]));
   }, [gameState, validTargets, claimable, threatened, intents, projects, flashpoints, supports]);
+  /** The units in sight, one line for each owner. On the full board of the last act the picture has them as one marker. */
+  const forces = useMemo(() => {
+    return new Map(new Scene(gameState, new Board(gameState.zones)).views().filter(v => v.visible).map(({ geo, groups }) => [geo.id, [...new Set(groups.map(g => g.owner))].map(owner =>
+      `${ownerName(gameState, owner)}: ${groups.filter(g => g.owner === owner).map(g => `${g.count} ${UNIT_SPECS[g.type].name.toLowerCase()}`).join(', ')}`)]));
+  }, [gameState]);
   /** Weather is seen by everybody, the rest waits until the result is out. */
   const known = (id: string): ZoneSign[] => (signs.get(id) ?? []).filter(s => !veiled || s.kind === 'storm' || s.kind === 'ice');
   /** All there is to say about a zone besides its owner, the most important first. */
@@ -145,6 +153,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     const route = SEA_ROUTES.find(r => r.zones.includes(id) && routeOpenedOn(gameState, r.id) !== undefined);
     const news = all.filter(s => s.kind !== 'garrison');
     return [
+      ...(!veiled && nextZones.includes(id) ? [id === nextZones[0] ? 'Your next step is here' : 'Your next step works here too'] : []),
       ...news.map(s => signWords(gameState, id, s)),
       ...(watch ? [`${ownerName(gameState, watch.by)} has forces in reach, for the view`] : []),
       ...(!veiled && claimable.includes(id) ? ['You can claim it'] : []),
@@ -153,6 +162,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
       // Where ships are worth something and the season says they are not.
       ...(gameState.zones[id].resources.shipping >= 5 && closedSeasonLine(gameState) ? [closedSeasonLine(gameState)] : []),
       ...all.filter(s => s.kind === 'garrison').map(s => signWords(gameState, id, s)),
+      ...(veiled ? [] : forces.get(id) ?? []),
     ];
   };
   const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
@@ -183,7 +193,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
       {legendOpen !== null && (
         <MapLegend
           gameState={gameState} ownerOf={ownerOf} startOpen={legendOpen} signs={veiled ? NOTHING_KNOWN : signs}
-          claimable={claimable.length > 0} watched={threatened.some(t => t.level === 'watch')} frontRunner={frontRunner}
+          claimable={claimable.length > 0} watched={threatened.some(t => t.level === 'watch')} frontRunner={frontRunner} next={nextZones.length > 0}
         />
       )}
 

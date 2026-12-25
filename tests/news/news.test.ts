@@ -82,7 +82,7 @@ describe('what gets printed', () => {
     expect(offers.length).toBeGreaterThan(15);
     for (const title of offers) {
       expect(isOfferTitle(title), title).toBe(true);
-      const page = edition([evt('opportunity', { opportunityId: 'o', status: 'taken' }, { actor: 'usa', scope: 'you', title: `${title}: take it` })]);
+      const page = edition([evt('opportunity', { opportunityId: 'o', status: 'taken' }, { actor: 'usa', scope: 'you', title: `${title}: ${title.startsWith('Ultimatum from ') ? 'refuse' : 'take it'}` })]);
       expect(page.lead!.kind).toBe('venture');
       told(page).forEach(s => {
         expect(s.headline.toLowerCase()).not.toContain(title.toLowerCase());

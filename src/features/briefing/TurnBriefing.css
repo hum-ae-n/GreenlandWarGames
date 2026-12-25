@@ -146,8 +146,12 @@
 .briefing__gag--large { margin-top: 16px; padding: 4px 0 4px 14px; border-left: 3px solid var(--ice); font-size: 18px; line-height: 1.45; color: var(--text); }
 .briefing__gag--large strong { display: block; margin-bottom: 2px; font-size: 13px; }
 .briefing__foot > .briefing__gag { flex: 1 0 100%; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+/* The bookmaker's line. Without a match behind it, there is none. */
+.briefing__foot > .briefing__odds { flex: 1 0 100%; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.briefing__odds:empty { display: none; }
 /* On a phone the powers come first, then this, then the rest. */
-.briefing__body > .briefing__gag { order: 1; }
+.briefing__body > .briefing__gag,
+.briefing__body > .briefing__odds { order: 1; }
 
 .briefing__sr {
   position: absolute;
@@ -255,8 +259,9 @@
   .briefing__end .briefing__continue { flex-grow: 1.3; }
 }
 
-/* A phone on its side has width to spare and no height. */
+/* A phone on its side has width to spare and no height. The odds take one line of it, under the numbers. */
 @media (max-height: 500px) and (min-width: 560px) {
+  .briefing__body > .briefing__odds { order: 0; }
   .briefing__foot { flex-wrap: nowrap; gap: 16px; }
   .briefing__hook { flex: 1; align-items: center; }
   .briefing__end { flex: none; max-width: 340px; }

@@ -3,9 +3,11 @@ import { breakersNeeded, icebreakersOf, isLockedFor, openRoutes } from '../../ga
 import { hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { ROUTES } from './land';
+import { USUAL } from './looks';
+import type { Look } from './looks';
 import type { Scene } from './scene';
 import { clamp, hash, makeCanvas, rgb, TAU } from './util';
-import type { Rgb, Vec } from './util';
+import type { Vec } from './util';
 
 /**
  * How frozen zones and open sea routes look. The plates are painted once, small and blocky like the terrain, and after that
@@ -41,11 +43,6 @@ const H = 88;
 /** Different sheets, so that two neighbours never look the same. */
 const SHEETS = 5;
 
-const PLATES: Rgb[] = ['#b9d9e8', '#cbe6f1', '#dcf1f8', '#a9cddf'].map(rgb);
-const CRACK = rgb('#3d7494');
-const LIT = rgb('#ffffff');
-const SHADE = rgb('#82aec6');
-const LEAD = rgb('#0f3a58');
 
 /** 0 on the rim of the hex, 1 in its middle. */
 const depthAt = (x: number, y: number): number => {
@@ -58,7 +55,9 @@ const depthAt = (x: number, y: number): number => {
 const leadAt = (sheet: number, x: number): number =>
   (sheet % 2 ? 1 : -1) * x * 0.32 + 38 + Math.sin(x / 19 + sheet * 1.7) * 6;
 
-const paint = (sheet: number, kind: IceKind): HTMLCanvasElement => {
+const paint = (sheet: number, kind: IceKind, { ice }: Look): HTMLCanvasElement => {
+  const PLATES = ice.plates.map(rgb);
+  const [CRACK, LIT, SHADE, LEAD] = [ice.crack, ice.lit, ice.shade, ice.lead].map(rgb);
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(W, H);
@@ -121,28 +120,28 @@ const paint = (sheet: number, kind: IceKind): HTMLCanvasElement => {
 
 const sheets = new Map<string, HTMLCanvasElement>();
 
-export const iceSheet = (geo: ZoneGeo, kind: IceKind): HTMLCanvasElement => {
+export const iceSheet = (geo: ZoneGeo, kind: IceKind, look: Look = USUAL): HTMLCanvasElement => {
   const sheet = Math.floor(hash(Math.round(geo.c.x), Math.round(geo.c.y)) * SHEETS);
-  const key = `${sheet}${kind}`;
+  const key = `${sheet}${kind}${look.id}`;
   let picture = sheets.get(key);
-  if (!picture) sheets.set(key, (picture = paint(sheet, kind)));
+  if (!picture) sheets.set(key, (picture = paint(sheet, kind, look)));
   return picture;
 };
 
 /** Pack ice over a zone. World units. */
-export const drawPackIce = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, kind: IceKind): void => {
+export const drawPackIce = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, kind: IceKind, look: Look = USUAL): void => {
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(iceSheet(geo, kind), geo.c.x - (W * CELL) / 2, geo.c.y - (H * CELL) / 2, W * CELL, H * CELL);
+  ctx.drawImage(iceSheet(geo, kind, look), geo.c.x - (W * CELL) / 2, geo.c.y - (H * CELL) / 2, W * CELL, H * CELL);
   ctx.imageSmoothingEnabled = smooth;
   if (kind !== 'shut') return;
   // A second rim, like a lid on a jar: shut zones have it and passable ones do not.
   ctx.lineJoin = 'round';
   hexPath(ctx, geo.c, 0.885);
-  ctx.strokeStyle = 'rgba(20,62,90,0.55)';
+  ctx.strokeStyle = look.ice.rimEdge;
   ctx.lineWidth = 7;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(244,252,255,0.95)';
+  ctx.strokeStyle = look.ice.rim;
   ctx.lineWidth = 3.4;
   ctx.stroke();
 };
@@ -168,19 +167,22 @@ export const tracePath = (ctx: CanvasRenderingContext2D, path: Vec[]): void => {
 
 /** Routes that are open for good: one calm line, drawn once, under the borders and everything that stands on a zone. */
 export const drawRoutes = (ctx: CanvasRenderingContext2D, scene: Scene, px: number): void => {
+  // On a full board the lanes are the first to step back: they are where they were last turn.
+  ctx.globalAlpha = scene.busy ? 0.5 : 1;
   openRoutes(scene.iceState).filter(route => !scene.unopened.has(route.id)).forEach(route => {
     const path = lanePath(route.id);
     if (path.length === 0) return;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     tracePath(ctx, path);
-    ctx.strokeStyle = 'rgba(6,26,44,0.34)';
+    ctx.strokeStyle = scene.look.route.bed;
     ctx.lineWidth = Math.max(9, 5 * px);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(150,236,232,0.5)';
+    ctx.strokeStyle = scene.look.route.line;
     ctx.lineWidth = Math.max(3.4, 1.9 * px);
     ctx.stroke();
   });
+  ctx.globalAlpha = 1;
   ctx.lineCap = 'butt';
 };
 

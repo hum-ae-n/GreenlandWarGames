@@ -15,6 +15,9 @@ import type { DifficultyId } from './difficulty';
 import { applyModifiers } from './modifiers';
 import type { ModifierId } from './modifiers';
 import { chooseIntents, ensureMinds } from './rivalMind';
+import { firstGoals } from './goals';
+import { applyScenario } from './scenarios';
+import type { ScenarioId } from './scenarios';
 
 /** Everything a match is. Plain JSON: this exact object is what gets saved. */
 export interface GameSession {
@@ -32,6 +35,8 @@ export interface MatchOptions {
   ladderRank?: number;
   /** UTC date of a daily operation, "2026-05-31". */
   daily?: string;
+  /** A short match with a start and three orders of its own. It wants the power and the level that belong to it. */
+  scenario?: ScenarioId;
 }
 
 export const createSession = (
@@ -47,8 +52,10 @@ export const createSession = (
   applyModifiers(session.game, options.modifiers ?? [], options.ladderRank);
   openMarket(session.game, session.economy);
   if (options.daily) session.game.daily = options.daily;
+  if (options.scenario) applyScenario(session, options.scenario);
   ensureMinds(session.game);
   chooseIntents(session.game);
+  if (session.game.scenario) firstGoals(session);
   return session;
 };
 

@@ -34,7 +34,7 @@ export class BoardPicture {
     const wanted = Math.min(cam.z * dpr, MOST / (HALF_X * 2));
     // A picture that is a little too large or too small will do for a second.
     if (this.scale === 0 || this.show !== show || wanted / this.scale > 1.5 || wanted / this.scale < 0.5) this.paint(scene, cam, wanted, show);
-    drawSurroundings(ctx, cam, dpr, show);
+    drawSurroundings(ctx, cam, dpr, show, scene.look);
     worldTransform(ctx, cam, dpr);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.canvas, -HALF_X, -HALF_Y, HALF_X * 2, HALF_Y * 2);

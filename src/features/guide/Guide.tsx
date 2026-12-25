@@ -5,7 +5,7 @@ import type { GameSession } from '../../game/session';
 import { Icon } from '../../ui/Icon';
 import { covers, placeCard } from './place';
 import type { Box } from './place';
-import { guideStore, leaveGuide, looked, progressFor, subscribeGuide, tipRead } from './progress';
+import { guideStore, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipRead } from './progress';
 import { STEP_COUNT, nextCard } from './steps';
 import type { GuideCard, GuideTarget } from './steps';
 import './guide.css';
@@ -145,6 +145,12 @@ const GuideView: React.FC<GuideProps> = ({ session, selectedZone, visible, onSho
   const spot = useSpot(shown, cardRef);
   const { turn } = session.game;
 
+  // Only a card that was really on the screen counts towards its last turn.
+  const onScreen = !!shown && !!spot && !spot.busy;
+  useEffect(() => {
+    if (onScreen && shown) noteShown(progress, shown.id, turn);
+  }, [onScreen, shown, progress, turn]);
+
   useEffect(() => {
     if (shown?.id === 'move' && selectedZone && selectedZone === shown.zoneId) looked(progress, 'move');
   }, [shown, selectedZone, progress]);
@@ -195,7 +201,7 @@ const GuideView: React.FC<GuideProps> = ({ session, selectedZone, visible, onSho
   };
 
   if (!shown) return null;
-  const { id, title, text, step, read, targets, zoneId } = shown;
+  const { id, title, text, step, read, targets, zoneId, farewell } = shown;
   const ready = spot && !spot.busy;
   const style = spot ? { left: spot.card.left, top: spot.card.top } as CSSProperties : undefined;
   // Nothing to point at must never leave the player stuck.
@@ -222,6 +228,7 @@ const GuideView: React.FC<GuideProps> = ({ session, selectedZone, visible, onSho
         <div key={id + title} className="guide__copy" role="status">
           <h3>{title}</h3>
           <p>{text}</p>
+          {farewell && <p className="guide__farewell">{farewell}</p>}
         </div>
         <div className="guide__foot">
           {step && id !== 'crisis' && <button type="button" className="guide__skip" onClick={leave}>Skip the guide</button>}

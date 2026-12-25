@@ -9,6 +9,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { gagFor, jokes } from '../gags';
 import { useLate } from '../news/late';
+import { OddsLine } from '../odds';
 import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { forwardHook } from './hook';
 import { rivalMoves } from './rivals';
@@ -61,6 +62,7 @@ const Account: React.FC<{ session: GameSession; turn: NonNullable<Slip['turn']>;
         </p>
         <button type="button" className="slip__more" onClick={onOpenBriefing}>Full briefing<Icon name="chevronRight" size={16} /></button>
       </div>
+      <OddsLine session={session} narrow brief={brief || !!leaderLine} onShowZone={onShowZone} />
       {found && !brief && <p className="slip__find"><Icon name="minerals" size={16} />{found}</p>}
       {move && !leaderLine && !brief && (
         <p className="slip__rival" style={{ '--power': factionColor(move.faction) } as CSSProperties}>{move.text}.</p>

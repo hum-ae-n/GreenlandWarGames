@@ -3,6 +3,7 @@
 import { AMBITIONS } from '../../game/ambitions';
 import type { GameEvt } from '../../game/events';
 import type { GoalTask, TrayGoal } from '../../game/goals';
+import type { NextStep, StepOrder } from '../../game/nextStep';
 import type { GameState } from '../../types/game';
 
 let match = '';
@@ -68,3 +69,12 @@ const HINTS: Record<GoalPlace, string> = {
 /** The tooltip of a goal that can be pressed. */
 export const hintOf = (target: GoalTarget): string =>
   (target.open === 'place' ? HINTS[target.place] : target.open === 'race' ? 'See the race' : 'Show it on the map');
+
+// The two words of the next step that a closed strip needs. The rest is in stepWords.ts and comes later.
+
+/** "5 of 7", in the unit of the goal. */
+export const progressOf = ({ goal, title, have, need }: NextStep): string =>
+  (goal === 'military' ? `${have}% there` : `${have} of ${need}${goal === 'points' && title.startsWith('Stay') ? ' turns' : ''}`);
+
+/** "Next turn", "On turn 12", or simply not now. */
+export const whenOf = ({ reason = '' }: StepOrder): string => /^(Next turn|On turn \d+)(?=:)/.exec(reason)?.[0] ?? 'Not now';

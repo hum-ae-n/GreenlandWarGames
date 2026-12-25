@@ -10,8 +10,8 @@ import { effectMs } from '../../src/features/map/timing';
 import type { GameState } from '../../src/types/game';
 import { everywhere, game, news, words } from './helpers';
 
-const summer: GameState = { ...game, turn: 7, season: 'summer', globalIceExtent: 62 };
-const winter: GameState = { ...game, turn: 8, season: 'winter', globalIceExtent: 62 };
+const summer: GameState = { ...game, turn: 7, season: 'summer', globalIceExtent: 65 };
+const winter: GameState = { ...game, turn: 8, season: 'winter', globalIceExtent: 65 };
 
 describe('ice on the map', () => {
   it('tells what stops the player from what does not', () => {
@@ -36,7 +36,7 @@ describe('ice on the map', () => {
     expect(iced.steps.flat().map(e => e.kind)).toEqual(['frost']);
     expect(filmMs([iced])).toBe(filmMs([plain]));
     // With the edge of the ice in the news both play at once.
-    const [both] = planBeats([], winter, { visible: everywhere, old: { ...summer, globalIceExtent: 66 } });
+    const [both] = planBeats([], winter, { visible: everywhere, old: { ...summer, globalIceExtent: 69 } });
     expect(both.steps).toHaveLength(1);
     expect(both.steps[0].map(e => e.kind)).toEqual(['wide', 'frost']);
   });

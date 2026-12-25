@@ -43,6 +43,8 @@ const startOf = (thread: Thread, log: GameEvt[], turn: number, round: number): {
   for (const evt of log) if ((memory = thread.starts(evt))) break;
   if (!memory) return null;
   if (thread.every) {
+    // Once the oldest turns are gone, the first of its kind may be gone with them. The lines then follow the match, one further on, so none comes back.
+    if (log[0].turn > 1) return (turn - FIRST_TURN) % thread.every === 0 ? { memory, stage: (turn - FIRST_TURN) / thread.every + 1 } : null;
     const since = turn - Math.max(memory.turn, FIRST_TURN);
     return since % thread.every === 0 ? { memory, stage: since / thread.every } : null;
   }

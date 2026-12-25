@@ -1,5 +1,6 @@
 import type { DifficultyId } from '../../game/difficulty';
 import type { ModifierId } from '../../game/modifiers';
+import type { ScenarioId } from '../../data/scenarios';
 import type { FactionId } from '../../types/game';
 
 export interface NewMatch {
@@ -12,6 +13,8 @@ export interface NewMatch {
   ladderRank?: number;
   /** The UTC date of a daily operation. */
   daily?: string;
+  /** A short match with a start and orders of its own. */
+  scenario?: ScenarioId;
 }
 
 export interface SavedMatch {

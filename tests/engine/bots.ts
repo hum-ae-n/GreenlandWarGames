@@ -1,17 +1,22 @@
 // Scripted players for the simulation and the engine tests. They only use runCommand, like a person would.
-import type { FactionId } from '../../src/types/game';
+import { ZONES } from '../../src/data/zones';
+import type { FactionId, Resources } from '../../src/types/game';
 import { stageIsFree } from '../../src/game/acts';
 import { treatiesOf } from '../../src/game/treaties';
 import { runCommand, previewCommand } from '../../src/game/commands';
 import { dealOdds } from '../../src/game/commands/deals';
+import { TRADE_DEAL_TEMPLATES, calculateDealEffects } from '../../src/game/commands/economyData';
 import type { OfferEffect } from '../../src/game/commands/offerEffects';
+import { dealIncome } from '../../src/game/economics';
+import { activePlans } from '../../src/game/threats';
+import { threatNumbers } from '../../src/game/ultimatum';
 import { ambitionChoices, ambitionOf, clockOf } from '../../src/game/ambitions';
 import type { DifficultyId } from '../../src/game/difficulty';
 import type { GameEvt } from '../../src/game/events';
 import { objectiveValue, openFlashpoints } from '../../src/game/flashpoints';
 import { fundingIdeas } from '../../src/game/grandProjects';
 import { checkOperation, eligibleUnits, suggestForce, unitsAt } from '../../src/game/operations';
-import { openOpportunities } from '../../src/game/opportunities';
+import { openOffers } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
@@ -22,7 +27,8 @@ import { newTreaties } from '../../src/game/state';
 import { TECH_TREE } from '../../src/game/technology';
 import { MAJOR_POWERS, forceStrength, goalProgress } from '../../src/game/victory';
 
-export type BotName = 'passive' | 'claimer' | 'competent';
+/** The peacemaker is a competent player that works for Arctic Peace and for nothing else. Not among the usual three. */
+export type BotName = 'passive' | 'claimer' | 'competent' | 'peacemaker';
 export const BOT_NAMES: readonly BotName[] = ['passive', 'claimer', 'competent'];
 
 export interface MatchRun {
@@ -67,6 +73,8 @@ const choiceValue = (c: Choice): number => {
   return worth(c.consequences) * p + worth(c.failureConsequences) * (1 - p);
 };
 
+const plays = (bot: BotName): boolean => bot === 'competent' || bot === 'peacemaker';
+
 /** Every bot has to answer what the game asks. Passive ones take the last option, which is usually to do nothing. */
 const answerPrompts = (table: Table, careful: boolean): void => {
   const crisis = table.session.game.activeCrisis;
@@ -80,14 +88,18 @@ const answerPrompts = (table: Table, careful: boolean): void => {
     play(table, { type: 'resolve_nuclear', choice: careful ? 'deescalate' : 'maintain' });
 };
 
+const deltaWorth = (d: Partial<Resources>): number => (d.economicOutput ?? 0) / 3 + (d.influencePoints ?? 0) / 2 + (d.legitimacy ?? 0)
+  + (d.militaryReadiness ?? 0) * 0.4 + (d.icebreakerCapacity ?? 0);
+
 /** What an offer's effects are worth to a sensible player, on the same scale as a price. */
-const effectWorth = (e: OfferEffect, turnsToGo: number): number => {
+const effectWorth = (e: OfferEffect, turnsToGo: number, me: FactionId): number => {
   switch (e.kind) {
-    case 'gain': {
-      const d = e.delta;
-      const total = (d.economicOutput ?? 0) / 3 + (d.influencePoints ?? 0) / 2 + (d.legitimacy ?? 0)
-        + (d.militaryReadiness ?? 0) * 0.4 + (d.icebreakerCapacity ?? 0);
-      return e.who ? -total * 0.4 : total;
+    case 'gain': return deltaWorth(e.delta) * (e.who ? -0.4 : 1);
+    // What it pays each turn, less a part of what the other side makes of it.
+    case 'contract': {
+      const deal = { factions: [e.with, me], effects: calculateDealEffects(e.type, e.with) } as Parameters<typeof dealIncome>[0];
+      const turns = Math.min(TRADE_DEAL_TEMPLATES[e.type].defaultDuration || turnsToGo, turnsToGo);
+      return turns * (deltaWorth(dealIncome(deal, me)) - deltaWorth(dealIncome(deal, e.with)) * 0.4);
     }
     case 'tension': return e.with === 'indigenous' ? 0 : -e.change * 0.35;
     case 'garrison': return Math.abs(e.change) * 1.2;
@@ -101,9 +113,11 @@ const effectWorth = (e: OfferEffect, turnsToGo: number): number => {
     case 'standing': return 1;
     case 'stand_down': return 16;
     case 'gamble': {
-      const side = (list: OfferEffect[]): number => list.reduce((s, x) => s + effectWorth(x, turnsToGo), 0);
+      const side = (list: OfferEffect[]): number => list.reduce((s, x) => s + effectWorth(x, turnsToGo, me), 0);
       return (side(e.win) * e.chance + side(e.lose) * (100 - e.chance)) / 100;
     }
+    // The answers to a treaty question and to an ultimatum are weighed elsewhere, or not at all.
+    default: return 0;
   }
 };
 
@@ -111,13 +125,47 @@ const effectWorth = (e: OfferEffect, turnsToGo: number): number => {
 const bestOffer = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const turnsToGo = 21 - game.turn;
-  const rows = openOpportunities(game).flatMap(offer => offer.options.map(option => ({
+  const rows = openOffers(game).filter(o => !o.kind || o.kind === 'deal').flatMap(offer => offer.options.map(option => ({
     command: { type: 'take_opportunity', opportunityId: offer.id, optionId: option.id } as GameCommand,
-    worth: option.effects.reduce((s, e) => s + effectWorth(e, turnsToGo), 0)
+    worth: option.effects.reduce((s, e) => s + effectWorth(e, turnsToGo, game.playerFaction), 0)
       - (option.cost.eo ?? 0) / 3 - (option.cost.ip ?? 0) / 2 - (option.cost.legitimacy ?? 0),
   })));
   const best = rows.filter(r => r.worth >= 4 && legal(session, r.command)).sort((a, b) => b.worth - a.worth)[0];
   return best?.command ?? null;
+};
+
+/** Points that a zone brings, and so what losing it costs. Unlike zoneValue it knows nothing of plans. */
+const pointsIn = ({ game }: GameSession, id: string): number => {
+  const z = game.zones[id];
+  return 10 + z.resources.shipping * 2 + (z.resources.oil + z.resources.gas) * 1.5 + (z.type === 'chokepoint' ? 20 : 0)
+    + (ZONES[id].controller !== game.playerFaction ? RULES.expansionPoints : 0);
+};
+
+/** Weighs what each answer to an ultimatum costs against the zone it is about, with the odds on the card. Better walls count as an answer. */
+const bestStand = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const plan = activePlans(game).find(p => p.turn === game.turn && p.demand && p.answered === 'open');
+  const offer = plan && openOffers(game).find(o => o.id === plan.offerId);
+  if (!plan?.demand || !offer) return null;
+  const { odds, win, bluff } = threatNumbers(game, plan);
+  const stake = pointsIn(session, plan.zoneId) * (win / 100);
+  const answer = (optionId: string): GameCommand => ({ type: 'take_opportunity', opportunityId: offer.id, optionId });
+  const { demand } = plan;
+  const asked = demand.kind === 'tribute' ? demand.amount * (demand.resource === 'economicOutput' ? 1 / 3 : 1 / 2) * 1.4
+    : demand.kind === 'notice' ? ((ambitionOf(game, game.playerFaction)?.id ?? ownGoalOf(game.playerFaction)) === 'diplomatic' ? 36 : 18)
+      : demand.kind === 'campaign' ? pointsIn(session, demand.zoneId) * ((game.campaigns ?? []).find(c => c.by === game.playerFaction && c.zoneId === demand.zoneId)?.support ?? 0) / 130
+        : 20;
+  const { price, shame, applause } = RULES.threats.call;
+  const fortify: GameCommand = { type: 'zone_action', actionId: 'fortify', zoneId: plan.zoneId };
+  const walls = legal(session, fortify) ? runCommand(session, fortify).session.game : null;
+  const rows = [
+    { command: answer('pay'), costs: asked },
+    { command: answer('refuse'), costs: (odds / 100) * stake },
+    { command: answer('call'), costs: price / 2 + (1 - bluff / 100) * stake - (bluff / 100) * (applause.influence / 2 + applause.legitimacy * 0.3 + shame * 0.3) },
+    // An action, the money, and what is left of the risk.
+    ...(walls ? [{ command: fortify, costs: 20 + (threatNumbers(walls, plan).odds / 100) * stake }] : []),
+  ].filter(row => legal(session, row.command)).sort((a, b) => a.costs - b.costs);
+  return rows[0]?.command ?? null;
 };
 
 const zoneValue = (session: GameSession, id: string): number => {
@@ -381,17 +429,53 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   return others.find(c => legal(session, c)) ?? null;
 };
 
+/** What a talk is worth to a peacemaker: the warmer the relation, the nearer the end of that work. */
+const coldness = (game: GameSession['game'], me: FactionId, other: FactionId): number => {
+  const relation = game.relations.find(r => r.factions.includes(me) && r.factions.includes(other))!;
+  const level = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'].indexOf(relation.tensionLevel);
+  return level * 50 + relation.tensionValue;
+};
+
+/** A friend this close to falling out needs a visit too. */
+const WARM_UP = 78;
+/** From here on it talks to the great powers before it does anything else. */
+const PEACE_FROM = 4;
+
+/** Talks with the great power that is furthest away while it can pay, and never asks anybody's people to vote. */
+const peaceOrder = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const claim = bestClaim(session);
+  if (game.turn < PEACE_FROM && claim) return claim;
+  const cold = MAJOR_POWERS.filter(f => f !== me).map(f => ({ f, heat: coldness(game, me, f) }))
+    .filter(({ heat }) => heat >= WARM_UP).sort((a, b) => b.heat - a.heat);
+  for (const { f } of cold) {
+    const talks: GameCommand[] = [
+      ...(treatyOdds(game, me, f).chance >= 45 ? [{ type: 'policy', actionId: 'propose_treaty', target: f } as GameCommand] : []),
+      ...Object.keys(game.zones).filter(id => game.zones[id].controller === f).map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'negotiate', zoneId })),
+      { type: 'policy', actionId: 'arctic_council_motion', target: f },
+    ];
+    const order = talks.find(c => legal(session, c));
+    if (order) return order;
+  }
+  return bestAnswer(session, true) ?? claim ?? renewal(session) ?? bestFunding(session)
+    ?? Object.keys(game.zones).map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })).find(c => legal(session, c)) ?? null;
+};
+
 const takeTurn = (table: Table, bot: BotName, hook?: (s: GameSession) => void): void => {
-  answerPrompts(table, bot === 'competent');
+  answerPrompts(table, plays(bot));
   const { game } = table.session;
   if (game.outcome) return;
 
   if (bot === 'claimer' && game.turn <= 2) {
     for (let claim = bestClaim(table.session); claim; claim = bestClaim(table.session)) if (!play(table, claim)) break;
   }
-  if (bot === 'competent') {
-    const [ambition] = ambitionChoices(table.session);
+  if (plays(bot)) {
+    const choices = ambitionChoices(table.session);
+    const ambition = bot === 'peacemaker' ? choices.find(c => c.id === 'nobel_peace') : choices[0];
     if (ambition) play(table, { type: 'declare_ambition', ambition: ambition.id });
+    const stand = bestStand(table.session);
+    if (stand) play(table, stand);
     const offer = bestOffer(table.session);
     if (offer) play(table, offer);
     if (table.session.game.outcome) return;
@@ -400,7 +484,7 @@ const takeTurn = (table: Table, bot: BotName, hook?: (s: GameSession) => void): 
       if (next && game.turn > 2) play(table, { type: 'start_research', techId: next });
     }
     for (let i = 0; i < 8; i++) {
-      const order = competentOrder(table.session);
+      const order = bot === 'peacemaker' ? peaceOrder(table.session) : competentOrder(table.session);
       if (!order || !play(table, order)) break;
     }
   }

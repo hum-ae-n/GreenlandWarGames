@@ -1,6 +1,7 @@
 import { projectInfo } from '../../game/grandProjects';
 import type { MatchOutcome } from '../../game/events';
 import type { FactionId } from '../../types/game';
+import { surpriseOf } from '../odds/surprise';
 import { changesBetween, listZones, zoneName } from './facts';
 import type { Facts } from './facts';
 import { LIMITS, MAJORS, leaderOf } from './record';
@@ -68,8 +69,22 @@ const byEnding = (o: MatchOutcome, player: FactionId): string | null => {
   }
 };
 
+/** What the bookmaker in Nuuk had thought, when he was a long way off and there is room to say so. */
+const slateLine = (f: Facts): string => {
+  const found = surpriseOf(f.game);
+  if (!found) return '';
+  const { kind, faction, turn, odds } = found;
+  return ` ${kind === 'longshot' ? 'The slate in Nuuk had' : 'The favourite in Nuuk had been'} ${nameOf(faction)}, at ${odds.text} on turn ${turn}.`;
+};
+
 /** The turn that most changed who was winning, and what happened on it. Null when no turn did. */
 export const findTurningPoint = (f: Facts, player: FactionId): MatchRecord['turningPoint'] => {
+  const point = turnOf(f, player);
+  const more = point && f.game.outcome?.winner ? slateLine(f) : '';
+  return point && point.text.length + more.length <= LIMITS.text ? { ...point, text: point.text + more } : point;
+};
+
+const turnOf = (f: Facts, player: FactionId): MatchRecord['turningPoint'] => {
   const o = f.game.outcome;
   if (!o || f.rows.length < 2) return null;
   const end = f.rows[f.rows.length - 1];

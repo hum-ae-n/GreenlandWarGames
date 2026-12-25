@@ -2,7 +2,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--bg-deep, #060d18);
+  background: var(--map-deep, var(--bg-deep, #060d18));
   touch-action: none;
   overscroll-behavior: none;
   user-select: none;
@@ -52,14 +52,14 @@
   image-rendering: pixelated;
   transition: opacity 900ms linear;
 }
-.living-map__world--sky { image-rendering: auto; }
+.living-map__world--sky, .living-map__world--soft { image-rendering: auto; }
 .living-map__canvas--live { image-rendering: pixelated; }
 
 .living-map__vignette {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 58%, rgba(3, 8, 16, 0.5) 100%);
+  background: var(--map-glass, radial-gradient(ellipse at center, transparent 58%, rgba(3, 8, 16, 0.5) 100%));
 }
 
 /* Hover card */
@@ -192,6 +192,7 @@
 .map-legend__mark.is-ice polygon + polygon { fill: none; stroke: #143e5a; }
 .map-legend__mark.is-lead polygon { fill: #86a9bb; stroke: #b9d9e8; stroke-width: 1.2; }
 .map-legend__mark.is-lead path { stroke: #0f3a58; stroke-width: 3; }
+.map-legend__mark.is-next path { stroke-width: 2.8; stroke-linejoin: miter; }
 .map-legend__mark.is-route path { stroke: #7ef0e8; stroke-width: 1.6; }
 .map-legend__symbols img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
 

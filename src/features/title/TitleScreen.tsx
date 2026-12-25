@@ -12,11 +12,13 @@ import './TitleScreen.css';
 const importNewGame = () => import('./NewGame');
 const importCredits = () => import('./Credits');
 const importDaily = () => import('./Daily');
+const importScenarios = () => import('./Scenarios');
 const NewGame = lazy(() => importNewGame().then(m => ({ default: m.NewGame })));
 const Credits = lazy(() => importCredits().then(m => ({ default: m.Credits })));
 const Daily = lazy(() => importDaily().then(m => ({ default: m.Daily })));
+const Scenarios = lazy(() => importScenarios().then(m => ({ default: m.Scenarios })));
 
-type View = 'menu' | 'new' | 'daily' | 'credits';
+type View = 'menu' | 'new' | 'daily' | 'scenarios' | 'credits';
 
 const FACTION_NAMES = { usa: 'USA', russia: 'Russia', china: 'China', eu: 'EU' } as Partial<Record<string, string>>;
 
@@ -28,13 +30,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
   const newGame = useRef<HTMLButtonElement | null>(null);
   const credits = useRef<HTMLButtonElement>(null);
   const daily = useRef<HTMLButtonElement>(null);
+  const scenarios = useRef<HTMLButtonElement>(null);
   const cameFrom = useRef<View>('menu');
   const started = useRef(false);
 
   useEffect(() => {
-    // The next steps follow while the player looks at the menu.
+    // The next step follows while the player looks at the menu. The other pages set out when the pointer comes near.
     const timer = window.setTimeout(() => {
-      Promise.all([importNewGame(), importCredits(), importDaily()]).catch(() => undefined);
+      importNewGame().catch(() => undefined);
     }, 700);
     return () => window.clearTimeout(timer);
   }, []);
@@ -44,7 +47,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
       cameFrom.current = view;
       return;
     }
-    const back = { menu: first, new: newGame, daily, credits }[cameFrom.current];
+    const back = { menu: first, new: newGame, daily, scenarios, credits }[cameFrom.current];
     back.current?.focus({ preventScroll: true });
   }, [view]);
 
@@ -131,6 +134,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
             >
               <Icon name="season" />Daily operation
             </button>
+            <button
+              ref={scenarios}
+              type="button"
+              className="title-item"
+              onPointerEnter={() => void importScenarios().catch(() => undefined)}
+              onClick={() => setView('scenarios')}
+            >
+              <Icon name="objectives" />Scenarios
+            </button>
             <button type="button" className="title-item" onClick={() => onOpenPanel('career')}>
               <Icon name="trophy" />Career
             </button>
@@ -143,7 +155,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
             <button type="button" className="title-item" onClick={() => onOpenPanel('settings')}>
               <Icon name="settings" />Settings
             </button>
-            <button ref={credits} type="button" className="title-item" onClick={() => setView('credits')}>
+            <button ref={credits} type="button" className="title-item title-item--wide" onPointerEnter={() => void importCredits().catch(() => undefined)} onClick={() => setView('credits')}>
               <Icon name="more" />Credits
             </button>
             {problem && <p className="title-problem" role="alert">{problem}</p>}
@@ -155,6 +167,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
         <Suspense fallback={<p className="title-wait" role="status">One moment…</p>}>
           {view === 'new' && <NewGame firstVisit={firstVisit} onStart={start} onBack={toMenu} />}
           {view === 'daily' && <Daily onStart={start} onBack={toMenu} />}
+          {view === 'scenarios' && <Scenarios onStart={start} onBack={toMenu} />}
           {view === 'credits' && <Credits onBack={toMenu} />}
         </Suspense>
       )}

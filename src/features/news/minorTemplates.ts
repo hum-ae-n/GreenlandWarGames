@@ -7,8 +7,8 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{zone} votes to leave {target} and join {who}',
       'Count complete in {zone}: {who} it is, says a woman with a pencil',
-      'Long queues, calm streets: {zone} chooses {who}',
-      '{target} concedes {zone} after a peaceful vote',
+      'Long queue in {zone}, first for the ballot box, then for {who}, then for soup',
+      '{target} concedes {zone}, thanks its voters and asks who they both were',
       'What made {zone} change its mind about {target}?',
       'New flag over {zone}, and not a shot fired',
     ],
@@ -110,10 +110,10 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   ],
   blockade: [
     [
-      '{who} closes the sea lanes at {zone}',
+      '{who} closes the sea at {zone}. The tide has been told, and comes anyway',
       'Ferries wait as {who} blockades {zone}. The gulls have been let through',
       '{zone} cut off: supplies for {target} at risk',
-      'Can {who} do that? Lawyers look at {zone}',
+      'Can {who} do that? Our lawyer says no. {who} has a bigger lawyer, with a hull',
     ],
     [
       'NOTHING MOVES at {zone}: {who} shuts the door',
@@ -183,7 +183,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   discovery: [
     [
       'Survey team goes out for samples, returns with {what}',
-      '{what}: scientists want a second look',
+      '{what}. Scientists want a second look, investors a first shovel',
       '{what}. The locals had wondered when somebody would ask',
       'What does {what} mean for the people who live there?',
     ],
@@ -273,7 +273,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   alert: [
     [
       'Readiness raised to {what}. We are advised not to describe the colour',
-      '{what}: what the new alert level means',
+      '{what}: what the new alert level means, explained by somebody walking briskly',
       'Churches open their doors as readiness hits {what}',
       'The clock moves: forces now at {what}',
     ],
@@ -292,7 +292,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       'Readiness lowered to {what}. Everybody breathes out, in turn',
       'A breath of relief as alert falls to {what}',
-      '{what}: how close was it?',
+      '{what}. How close was it? Our expert is still under his desk',
       'Forces stand down to {what}, and look for their other shoe',
     ],
     [
@@ -311,7 +311,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{who} moves closer to {what}. The others move closer to each other',
       'Can anyone stop {who}? {what} within reach',
       '{what}: how far has {who} come?',
-      'Rivals uneasy as {who} nears {what}',
+      'Rivals uneasy as {who} nears {what}. One has begun to be polite',
     ],
     [
       'END GAME: {who} smells {what}',
@@ -327,7 +327,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   research: [
     [
       '{who} finishes {what}. The kettle in the laboratory is off for the first time in years',
-      'Peer review welcomes {what}',
+      'Peer review welcomes {what}. Reviewer two is in therapy',
       '{what} leaves the lab. The lab locks the door behind it',
       'What can {what} do? {who} has the first results',
     ],
@@ -363,7 +363,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   award: [
     [
       'Noted by historians: {what} for {who}',
-      '{who} earns a footnote: {what}',
+      '{who} earns a footnote for {what}. The page above it is still empty',
       'Profile: how {who} came to {what}, and who was standing in front of the camera',
       '{what}: what it took, and who will be paying for it',
     ],
@@ -380,7 +380,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   ],
   venture: [
     [
-      '{who} makes its choice on {topic}',
+      '{who} makes its choice on {topic}, by a method that involved a hat',
       '{who} and {topic}: what we know, what we think, what our lawyer thinks',
       '{who} steps in over {topic}; locals want details',
       'Quiet decision, loud questions: {who} and {topic}',
@@ -411,7 +411,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     [
       '{who} builds the future: {result} of the {what}',
       '{who} and its {what}: on time and on budget. Both have been moved',
-      'Workers sing as {who} advances the {what}',
+      'Workers sing as {who} advances the {what}. The song has a delivery date',
     ],
   ],
   monument: [
@@ -427,7 +427,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Everyone else can go home: {who} has the {what}',
     ],
     [
-      '{who} gives the world the {what}',
+      '{who} gives the world the {what}. The world may look at it from the road',
       'A wonder rises in {zone}, thanks to {who}',
       'Generations will thank {who} for the {what}. The first one starts on Monday',
     ],
@@ -463,7 +463,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Cash in your slips: {who} takes the {zone} pot',
     ],
     [
-      '{who} prevails at {zone}, as foretold',
+      '{who} prevails at {zone}, as foretold afterwards',
       'Fair play rewarded: {who} wins {zone}',
       '{who} wins {zone}. The runner-up is thanked for the contrast',
     ],
@@ -471,8 +471,8 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   anger: [
     [
       '{who} protests against {target}. The chandelier is still swinging',
-      'Sharp words from {who} for {target}',
-      '{who} summons the ambassador of {target}',
+      'Sharp words from {who} for {target}. The blunt ones are being kept for the summit',
+      '{who} summons the ambassador of {target}, who was still in the corridor from last time',
       '{who} is unhappy with {target}, and has brought a list',
     ],
     [

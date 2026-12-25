@@ -114,7 +114,7 @@ const say = (ok, text) => {
     await shot('pact-briefing');
     await clearDialogs(page, problems);
     await sheet('World');
-    say(/Pact against you/.test(await page.locator('.world__pact').first().innerText()), 'the main screen names the pact');
+    say(/ vs you/.test(await page.locator('.world__pact').first().innerText()), 'the main screen names the pact');
     await change(RICH);
     await sheet('Actions');
     await unfold('A way out of the pact');
@@ -211,7 +211,8 @@ const say = (ok, text) => {
       await clearDialogs(page, problems);
       await closeSheet();
     }
-    if (await page.locator('.ending').count()) break;
+    // Nobody may win early here: the story needs its turns.
+    if ((await game()).turn >= 12) await change('if (game.track) game.track.streaks = {};');
     await toNext();
     await clearDialogs(page, problems);
   }

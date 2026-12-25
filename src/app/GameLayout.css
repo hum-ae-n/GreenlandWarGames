@@ -208,6 +208,19 @@
 }
 
 /*
+ * A sheet must not hide what it is about. On a phone on its side the board gives up the sheet's width and refits itself
+ * into the rest. Upright, choosing a target makes the map stop where the sheet begins, so the target can be seen.
+ */
+@media (max-height: 500px) {
+  .shell--compact:not(.is-presenting):has(> .shell__sheet) > .stage { margin-right: min(58%, 460px); }
+}
+
+@media (min-height: 501px) {
+  .shell--compact:not(.is-presenting):has(.mil-panel--aimed) > .stage { align-self: start; height: 24%; }
+  .shell--compact:has(.mil-panel--aimed) > .shell__sheet { height: 76%; max-height: 76%; }
+}
+
+/*
  * A column with more to it than fits fades out at that edge. The amount follows the scroll position, so the fade is gone
  * at either end, and a column that fits has none. An order bar that sticks to the bottom is an edge of its own.
  */

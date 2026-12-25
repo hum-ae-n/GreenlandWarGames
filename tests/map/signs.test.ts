@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Board } from '../../src/features/map/geometry';
-import { LOW, TINY } from '../../src/features/map/labelLayout';
+import { LOW, TINY, unitRow } from '../../src/features/map/labelLayout';
 import type { Box } from '../../src/features/map/labelLayout';
-import { aroundOf, nameLines, planView } from '../../src/features/map/labels';
-import { NO_MARKS } from '../../src/features/map/marks';
+import { CROWDED_MARKS, crowdedState } from '../../src/features/map/devCrowd';
+import { aroundOf, byOwner, isBusy, nameLines, planView } from '../../src/features/map/labels';
+import { NO_MARKS, nextShown } from '../../src/features/map/marks';
 import type { MarkState } from '../../src/features/map/marks';
 import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../../src/features/map/objectiveMarks';
 import { Scene } from '../../src/features/map/scene';
 import { PLATES, SIGN_ORDER, factsOf, pickSigns, plateText, signWords, signsOf } from '../../src/features/map/signs';
+import type { ZoneView } from '../../src/features/map/scene';
 import type { ZoneFacts, ZoneSign } from '../../src/features/map/signs';
 import { planZone } from '../../src/features/map/zonePlan';
 import type { PlanInput, ZonePlan } from '../../src/features/map/zonePlan';
@@ -34,14 +36,33 @@ const touch = (a: Placed, b: Placed): boolean => {
   return a.disc ? discOn(a.disc, b.box!) : discOn(b.disc!, a.box!);
 };
 
-const placed = (zone: string, at: { x: number; y: number }, plan: ZonePlan): { name: Placed; things: Placed[] } => {
+/** What the markers of these units cover: the pictures with their strength bars, and the number beside the last one. */
+const unitsOf = (v: ZoneView, plan: ZonePlan, r: number, joined: boolean): Box[] => {
+  const groups = joined ? byOwner(v.groups) : v.groups;
+  if (!plan.units || !v.visible || groups.length === 0) return [];
+  const { box, most } = plan.units;
+  const shown = Math.min(most, groups.length);
+  const many = groups.length > most ? 'more' : groups.some(g => g.count > 1) ? 'count' : 'nothing';
+  const row = unitRow(r, box, shown, many);
+  if (!row) return [];
+  const left = row.at[0] - row.w / 2;
+  const last = row.at[shown - 1];
+  return [
+    { x: (left + last + row.w / 2) / 2, y: row.y + row.w * 0.09, w: last + row.w / 2 - left, h: row.w * 0.8 },
+    ...(many === 'count' ? [{ x: last + row.w * 0.5, y: row.y - row.w * 0.27, w: row.w * 0.52, h: row.w * 0.3 }] : []),
+  ];
+};
+
+const placed = (zone: string, at: { x: number; y: number }, plan: ZonePlan, units: Box[] = []): { name: Placed; things: Placed[] } => {
   const move = (b: Box): Box => ({ ...b, x: b.x + at.x, y: b.y + at.y });
   const disc = (d: Disc): Disc => ({ x: d.x + at.x, y: d.y + at.y, radius: d.radius });
   return {
     name: { zone, what: 'name', box: move(plan.name) },
     things: [
+      ...units.map(u => ({ zone, what: 'units', box: move(u) })),
       ...(plan.plate ? [{ zone, what: `plate ${plan.plate.sign.kind}`, box: move(plan.plate.box) }] : []),
       ...(plan.sign ? [{ zone, what: `sign ${plan.sign.sign.kind}`, disc: disc(plan.sign) }] : []),
+      ...plan.pips.map(p => ({ zone, what: `dot ${p.sign.kind}`, disc: disc(p) })),
       ...(plan.count ? [{ zone, what: 'count', disc: disc(plan.count) }] : []),
       ...plan.row.map(i => ({ zone, what: 'row', box: move(i) })),
       ...plan.foot.map(f => ({ zone, what: 'riches', box: move({ x: f.x, y: f.y, w: f.size, h: f.size }) })),
@@ -54,8 +75,10 @@ const clashes = (all: { name: Placed; things: Placed[] }[]): string[] => {
   const out: string[] = [];
   const things = all.flatMap(a => a.things);
   things.forEach((t, i) => {
+    // The number stands on the corner of its own picture.
+    const clear = (u: Placed): boolean => t.what !== 'units' || u.what !== 'units' || t.zone !== u.zone;
     all.forEach(({ name }) => { if (touch(t, name)) out.push(`${t.what} of ${t.zone} on the name of ${name.zone}`); });
-    things.slice(i + 1).forEach(u => { if (touch(t, u)) out.push(`${t.what} of ${t.zone} on ${u.what} of ${u.zone}`); });
+    things.slice(i + 1).forEach(u => { if (clear(u) && touch(t, u)) out.push(`${t.what} of ${t.zone} on ${u.what} of ${u.zone}`); });
   });
   return out;
 };
@@ -67,11 +90,16 @@ const marksOf = (state: GameState): MarkState => ({
     .map(z => ({ zoneId: z.id, by: state.playerFaction === 'russia' ? 'usa' : 'russia', level: 'danger' })),
 });
 
-const boardOf = (state: GameState, marks: MarkState, r: number): { plans: Map<string, ZonePlan>; found: string[] } => {
+const boardOf = (state: GameState, marks: MarkState, r: number): { plans: Map<string, ZonePlan>; found: string[]; markers: number } => {
   const scene = new Scene(state, new Board(state.zones));
   const around = aroundOf(scene, marks);
-  const plans = new Map(scene.views().map(v => [v.geo.id, planView(scene, v, around, r, measure)]));
-  return { plans, found: clashes(scene.board.zones.map(g => placed(g.id, { x: (g.c.x * r) / 100, y: (g.c.y * r) / 100 }, plans.get(g.id)!))) };
+  const views = scene.views();
+  const plans = new Map(views.map(v => [v.geo.id, planView(scene, v, around, r, measure)]));
+  const all = views.map(v => {
+    const { id, c } = v.geo;
+    return placed(id, { x: (c.x * r) / 100, y: (c.y * r) / 100 }, plans.get(id)!, unitsOf(v, plans.get(id)!, r, around.busy && !around.full.has(id)));
+  });
+  return { plans, found: clashes(all), markers: all.reduce((sum, a) => sum + a.things.filter(t => t.disc && t.disc.radius > r * 0.12 || t.what.startsWith('plate')).length, 0) };
 };
 
 const POWERS: FactionId[] = ['usa', 'russia', 'china', 'eu'];
@@ -96,7 +124,7 @@ describe('late boards of forty matches', () => {
       });
     });
     expect(boards.length).toBeGreaterThan(80);
-    expect(signs / boards.length).toBeGreaterThan(8);
+    expect(signs / boards.length).toBeGreaterThan(6);
   });
 
   it.each(SIZES)('stay clear with a zone selected and its neighbours in full at a radius of %s', r => {
@@ -138,6 +166,45 @@ const crowd: MarkState = {
   ],
 };
 
+describe('the fullest board of turn 17', () => {
+  const state = crowdedState();
+  const marks: MarkState = { ...NO_MARKS, ...CROWDED_MARKS };
+
+  /** Hex radius at 1440x900 and 1366x768, with and without an open zone, and on phones. */
+  it.each([73, 69, 62, ...SIZES.slice(1)])('has no plate, unit or sign on a name or on each other at a radius of %s', r => {
+    expect(boardOf(state, marks, r).found).toEqual([]);
+    Object.keys(state.zones).forEach(id => expect(boardOf(state, { ...marks, selected: id, hovered: id }, r).found, id).toEqual([]));
+  });
+
+  it('has far fewer things on it than the same board in the second act', () => {
+    expect(isBusy(new Scene(state, new Board(state.zones)))).toBe(true);
+    const before = boardOf({ ...state, turn: 14 }, marks, 69).markers;
+    expect(boardOf(state, marks, 69).markers).toBeLessThanOrEqual(before - 8);
+  });
+
+  it('tells in full what it hides, wherever somebody points or zooms in', () => {
+    const scene = new Scene(state, new Board(state.zones));
+    scene.views().forEach(v => {
+      const all = signsOf(factsOf(state, v.geo.id), marks, 'usa', state.turn).filter(s => s.kind !== 'choke' && (s.kind !== 'garrison' || s.size !== null));
+      const shown = (m: MarkState, r: number): number => {
+        const p = planView(scene, v, aroundOf(scene, m), r, measure);
+        expect(p.pips).toEqual([]);
+        return p.row.filter(i => 'sign' in i && i.sign.kind !== 'choke').length + Number(p.plate !== null) + Number(p.sign !== null && p.sign.sign.kind !== 'choke') + (p.count?.n ?? 0);
+      };
+      expect(shown({ ...marks, hovered: v.geo.id }, 69), v.geo.id).toBeGreaterThanOrEqual(all.length);
+      expect(shown(marks, 130), v.geo.id).toBeGreaterThanOrEqual(all.length);
+    });
+  });
+
+  it('puts the units of one owner together and forgets none', () => {
+    const groups = [
+      { owner: 'usa', type: 'aircraft', count: 1, strength: 90 }, { owner: 'russia', type: 'submarine', count: 2, strength: 50 }, { owner: 'usa', type: 'submarine', count: 3, strength: 50 },
+    ] as const;
+    expect(byOwner([...groups])).toEqual([{ owner: 'usa', type: 'aircraft', count: 4, strength: 60 }, { owner: 'russia', type: 'submarine', count: 2, strength: 50 }]);
+    expect(groups[0].count).toBe(1);
+  });
+});
+
 describe('the order of importance', () => {
   const signs = signsOf(crowded, crowd, 'usa', 16);
 
@@ -151,7 +218,9 @@ describe('the order of importance', () => {
     const rest = pickSigns(signs);
     expect(rest.plate?.kind).toBe('vote');
     expect(rest.sign?.kind).toBe('attack');
-    expect(rest.folded).toBe(6);
+    // The second campaign is on the plate of the first.
+    expect(rest.folded).toBe(5);
+    expect(rest.plate).toMatchObject({ support: { by: 'china' }, rival: { by: 'russia', support: 85 } });
     const full = pickSigns(signs, { full: true });
     expect([full.plate!, full.sign!, ...full.rest]).toHaveLength(signs.length);
     expect(pickSigns(signs, { tiny: true })).toMatchObject({ plate: null, sign: { kind: 'attack' } });
@@ -178,6 +247,20 @@ describe('the order of importance', () => {
     expect(known([pickSigns(fog).plate])).toBe(false);
     const { plate } = pickSigns(fog, { full: true });
     expect(plate && plateText(plate, false)).toBe('RU ?');
+  });
+});
+
+describe('the next step', () => {
+  const next = ['svalbard', 'kara', 'laptev', 'alaska'];
+
+  it('is one beacon and at most two arrows', () => {
+    expect(nextShown({ ...NO_MARKS, next })).toEqual([{ id: 'svalbard', first: true }, { id: 'kara', first: false }, { id: 'laptev', first: false }]);
+    expect(nextShown(NO_MARKS)).toEqual([]);
+  });
+
+  it('gives way to a plan and leaves a zone that is chosen', () => {
+    expect(nextShown({ ...NO_MARKS, next, targets: ['kara'] })).toEqual([]);
+    expect(nextShown({ ...NO_MARKS, next, selected: 'svalbard' }).map(z => z.id)).toEqual(['kara', 'laptev']);
   });
 });
 

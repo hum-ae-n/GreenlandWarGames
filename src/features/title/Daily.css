@@ -87,6 +87,21 @@
   animation: daily-stamp 380ms 320ms var(--ease) backwards;
 }
 
+.daily-news {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.daily-news h3 {
+  font-size: clamp(24px, 2.6vw, 34px);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.daily-news p { color: #d6e3f1; font-size: 16px; line-height: 1.45; }
+
 .daily-who {
   display: flex;
   align-items: center;
@@ -107,7 +122,7 @@
 .daily-face svg { shape-rendering: crispEdges; }
 
 .daily-who > div { padding: 10px 0; }
-.daily-who h3 { font-size: 18px; line-height: 1.2; }
+.daily-who h4 { font-size: 18px; line-height: 1.2; }
 .daily-who p { color: #cfe0f0; font-size: 14px; }
 
 .daily-rules {
@@ -190,6 +205,7 @@
 
 .daily-history i { flex: none; width: 10px; height: 28px; }
 .daily-history span { flex: 1; min-width: 0; }
+.daily-history em { display: block; color: var(--accent); font-style: normal; font-size: 13px; }
 .daily-history strong,
 .daily-history span small { display: block; }
 .daily-history small { color: var(--text-dim); font-size: 12px; font-weight: 400; }

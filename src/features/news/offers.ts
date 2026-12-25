@@ -45,6 +45,7 @@ const OFFERS: readonly (readonly [RegExp, string])[] = [
   [/^A way out of the pact$/, 'the pact of the rivals'],
   [/^(.+) offers you a treaty$/, 'the treaty from $1'],
   [/^(.+) offers you a trade deal$/, 'the trade offer from $1'],
+  [/^Ultimatum from (.+) over .+$/, 'the ultimatum from $1'],
 ];
 
 /** Used for an offer this list does not know. */

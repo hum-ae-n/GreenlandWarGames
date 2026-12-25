@@ -1,4 +1,3 @@
-import { ZONES } from '../../data/zones';
 import { startYearOf } from '../../game/calendar';
 import { DIFFICULTIES, difficultyOf } from '../../game/difficulty';
 import type { GameEvt } from '../../game/events';
@@ -60,15 +59,16 @@ const percent = (n: unknown, fallback: number): number =>
 const usable = (row: TurnSummary | null | undefined, last: number): row is TurnSummary =>
   !!row && Number.isInteger(row.turn) && row.turn >= 1 && row.turn <= last && !!row.owners && !!row.points;
 
-const openingOwners = Object.fromEntries(Object.values(ZONES).map(z => [z.id, z.controller]));
+const ownersIn = (zones: GameState['zones']): Record<string, FactionId | null> =>
+  Object.fromEntries(Object.values(zones).map(z => [z.id, z.controller]));
 
 /** Turn 0. Points and ice come from dealing the same match again; the match itself keeps no copy of its start. */
 const opening = (game: GameState, seed: number): RecordTurn => {
   const start = createSession(game.playerFaction, seed, {
-    difficulty: difficultyOf(game), modifiers: game.modifiers, ladderRank: game.ladderRank,
+    difficulty: difficultyOf(game), modifiers: game.modifiers, ladderRank: game.ladderRank, scenario: game.scenario,
   }).game;
   return {
-    turn: 0, owners: packOwners(openingOwners),
+    turn: 0, owners: packOwners(ownersIn(start.zones)),
     points: majorPoints(f => start.factions[f].victoryPoints),
     ice: percent(start.globalIceExtent, 100), notes: [],
   };
@@ -90,7 +90,7 @@ const turnsOf = (game: GameState, lastTurn: number, seed: number): RecordTurn[] 
   // A match can end in the middle of a turn, before the turn is written down.
   if (!seen.has(lastTurn)) rows.push({
     turn: lastTurn,
-    owners: packOwners(Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller]))),
+    owners: packOwners(ownersIn(game.zones)),
     points: majorPoints(f => game.factions[f].victoryPoints),
     ice: percent(game.globalIceExtent, 0),
     notes: notesOf(log, lastTurn),

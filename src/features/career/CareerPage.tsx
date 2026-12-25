@@ -1,8 +1,11 @@
 // The career page. Content only: the dialog frame and its close button belong to whoever shows it.
 import { useState } from 'react';
+import { SCENARIOS, scenarioLength } from '../../data/scenarios';
 import { MODIFIERS } from '../../game/modifiers';
 import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
+import { MAP_STYLES, mapStyleOpen } from '../map/styles';
+import { Stars } from '../scenario/Stars';
 import { careerAchievements, progressHint } from './achievements';
 import { CareerData } from './CareerData';
 import { EndingArt } from './EndingArt';
@@ -54,6 +57,22 @@ const RecordTab: React.FC<{ profile: Profile }> = ({ profile }) => {
                   </li>
                 ))}
               </ul>
+            </li>
+          );
+        })}
+      </ul>
+
+      <h3>Scenarios</h3>
+      <ul className="career-scenarios">
+        {SCENARIOS.map(info => {
+          const stars = profile.scenarios[info.id];
+          return (
+            <li key={info.id} style={{ '--power': factionColor(info.faction) } as React.CSSProperties}>
+              <span>
+                <strong>{info.name}</strong>
+                <small>{powerName(info.faction)}, {scenarioLength(info)}{stars === undefined ? '. Not played yet' : ''}</small>
+              </span>
+              <Stars count={stars ?? 0} />
             </li>
           );
         })}
@@ -148,6 +167,23 @@ const UnlocksTab: React.FC<{ profile: Profile; onFrame(frame: Profile['frame']):
           );
         })}
       </div>
+
+      <h3>Looks for the map</h3>
+      <p className="career-note">Choose one under Settings. The ice looks different, and is just as cold.</p>
+      <ul className="career-modifiers">
+        {MAP_STYLES.map(style => {
+          const open = mapStyleOpen(profile, style.id);
+          return (
+            <li key={style.id} className={open ? undefined : 'locked'}>
+              <Icon name={open ? 'check' : 'lock'} size={18} />
+              <span>
+                <strong>{style.name}</strong>
+                <small>{open ? 'Open' : `${style.how} (${Math.min(style.goal, style.value(profile))} of ${style.goal})`}</small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
 
       {MODIFIERS.length > 0 && (
         <>

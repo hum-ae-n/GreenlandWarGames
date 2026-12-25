@@ -269,6 +269,11 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
   /** The exact order the player was asked about. Any change to it takes the question back. */
   const [asked, setAsked] = useState<string | null>(null);
   const goButton = useRef<HTMLButtonElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  // A new target starts at the top of the sheet, wherever the list had been scrolled to.
+  useEffect(() => {
+    if (sheet && zoneId) top.current?.closest('.shell__section')?.scrollTo?.(0, 0);
+  }, [sheet, zoneId]);
 
   const mine = choice && choice.zoneId === zoneId ? choice : null;
   const options = useMemo<OperationOption[]>(
@@ -322,7 +327,7 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
   };
 
   return (
-    <div className="mil-section">
+    <div ref={top} className="mil-section">
       <ZoneBrief game={game} me={me} zoneId={zoneId} onLeave={() => onPick(null)} />
       {!anyLegal && <p className="mil-advice">{adviceFor(game, me, zoneId)}</p>}
 
@@ -408,14 +413,16 @@ export const Planner = ({ game, me, send, zoneId, targets, onPick }: SectionProp
                 <div>{preview.warnings.map(w => <p key={w}>{w}</p>)}</div>
               </div>
             )}
-            {sheet && preview.battle && unitIds.length > 0 && (
+            {/* The bar is the one thing always in view, so it names what it is about to hit. */}
+            {sheet && (preview.battle && unitIds.length > 0 ? (
               <>
                 <p className="mil-chance">
-                  Your chance <b className={`mil-${oddsWord(preview.odds).tone}`}>{compact(preview.oddsRange ?? [preview.odds, preview.odds])}</b>
+                  <span><strong>{game.zones[zoneId].name}</strong> your chance</span>
+                  <b className={`mil-${oddsWord(preview.odds).tone}`}>{compact(preview.oddsRange ?? [preview.odds, preview.odds])}</b>
                 </p>
                 <StancePicker game={game} me={me} order={order} value={stance} onChange={setStance} />
               </>
-            )}
+            ) : <p className="mil-aim"><strong>{game.zones[zoneId].name}</strong></p>)}
             {!preview.ok && <p id="mil-why">{preview.reason}</p>}
             <button
               ref={goButton} className={`mil-go${breach ? ' mil-go-breach' : ''}`} disabled={!preview.ok}

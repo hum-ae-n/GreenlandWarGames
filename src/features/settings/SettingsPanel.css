@@ -178,3 +178,69 @@
 @media (prefers-reduced-motion: reduce) {
   .set-switch input::after { transition: none; }
 }
+
+.set-looks__list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.set-look {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line, #2b4365);
+  border-radius: var(--radius, 8px);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.set-look:hover { border-color: var(--text-dim, #9fb3cc); }
+
+.set-look--picked {
+  border-color: var(--accent, #6cc6ff);
+  box-shadow: inset 0 0 0 1px var(--accent, #6cc6ff);
+}
+
+.set-look input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.set-look:focus-within { outline: 2px solid var(--accent, #6cc6ff); outline-offset: 2px; }
+
+.set-look__frame {
+  position: relative;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.set-look__pic {
+  display: block;
+  width: 100%;
+  height: 84px;
+  border-radius: 4px;
+}
+
+.set-look small {
+  color: var(--text-dim, #9fb3cc);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.set-look--locked { border-style: dashed; cursor: default; }
+.set-look--locked:hover { border-color: var(--line, #2b4365); }
+.set-look--locked .set-look__pic { opacity: 0.45; }
+.set-look small.set-look__how { color: var(--warn, #ffc93c); }
+
+.set-look__frame > svg:not(.set-look__pic) {
+  position: absolute;
+  top: calc(50% - 9px);
+  left: calc(50% - 9px);
+  color: #fff;
+  filter: drop-shadow(0 0 3px #000);
+}

@@ -8,6 +8,16 @@ import type { ModifierId, ModifierInfo } from '../../game/modifiers';
 import type { FactionId } from '../../types/game';
 import type { FrameId, MatchRecord } from '../recap/record';
 
+/** How a scenario went: which of its three orders were carried out. */
+export interface ScenarioResult {
+  id: string;
+  stars: number;
+  /** In the order of the scenario's own list. */
+  done: boolean[];
+  /** More stars than ever before. The first star counts, the first attempt without one does not. */
+  best: boolean;
+}
+
 export interface DailyResult {
   date: string;
   faction: FactionId;
@@ -31,6 +41,8 @@ export interface CareerNews {
   daily: { result: DailyResult; counted: boolean } | null;
   /** True when this match beat the best score with this power. */
   best: boolean;
+  /** Only after a scenario. */
+  scenario?: ScenarioResult;
 }
 
 export interface Profile {
@@ -46,6 +58,8 @@ export interface Profile {
   /** Totals the hints count with, e.g. battles won. */
   counts: Record<string, number>;
   dailies: Record<string, DailyResult>;
+  /** The most stars in each scenario that has been finished, 0 to 3. Careers from before round 8 have none. */
+  scenarios: Record<string, number>;
   /** The highest rank that may be played. 0 until the ladder is open. */
   ladder: number;
   frame: FrameId;
@@ -61,9 +75,11 @@ export const CAREER_KEY = 'arctic_dominion_career';
 export const RECENT_KEPT = 5;
 export const SEEN_KEPT = 200;
 export const DAILIES_KEPT = 400;
+/** The most stars a scenario can bring. */
+export const STARS = 3;
 
 export const emptyProfile = (): Profile => ({
-  v: 1, played: 0, won: 0, wins: {}, endings: [], best: {}, achievements: {}, counts: {}, dailies: {}, ladder: 0,
+  v: 1, played: 0, won: 0, wins: {}, endings: [], best: {}, achievements: {}, counts: {}, dailies: {}, scenarios: {}, ladder: 0,
   frame: 'plain', recent: [], seen: [], news: {},
 });
 
@@ -103,9 +119,16 @@ const dailyOf = (value: unknown): DailyResult | null => {
     : null;
 };
 
+const isStars = (value: unknown): value is number => isCount(value) && Number.isInteger(value) && value <= STARS;
+
+const scenarioOf = (value: unknown): ScenarioResult | null =>
+  isObject(value) && typeof value.id === 'string' && isStars(value.stars) && Array.isArray(value.done) && value.done.length === STARS
+    ? { id: value.id, stars: value.stars, done: value.done.map(d => d === true), best: value.best === true } : null;
+
 const newsOf = (value: unknown): CareerNews | null => {
   if (!isObject(value) || !Array.isArray(value.achievements) || !Array.isArray(value.unlocked)) return null;
   const daily = isObject(value.daily) ? dailyOf(value.daily.result) : null;
+  const scenario = scenarioOf(value.scenario);
   return {
     achievements: value.achievements.flatMap(a =>
       isObject(a) && typeof a.id === 'string' && typeof a.name === 'string' && typeof a.text === 'string'
@@ -114,6 +137,7 @@ const newsOf = (value: unknown): CareerNews | null => {
     ladder: typeof value.ladder === 'string' ? value.ladder : null,
     daily: daily && isObject(value.daily) ? { result: daily, counted: value.daily.counted === true } : null,
     best: value.best === true,
+    ...(scenario ? { scenario } : {}),
   };
 };
 
@@ -174,6 +198,7 @@ export const cleanProfile = (value: unknown, bad: (field: string) => void = () =
     const daily = dailyOf(entry);
     return daily && daily.date === date ? daily : null;
   });
+  if (value.scenarios !== undefined) out.scenarios = entries('scenarios', value.scenarios, n => (isStars(n) ? n : null));
   if (FRAME_IDS.includes(value.frame as FrameId)) out.frame = value.frame as FrameId;
   else bad('frame');
   out.recent = list('recent', value.recent, looksLikeRecord).slice(0, RECENT_KEPT);

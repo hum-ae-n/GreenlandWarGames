@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { FactionId } from '../types/game';
 import { playEventSound, playSound } from '../audio/eventSounds';
+import { scenarioInfo } from '../data/scenarios';
 import { replayGuide } from '../features/guide/progress';
 import { intensityOf } from '../audio/intensity';
 import { autosave, clearAutosave } from '../features/save/saveStore';
+import { actOf } from '../game/acts';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
@@ -11,7 +13,7 @@ import { undoProblem } from '../game/undo';
 import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
-import { automaticLine, crisisLine, greetingFor } from './leaderLines';
+import { automaticLine, crisisLine, greetingFor, noteSubject } from './leaderLines';
 import { briefingOf, cardOf, enqueue, isCard, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderLine, LeaderTone, Moment, Slip } from './moments';
 import { isQuietButForQuestions } from '../features/briefing/quiet';
@@ -201,14 +203,24 @@ const enterMatch = (session: GameSession, opening: Moment[]): void => {
   }));
 };
 
-const FIRST_ACT: Moment = { key: 'card:act_1:0', kind: 'act' };
+/** The title card of the act in which the match begins. For a scenario that is a later one. */
+const openingCard = ({ game }: GameSession): Moment => ({ key: `card:act_${actOf(game.turn)}:${game.turn - 1}`, kind: 'act' });
+
+/** Somebody has something to say to whoever takes over in the middle of a match. */
+const greetingIn = ({ game }: GameSession): Moment => {
+  const usual = greetingFor(game.playerFaction);
+  const info = scenarioInfo(game.scenario);
+  if (!info) return usual;
+  noteSubject(info.greeting.text, info.name);
+  return { key: usual.key, kind: 'leader', leaderId: info.greeting.leader, tone: 'greeting', message: info.greeting.text };
+};
 
 export const startMatch = (faction: FactionId, seed?: number, options?: MatchOptions): void => {
   const session = createSession(faction, seed, options);
   // Clean even when the same seed was played with the guide before.
   if (session.game.guided) replayGuide(session);
   // A first match has the long intro and the guide. Everyone else gets the title card of the first act.
-  enterMatch(session, [...(session.game.guided ? [] : [FIRST_ACT]), greetingFor(faction)]);
+  enterMatch(session, [...(session.game.guided ? [] : [openingCard(session)]), greetingIn(session)]);
   save(session);
 };
 

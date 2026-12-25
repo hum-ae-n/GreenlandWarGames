@@ -3,6 +3,7 @@ import { READINESS_ORDER } from '../../game/drama';
 import type { GameEvt } from '../../game/events';
 import type { FactionId } from '../../types/game';
 import type { NewsKind } from './templates';
+import { isAnswer, ultimatumStep } from './ultimatum';
 
 const COVERT_POLICIES = ['influence_campaign', 'intelligence_gathering'];
 const RISING = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
@@ -103,7 +104,8 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
     case 'achievement':
       return 'award';
     case 'opportunity':
-      return evt.data.status === 'taken' ? 'venture' : null;
+      // An ultimatum that was paid or called is told by the retreat, or by the attack. A plain no is news of its own.
+      return evt.data.status !== 'taken' || (isAnswer(evt) && !ultimatumStep(evt)) ? null : 'venture';
     case 'project':
       // Losing the race is told by whoever won it, and a finished one that changes hands by the capture.
       if (evt.data.status === 'finished') return evt.target ? null : 'monument';
@@ -130,6 +132,7 @@ const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr',
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
   WEIGHT[kind]
   + (evt.kind === 'world' && FRONT_PAGE.includes(evt.data.eventId) ? 30 : 0)
+  + (ultimatumStep(evt) ? 14 : 0)
   + (evt.importance - 1) * 4
   + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
   + (evt.actor === player || evt.target === player ? 6 : 0);

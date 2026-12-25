@@ -43,8 +43,8 @@ describe('the choice', () => {
       const choices = ambitionChoices(s);
       expect(mayChoose(s)).toBe(choices.length > 0);
       choices.forEach(c => expect(c.bestTurn, `${faction} ${turn} ${c.id}`).toBeLessThanOrEqual(RULES.maxTurns));
-      // Peace is only on the list once two of the three are friends.
-      if (choices.some(c => c.id === 'nobel_peace')) expect(goalProgress(s).find(g => g.type === 'nobel_peace')!.detail).toMatch(/^Cooperation with [23]/);
+      // Peace is only on the list with at least one friend to start from (ISS-292).
+      if (choices.some(c => c.id === 'nobel_peace')) expect(goalProgress(s).find(g => g.type === 'nobel_peace')!.detail).toMatch(/^Cooperation with [123]/);
     }
     const late = at(RULES.maxTurns);
     expect(ambitionChoices(late)).toEqual([]);

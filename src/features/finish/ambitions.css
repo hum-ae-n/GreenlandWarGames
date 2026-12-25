@@ -19,6 +19,7 @@
 /* The choice */
 .amb { display: grid; gap: 16px; color: var(--text); font-family: var(--font-ui); }
 .amb p { margin: 0; }
+.amb__title { margin: 0; font-size: var(--text-xl); line-height: 1.2; text-wrap: balance; }
 .amb__lead { max-width: 68ch; font-size: var(--text-l); line-height: 1.45; text-wrap: pretty; }
 .amb__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .amb__card {
@@ -38,7 +39,7 @@
 .amb__steps > span::before { content: counter(step); display: grid; place-items: center; width: 18px; height: 18px; background: var(--bg-track); border-radius: 50%; font-size: 12px; font-weight: 700; }
 .amb__when { display: flex; align-items: center; gap: 6px; font-size: var(--text-s); font-weight: 600; }
 .amb__when svg { color: var(--you); }
-.amb__confirm { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 18px; margin: 0 -4px; padding: 12px 4px; background: var(--bg-panel); border-top: 1px solid var(--line); }
+.amb__confirm { position: sticky; bottom: calc(-1 * var(--dlg-foot, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 18px; margin: 0 -4px; padding: 12px 4px; background: var(--bg-panel); border-top: 1px solid var(--line); }
 .amb__confirm p { color: var(--text-dim); font-size: var(--text-s); line-height: 1.45; }
 .amb__say { min-height: 48px; padding: 0 22px; color: #06101e; background: var(--you); border: 0; border-radius: var(--radius-small); font: 750 var(--text-l)/1.15 var(--font-ui); cursor: pointer; }
 .amb__say:hover { filter: brightness(1.1); }
@@ -60,6 +61,15 @@
 @media (max-height: 500px) { .amb { gap: 10px; } .amb__lead { font-size: var(--text-m); } .amb__card { padding: 10px; gap: 6px; } .amb__confirm { padding: 8px 4px; } .amb__name { font-size: 16px; } }
 /* A phone on its side: what decides the choice comes first, above the fold. */
 @media (max-height: 500px) { .amb__card { grid-template-rows: none; } .amb__when { order: 1; } .amb__why, .amb__steps { order: 2; } .amb__confirm p { font-size: 12px; } }
+/* The bar stands on the very foot of the dialog, so nothing can show under it, and keeps clear of the phone's own bar. */
+.dlg__content:has(> .amb .amb__confirm) { scroll-padding-bottom: 150px; }
+@media (max-width: 767px), (max-height: 500px) { .amb__confirm { padding-bottom: calc(12px + var(--safe-bottom)); } }
+/* A phone on its side: the title shares the line of the close button, so the cards start higher. */
+@media (max-height: 500px) {
+  .dlg__close + .dlg__content:has(> .amb) { margin-top: 0; }
+  .amb__title { min-height: var(--touch); margin-bottom: -8px; padding: 12px 52px 0 0; font-size: var(--text-l); }
+  .amb__confirm { padding-bottom: calc(8px + var(--safe-bottom)); }
+}
 @keyframes amb-deal { from { opacity: 0; transform: translateY(26px) rotate(1.2deg); } }
 @keyframes amb-stamp { from { opacity: 0; transform: scale(1.12); } }
 .calm .amb *, .calm .amb { animation: none !important; transition: none !important; }

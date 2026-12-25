@@ -1,6 +1,5 @@
 import { lazy } from 'react';
 
-export { FinishBanner } from './FinishBanner';
 export type { FinishBannerProps } from './FinishBanner';
 
 // One is a choice made once, the other a scare that comes once. Neither belongs in the first load.

@@ -1,5 +1,6 @@
 import type { FactionId, GameState } from '../types/game';
-import { extraActionOf } from './difficulty';
+import { extraActionOf, longerClock, upkeepFactor } from './difficulty';
+import type { LevelView } from './difficulty';
 import { actionsPerTurn } from './modifiers';
 
 /** Every tunable number that more than one module needs. Change balance here, not in code. */
@@ -73,7 +74,7 @@ export const RULES = {
     diplomaticTurns: 3,
     militaryRivalShare: 0.3,
     militaryTurns: 4,
-    scientificLegitimacy: 85,
+    scientificLegitimacy: 88,
     peaceTurns: 4,
     /** How many final-tier technologies the scientific goal needs. */
     scientificTechs: 2,
@@ -85,8 +86,8 @@ export const RULES = {
      */
     own: {
       usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 4 },
-      russia: { goal: 'military', militaryRivalShare: 0.4 },
-      china: { goal: 'economic', economicIncome: 126 },
+      russia: { goal: 'military', militaryRivalShare: 0.39 },
+      china: { goal: 'economic', economicIncome: 139 },
       eu: { goal: 'diplomatic', diplomaticTreaties: 7 },
     },
   },
@@ -143,10 +144,35 @@ export const RULES = {
   },
   /** Announced attacks on the player. */
   threats: {
-    /** Chance that an announced attack was a bluff. */
+    /** Chance that an attack was a bluff, for plans saved before there were ultimatums. */
     bluffChance: 10,
+    /**
+     * Chance that a new one is. The weaker the hand, the likelier: `perPoint` for each point that its odds of winning are below `sureAt`.
+     * Some capitals like the sound of their own deadlines, and `spread` is what the day adds: a tired general, an election.
+     */
+    bluff: { base: 25, own: { usa: 7, russia: -6, china: 0, eu: 7 }, sureAt: 84, perPoint: 0.6, spread: [-12, 30], least: 10, most: 65 },
+    /** Of the attacks that are meant, so many come when the player does nothing, in percent. Votes, weather and other wars stop the rest. */
+    steady: 97,
+    /** The likelihood shown while the rival would think better of it as things stand. */
+    nearlyOff: 5,
+    /**
+     * The sum a rival asks for: so much for each point that the zone is worth, times its greed of the day in percent, never more than the
+     * player has. When the purse holds less than `share` of that sum it rather asks for something else.
+     */
+    tribute: { economy: 1.15, influence: 0.8, greed: [115, 250], share: 0.7, least: 10 },
+    /** Calling a bluff: influence for it, legitimacy the rival loses if it was one, and what the player gains by it. */
+    call: { price: 15, shame: 12, applause: { influence: 25, legitimacy: 5 } },
+    /** Turns a promised zone is left alone, this one included, and turns a rival that has been paid or caught stays away. */
+    promiseTurns: 4,
+    paidRest: 3,
+    /** How much worse its odds may get, and how much calmer relations, before a rival whose bluff was called wrongly turns back. */
+    firm: { oddsSlack: 14, calm: 24 },
+    /** Turns from the day one is settled, that day included, on which nobody announces another. A crisis every turn is only noise. */
+    rest: 2,
     /** Tension that gathering for an attack causes, in stored points. */
     tension: 12,
+    /** How much worse odds than usual it accepts for an ultimatum: the letter may do the work. A weak hand is a bluff more often. */
+    nerve: 16,
     /** Odds a rival still accepts for an attack it has announced, below what it wanted when it planned. */
     oddsSlack: 3,
   },
@@ -215,6 +241,11 @@ export const AMBITIONS = {
    * because then somebody could win without a countdown.
    */
   eases: { turns: 1, fewestTurns: 2, zones: 2, income: 5, treaties: 1, share: 0.07, legitimacy: 5 },
+  /**
+   * Whoever has declared Arctic Peace is taken at its word: whatever calms its relations with another great power, an order or a quiet
+   * turn, counts this many times. What heats them up counts as ever.
+   */
+  peaceTalks: 1.5,
   /** What the three steps pay, each once: a third of the way, two thirds, and the day the clock starts. */
   steps: [{ influencePoints: 20 }, { economicOutput: 40 }, { influencePoints: 25 }],
   /** Support that each campaign order brings on top against a power whose declared goal is on the clock. */
@@ -254,8 +285,11 @@ export interface EndNeeds extends EndNumbers {
   turns: Record<AmbitionId, number>;
 }
 
+/** The part of a match that decides what a power needs. An empty one gives the numbers before anybody has chosen anything. */
+export type NeedView = LevelView & Partial<Pick<GameState, 'ambitions'>>;
+
 /** What this power needs in this match. A threshold without the match is in endOf. */
-export const needOf = (state: Pick<GameState, 'ambitions'>, faction: FactionId): EndNeeds => {
+export const needOf = (state: NeedView, faction: FactionId): EndNeeds => {
   const base = endOf(faction);
   const { hegemonicTurns, economicTurns, diplomaticTurns, militaryTurns, peaceTurns, scientificLegitimacy } = RULES.end;
   const need: EndNeeds = {
@@ -265,6 +299,11 @@ export const needOf = (state: Pick<GameState, 'ambitions'>, faction: FactionId):
       scientific: base.scientificTurns, nobel_peace: peaceTurns,
     },
   };
+  const more = longerClock(state, faction);
+  if (more > 0) {
+    for (const goal of Object.keys(need.turns) as AmbitionId[]) need.turns[goal] += more;
+    need.scientificTurns = need.turns.scientific;
+  }
   const id = ambitionOf(state, faction)?.id;
   if (!id) return need;
   const { turns, fewestTurns, zones, income, treaties, share, legitimacy } = AMBITIONS.eases;
@@ -289,6 +328,8 @@ declare module '../types/game' {
     usedThisTurn?: string[];
     /** What an order of this turn really cost, by the same key, where the price depends on the purse. Cleared with it. */
     paidThisTurn?: Record<string, ActionCost>;
+    /** Zones the player has promised to leave alone, to whom, and the last turn of it. */
+    promises?: { zoneId: string; to: FactionId; untilTurn: number }[];
     /** Zones closed by weather: turns left. No operation, move or claim there. */
     blockedZones?: Record<string, number>;
     /** The last turn on which a power has an extra action point, won in a contested zone. */
@@ -353,8 +394,18 @@ export const zonesTooMany = (state: GameState, faction: FactionId): number =>
   (MAJOR_FACTIONS.includes(faction)
     ? Math.max(0, Object.values(state.zones).filter(z => z.controller === faction).length - RULES.realm.freeZones) : 0);
 
+/** Economy that each zone beyond the free ones costs this power a turn. The level can make it dearer for the player. */
+export const zoneUpkeep = (state: GameState, faction: FactionId): number => RULES.realm.upkeep * upkeepFactor(state, faction);
+
 /** Economy a power pays each turn to run its zones. */
-export const realmUpkeep = (state: GameState, faction: FactionId): number => zonesTooMany(state, faction) * RULES.realm.upkeep;
+export const realmUpkeep = (state: GameState, faction: FactionId): number => zonesTooMany(state, faction) * zoneUpkeep(state, faction);
+
+/** Null while the player may campaign in and attack this zone, otherwise the word that was given to a rival, whoever holds it now. See ultimatum.ts. */
+export const promiseProblem = (state: GameState, actor: FactionId, zoneId: string): string | null => {
+  const promise = actor !== state.playerFaction ? undefined
+    : state.promises?.find(p => p.zoneId === zoneId && p.untilTurn >= state.turn);
+  return promise ? `You promised ${state.factions[promise.to].shortName} to leave ${state.zones[zoneId].name} alone until turn ${promise.untilTurn} is over. It was a slow week, and they wrote it down.` : null;
+};
 
 export const isBlocked = (state: GameState, zoneId: string): boolean =>
   (state.blockedZones?.[zoneId] ?? 0) > 0;

@@ -62,7 +62,7 @@ describe('what is frozen', () => {
     expect(locked(at('usa', 'winter')).length).toBeGreaterThan(10);
     expect(locked(at('usa', 'winter', 45)).length).toBe(0);
     let before = Infinity;
-    for (const ice of [75, 70, 65, 60, 55, 50]) {
+    for (const ice of [75, 71, 67, 63, 59, 55]) {
       const count = locked(at('usa', 'winter', ice)).length;
       expect(count).toBeLessThan(before);
       before = count;

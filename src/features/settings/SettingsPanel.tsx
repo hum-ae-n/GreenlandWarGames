@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { MapLooks } from './MapLooks';
 import { updateSettings, useSettings } from './settingsStore';
 import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
@@ -121,6 +122,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <Segments name="set-intro" title="Opening scene" options={INTROS} value={settings.intro}
           onPick={intro => updateSettings({ intro })}
           help="Plays before a new match. Short shows it in full the first time, then a few seconds of it." />
+      </fieldset>
+
+      <fieldset className="set-group">
+        <legend>Map</legend>
+        <MapLooks value={settings.mapStyle} onPick={mapStyle => updateSettings({ mapStyle })} />
       </fieldset>
 
       <fieldset className="set-group">

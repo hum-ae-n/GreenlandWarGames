@@ -12,6 +12,7 @@ import { MAJOR_POWERS, endName, forceStrength, standings } from '../../game/vict
 import type { FactionId, GameState } from '../../types/game';
 import { hash } from '../map/util';
 import { spokenCrisis } from '../news/crisisNames';
+import { surpriseOf } from '../odds/surprise';
 import { readingOf } from './reading';
 import type { Reading } from './types';
 import { count, nameOf, plural, several, upper } from './words';
@@ -39,6 +40,7 @@ export type Claim =
   | { kind: 'fallen'; zoneId: string; turn: number; to: FactionId }
   | { kind: 'ice'; from: number; to: number }
   | { kind: 'holdings'; mine: number; theirs: number; of: FactionId | null }
+  | { kind: 'odds'; of: FactionId; turn: number; text: string; won: boolean }
   | { kind: 'mood' };
 
 export interface Line {
@@ -74,8 +76,11 @@ const who = (game: GameState, f: FactionId, start = false): string =>
 
 const ground = (game: GameState, by: FactionId): Told[] => {
   const mine = by === game.playerFaction;
-  for (const { turn, owners } of game.turnHistory ?? []) {
-    const [zoneId, ...more] = Object.keys(owners).filter(id => owners[id] === by && ZONES[id] && ZONES[id].controller !== by);
+  const history = game.turnHistory ?? [];
+  /** A scenario begins with a map of its own, written down as the turn before the first. */
+  const before = (id: string): FactionId | null => (game.scenario ? history[0]?.owners[id] ?? null : ZONES[id].controller);
+  for (const { turn, owners } of history) {
+    const [zoneId, ...more] = Object.keys(owners).filter(id => owners[id] === by && ZONES[id] && before(id) !== by);
     if (!zoneId) continue;
     const what = `${zoneName(zoneId)}${more.length > 0 ? ` and ${several(more.length, 'more zone')}` : ''}`;
     return [{
@@ -219,6 +224,32 @@ const ambition = (game: GameState, by: FactionId): Told[] => {
   return [{
     topic: 'ambition', at: turn, weight: mine ? (won ? 62 : 56) : 46, text: oneOf(game, mine ? 11 : 12, lines),
     claim: { kind: 'ambition', by, id, turn, steps, won },
+  }];
+};
+
+/** The bookmaker in Nuuk was certain, and here is what about. Only when it was a surprise. */
+const odds = (game: GameState): Told[] => {
+  const found = surpriseOf(game);
+  if (!found) return [];
+  const { kind, faction, turn, odds: { text: was, percent } } = found;
+  const mine = faction === game.playerFaction;
+  const name = nameOf(faction);
+  const won = kind === 'longshot';
+  const lines = won
+    ? mine
+      ? [`On turn ${turn} Ebb & Daughter of Nuuk had you at ${was}. The slate now hangs with its face to the wall.`,
+        `On turn ${turn} the bookmaker in Nuuk gave you ${was}. He says that he was quoting the weather.`,
+        `At ${was}, on turn ${turn}, only one person in Nuuk still believed in you. She is the daughter, and she runs the firm now.`]
+      : [`On turn ${turn} the bookmaker in Nuuk had ${name} at ${was}. He has since gone out in one of his boats, to think.`,
+        `Ebb & Daughter of Nuuk had ${name} at ${was} on turn ${turn}. The chalk has been blamed.`]
+    : mine
+      ? [`On turn ${turn} you were at ${was} with Ebb & Daughter of Nuuk. He had painted your name on a boat, and is now looking for a customer with the same one.`,
+        `On turn ${turn} the bookmaker in Nuuk called you certain, at ${was}. It was the kindest thing that anybody said about you, and it was wrong.`]
+      : [`On turn ${turn} ${name} could not lose, said the bookmaker in Nuuk, at ${was}. The sign outside now only mentions boats.`,
+        `Ebb & Daughter of Nuuk had ${name} at ${was} on turn ${turn}. The daughter had not. She keeps the note in the till.`];
+  return [{
+    topic: 'odds', at: turn, weight: won ? (percent <= 5 ? 53 : 46) : 42, text: oneOf(game, 16, lines),
+    claim: { kind: 'odds', of: faction, turn, text: was, won },
   }];
 };
 
@@ -507,7 +538,7 @@ const CLOSERS: Record<EndType, { mine: readonly string[]; theirs: readonly strin
   },
   points: {
     mine: ['Nobody will remember the sum, only who was standing next to it.', 'It was decided by arithmetic, which never asks how you felt about it.'],
-    theirs: ['The arithmetic is polite about it, and it does not round in your favour.', 'There is always another count, and it begins at zero.'],
+    theirs: ['The arithmetic is polite about it, and it does not round in your favour.', 'You asked for a recount. It was exactly as rude as the first one.'],
   },
   nuclear_apocalypse: {
     mine: [],
@@ -571,7 +602,7 @@ export const tell = (session: GameSession): Tale => {
   const sides = [me, ...(rival ? [rival] : [])];
   const known: Told[] = [
     ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
-    ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...paper(game),
+    ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...odds(game), ...paper(game),
     ...crisis(game), ...leftBehind(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
     ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),
     holdings(game, winner),

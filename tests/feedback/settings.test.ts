@@ -21,7 +21,7 @@ describe('settings', () => {
     const { getSettings } = await load();
     expect(getSettings()).toEqual({
       reducedMotion: false, shake: true, flashes: true, speed: 'normal',
-      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', intro: 'auto', shortcuts: true,
+      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', intro: 'auto', shortcuts: true, mapStyle: 'usual',
     });
   });
 
@@ -41,6 +41,13 @@ describe('settings', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     const second = await load();
     expect(second.getSettings()).toMatchObject({ speed: 'instant', muted: true, musicVolume: 0, shake: true });
+  });
+
+  it('reads a look of the map that it does not know as the usual one', async () => {
+    storage.data.set('arctic_dominion_settings', '{"mapStyle":"etch_a_sketch","speed":"fast"}');
+    expect((await load()).getSettings()).toMatchObject({ mapStyle: 'usual', speed: 'fast' });
+    storage.data.set('arctic_dominion_settings', '{"mapStyle":"war"}');
+    expect((await load()).getSettings().mapStyle).toBe('war');
   });
 
   it('copes with damaged or blocked storage', async () => {

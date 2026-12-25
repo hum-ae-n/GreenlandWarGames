@@ -1,3 +1,4 @@
+import { drawNextStep } from './beacon';
 import type { Camera } from './camera';
 import { CORNERS, hexPath } from './geometry';
 import type { ZoneGeo } from './geometry';
@@ -21,10 +22,12 @@ export interface MarkState {
   supports: SupportMark[];
   /** A rival whose countdown to a win is running. */
   frontRunner: FactionId | null;
+  /** Where the player's next step is, the best zone first. */
+  next: string[];
 }
 
 export const NO_MARKS: MarkState = {
-  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [], supports: [], frontRunner: null,
+  selected: null, hovered: null, targets: [], claimable: [], threatened: [], intents: [], projects: [], flashpoints: [], supports: [], frontRunner: null, next: [],
 };
 
 /** Six corner brackets, which read clearly on every ownership colour. */
@@ -125,6 +128,10 @@ const drawFrontRunner = (ctx: CanvasRenderingContext2D, scene: Scene, by: Factio
   ctx.lineCap = 'butt';
 };
 
+/** The zones that get a beacon or an arrow. A plan has the map to itself, and a zone that is chosen needs no finger pointing at it. */
+export const nextShown = ({ next, targets, selected }: Pick<MarkState, 'next' | 'targets' | 'selected'>): { id: string; first: boolean }[] =>
+  (targets.length > 0 ? [] : next.slice(0, 3).map((id, i) => ({ id, first: i === 0 })).filter(({ id }) => id !== selected));
+
 /** Hover, selection and legal-target markers. Drawn under the names, over the zone colours. */
 export const drawMarks = (
   ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, now: number, still: boolean, m: MarkState,
@@ -141,9 +148,11 @@ export const drawMarks = (
     if (geo) drawPrizeRim(ctx, geo, f, now, still, px);
   });
 
+  // One frame to a zone: the whisper that somebody is in reach gives way to anything that says more.
+  const framed = new Set([...m.flashpoints, ...m.supports.filter(s => s.mine), ...m.threatened.filter(t => t.level === 'danger')].map(f => f.zoneId));
   m.threatened.forEach(t => {
     const geo = scene.board.get(t.zoneId);
-    if (geo) drawThreat(ctx, geo, t.level === 'danger', now, still, px);
+    if (geo && (t.level === 'danger' || !framed.has(t.zoneId))) drawThreat(ctx, geo, t.level === 'danger', now, still, px);
   });
 
   // The player's own campaigns, and those in the player's zones. What others do to each other shows its ring when asked.
@@ -162,6 +171,11 @@ export const drawMarks = (
       if (geo) drawClaimable(ctx, geo, scene.state.playerFaction, now, still, px);
     });
   }
+
+  nextShown(m).forEach(({ id, first }) => {
+    const geo = scene.board.get(id);
+    if (geo) drawNextStep(ctx, geo.c, first, scene.state.playerFaction, now, still, px);
+  });
 
   if (m.targets.length > 0) {
     const pulse = still ? 0.6 : 0.5 + 0.5 * Math.sin(now / 330);

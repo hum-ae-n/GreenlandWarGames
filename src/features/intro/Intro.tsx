@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endIntroMusic, introMusic } from '../../app/music';
 import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
 import { FACTIONS } from '../../data/factions';
+import type { ScenarioId } from '../../data/scenarios';
 import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import { FACTION_VISUALS, factionColor } from '../../ui/factionVisuals';
@@ -20,6 +21,8 @@ export interface IntroProps {
   faction: FactionId;
   /** 'full' 15-20 s, 'short' at most 5 s. */
   length: 'full' | 'short';
+  /** Always short, with words of its own: the long film tells of a first day that this match does not have. */
+  scenario?: ScenarioId;
   /** Called once, at the end or when skipped. */
   onDone(): void;
 }
@@ -34,8 +37,8 @@ const Face: React.FC<{ id: FactionId; size: number }> = ({ id, size }) => {
   return leader ? <span className="intro-face"><PixelPortrait leader={leader} size={size} /></span> : null;
 };
 
-const Words: React.FC<{ shot: Shot; faction: FactionId }> = ({ shot, faction }) => {
-  const words = wordsFor(faction);
+const Words: React.FC<{ shot: Shot; faction: FactionId; scenario?: ScenarioId }> = ({ shot, faction, scenario }) => {
+  const words = wordsFor(faction, scenario);
   if (shot.kind === 'flight') {
     return (
       <div className="intro-low">
@@ -73,7 +76,8 @@ const Words: React.FC<{ shot: Shot; faction: FactionId }> = ({ shot, faction }) 
 };
 
 /** The scene before a match. Drawn in code, cut to its own music, and over the moment the player wants it to be. */
-export const Intro: React.FC<IntroProps> = ({ faction, length, onDone }) => {
+export const Intro: React.FC<IntroProps> = ({ faction, length: wanted, scenario, onDone }) => {
+  const length = scenario ? 'short' : wanted;
   const canvas = useRef<HTMLCanvasElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -158,7 +162,7 @@ export const Intro: React.FC<IntroProps> = ({ faction, length, onDone }) => {
       <div className="intro-picture" aria-hidden="true"><canvas ref={canvas} /></div>
       <div className="intro-bars" aria-hidden="true" />
       <div className="intro-words" aria-live="polite">
-        <Words key={current} shot={shot} faction={faction} />
+        <Words key={current} shot={shot} faction={faction} scenario={scenario} />
       </div>
       <div className="intro-veil" ref={veil} aria-hidden="true" />
       <div className="intro-foot">

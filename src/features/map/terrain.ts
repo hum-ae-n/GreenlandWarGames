@@ -1,6 +1,8 @@
 import type { Season } from '../../types/game';
 import { WORLD_X, WORLD_Y } from './geometry';
 import { paintLandMask } from './land';
+import { USUAL } from './looks';
+import type { Look } from './looks';
 import { clamp, hash, makeCanvas, rgb } from './util';
 import type { Rgb } from './util';
 
@@ -200,7 +202,7 @@ const step = (ramp: Rgb[], v: number, dith: number): Rgb => {
  * Paints the terrain picture for a season and ice edge, some rows at a time.
  * Call the returned function until it gives the finished picture.
  */
-export const terrainPainter = (season: Season, edge: number): ((budgetMs: number) => HTMLCanvasElement | null) => {
+export const terrainPainter = (season: Season, edge: number, look: Look = USUAL): ((budgetMs: number) => HTMLCanvasElement | null) => {
   const f = getFields();
   const pal = PALETTES[season];
   const canvas = makeCanvas(W, H);
@@ -208,6 +210,12 @@ export const terrainPainter = (season: Season, edge: number): ((budgetMs: number
   const img = ctx.createImageData(W, H);
   const out = img.data;
   const winter = season === 'winter';
+
+  /** The edge of the ice breaks up into loose plates before it gives way to open water. */
+  const isPack = (i: number, dith: number): boolean => {
+    const gap = edge - f.ice[i];
+    return gap > 60 || (gap > 0 && f.plate[i] > 0 && f.plate[i] / 4 + dith * 0.2 < 0.35 + gap / 75);
+  };
 
   const paintRow = (y: number): void => {
     for (let x = 0; x < W; x++) {
@@ -220,11 +228,15 @@ export const terrainPainter = (season: Season, edge: number): ((budgetMs: number
       let c: Rgb;
       let light = 1;
       const kind = f.land[i];
+      if (look.cell) {
+        const elev = f.elev[i];
+        const up = i > W ? f.elev[i - W - 1] : elev;
+        out.set(look.cell({ x, y, kind, coast, elev, up, pack: kind === SEA && isPack(i, dith), plate: f.plate[i], r, dith }, season), i * 4);
+        out[i * 4 + 3] = 255;
+        continue;
+      }
       if (kind === SEA) {
-        const gap = edge - f.ice[i];
-        // The edge breaks up into loose plates before it gives way to open water.
-        const pack = gap > 60 || (gap > 0 && f.plate[i] > 0 && f.plate[i] / 4 + dith * 0.2 < 0.35 + gap / 75);
-        if (pack) {
+        if (isPack(i, dith)) {
           c = f.plate[i] === 0 ? pal.crack : pal.ice[f.plate[i] - 1];
           if (f.plate[i] > 0 && y > 0 && f.plate[i - W] === 0) c = pal.rim;
         } else if (coast < 1) {

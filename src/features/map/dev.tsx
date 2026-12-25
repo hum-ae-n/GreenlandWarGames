@@ -1,6 +1,7 @@
 /**
  * Workbench for the map and the turn film, not part of the game. Run `npx vite --port 5201` and open
  * /src/features/map/dev.html. Query: ?faction=norway&season=winter&ice=60&bare=1&marks=1&routes=nsr&breakers=9&winner=russia
+ * &crowd=1 (the fullest board of turn 17) &next=svalbard,fram_strait &style=chart
  */
 import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,10 +10,13 @@ import type { EventData, EventInput, EventKind, GameEvt } from '../../game/event
 import { Playback } from '../../app/Playback';
 import type { PlaybackControls } from '../../app/usePlayback';
 import { createInitialGameState } from '../../game/state';
+import { CAREER_KEY, emptyProfile } from '../career/profile';
 import { updateSettings, useSettings } from '../settings/settingsStore';
+import { CROWDED_MARKS, crowdedState } from './devCrowd';
 import { LivingMap } from './index';
 import type { LivingMapProps, MapEffect, MapHandle } from './index';
 import type { RichEffect } from './effects';
+import type { MapStyleId } from './styles';
 import '../../ui/tokens.css';
 import '../../App.css';
 
@@ -20,6 +24,7 @@ const query = new URLSearchParams(location.search);
 const player = (query.get('faction') ?? 'usa') as FactionId;
 
 const start = (): GameState => {
+  if (query.has('crowd')) return crowdedState(player);
   const s = createInitialGameState(player, 7);
   s.season = query.get('season') === 'winter' ? 'winter' : 'summer';
   s.globalIceExtent = Number(query.get('ice') ?? s.globalIceExtent);
@@ -102,7 +107,7 @@ const demoTurn = (): GameEvt[] => [
   evt<'income'>(10, { kind: 'income', actor: 'usa', title: 'Income: +61 economy, +15 influence', data: { delta: {} } }),
 ];
 
-const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'projects' | 'flashpoints' | 'supports'> = query.has('marks') ? {
+const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'projects' | 'flashpoints' | 'supports'> = query.has('crowd') ? CROWDED_MARKS : query.has('marks') ? {
   claimable: ['north_pole', 'high_arctic_west'],
   threatened: [{ zoneId: 'alaska', by: 'russia', level: 'danger' }, { zoneId: 'beaufort_us', by: 'canada', level: 'watch' }],
   intents: [
@@ -121,6 +126,13 @@ const marks: Pick<LivingMapProps, 'claimable' | 'threatened' | 'intents' | 'proj
     { zoneId: 'bering_us', by: 'russia', support: 35, voteTurn: 7, mine: true }, { zoneId: 'nsr_east', by: 'usa', support: 90, voteTurn: 5, mine: true },
   ],
 } : {};
+
+const NEXT = query.get('next')?.split(',') ?? [];
+// The workbench has a career in which everything is open.
+if (query.has('style')) {
+  localStorage.setItem(CAREER_KEY, JSON.stringify({ ...emptyProfile(), played: 9, won: 3, endings: ['points', 'economic', 'military'] }));
+  updateSettings({ mapStyle: query.get('style') as MapStyleId });
+}
 
 const Bench = () => {
   const [state, setState] = useState(start);
@@ -179,7 +191,7 @@ const Bench = () => {
         </div>
       )}
       <div style={{ position: 'relative', flex: 1 }}>
-        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} frontRunner={query.get('winner') as FactionId | null} {...marks} />}
+        {on && <LivingMap ref={map} gameState={state} selectedZone={zone} onZoneSelect={setZone} validTargets={targets} frontRunner={query.get('winner') as FactionId | null} nextZones={NEXT} {...marks} />}
       </div>
       {playing && <Playback game={state} what="turn" controls={controls} />}
     </div>

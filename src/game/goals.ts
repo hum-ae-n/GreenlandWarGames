@@ -733,7 +733,8 @@ const holdOn = (goal: GoalProgress): Omit<TrayGoal, 'id' | 'span' | 'task' | 'fr
   text: `${goal.name}: ${lower(goal.detail)}. Keep it up and you win.`,
 });
 
-const matchGoal = (session: GameSession): TrayGoal => {
+/** The goal for the match. Without `choosing` it is the one behind the question what to win by, for as long as that is open. */
+export const matchGoal = (session: GameSession, choosing = true): TrayGoal => {
   const { game } = session;
   const player = me(game);
   const goals = goalProgress(session);
@@ -759,7 +760,7 @@ const matchGoal = (session: GameSession): TrayGoal => {
     });
   }
 
-  if (actOf(game.turn) === 2 && mayChoose(session)) return {
+  if (choosing && actOf(game.turn) === 2 && mayChoose(session)) return {
     ...goalOf(lead.type, {
       have: 0, need: 1, title: 'Choose what you want to win by', place: 'ambition',
       text: `${AMBITIONS.choices} goals, one speech, no action point. It makes one of them easier, and it cannot be taken back, only regretted.`,
@@ -908,6 +909,13 @@ const shortGoals = (session: GameSession): Picked => {
   const goals = session.game.trayGoals?.filter(g => g.span !== 'match' && g.task);
   if (goals?.length === 2) return { goals, spares: session.game.spareGoals ?? [] };
   return session.game.turn === 1 ? openingGoals(session) : pick(session);
+};
+
+/** Picks and stores the two short goals of a match that begins later than turn 1. Without it they would be picked anew on every look. */
+export const firstGoals = (session: GameSession): void => {
+  const { goals, spares } = pick(session);
+  session.game.trayGoals = goals;
+  session.game.spareGoals = spares;
 };
 
 /** Situations change while a goal runs on, so its sentence is written again from the match as it stands. */

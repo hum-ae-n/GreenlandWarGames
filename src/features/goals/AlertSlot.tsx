@@ -14,6 +14,8 @@ interface AlertSlotProps {
   alerts: HudAlert[];
   /** Folds the list again when a new turn begins. */
   turn: number;
+  /** Something worse is on the screen, so this one says what it has to say without flashing. */
+  quiet?: boolean;
   onShowZone(zoneId: string): void;
   onOpenOffers(): void;
 }
@@ -69,7 +71,7 @@ const othersOf = ({ kind, others = [] }: HudAlert): string => {
 type Fold = 'why' | 'others' | 'rest';
 
 /** One place for everything urgent: the first in full, what is like it behind one word, and the rest behind another. */
-export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, onShowZone, onOpenOffers }) => {
+export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, quiet = false, onShowZone, onOpenOffers }) => {
   // One at a time, and closed again when a new turn begins.
   const [opened, setOpened] = useState<{ fold: Fold; turn: number } | null>(null);
   const open = opened?.turn === turn ? opened.fold : null;
@@ -86,17 +88,18 @@ export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, onShowZone, 
 
   if (!first) return null;
 
-  const act = ({ kind, zoneId }: HudAlert): void => {
+  const act = ({ kind, zoneId, offerId }: HudAlert): void => {
     if (kind === 'crisis') reopenCrisis();
-    else if (kind === 'offer') onOpenOffers();
+    // A demand is answered where the offers are.
+    else if (kind === 'offer' || offerId) onOpenOffers();
     else onShowZone(zoneId!);
   };
-  const verb = ({ kind }: HudAlert): string => (kind === 'crisis' ? 'Answer' : kind === 'offer' ? 'View' : 'Show');
+  const verb = ({ kind, offerId }: HudAlert): string => (kind === 'crisis' || offerId ? 'Answer' : kind === 'offer' ? 'View' : 'Show');
   const { others = [], more } = first;
   const listed = open === 'others' ? others : open === 'rest' ? rest.flatMap(alert => [alert, ...(alert.others ?? [])]) : [];
 
   return (
-    <section className="alerts" aria-label="Alerts">
+    <section className={`alerts${quiet ? ' is-quiet' : ''}`} aria-label="Alerts">
       <div
         key={first.id} role={first.last ? 'alert' : undefined}
         className={`alert is-${first.kind}${first.last ? ' is-last' : ''}`}

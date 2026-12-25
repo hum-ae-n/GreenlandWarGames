@@ -10,7 +10,7 @@ import type { IntentKind } from './rivalMind';
 import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf } from './rules';
 import type { Ambition, AmbitionId, EndNeeds } from './rules';
 import type { CommandPreview, GameSession } from './session';
-import { addResources, newTreaties } from './state';
+import { addResources, newTreaties, thawOf } from './state';
 import { MAJOR_POWERS, endName, forceStrength, progressTo } from './victory';
 import type { GoalProgress } from './victory';
 
@@ -31,16 +31,19 @@ const as = (session: GameSession, faction: FactionId, id: AmbitionId): GameSessi
 
 const prospectOf = (session: GameSession, faction: FactionId, id: AmbitionId): GoalProgress => progressTo(as(session, faction, id), faction, id);
 
-/** Peace asks for all three. With fewer friends than this it is a hope, and hopes are not declared. */
-const PEACE_FROM = 2;
+/** Peace asks for all three. A rival with fewer friends than this has other things on its mind. The player may start from one: hope is a plan if somebody works at it. */
+const PEACE_FROM = { rival: 2, player: 1 } as const;
 
 /** Whether a power could still win this way after declaring it. Nobody is offered a goal, or declares one, that has no road left. */
 const isOpen = (session: GameSession, faction: FactionId, id: AmbitionId, prospect: GoalProgress): boolean =>
-  prospect.reachable && (id !== 'nobel_peace' || standOf(session, faction, id) >= PEACE_FROM);
+  prospect.reachable && (id !== 'nobel_peace' || standOf(session, faction, id) >= PEACE_FROM[faction === session.game.playerFaction ? 'player' : 'rival']);
+
+/** Peace suits whoever has been working on it: for each point that relations with the great powers have warmed since turn 1. */
+const THAW = { perPoint: 0.8, most: 70 } as const;
 
 /** How well a goal suits a power now. Higher is better. */
-const appealOf = (p: GoalProgress, own: boolean): number =>
-  p.progress * 0.8 + p.held * 10 + (p.bestTurn ? (RULES.maxTurns - p.bestTurn) * 3 : 0) + (own ? 40 : 0);
+const appealOf = (p: GoalProgress, own: boolean, thaw = 0): number =>
+  Math.max(0, Math.min(THAW.most, thaw * THAW.perPoint)) + p.progress * 0.8 + p.held * 10 + (p.bestTurn ? (RULES.maxTurns - p.bestTurn) * 3 : 0) + (own ? 40 : 0);
 
 // --- The three steps ---
 
@@ -162,8 +165,8 @@ const WHY: Record<AmbitionId, string> = {
 };
 
 const givesOf = (state: GameState, faction: FactionId, id: AmbitionId): string => {
-  const before = needOf({}, faction);
-  const after = needOf({ ambitions: { ...state.ambitions, [faction]: { id, declaredTurn: 0, stepsDone: 0 } } }, faction);
+  const before = needOf({ ...state, ambitions: {} }, faction);
+  const after = needOf({ ...state, ambitions: { ...state.ambitions, [faction]: { id, declaredTurn: 0, stepsDone: 0 } } }, faction);
   const turns = `for ${after.turns[id]} turns`;
   const instead = after.turns[id] < before.turns[id] ? ` for ${before.turns[id]}` : '';
   const percent = (share: number): string => `${Math.round(share * 100)}%`;
@@ -173,7 +176,7 @@ const givesOf = (state: GameState, faction: FactionId, id: AmbitionId): string =
     case 'diplomatic': return `${after.diplomaticTreaties} treaties ${turns} will do instead of ${before.diplomaticTreaties}${instead}.`;
     case 'military': return `Rivals below ${percent(after.militaryRivalShare)} of your forces ${turns} will do instead of ${percent(before.militaryRivalShare)}${instead}.`;
     case 'scientific': return `Legitimacy ${after.scientificLegitimacy} ${turns} will do instead of ${before.scientificLegitimacy}${instead}.`;
-    case 'nobel_peace': return `Peace ${turns} will do instead of ${before.turns[id]}.`;
+    case 'nobel_peace': return `Peace ${turns} will do instead of ${before.turns[id]}, and whatever calms a great power counts ${AMBITIONS.peaceTalks} times.`;
   }
 };
 
@@ -192,7 +195,7 @@ export const mayChoose = (session: GameSession): boolean =>
 /** The goals that can still be won, the best fit first. */
 const ranked = (session: GameSession, faction: FactionId, ids: readonly AmbitionId[]): { id: AmbitionId; prospect: GoalProgress; appeal: number }[] =>
   ids.map(id => ({ id, prospect: prospectOf(session, faction, id) })).filter(({ id, prospect }) => isOpen(session, faction, id, prospect))
-    .map(row => ({ ...row, appeal: appealOf(row.prospect, ownGoalOf(faction) === row.id) })).sort((a, b) => b.appeal - a.appeal || AMBITION_IDS.indexOf(a.id) - AMBITION_IDS.indexOf(b.id));
+    .map(row => ({ ...row, appeal: appealOf(row.prospect, ownGoalOf(faction) === row.id, row.id === 'nobel_peace' ? thawOf(session.game, faction) : 0) })).sort((a, b) => b.appeal - a.appeal || AMBITION_IDS.indexOf(a.id) - AMBITION_IDS.indexOf(b.id));
 
 /** At most three that can still be won, best first. Empty before Act II, after the match, once the player has chosen, and when the turns have run out. */
 export const ambitionChoices = (session: GameSession): AmbitionChoice[] => {
@@ -387,9 +390,13 @@ export const ambitionLean = (state: GameState, me: FactionId, idea: Idea): numbe
 /** The same for many ideas at once: the clocks are read once. */
 export const ambitionLeans = (state: GameState, me: FactionId): ((idea: Idea) => number) => {
   const own = ambitionOf(state, me)?.id;
+  const early = planningOf(state).looksAhead && state.turn >= RULES.end.fromTurn - 3;
   const closing = MAJOR_POWERS.flatMap(faction => {
     const clock = faction === me ? null : clockOf(state, faction);
-    return clock && clock.left <= 2 ? [{ faction, type: clock.type }] : [];
+    if (clock && clock.left <= 2) return [{ faction, type: clock.type }];
+    // Whoever plans ahead has listened to the speech and does not wait for the clock.
+    const said = early && faction !== me ? ambitionOf(state, faction)?.id : undefined;
+    return said ? [{ faction, type: said }] : [];
   });
   return idea => closing.reduce((lean, { faction, type }) => lean * against(type, idea, faction), own ? towards(own, idea) : 1);
 };

@@ -10,6 +10,7 @@ import type { Owners } from './newsworthy';
 import { OUTLET_ORDER } from './outlets';
 import type { OutletId } from './outlets';
 import type { NewsKind } from './templates';
+import { ultimatumStep } from './ultimatum';
 
 /** The headlines. They come with the first End turn, and until then a page is a proof: the same stories in plain words. */
 export const press = late(() => import('./press'));
@@ -95,7 +96,7 @@ export const buildEdition = (input: EditionInput): Edition => {
     used.set(kind, place + 1);
     // The warning itself is addressed to the player and only true for one turn.
     const text = evt.kind === 'threat'
-      ? `${newsName(evt.data.by)} has moved forces next to ${(evt.zoneId && zoneName(evt.zoneId)) || 'the High Arctic'}.` : evt.text;
+      ? `${newsName(evt.data.by)} has ${ultimatumStep(evt) ? 'made a demand, and has moved forces next to' : 'moved forces next to'} ${(evt.zoneId && zoneName(evt.zoneId)) || 'the High Arctic'}.` : evt.text;
     const printed = words?.printStory(evt, kind, place, input);
     const story: Story = {
       id: evt.id,

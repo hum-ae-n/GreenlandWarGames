@@ -9,6 +9,7 @@ import type { GameSession } from '../../game/session';
 import { SUPPORT, campaignsAgainst, checkAnswer, voteOutlook } from '../../game/support';
 import type { VoteOutlook } from '../../game/support';
 import { threatsTo } from '../../game/threats';
+import { ultimatumOf } from '../../game/ultimatum';
 import type { FactionId, GameState } from '../../types/game';
 
 export type AlertKind = 'vote' | 'attack' | 'watch' | 'crisis' | 'offer' | 'contest';
@@ -28,6 +29,8 @@ export interface HudAlert {
   /** Only for a vote: whose campaign it is, how far it is, and whether it can be answered now. `why` is what stands on the button when it cannot. */
   vote?: { by: FactionId; support: number; turn: number; ok: boolean; why?: string; cost: ActionCost };
   zoneId?: string;
+  /** An attack with a demand behind it: the offer in which it is answered. The line leads there and not to the zone. */
+  offerId?: string;
   /** Others of the same kind that share this line, the most urgent first. */
   others?: HudAlert[];
 }
@@ -98,6 +101,17 @@ const watchers = (state: GameState, zoneIds: { zoneId: string; by: FactionId }[]
   }];
 };
 
+/** An announced attack. When its price is still open, that is the news: the zone and the date are known. */
+const attack = (state: GameState, zoneId: string, by: FactionId): HudAlert => {
+  const name = state.factions[by].shortName;
+  const threat = { id: `threat:${zoneId}`, kind: 'attack' as const, zoneId, last: true, urgency: 98, title: state.zones[zoneId].name };
+  const demand = ultimatumOf(state);
+  if (!demand || demand.zoneId !== zoneId || demand.by !== by || demand.answered === 'paid') return { ...threat, text: `${name} may attack when this turn ends` };
+  return demand.answered === 'open'
+    ? { ...threat, offerId: demand.offerId, text: `${name} demands ${demand.demand}, or attacks (${demand.odds}%)` }
+    : { ...threat, text: `You told ${name} no. It attacks when this turn ends: ${demand.odds}%` };
+};
+
 /** One line for each kind: the most urgent of them speaks, and the others wait behind it. */
 const inLines = (alerts: HudAlert[]): HudAlert[] =>
   alerts.filter((alert, i) => alerts.findIndex(a => a.kind === alert.kind) === i).map(alert => {
@@ -115,18 +129,18 @@ export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGo
   const task = asked?.status === 'open' ? asked.task : null;
   const crisis = game.activeCrisis && !crisisPending(game) ? game.activeCrisis : null;
   const wait = crisis ? crisisTurnsLeft(crisis) - 1 : 0;
+  const open = ultimatumOf(game)?.answered === 'open' ? ultimatumOf(game)!.zoneId : null;
   const threats = threatsTo(game, game.playerFaction)
-    .filter(t => !((task?.kind === 'guard' || task?.kind === 'fortify') && task.zoneId === t.zoneId));
+    // The goal asks for a stronger garrison. A demand is another question, so it is still said here.
+    .filter(t => t.zoneId === open || !((task?.kind === 'guard' || task?.kind === 'fortify') && task.zoneId === t.zoneId));
+  const attacks = threats.filter(t => t.level === 'danger').map(t => attack(game, t.zoneId, t.by));
   const all: HudAlert[] = [
     ...votes(game),
     ...(crisis ? [{
       id: `crisis:${crisis.id}`, kind: 'crisis' as const, last: wait <= 0, urgency: wait <= 0 ? 97 : 72,
       title: crisis.title, text: wait <= 0 ? 'Runs out when this turn ends' : `${count(wait, 'more turn')} to answer`,
     }] : []),
-    ...threats.filter(t => t.level === 'danger').map((t): HudAlert => ({
-      id: `threat:${t.zoneId}`, kind: 'attack', zoneId: t.zoneId, last: true, urgency: 98,
-      title: game.zones[t.zoneId].name, text: `${game.factions[t.by].shortName} may attack when this turn ends`,
-    })),
+    ...attacks,
     ...watchers(game, threats.filter(t => t.level !== 'danger')),
     ...openFlashpoints(game)
       .filter(f => !(soon?.task.kind === 'contest' && soon.task.flashpointId === f.id))
@@ -141,7 +155,7 @@ export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGo
         };
       }),
     ...openOffers(game)
-      .filter(o => turnsLeft(game, o) <= 1 && !(task?.kind === 'offer' && task.offerId === o.id))
+      .filter(o => turnsLeft(game, o) <= 1 && !(task?.kind === 'offer' && task.offerId === o.id) && !attacks.some(a => a.offerId === o.id))
       .map((o): HudAlert => ({ id: `offer:${o.id}`, kind: 'offer', last: true, urgency: 64, title: o.title, text: 'Last turn to take it' })),
   ].sort((a, b) => b.urgency - a.urgency || a.id.localeCompare(b.id));
   return inLines(all).slice(0, MOST_LINES);

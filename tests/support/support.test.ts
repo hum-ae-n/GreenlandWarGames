@@ -744,10 +744,22 @@ describe('a foothold (ISS-248)', () => {
     expect(campaignProblem(game, 'china', 'kara')).toBeNull();
     expect(campaignProblem(game, 'china', 'bering_us')).toMatch(/neighbouring zone, a unit/);
     expect(describeCampaign(game, 'china', 'kara')).toMatch(/people who like a comeback/);
-    expect(gainOf(game, 'china', 'russia', 'kara')).toBe(gainOf(game, 'china', 'russia') + SUPPORT.foothold.gain);
+    expect(gainOf(game, 'china', 'russia', 'kara')).toBe(gainOf(game, 'china', 'russia') + SUPPORT.foothold.gain + SUPPORT.foothold.landless.gain);
     expect(isFoothold(game, 'eu', 'kara')).toBe(true);
     expect(isFoothold(game, 'usa', 'kara')).toBe(false);
   });
+
+  it('gives a power that missed every flag a zone of its own by turn 9', () => {
+    for (const faction of ['china', 'eu'] as const) {
+      let held = 0;
+      for (let seed = 1; seed <= 10; seed++) {
+        const late = playMatch(faction, seed, 'passive', { untilTurn: 4 }).session;
+        const { session } = playMatch(faction, seed, 'competent', { from: late, untilTurn: 9 });
+        if (Object.values(session.game.zones).some(z => z.controller === faction)) held++;
+      }
+      expect(held, faction).toBeGreaterThanOrEqual(8);
+    }
+  }, 120_000);
 
   it('ends with the second zone, and does not exist in the opening', () => {
     const [first, second] = Object.keys(game.zones).filter(id => game.zones[id].controller === null);
@@ -757,6 +769,11 @@ describe('a foothold (ISS-248)', () => {
     expect(isFoothold(game, 'china', 'kara')).toBe(false);
     setZoneController(game, second, null);
     game.turn = SUPPORT.foothold.fromTurn - 1;
+    expect(isFoothold(game, 'china', 'kara')).toBe(false);
+    // Whoever has no zone at all need not wait as long, and people are kinder to it.
+    setZoneController(game, first, null);
+    expect(isFoothold(game, 'china', 'kara')).toBe(true);
+    game.turn = SUPPORT.foothold.landless.fromTurn - 1;
     expect(isFoothold(game, 'china', 'kara')).toBe(false);
   });
 });

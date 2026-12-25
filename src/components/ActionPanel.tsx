@@ -57,6 +57,11 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
     [session, player, category, target, selectedZone],
   );
 
+  /** Orders that wait for a partner all say the same thing. It is said once, by the question. */
+  const waiting = target ? [] : orders.flatMap(({ action, outlook }) =>
+    action.needsTarget && !outlook.ok && outlook.reason && !isSpent(game, outlook.reason) ? [outlook.reason] : []);
+  const ask = waiting.sort((a, b) => waiting.filter(r => r === b).length - waiting.filter(r => r === a).length)[0];
+
   /** The treaty they would sign next. */
   const next = target ? nextTreaty(game, player, target) : null;
 
@@ -109,6 +114,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       {actions.some(action => action.needsTarget) && (
         <div className="act-block">
           <h3>Who is it about?</h3>
+          {ask && <p className="act-ask" id="act-ask">{ask}</p>}
           <FactionPicker game={game} factions={factions} value={target} onChange={setTarget} label="Target faction" />
         </div>
       )}
@@ -123,7 +129,10 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
           const until = policyInForce(game, player, action);
           return (
             <li key={action.id}>
-              <button type="button" className={`act-order ${action.only ? 'act-own' : ''}`} disabled={!outlook.ok} onClick={() => send(command)}>
+              <button
+                type="button" className={`act-order ${action.only ? 'act-own' : ''}`} disabled={!outlook.ok} onClick={() => send(command)}
+                aria-describedby={ask && outlook.reason === ask ? 'act-ask' : undefined}
+              >
                 {action.only && <span className="act-only">Only {game.factions[player].shortName} has this order</span>}
                 <span className="act-name">{action.name}</span>
                 <CostTags cost={outlook.cost} />
@@ -137,7 +146,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
                 {action.id === 'propose_treaty' && next && <span className="act-terms">{treatyTerms(game, next)}</span>}
                 <span className="act-effect">{describePolicy(game, player, action)}</span>
                 {until !== null && <span className="act-force">In force until the end of turn {until}.</span>}
-                {!outlook.ok && !isSpent(game, outlook.reason) && <span className="act-reason">{outlook.reason}</span>}
+                {!outlook.ok && outlook.reason !== ask && !isSpent(game, outlook.reason) && <span className="act-reason">{outlook.reason}</span>}
               </button>
             </li>
           );

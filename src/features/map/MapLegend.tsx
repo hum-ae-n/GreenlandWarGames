@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { FactionId, GameState } from '../../types/game';
+import { actOf } from '../../game/acts';
 import { breakersNeeded, isLockedFor, openRoutes } from '../../game/ice';
 import { UNCLAIMED_COLOR, factionColor } from '../../ui/factionVisuals';
 import { emblemUrl } from './emblems';
-import { countUrl, signUrl } from './signDraw';
-import { SIGN_ORDER, pickSigns } from './signs';
+import { countUrl, pipUrl, signUrl } from './signDraw';
+import { SIGN_ORDER, isQuiet, pickSigns } from './signs';
 import type { SignKind, ZoneSign } from './signs';
 import { spriteUrl } from './sprites';
 import type { SpriteName } from './sprites';
@@ -20,6 +21,7 @@ interface MapLegendProps {
   claimable: boolean;
   watched: boolean;
   frontRunner: FactionId | null;
+  next: boolean;
 }
 
 /** The fact first, then what there is to say about it. */
@@ -68,7 +70,7 @@ const examples = (signs: MapLegendProps['signs']): { key: string; sign: ZoneSign
   });
 };
 
-export const MapLegend = ({ gameState, ownerOf, startOpen, signs, claimable, watched, frontRunner }: MapLegendProps) => {
+export const MapLegend = ({ gameState, ownerOf, startOpen, signs, claimable, watched, frontRunner, next }: MapLegendProps) => {
   const [open, setOpen] = useState(startOpen);
   const counts = new Map<FactionId | null, number>();
   Object.keys(gameState.zones).forEach(id => {
@@ -82,6 +84,8 @@ export const MapLegend = ({ gameState, ownerOf, startOpen, signs, claimable, wat
 
   const me = gameState.playerFaction;
   const water = Object.keys(gameState.zones).filter(id => breakersNeeded(gameState, id) > 0);
+  // Dots only stand on the board in the last act, and never beside a sign.
+  const pip = actOf(gameState.turn) === 3 ? [...signs.values()].flat().find(isQuiet) : undefined;
   const folded = Math.max(0, ...[...signs.values()].map(list => pickSigns(list).folded));
 
   return (
@@ -109,9 +113,18 @@ export const MapLegend = ({ gameState, ownerOf, startOpen, signs, claimable, wat
             )}
           </ul>
           <ul className="map-legend__signs">
+            {next && (
+              <li>
+                <span className="map-legend__pic"><Mark look="next"><path d="M2.5 1.5 8 6l5.5-4.5M2.5 8 8 12.5 13.5 8" style={{ stroke: factionColor(me) }} /></Mark></span>
+                <span>Next step to your goal. Go here</span>
+              </li>
+            )}
             {examples(signs).map(({ key, sign, label }) => (
               <li key={key}><span className="map-legend__pic"><img srcSet={`${signUrl(sign)} 2x`} alt="" /></span><span>{label}</span></li>
             ))}
+            {pip && (
+              <li><span className="map-legend__pic"><img srcSet={`${pipUrl(pip)} 2x`} alt="" /></span><span>Somebody else&apos;s business. Point to pry</span></li>
+            )}
             {folded > 0 && (
               <li><span className="map-legend__pic"><img srcSet={`${countUrl(folded)} 2x`} alt="" /></span><span>More drama here. Point or tap</span></li>
             )}

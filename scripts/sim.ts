@@ -1,6 +1,6 @@
 // Plays seeded matches without a browser and prints how the rules behave.
 // Run: npx vite-node scripts/sim.ts [matches per faction and player, default 200]
-//   [--difficulty=observer|diplomat|commander, default diplomat] [--players=passive,claimer,competent]
+//   [--difficulty=observer|diplomat|commander, default diplomat] [--players=passive,claimer,competent], and peacemaker, who plays only when asked for
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import process from 'node:process';
@@ -13,6 +13,7 @@ import type { EndType, GameEvt } from '../src/game/events';
 import { breakersNeeded, icebreakersOf } from '../src/game/ice';
 import type { Intent } from '../src/game/rivalMind';
 import { RULES } from '../src/game/rules';
+import type { AttackFate } from '../src/game/threats';
 import { MAJOR_POWERS } from '../src/game/victory';
 import type { FactionId } from '../src/types/game';
 import type { BotName, MatchRun } from '../tests/engine/bots';
@@ -24,7 +25,7 @@ const option = (name: string): string | undefined => args.find(a => a.startsWith
 const matches = Math.max(1, Number(args.find(a => /^\d+$/.test(a)) ?? 200));
 const difficulty = (option('difficulty') ?? DEFAULT_DIFFICULTY) as DifficultyId;
 if (!DIFFICULTIES.some(d => d.id === difficulty)) throw new Error(`Unknown difficulty "${difficulty}".`);
-const players = BOT_NAMES.filter(b => option('players')?.split(',').includes(b) ?? true);
+const players: readonly BotName[] = [...BOT_NAMES, 'peacemaker' as const].filter(b => option('players')?.split(',').includes(b) ?? BOT_NAMES.includes(b));
 
 type Deeds = 'military' | 'pressure' | 'talks' | 'economy' | 'ground' | 'defence' | 'projects' | 'votes';
 const DEED_NAMES: Deeds[] = ['military', 'pressure', 'talks', 'economy', 'ground', 'defence', 'projects', 'votes'];
@@ -118,6 +119,10 @@ interface Tally {
   channels: number;
   /** Keyed by "rival agenda". */
   agendas: Record<string, AgendaTally>;
+  /** Attacks announced on the player and what became of them, see AttackFate in threats.ts. */
+  attacks: Partial<Record<AttackFate | 'announced', number>>;
+  /** The player's answers to ultimatums, by option. */
+  answersGiven: Record<string, number>;
   problems: Record<string, number>;
 }
 
@@ -175,7 +180,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0, boughtAnswers: 0, boughtCampaigns: 0,
     ambitions: { player: 0, rivals: 0 }, earlyWins: {}, winTurns: {}, sessions: { player: 0, rivals: 0 }, treaties: { signed: 0, renewed: 0, expired: 0 },
     rivalOffers: 0, offersSigned: 0, rivalDeals: 0, rivalSanctions: 0, earlyLeads: [], fellBelowFive: 0, unrest: 0, unrestVotes: 0, channels: 0,
-    problems: {},
+    attacks: {}, answersGiven: {}, problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
   const openings = new Set<string>();
@@ -221,6 +226,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     run.problems.forEach(problem);
     t.boughtAnswers += run.bought.answers;
     t.boughtCampaigns += run.bought.campaigns;
+    Object.entries(run.session.game.attackTally ?? {}).forEach(([fate, n]) => bump(t.attacks, fate as AttackFate, n));
     const { outcome, turn, factions, turnHistory = [], rivalMinds = {} } = run.session.game;
     if (!outcome) {
       problem('match did not end');
@@ -255,6 +261,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
         if (e.data.status === 'offered') t.offers++;
         if (e.data.status === 'offered' && e.title.endsWith(DEAL_OFFER)) t.rivalOffers++;
         if (e.data.status === 'taken') t.taken++;
+        if (e.data.status === 'taken' && e.title.startsWith('Ultimatum from ')) bump(t.answersGiven, e.title.split(': ').pop()!);
       } else if (e.kind === 'world') {
         if (e.data.eventId === 'ambition_declared') t.ambitions[by(e)]++;
         else if (e.data.eventId === 'emergency_session') t.sessions[by(e)]++;
@@ -403,6 +410,18 @@ const planRow = (t: Tally): (string | number)[] => [
   `${each(t.rivalOffers)} / ${each(t.offersSigned)} / ${each(t.rivalDeals)}`, each(t.rivalSanctions), each(t.unrest), each(t.unrestVotes), each(t.channels),
 ];
 
+const STAYED: [AttackFate, string][] = [['bluff', 'a bluff'], ['calm', 'relations calmed'], ['defended', 'too well defended'], ['forces', 'forces gone'],
+  ['outcry', 'cannot afford the outcry'], ['weather', 'weather'], ['bought', 'talked out of it'], ['overtaken', 'zone changed hands'], ['rule', 'not allowed']];
+
+/** What became of the attacks announced on the player. */
+const attackRow = (t: Tally): (string | number)[] => {
+  const of = (fate: AttackFate | 'announced'): string => ((t.attacks[fate] ?? 0) / matches).toFixed(2);
+  const came = (t.attacks.won ?? 0) + (t.attacks.beaten ?? 0);
+  return [t.faction, t.bot, of('announced'), of('paid'), of('caught'), STAYED.filter(([fate]) => t.attacks[fate]).map(([fate, words]) => `${words} ${of(fate)}`).join(', ') || 'none',
+    (came / matches).toFixed(2), percent(t.attacks.won ?? 0, came),
+    Object.entries(t.answersGiven).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / matches).toFixed(2)}`).join(', ') || 'none'];
+};
+
 /** Early wins of each power: how many, the earliest turn and the median turn. */
 const turnRow = (t: Tally): (string | number)[] => [
   t.faction, t.bot, ...MAJOR_POWERS.map(f => {
@@ -474,6 +493,9 @@ const main = async (): Promise<void> => {
   table(['Faction', 'Player', 'Median lead on T3', 'Below five zones on T3-5', 'Ambitions, player / rivals', 'Early wins, anybody', 'Sessions called, player / rivals',
     'Treaties signed / renewed / run out for the player', 'Deals offered to the player / signed / between rivals', 'Sanctions by rivals', 'Zones that grew restless', 'Votes won there',
     'Frozen zones held open by an armed icebreaker of a rival, in turns'], tallies.map(planRow));
+  console.log('Attacks announced on the player, and what became of them, per match.\n');
+  table(['Faction', 'Player', 'Announced', 'Paid off', 'Bluff called', 'Stayed at home by themselves', 'Came', 'Of those, took the zone', 'Answers of the player'],
+    tallies.map(attackRow));
   console.log('Early wins by winner: share of matches, the earliest turn and the median turn.\n');
   table(['Faction', 'Player', ...MAJOR_POWERS], tallies.map(turnRow));
   console.log('What a rival does in one turn, by hidden agenda.\n');

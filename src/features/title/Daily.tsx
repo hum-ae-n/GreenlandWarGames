@@ -6,6 +6,7 @@ import { MODIFIERS } from '../../game/modifiers';
 import { Icon } from '../../ui/Icon';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
 import { dailyMatch, dailySpec, utcDate } from '../career/daily';
+import { dailyNews } from '../career/headlines';
 import { ENDING_NAMES, dayName, ordinal, powerName } from '../career/names';
 import { readProfile } from '../career/profile';
 import type { DailyResult } from '../career/profile';
@@ -36,9 +37,11 @@ export const Daily: React.FC<DailyProps> = ({ onStart, onBack }) => {
 
   useEffect(() => start.current?.focus({ preventScroll: true }), []);
 
+  const { headline, briefing } = dailyNews(spec);
   const { color, leader } = FACTION_VISUALS[spec.faction];
   const level = DIFFICULTIES.find(d => d.id === spec.difficulty);
   const today = dailies[spec.date];
+  // Played on an older version, a date may have had another headline. The day has not noticed.
   const history = Object.values(dailies)
     .filter(d => d.date !== spec.date)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -65,10 +68,14 @@ export const Daily: React.FC<DailyProps> = ({ onStart, onBack }) => {
             <PixelStage className="daily-scene" make={make} stillAt={5} grain={grain} fps={14} />
             <span className="daily-stamp" aria-hidden="true">Orders</span>
           </div>
+          <div className="daily-news">
+            <h3>{headline}</h3>
+            <p>{briefing}</p>
+          </div>
           <div className="daily-who">
             {leader && <span className="daily-face"><PixelPortrait leader={leader} size={72} /></span>}
             <div>
-              <h3>{FACTIONS[spec.faction].name}</h3>
+              <h4>{FACTIONS[spec.faction].name}</h4>
               {leader && <p>{LEADER_NAMES[leader]}</p>}
             </div>
           </div>
@@ -106,6 +113,7 @@ export const Daily: React.FC<DailyProps> = ({ onStart, onBack }) => {
                   <i style={{ background: FACTION_VISUALS[d.faction].color }} aria-hidden="true" />
                   <span>
                     <strong>{dayName(d.date)}, {powerName(d.faction)}</strong>
+                    <em>{dailyNews(dailySpec(d.date)).headline}</em>
                     <small>{outcomeLine(d)}</small>
                   </span>
                   <b>{d.points}<small> pts, {ordinal(d.place)}</small></b>

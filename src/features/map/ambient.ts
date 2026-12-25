@@ -3,6 +3,8 @@ import { SEA_ROUTES, breakersNeeded, isRoutePartner, routeOpenedOn, shippingFact
 import type { Camera } from './camera';
 import { along, smoothPath } from './geometry';
 import { ROUTES, TOWNS } from './land';
+import { USUAL } from './looks';
+import type { Look } from './looks';
 import type { Scene } from './scene';
 import { drawSprite, sprite } from './sprites';
 import type { SpriteName } from './sprites';
@@ -59,6 +61,9 @@ const auroraRing = (): { cells: Float32Array; steps: number } => {
 /** Quiet background life: water, floes, ships, aurora or low sun, snow. Never drawn over names. */
 export class Ambient {
   private season: Season = 'summer';
+  private look: Look = USUAL;
+  /** On a full board the ships step back like the lanes they sail on. */
+  private busy = false;
   private glints: Glint[] = [];
   private floes: Floe[] = [];
   private lanes: { path: Vec[]; ships: number; route?: string }[] = [];
@@ -75,6 +80,7 @@ export class Ambient {
   configure(scene: Scene): void {
     const { season, globalIceExtent } = scene.state;
     this.season = season;
+    this.look = scene.look;
     this.auroraAt = -1e9;
     const edge = iceRadius(globalIceExtent, season);
     this.glints = [];
@@ -102,6 +108,7 @@ export class Ambient {
 
   /** Who sails where. Runs with every new state, because a lane that starts to pay fills up at once. */
   schedule(scene: Scene): void {
+    this.busy = scene.busy;
     this.lanes = ROUTES
       .map(r => ({ ...r, open: r.route !== undefined && routeOpenedOn(scene.state, r.route) !== undefined }))
       // The way across the pole has no traffic before it opens for good.
@@ -116,23 +123,25 @@ export class Ambient {
     const t = still ? 4 : now / 1000;
     this.drawWater(ctx, t);
     this.drawShips(ctx, t);
-    if (this.season === 'winter') {
-      this.drawTowns(ctx, t);
-      if (!still) this.drawSnow(ctx, cam, dpr, t);
-    }
+    const { snow, towns } = this.look.water;
+    const winter = this.season === 'winter';
+    if (towns === 'always' || (winter && towns === 'winter')) this.drawTowns(ctx, t);
+    if (winter && snow && !still) this.drawSnow(ctx, cam, dpr, t);
     this.paintSky(still ? 4000 : now);
   }
 
   private paintSky(now: number): void {
-    const winter = this.season === 'winter';
-    if (Math.abs(now - this.auroraAt) < (winter ? 110 : 1500)) return;
+    const { sky } = this.look;
+    const winter = sky === 'aurora' || (sky === 'season' && this.season === 'winter');
+    if (Math.abs(now - this.auroraAt) < (typeof sky === 'function' ? 60 : winter ? 110 : 1500)) return;
     this.auroraAt = now;
-    if (winter) this.paintAurora(now / 1000);
+    if (typeof sky === 'function') sky(this.sky.getContext('2d')!, AURORA_W, AURORA_H, now / 1000);
+    else if (winter) this.paintAurora(now / 1000);
     else this.paintSun(now / 1000);
   }
 
   private drawWater(ctx: CanvasRenderingContext2D, t: number): void {
-    ctx.fillStyle = this.season === 'winter' ? '#7fb0cf' : '#d6f3f6';
+    ctx.fillStyle = this.look.water.glint[this.season];
     this.glints.forEach(g => {
       const a = Math.sin((t * 0.16 + g.phase) * TAU);
       if (a <= 0.05) return;
@@ -141,7 +150,7 @@ export class Ambient {
       ctx.fillRect(g.x + shift * 4, g.y, g.w * (0.5 + a * 0.5), 4);
     });
     ctx.globalAlpha = 0.8;
-    this.floes.forEach(f => {
+    if (this.look.water.floes) this.floes.forEach(f => {
       const a = (t * 0.02 + f.phase) * TAU;
       drawSprite(ctx, f.sprite, undefined, f.x + Math.cos(a) * 11, f.y + Math.sin(a * 2) * 5, f.size);
     });
@@ -149,6 +158,7 @@ export class Ambient {
   }
 
   private drawShips(ctx: CanvasRenderingContext2D, t: number): void {
+    const loud = this.busy ? 0.55 : 1;
     this.lanes.forEach(({ path, ships, route }, i) => {
       if (route && this.quiet.has(route)) return;
       for (let k = 0; k < ships; k++) {
@@ -159,10 +169,10 @@ export class Ambient {
         ctx.fillStyle = 'rgba(225,244,250,0.5)';
         for (let w = 1; w <= 5; w++) {
           const q = along(path, clamp(u + (back ? 1 : -1) * (0.004 + w * 0.0045), 0, 1));
-          ctx.globalAlpha = (0.6 - w * 0.1) * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
+          ctx.globalAlpha = (0.6 - w * 0.1) * loud * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
           ctx.fillRect(q.x - 2, q.y + 3, 4, 3);
         }
-        ctx.globalAlpha = 0.95 * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
+        ctx.globalAlpha = 0.95 * loud * clamp(Math.min(raw, 1 - raw) * 16, 0, 1);
         const right = Math.cos(p.angle) >= 0 !== back;
         drawSprite(ctx, 'cargo', undefined, p.x, p.y, 26, !right);
       }

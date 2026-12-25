@@ -4,6 +4,8 @@ import { isBlocked } from '../../game/rules';
 import { canSee } from '../../game/visibility';
 import { zoneIce } from './iceLook';
 import type { ZoneIce } from './iceLook';
+import { USUAL } from './looks';
+import type { Look } from './looks';
 import type { Board, ZoneGeo } from './geometry';
 import { isUnitType } from './sprites';
 
@@ -33,6 +35,10 @@ export interface ZoneView {
  */
 export class Scene {
   state: GameState;
+  /** How the board is painted. */
+  look: Look = USUAL;
+  /** So much is on the board that what does not concern the player steps back. */
+  busy = false;
   before: GameState | null = null;
   /** Owner shown instead of the real one. */
   readonly owners = new Map<string, FactionId | null>();

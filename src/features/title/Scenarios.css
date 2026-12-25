@@ -1,0 +1,57 @@
+/* The cards are those of NewGame.css. Here is only what a scenario has more. */
+.scn-page__total { color: var(--warn); font: 700 15px var(--font-mono); }
+.scn-page__intro { margin-bottom: 12px; color: #c3d3e5; font-size: 15px; line-height: 1.45; }
+
+.scn-pick__length {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 10px;
+  background: rgba(4, 10, 24, 0.78);
+  border: 1px solid var(--power);
+  border-radius: 3px;
+  font: 700 14px/1.5 var(--font-mono);
+}
+
+.scn-pick .pick-name h3 { font-size: 20px; }
+.scn-pick__brief { font-size: 15px; line-height: 1.45; }
+
+.scn-pick__orders {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.scn-pick__orders h4 {
+  margin-bottom: 6px;
+  color: var(--power);
+  font: 700 13px var(--font-mono);
+  text-transform: uppercase;
+}
+
+.scn-pick__orders ol { display: grid; gap: 5px; margin: 0; padding-left: 20px; }
+.scn-pick__orders li::marker { color: var(--power); font-weight: 700; }
+
+.scn-pick__foot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.scn-pick__foot small { grid-column: 1 / -1; color: var(--text-dim); font-size: 13px; }
+.scn-pick__foot small::first-letter { text-transform: uppercase; }
+
+@media (max-height: 820px) and (min-width: 1101px) {
+  .scn-page__intro { margin-bottom: 8px; font-size: 14px; }
+  .scn-pick__brief, .scn-pick__orders { font-size: 14px; }
+}
+
+@media (max-width: 600px) {
+  .scn-page .pick-head h2 { order: 0; flex: 1; }
+}

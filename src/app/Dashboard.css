@@ -245,6 +245,7 @@ button.world__power:hover,
  * 1 the advisor folds, unless the player opened it, 2 tension is a dot, 3 the closed list of smaller powers goes,
  * 4 the goals that can wait lose their second lines, 5 this turn's goal as well, 6 the sea ice and the heading go,
  * 7 a warning is its title, and the nuclear alert is left to the top bar, 8 the advisor is a name.
+ * The line to win by gives up its remark at 4, the name of the goal at 5 and a size of type at 6, never its order.
  * The title of a goal is never cut, and a warning the player opened stays open.
  */
 @media (min-width: 1100px) and (min-height: 501px) {
@@ -260,18 +261,26 @@ button.world__power:hover,
   .shell__left .world[data-fit~='3'] .world__smaller:not([open]) { display: none; }
 
   .shell__left .world[data-fit~='4'] .gt-list { gap: 4px; }
-  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger),
-  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger) { grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 30px; padding: 3px 8px; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step),
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) { grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 30px; padding: 3px 8px; }
 
   /* The arrow gives its width to the title: the whole line is the button anyway. */
-  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger) > svg,
-  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger) > svg { display: none; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) > svg,
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) > svg { display: none; }
 
   /* The count stands at the right of the first line, and the title runs beside it. */
-  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger) .gt-when,
-  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger) .gt-when { float: right; margin-left: 8px; line-height: 1.25rem; }
-  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger) :is(.gt-text, .gt-bar, .gt-time, .gt-reward),
-  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger) :is(.gt-text, .gt-bar, .gt-time, .gt-reward) { display: none; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) .gt-when,
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) .gt-when { float: right; margin-left: 8px; line-height: 1.25rem; }
+  .shell__left .world[data-fit~='4'] .gt-goal:not(.gt-goal--turn, .is-danger, .gt-step) :is(.gt-text, .gt-bar, .gt-time, .gt-reward),
+  .shell__left .world[data-fit~='5'] .gt-goal:not(.is-danger, .gt-step) :is(.gt-text, .gt-bar, .gt-time, .gt-reward) { display: none; }
+
+  /* The line to win by keeps its title, its number, its order and the price of it. The remark goes first, then the name of the goal. */
+  .shell__left .world[data-fit~='4'] .gt-next__remark { display: none; }
+  .shell__left .world[data-fit~='5'] .gt-step .gt-when { display: none; }
+  .shell__left .world[data-fit~='6'] .gt-step .gt-copy > strong { font-size: var(--text-m); }
+  .shell__left .world[data-fit~='7'] .gt-next__btn { padding-block: 3px; }
+  .shell__left .world[data-fit~='7'] :is(.gt-next__gain, .gt-next__price) { display: inline; }
+  .shell__left .world[data-fit~='7'] .gt-next__price::before { content: ' '; }
 
   .shell__left .world[data-fit~='6'] :is(.world__climate, .gt > h2, .gt-lost) { display: none; }
 

@@ -179,11 +179,11 @@ describe('stories', () => {
 
   it('join an older save in the middle of any act', () => {
     for (const turn of [3, 9, 12, 16, 19]) {
-      const { session } = playMatch('eu', 6, 'passive', { untilTurn: turn });
+      const { session } = playMatch('eu', 8, 'passive', { untilTurn: turn });
       const old = structuredClone(session);
       for (const key of ['stories', 'pact', 'pactEnded'] as const) delete old.game[key];
       old.game.opportunities = openOpportunities(old.game);
-      const { session: end, problems } = playMatch('eu', 6, 'passive', { from: old });
+      const { session: end, problems } = playMatch('eu', 8, 'passive', { from: old });
       expect(problems).toEqual([]);
       expect(end.game.outcome).toBeTruthy();
       // The last chapter comes on turn 16 or 17, unless somebody has won by then.

@@ -26,7 +26,8 @@ export type ZoneSign = {
   mine: boolean;
 } & (
   | { kind: 'attack'; threat: ThreatMark }
-  | { kind: 'vote' | 'campaign'; support: SupportMark }
+  /** `rival` is the best of the others here, `joined` when that is all there is to say: the plate of the first one tells it too. */
+  | { kind: 'vote' | 'campaign'; support: SupportMark; rival?: SupportMark; joined?: boolean }
   | { kind: 'contest'; prize: FlashpointMark }
   | { kind: 'storm' }
   | { kind: 'ice'; missing: number }
@@ -85,7 +86,14 @@ export const signsOf = (zone: ZoneFacts, marks: MarkState, me: FactionId, turn: 
     ...(zone.choke ? [{ kind: 'choke', mine: false } as const] : []),
   ];
   // What concerns the player goes first among things of the same kind.
-  return signs.sort((a, b) => SIGN_ORDER.indexOf(a.kind) - SIGN_ORDER.indexOf(b.kind) || Number(b.mine) - Number(a.mine));
+  signs.sort((a, b) => SIGN_ORDER.indexOf(a.kind) - SIGN_ORDER.indexOf(b.kind) || Number(b.mine) - Number(a.mine));
+  // One plate tells of every campaign in the zone.
+  const [first, ...others] = signs.filter((s): s is Extract<ZoneSign, { support: SupportMark }> => s.kind === 'vote' || s.kind === 'campaign');
+  if (others.length > 0) {
+    first.rival = others.map(s => s.support).reduce((best, s) => (s.support > best.support ? s : best));
+    others.forEach(s => { s.joined = true; });
+  }
+  return signs;
 };
 
 /** What is shown of them, and what is folded away. */
@@ -96,11 +104,20 @@ export interface Pick {
   rest: ZoneSign[];
   /** How many of those count as news. Garrisons and the shape of the coast do not. */
   folded: number;
+  /** What others do to each other, as dots, while the board is full. */
+  pips: ZoneSign[];
 }
 
-/** `tiny`: a zone has room for one thing only. `open`: the player could take this zone, so its lie matters now. */
-export const pickSigns = (all: ZoneSign[], { tiny = false, full = false, open = false } = {}): Pick => {
-  const known = full ? all : all.filter(s => s.kind !== 'garrison' || s.size !== null);
+/** None of the player's business: a campaign, a plan or a building site of somebody else, aimed at somebody else. */
+export const isQuiet = (s: ZoneSign): boolean => !s.mine && (s.kind === 'campaign' || s.kind === 'project' || s.kind === 'intent');
+
+/**
+ * `tiny`: a zone has room for one thing only. `open`: the player could take this zone, so its lie matters now.
+ * `quiet`: the board is full, and what does not concern the player is a dot until somebody asks.
+ */
+export const pickSigns = (all: ZoneSign[], { tiny = false, full = false, open = false, quiet = false } = {}): Pick => {
+  const pips = quiet && !full && !tiny ? all.filter(isQuiet) : [];
+  const known = full ? all : all.filter(s => (s.kind !== 'garrison' || s.size !== null) && !pips.includes(s));
   let plate = known.find(s => PLATES.includes(s.kind)) ?? null;
   let sign = known.find(s => !PLATES.includes(s.kind) && (s.kind !== 'choke' || open || full)) ?? null;
   if (tiny && plate && sign) {
@@ -108,14 +125,20 @@ export const pickSigns = (all: ZoneSign[], { tiny = false, full = false, open = 
     else plate = null;
   }
   const rest = known.filter(s => s !== plate && s !== sign);
-  return { plate, sign, rest, folded: rest.filter(s => s.kind !== 'garrison' && s.kind !== 'choke').length };
+  // They stand where the sign would be. Beside a sign there is no room, so they are counted with the rest.
+  if (sign) rest.push(...pips);
+  return {
+    plate, sign, rest, pips: sign ? [] : pips,
+    folded: rest.filter(s => s.kind !== 'garrison' && s.kind !== 'choke' && !('joined' in s && s.joined)).length,
+  };
 };
 
 /** The words on a plate. `short` for a small map. */
 export const plateText = (s: ZoneSign, short: boolean): string => {
   switch (s.kind) {
     case 'vote': return short ? `${s.support.support}%!` : `${s.support.support}% now`;
-    case 'campaign': return short || s.support.voteTurn === null ? `${s.support.support}%` : `${s.support.support}% T${s.support.voteTurn}`;
+    case 'campaign': return short || s.support.voteTurn === null ? `${s.support.support}%`
+      : `${s.joined ? '' : `${FACTION_VISUALS[s.support.by].code} `}${s.support.support}% T${s.support.voteTurn}`;
     case 'contest': return short || !s.prize.leader ? `${s.prize.turnsLeft}` : `${s.prize.turnsLeft} ${FACTION_VISUALS[s.prize.leader].code}`;
     case 'garrison': return `${FACTION_VISUALS[s.owner].code} ${s.size ?? '?'}`;
     default: return '';

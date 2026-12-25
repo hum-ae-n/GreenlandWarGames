@@ -33,6 +33,7 @@
 .guide__copy { animation: guide-copy var(--dur) ease-out; }
 .guide__copy h3 { margin: 0 0 2px; font-size: var(--text-l); line-height: 1.25; }
 .guide__copy p { margin: 0; }
+.guide__copy .guide__farewell { margin-top: 4px; font-size: var(--text-xs); font-style: italic; color: var(--text-dim); }
 
 .guide__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .guide__foot button { min-height: var(--touch); padding: 0 12px; border-radius: var(--radius); font: 700 var(--text-m)/1.1 var(--font-ui); cursor: pointer; }
@@ -70,3 +71,5 @@
 .is-tight .guide__foot { grid-area: 1 / 2; gap: 4px; margin: 0; }
 .is-tight .guide__foot button { min-height: 36px; padding: 0 10px; font-size: var(--text-s); }
 .is-tight .guide__foot .guide__skip:first-child { margin: 0; padding-inline: 6px; }
+/* A short card has no line to spare for goodbyes. */
+.is-tight .guide__copy .guide__farewell { display: none; }

@@ -8,12 +8,14 @@ import type {} from '../../game/history';
 import type {} from '../../game/support';
 import { baseWithoutDate, keepCount } from '../../game/drama';
 import { LADDER, MODIFIERS } from '../../game/modifiers';
+import { scenarioOrders, scenarioStars } from '../../game/scenarios';
+import { MAP_STYLES, mapStyleOpen } from '../map/styles';
 import type { MatchRecord } from '../recap/record';
 import { careerAchievements } from './achievements';
 import {
   DAILIES_KEPT, FRAMES, RECENT_KEPT, SEEN_KEPT, frameOpen, isDate, unlockedModifiers,
 } from './profile';
-import type { CareerNews, DailyResult, Profile } from './profile';
+import type { CareerNews, DailyResult, Profile, ScenarioResult } from './profile';
 
 /** Turns from which being last counts as a comeback; before it the table has hardly formed. */
 const BEHIND_FROM_TURN = 8;
@@ -41,12 +43,25 @@ export const dailyResultOf = (record: MatchRecord, date: string): DailyResult =>
   };
 };
 
+/** Keeps the best result of a scenario. Null after any other match. */
+const scenarioResult = (profile: Profile, session: GameSession): ScenarioResult | null => {
+  const id = session.game.scenario;
+  if (!id) return null;
+  const stars = scenarioStars(session);
+  const before = profile.scenarios[id];
+  profile.scenarios[id] = Math.max(stars, before ?? 0);
+  return { id, stars, done: scenarioOrders(session).map(o => o.state === 'done'), best: stars > (before ?? 0) };
+};
+
 /** Counts the match into the profile, in place, and says what it added. */
 export const tally = (profile: Profile, record: MatchRecord, session: GameSession): CareerNews => {
   const { game } = session;
   const { faction, outcome, difficulty } = record;
   const won = outcome.result === 'victory';
+  // Shorter, and with a start of its own: it is a match played and maybe won, but no measure for the whole ones.
+  const short = !!game.scenario;
   const openBefore = new Set(unlockedModifiers(profile));
+  const stylesBefore = new Set(MAP_STYLES.filter(s => mapStyleOpen(profile, s.id)).map(s => s.id));
   const framesBefore = new Set(FRAMES.filter(f => frameOpen(profile, f.id)).map(f => f.id));
 
   const add = (key: string, by = 1): void => {
@@ -61,7 +76,7 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
     const byType = (profile.wins[faction] ??= {});
     byType[outcome.type] = (byType[outcome.type] ?? 0) + 1;
     add(`win:${difficulty}`);
-    if (wasLast(record)) add('fromBehind');
+    if (!short && wasLast(record)) add('fromBehind');
     if (neverAttacked(session, record)) add('quiet');
     if (record.modifiers.length > 0) add('winMod');
     if (record.modifiers.length >= 3) add('winThreeMods');
@@ -83,8 +98,8 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
   const place = record.table.find(row => row.faction === faction);
   const points = Math.round(place?.points ?? 0);
   const previous = profile.best[faction];
-  const best = !!previous && points > previous.points;
-  if (!previous || best) profile.best[faction] = { points, difficulty, playedAt: record.playedAt };
+  const best = !short && !!previous && points > previous.points;
+  if (!short && (!previous || best)) profile.best[faction] = { points, difficulty, playedAt: record.playedAt };
 
   // Winning on Commander opens rank 1, winning a rank opens the next. Losing takes nothing.
   let ladder: string | null = null;
@@ -119,6 +134,8 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
     }
   }
 
+  const scenario = scenarioResult(profile, session);
+
   const earned = careerAchievements().filter(a => !(a.id in profile.achievements) && a.value(profile) >= a.goal);
   earned.forEach(a => { profile.achievements[a.id] = record.playedAt; });
 
@@ -127,6 +144,7 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
       .filter(id => !openBefore.has(id))
       .map(id => `Modifier: ${MODIFIERS.find(m => m.id === id)?.name ?? id}`),
     ...FRAMES.filter(f => !framesBefore.has(f.id) && frameOpen(profile, f.id)).map(f => `Share frame: ${f.name}`),
+    ...MAP_STYLES.filter(s => !stylesBefore.has(s.id) && mapStyleOpen(profile, s.id)).map(s => `Map style: ${s.name}`),
   ];
 
   const news: CareerNews = {
@@ -135,6 +153,7 @@ export const tally = (profile: Profile, record: MatchRecord, session: GameSessio
     ladder,
     daily,
     best,
+    ...(scenario ? { scenario } : {}),
   };
 
   profile.recent = [record, ...profile.recent.filter(r => r.id !== record.id)].slice(0, RECENT_KEPT);

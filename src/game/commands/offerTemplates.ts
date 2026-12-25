@@ -581,7 +581,8 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
   },
   {
     id: 'attack_order',
-    weight: 6,
+    // The ultimatum already asks for an answer, so the clerk is an extra and not a second one.
+    weight: 1.2,
     over: (s, { partner, zoneId }) => {
       const plan = partner && planOf(s, partner);
       // While a turn is being resolved, an attack due this turn has already been fought or dropped.
@@ -607,8 +608,8 @@ export const OFFER_TEMPLATES: readonly OfferTemplate[] = [
               win: [{ kind: 'stand_down', by: plan.by }, gain({ legitimacy: -6 }, plan.by)],
               lose: [tension(plan.by, 12)],
             }] },
-          { id: 'exit', label: 'Pay for a way out', cost: { eo: 45 },
-            effects: [{ kind: 'stand_down', by: plan.by }, gain({ legitimacy: -4 })] },
+          { id: 'hire', label: 'Give him a desk in your ministry', cost: { eo: 25 },
+            effects: [gain({ militaryReadiness: 5 }), gain({ legitimacy: -4 }, plan.by)] },
         ],
       };
     },

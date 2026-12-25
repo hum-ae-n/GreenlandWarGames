@@ -6,6 +6,8 @@ import { CORNERS, hexPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { drawPackIce, drawRoutes } from './iceLook';
 import { PLACE_NAMES } from './land';
+import { USUAL } from './looks';
+import type { Look } from './looks';
 import type { Scene, ZoneView } from './scene';
 import type { Shown } from './types';
 import { clamp, hash, mix, rgba, TAU } from './util';
@@ -36,8 +38,8 @@ export const strokeEdges = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, edges: 
 export const outerEdges = (scene: Scene, geo: ZoneGeo, owner = scene.ownerOf(geo.id)): number[] =>
   geo.across.flatMap((n, i) => (n !== null && scene.ownerOf(n) === owner ? [] : [i]));
 
-const drawGraticule = (ctx: CanvasRenderingContext2D, px: number): void => {
-  ctx.strokeStyle = 'rgba(190,225,245,0.10)';
+const drawGraticule = (ctx: CanvasRenderingContext2D, px: number, grid: string): void => {
+  ctx.strokeStyle = grid;
   ctx.lineWidth = px;
   [260, 520, 780, 1040].forEach((r, i) => {
     ctx.setLineDash(i === 1 ? [6 * px, 6 * px] : []);
@@ -55,36 +57,37 @@ const drawGraticule = (ctx: CanvasRenderingContext2D, px: number): void => {
   ctx.stroke();
 };
 
-const drawPlaces = (ctx: CanvasRenderingContext2D, z: number): void => {
+const drawPlaces = (ctx: CanvasRenderingContext2D, z: number, { places }: Look): void => {
+  places.draw?.(ctx, 1 / z);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  PLACE_NAMES.forEach(p => {
+  [...PLACE_NAMES, ...places.extra].forEach(p => {
     const { size } = p;
     if (size * z < 7) return;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle ?? 0);
-    ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    ctx.font = `${places.style} ${size}px ${places.font}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.32}px`;
     // A dark edge all round keeps them readable on snow and on dark water alike.
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(4,12,22,0.8)';
+    ctx.strokeStyle = places.edge;
     ctx.lineWidth = Math.max(size * 0.2, 2.6 / z);
     ctx.strokeText(p.text, 0, 0);
-    ctx.fillStyle = 'rgba(236,244,250,0.92)';
+    ctx.fillStyle = places.fill;
     ctx.fillText(p.text, 0, 0);
     ctx.restore();
   });
 };
 
-const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number): void => {
-  ctx.fillStyle = 'rgba(8,24,42,0.34)';
+const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number, { free }: Look): void => {
+  ctx.fillStyle = free.wash;
   hexPath(ctx, geo.c, 0.985);
   ctx.fill();
   // Pressure cracks: this ice belongs to nobody yet.
   ctx.save();
   ctx.clip();
-  ctx.strokeStyle = 'rgba(214,240,252,0.26)';
+  ctx.strokeStyle = free.crack;
   ctx.lineWidth = 1.6;
   const seed = Math.round(geo.c.x * 7 + geo.c.y);
   for (let k = 0; k < 4; k++) {
@@ -104,7 +107,7 @@ const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number):
   }
   ctx.restore();
   ctx.setLineDash([9, 7]);
-  ctx.strokeStyle = 'rgba(206,232,246,0.55)';
+  ctx.strokeStyle = free.line;
   ctx.lineWidth = Math.max(1.5, 1.2 * px);
   hexPath(ctx, geo.c, 0.965);
   ctx.stroke();
@@ -113,19 +116,19 @@ const drawUnclaimed = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, px: number):
 
 /** Fill, inner glow and outer border of an owned zone. Used by the capture and claim effects. */
 export const drawOwned = (
-  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number, look: Look = USUAL,
 ): void => {
-  drawFill(ctx, geo, color, edges, isPlayer, px);
-  drawBorder(ctx, geo, color, edges, isPlayer, px);
+  drawFill(ctx, geo, color, edges, isPlayer, px, look);
+  drawBorder(ctx, geo, color, edges, isPlayer, px, look);
 };
 
 const drawFill = (
-  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number, look: Look = USUAL,
 ): void => {
   hexPath(ctx, geo.c, 1.002);
-  ctx.fillStyle = 'rgba(6,16,30,0.46)';
+  ctx.fillStyle = look.owned.wash;
   ctx.fill();
-  ctx.fillStyle = rgba(color, isPlayer ? 0.42 : 0.34);
+  ctx.fillStyle = rgba(color, look.owned.tint[isPlayer ? 1 : 0]);
   ctx.fill();
   // Bands along the outer sides, one inside the other. Plain shapes: clipped strokes took most of the time of the whole map.
   [[23, 0.1], [14, 0.14], [7, 0.2]].forEach(([depth, a]) => {
@@ -149,31 +152,32 @@ const drawFill = (
 };
 
 export const drawBorder = (
-  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number,
+  ctx: CanvasRenderingContext2D, geo: ZoneGeo, color: string, edges: number[], isPlayer: boolean, px: number, look: Look = USUAL,
 ): void => {
   const w = Math.max(isPlayer ? 6 : 4.4, (isPlayer ? 3 : 2.2) * px);
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(4,10,20,0.75)';
+  ctx.strokeStyle = look.owned.edge;
   ctx.lineWidth = w + Math.max(2, 1.4 * px);
   strokeEdges(ctx, geo, edges, w * 0.62);
   ctx.strokeStyle = color;
   ctx.lineWidth = w;
   strokeEdges(ctx, geo, edges, w * 0.62);
   if (!isPlayer) return;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = look.owned.shine;
   ctx.lineWidth = Math.max(1.4, px);
   strokeEdges(ctx, geo, edges, w * 0.62);
 };
 
 /** The emblem of the owner, large and faint like a watermark, so that a zone can be told apart without its colour. */
-const drawOwnerSign = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, owner: FactionId, z: number): void => {
+const drawOwnerSign = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, owner: FactionId, z: number, manned: boolean, look: Look): void => {
   ctx.save();
   ctx.translate(geo.c.x, geo.c.y + 13);
   ctx.scale(SIGN_SIZE, SIGN_SIZE);
   ctx.lineJoin = 'round';
-  ctx.fillStyle = mix(factionColor(owner), '#ffffff', 0.6);
+  ctx.fillStyle = mix(factionColor(owner), look.owned.emblem, 0.6);
   // On a small map it is small, so it stands out more.
-  ctx.globalAlpha = clamp(0.95 - z * 0.6, 0.45, 0.78);
+  // Behind units it is only a watermark, or neither can be read.
+  ctx.globalAlpha = clamp(0.95 - z * 0.6, 0.45, 0.78) * (manned ? 0.42 : 1);
   drawSign(ctx, owner);
   ctx.restore();
 };
@@ -198,16 +202,16 @@ const drawContest = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
 };
 
 /** Closed by weather: a pale hatch over the whole zone. */
-const drawBlocked = (ctx: CanvasRenderingContext2D, v: ZoneView): void => {
+const drawBlocked = (ctx: CanvasRenderingContext2D, v: ZoneView, { storm }: Look): void => {
   if (!v.blocked) return;
   const { x, y } = v.geo.c;
   ctx.save();
   hexPath(ctx, v.geo.c, 0.95);
-  ctx.fillStyle = 'rgba(196,224,240,0.16)';
+  ctx.fillStyle = storm.wash;
   ctx.fill();
   ctx.clip();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(226,244,252,0.34)';
+  ctx.strokeStyle = storm.line;
   ctx.beginPath();
   // Leans the other way from the stripes of a contested zone.
   for (let k = -8; k <= 8; k++) {
@@ -223,47 +227,48 @@ const NO_SIGNS: Shown = { names: true, marks: false };
 
 /** Zones, borders, place names and, with `marks`, the emblem of every owner. The terrain lies on its own canvas underneath. */
 export const drawStatic = (ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, dpr: number, show: Shown = NO_SIGNS): void => {
-  drawSurroundings(ctx, cam, dpr, show);
+  drawSurroundings(ctx, cam, dpr, show, scene.look);
   drawBoard(ctx, scene, cam.z, show);
 };
 
 /** Clears the layer and draws what lies around the zones. */
-export const drawSurroundings = (ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, show: Shown): void => {
+export const drawSurroundings = (ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, show: Shown, look: Look): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   worldTransform(ctx, cam, dpr);
-  drawGraticule(ctx, 1 / cam.z);
-  if (show.names) drawPlaces(ctx, cam.z);
+  drawGraticule(ctx, 1 / cam.z, look.grid);
+  if (show.names) drawPlaces(ctx, cam.z, look);
 };
 
 /** The zones and the open sea routes, in world units. `z` is how large they are on screen. */
 export const drawBoard = (ctx: CanvasRenderingContext2D, scene: Scene, z: number, show: Shown): void => {
   const px = 1 / z;
+  const { look } = scene;
   // A replay knows who owned what, but not what was frozen.
   const iced = show !== NO_SIGNS;
   const freeze = (v: ZoneView): void => {
     const ice = iced ? scene.iceIn(v.geo.id) : null;
-    if (ice) drawPackIce(ctx, v.geo, ice.kind);
+    if (ice) drawPackIce(ctx, v.geo, ice.kind, look);
   };
   const me = scene.state.playerFaction;
   const views = scene.views();
   views.filter(v => !v.owner).forEach(v => {
-    drawUnclaimed(ctx, v.geo, px);
+    drawUnclaimed(ctx, v.geo, px, look);
     freeze(v);
     drawContest(ctx, v);
-    drawBlocked(ctx, v);
+    drawBlocked(ctx, v, look);
   });
   // Player zones last, so their brighter border is never covered.
   const owned = views.filter(v => v.owner).sort((a, b) => Number(a.owner === me) - Number(b.owner === me));
   owned.forEach(v => {
-    drawFill(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
+    drawFill(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px, look);
     freeze(v);
   });
   if (iced) drawRoutes(ctx, scene, px);
   owned.forEach(v => {
-    drawBorder(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px);
-    if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, z);
+    drawBorder(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px, look);
+    if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, z, v.visible && v.groups.length > 0, look);
     drawContest(ctx, v);
-    drawBlocked(ctx, v);
+    drawBlocked(ctx, v, look);
   });
 };

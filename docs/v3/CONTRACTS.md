@@ -1952,3 +1952,23 @@ export const stepOdds: (session: GameSession) => void;
 - Simulated on Diplomat, 200 matches a row, competent player: wins 35-60% for each power, 35-60% not decided on points, the zone count unchanged on 65% of turns or less from turn 8, 0.4 projects or more, no early win before turn 13. Observer 55-80%, Commander 25-45%. Passive and claiming players win under 5%.
 - At most three screens after a turn, at most two on 85% of turns.
 - Simulating while others build: work in a copy, as in section 9.
+
+### As built (round 8)
+
+Everything above holds, with these changes and additions.
+
+**Next step.** `StepOrder.command` is set for treaties, deals and offers too. `givesAtOnce(order)` says whether a press may give it; for those it is false and the panel opens. `order` is never null in practice. `matchGoal(session, choosing)` and `firstGoals(session)` are exported from `goals.ts`; `createSession` calls the second for a scenario, after the rivals have chosen their plans.
+
+**What a power needs.** `needOf(state, faction)` takes any part of a match with `ambitions`, `difficulty` and `playerFaction` (`NeedView`), and an empty object for the usual numbers. On Commander every clock of the player is one turn longer (`longerClock`), and `zoneUpkeep(state, faction)` replaces `RULES.realm.upkeep` wherever a price is shown or paid.
+
+**Ultimatums.** `threaten()` replaces `announceAttack()`. `AttackPlan` carries the demand, the offer and the answer; plans from older saves have none and go on as before. The option ids are `pay`, `refuse` and `call`. `threatNumbers(state, plan)` is live while the player plans. `promiseProblem(state, actor, zoneId)` is the word given to a rival. The numbers are in `RULES.threats`, the counts of a match in `state.attackTally`. `features/news/ultimatum.ts` recognises the steps by the engine's own words, so change them in both places.
+
+**Odds.** `oddsHistory` holds four numbers in the order of `MAJOR_POWERS`. The remarks are a fourth file that `loadLateLines` fetches (`slate`). `ODDS=1 npx vitest run tests/odds --disable-console-intercept` prints how often the favourite was right; the seven numbers to fit are `WEIGHT` in `odds.ts`.
+
+**Scenarios.** `startYear` is the year of the first turn that is played. `ScenarioOrder` also has `now` (where it stands, in words), `atMost` and `place`; `ScenarioInfo` has `greeting` and `before`. The turn before the first is written into the history, so front page, trend, replay and epilogue have a yesterday. `buildRecord` deals the same scenario again for its first picture.
+
+**Map.** `MapStyleInfo` has `line`, one sentence about the look. A look that is not open is drawn as the usual one.
+
+**Attention.** `AlertSlot` takes `quiet`: with a countdown on the screen it keeps its words and loses its colour. On phones the countdown stands above the goal strip.
+
+**Late files.** The ultimatum card, the log and the pages Daily operation, Scenarios and Credits of the title load when they are needed (`preloadUltimatum` with the first order or turn).

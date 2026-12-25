@@ -93,6 +93,9 @@
 
 .goals p.goals__chance { margin-top: 6px; color: var(--text); font-size: var(--text-s); }
 
+.goals__title--step { margin-top: 20px; }
+.goals__step { max-width: 460px; }
+
 .goals__choose {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

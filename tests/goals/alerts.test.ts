@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MOST_LINES, alertsFor } from '../../src/features/goals/alerts';
 import type { HudAlert } from '../../src/features/goals/alerts';
 import { isNewWarning } from '../../src/features/goals/firstSeen';
@@ -10,6 +10,12 @@ import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import type { FactionId } from '../../src/types/game';
 import { playMatch } from '../engine/bots';
+
+const demand = vi.hoisted(() => ({ now: null as null | Record<string, unknown> }));
+vi.mock('../../src/game/ultimatum', async original => {
+  const real = await original<typeof import('../../src/game/ultimatum')>();
+  return { ...real, ultimatumOf: (state: Parameters<typeof real.ultimatumOf>[0]) => demand.now ?? real.ultimatumOf(state) };
+});
 
 const mine = ({ game }: GameSession): string[] =>
   Object.values(game.zones).filter(z => z.controller === game.playerFaction).map(z => z.id);
@@ -167,6 +173,40 @@ describe('the alert slot', () => {
     const [vote] = alertsFor(session);
     expect(vote.vote!.ok).toBe(false);
     expect(vote.vote!.why).toBe('No actions left');
+  });
+});
+
+describe('an attack with a demand behind it', () => {
+  afterEach(() => { demand.now = null; });
+
+  const threatened = (answered: string): GameSession => {
+    const session = at(8);
+    const [zoneId] = mine(session);
+    session.game.attackPlans = [{ by: 'russia', zoneId, turn: 8, calmBelow: 0 }];
+    offer(session, 8);
+    demand.now = { by: 'russia', zoneId, demand: '60 economy', offerId: 'o8', odds: 72, answered };
+    return session;
+  };
+
+  it('names the price and the odds, leads to the offer, and says it only once', () => {
+    const alerts = alertsFor(threatened('open'));
+    expect(alerts.map(a => a.kind)).toEqual(['attack']);
+    expect(alerts[0]).toMatchObject({ offerId: 'o8', last: true, text: 'Russia demands 60 economy, or attacks (72%)' });
+  });
+
+  it('is told to the player also when the goal of the turn already asks for a garrison', () => {
+    const session = threatened('open');
+    const [zoneId] = mine(session);
+    const guard = { status: 'open', task: { kind: 'guard', zoneId, by: 'russia' } } as TrayGoal;
+    expect(alertsFor(session, guard).map(a => a.kind)).toEqual(['attack']);
+    demand.now = null;
+    expect(alertsFor(session, guard).some(a => a.kind === 'attack')).toBe(false);
+  });
+
+  it('remembers a no, and leads to the zone then', () => {
+    const [first] = alertsFor(threatened('refused'));
+    expect(first.offerId).toBeUndefined();
+    expect(first.text).toBe('You told Russia no. It attacks when this turn ends: 72%');
   });
 });
 

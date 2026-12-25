@@ -4,6 +4,7 @@ import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
 import { OpportunityCards } from '../features/opportunities';
+import { ScenarioCard } from '../features/scenario';
 import { lastFinishedTurn } from '../features/news/calendar';
 import { knownLog } from '../features/feedback/knownLog';
 import { TurnVoice, focusInto, stepZone, useShortcuts, zonesOfInterest } from '../features/shortcuts';
@@ -193,6 +194,25 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     setPlanTarget(zoneId);
   };
 
+  /** The target of an attack on an upright phone, brought into what the sheet leaves of the map. */
+  const aim = compact && sheet === 'military' && !presenting ? planTarget : null;
+  const aimedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (aim && window.matchMedia('(min-height: 501px)').matches) {
+      // A moment later: the map has to take its smaller size first.
+      const timer = window.setTimeout(() => {
+        aimedAt.current = aim;
+        void mapRef.current?.focusZone(aim, { durationMs: FOLLOW_MS });
+      }, 90);
+      return () => window.clearTimeout(timer);
+    }
+    // Closed without going anywhere: the whole board again.
+    if (!aim && aimedAt.current) {
+      aimedAt.current = null;
+      if (!presenting && sheet !== 'military' && !selectedZone) void mapRef.current?.resetCamera({ durationMs: FOLLOW_MS });
+    }
+  }, [aim, presenting, sheet, selectedZone]);
+
   const openByKey = (id: ShortcutSection): void => {
     if (id !== 'actions' && id !== 'military' && id !== 'log') return openPanel(id);
     showSection(id);
@@ -240,6 +260,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         return (
           // What these lists say about the last order goes when it is taken back.
           <Fragment key={undone}>
+            <ScenarioCard session={session} />
             <NoActionsNote game={game} dispatch={dispatch} />
             <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />

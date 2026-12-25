@@ -14,8 +14,8 @@ import { trackOf } from './history';
 import { actionsPerTurn, treatyWorth } from './modifiers';
 import { buildPrice } from './operations';
 import { treatyOdds } from './reputation';
-import { AMBITIONS, RULES, needOf, ownGoalOf } from './rules';
-import type { AmbitionId, EndNeeds, EndNumbers, OwnGoal } from './rules';
+import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf } from './rules';
+import type { AmbitionId, EndNeeds, EndNumbers, NeedView, OwnGoal } from './rules';
 import type { GameSession } from './session';
 import { STARTING_TREATIES, startingFriends, newTreaties } from './state';
 import type { TechState } from './technology';
@@ -142,7 +142,7 @@ const OWN_LINES: Record<OwnGoal, (own: string, usual: string, need: EndNumbers) 
 };
 
 /** A goal as it stands for one power, with the numbers that power needs. With the match, its declared ambition counts too. */
-export const goalInfo = (type: VictoryType, faction: FactionId, state: Pick<GameState, 'ambitions'> = NOTHING): GoalInfo => {
+export const goalInfo = (type: VictoryType, faction: FactionId, state: NeedView = NOTHING): GoalInfo => {
   const need = inWords(needOf(state, faction));
   const info = goalWords(type, need);
   const own = ownGoalOf(faction);
@@ -445,7 +445,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
           const level = levels.indexOf(r.tensionLevel);
           return sum + (level === 0 ? 0 : r.tensionValue + (level - 1) * 50);
         }, 0);
-      return Math.ceil(tension / PACE.talks);
+      return Math.ceil(tension / (PACE.talks * (ambitionOf(game, faction)?.id === goal ? AMBITIONS.peaceTalks : 1)));
     }
   }
 };

@@ -11,6 +11,7 @@ import { lengthOf, shotsOf } from '../../src/features/ending/timeline';
 import { nameOf } from '../../src/features/ending/words';
 import type { GameEvt } from '../../src/game/events';
 import type { GameSession } from '../../src/game/session';
+import { slateOf } from '../../src/game/odds';
 import { newTreaties } from '../../src/game/state';
 import { MAJOR_POWERS, finalTable } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
@@ -118,6 +119,7 @@ describe('the race, as the epilogue tells it', () => {
     const session = structuredClone(sampleOf(reading, { power }));
     delete session.game.ambitions;
     delete session.game.sessions;
+    delete session.game.oddsHistory;
     return session;
   };
 
@@ -154,6 +156,11 @@ describe('the race, as the epilogue tells it', () => {
   it('and what was signed for ever or let go', { timeout: 60_000 }, () => {
     const session = match({ type: 'points', side: 'theirs' }, 'usa');
     const { game } = session;
+    // Without the louder things of this match, so that the paper gets its turn whatever the rivals did.
+    delete game.crisisMarks;
+    delete game.stories;
+    game.log = game.log!.filter(e => e.kind !== 'battle' && e.kind !== 'capture' && e.kind !== 'crisis_resolved');
+    Object.values(game.zones)[0].controller = 'usa';
     const relation = game.relations.find(r => r.factions.includes('usa') && r.factions.includes('norway'))!;
     relation.tensionLevel = 'cooperation';
     relation.treaties.push('Fisheries Accord of the Test');
@@ -249,6 +256,11 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
     case 'forever': return events.filter(e => e.kind === 'policy' && [e.actor, e.target].includes(game.playerFaction) && / drop the end date of /.test(e.title)).length >= claim.total;
     case 'lapsed': return events.filter(e => e.kind === 'deal' && e.actor === game.playerFaction && / has ended$/.test(e.title)).length === claim.total
       && events.filter(e => e.kind === 'policy' && e.actor === game.playerFaction && e.data.actionId === 'give_notice').length === claim.notices;
+    case 'odds': {
+      const [quote] = slateOf(game).filter(q => q.turn === claim.turn);
+      const own = quote.odds.find(o => o.faction === claim.of)!;
+      return own.text === claim.text && claim.won === (game.outcome!.winner === claim.of) && (claim.won ? own.percent <= 11 : own.percent >= 48);
+    }
     case 'crisis': return events.filter((e): e is GameEvt<'crisis_resolved'> => e.kind === 'crisis_resolved').at(-1)?.turn === claim.turn
       && events.some(e => e.kind === 'crisis_resolved' && e.turn === claim.turn && (claim.choice === '' || e.title.includes(claim.choice)));
     case 'base': return game.crisisMarks?.base?.zoneId === claim.zoneId && game.crisisMarks.base.since === claim.turn && !game.crisisMarks.base.settled;

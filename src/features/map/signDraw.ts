@@ -74,6 +74,13 @@ export const drawPlate = (ctx: CanvasRenderingContext2D, s: ZoneSign, box: Box, 
     const line = Math.max(2, Math.round(h * 0.14));
     ctx.fillStyle = hot ? DARK : color;
     ctx.fillRect(x + rim, y + h - rim - line, (w - rim * 2) * share, line);
+    // Whoever else campaigns here has a thin line of their own on top of it.
+    if ('rival' in s && s.rival) {
+      ctx.fillStyle = DARK;
+      ctx.fillRect(x + rim, y + rim, w - rim * 2, line - 0.5);
+      ctx.fillStyle = mix(factionColor(s.rival.by), '#ffffff', 0.12);
+      ctx.fillRect(x + rim, y + rim, (w - rim * 2) * clamp(s.rival.support / 100, 0, 1), line - 0.5);
+    }
   }
   drawSprite(ctx, icon, hot ? '#ffffff' : icon === 'cup' ? undefined : color, x + size * 0.86, mid - (pill ? 0.5 : 1), size * 1.12);
   ctx.font = `800 ${size}px ${FONT}`;
@@ -229,6 +236,21 @@ export const drawDisc = (ctx: CanvasRenderingContext2D, s: ZoneSign, x: number, 
   ctx.restore();
 };
 
+/** Something that is none of the player's business: a dot for a plan, a square for a campaign, a gold rim for a building site. */
+export const drawPip = (ctx: CanvasRenderingContext2D, s: ZoneSign, x: number, y: number, radius: number): void => {
+  const color = factionColor('support' in s ? s.support.by : 'project' in s ? s.project.faction : 'intent' in s ? s.intent.by : null);
+  const shape = (k: number, fill: string): void => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    if (s.kind === 'campaign') ctx.rect(x - k * 0.88, y - k * 0.88, k * 1.76, k * 1.76);
+    else ctx.arc(x, y, k, 0, TAU);
+    ctx.fill();
+  };
+  shape(radius, DARK);
+  shape(radius * 0.76, s.kind === 'project' ? PRIZE_COLOR : mix(color, '#ffffff', 0.18));
+  if (s.kind === 'project') shape(radius * 0.46, color);
+};
+
 /** How many more things there are to know here. */
 export const drawCount = (ctx: CanvasRenderingContext2D, n: number, x: number, y: number, radius: number): void => {
   ctx.beginPath();
@@ -247,12 +269,14 @@ const pictures = new Map<string, string>();
 /** A sign as it stands on the map, as a data address for the legend. */
 export const signUrl = (s: ZoneSign): string => {
   const plate = PLATES.includes(s.kind);
-  const key = `${s.kind}|${plate ? `${plateText(s, false)}${plateLook(s).color}` : s.kind === 'ice' ? s.missing : s.kind === 'intent' ? JSON.stringify(s.intent) : s.kind === 'project' ? JSON.stringify(s.project) : ''}`;
+  const key = `${s.kind}|${plate ? `${plateText(s, false)}${plateLook(s).color}${'rival' in s ? JSON.stringify(s.rival) : ''}` : s.kind === 'ice' ? s.missing : s.kind === 'intent' ? JSON.stringify(s.intent) : s.kind === 'project' ? JSON.stringify(s.project) : ''}`;
   return picture(key, plate ? 58 : 22, plate ? 17 : 22, ctx => {
     if (plate) drawPlate(ctx, { ...s, mine: true }, { x: 0, y: 0, w: 57, h: 17 }, false);
     else drawDisc(ctx, { ...s, mine: true }, 0, 0, 11);
   });
 };
+
+export const pipUrl = (s: ZoneSign): string => picture(`pip${s.kind}${JSON.stringify(s)}`, 14, 14, ctx => drawPip(ctx, s, 0, 0, 5));
 
 export const countUrl = (n: number): string => picture(`count${n}`, 18, 18, ctx => drawCount(ctx, n, 0, 0, 8));
 

@@ -17,7 +17,10 @@ export interface NuclearStatus {
   label: string;
   /** 0 calm to 4 at the brink. */
   step: number;
+  /** The whole sentence. */
   cause: string;
+  /** What fits beside the label in the column. */
+  short: string;
 }
 
 const READINESS: Record<NuclearReadinessLevel, [string, number]> = {
@@ -28,14 +31,17 @@ const READINESS: Record<NuclearReadinessLevel, [string, number]> = {
   defcon1: ['DEFCON 1', 4],
 };
 
+/** In the column there is room for a mood, and the sentence is one press away. */
+const MOODS = ['All quiet', 'Keys have been found', 'Bunkers are aired', 'Phones off the hook', 'Nobody may sneeze'];
+
 export const nuclearStatus = (game: GameState): NuclearStatus => {
   const [label, step] = READINESS[game.nuclearReadiness];
-  if (step === 0) return { label, step, cause: 'No nuclear alert' };
+  const base = { label, step, short: MOODS[step] };
+  if (step === 0) return { ...base, cause: 'No nuclear alert' };
   const last = [...(game.log ?? [])]
     .reverse()
     .find((evt): evt is GameEvt<'nuclear'> => evt.kind === 'nuclear');
-  if (last && last.data.to === game.nuclearReadiness) return { label, step, cause: last.data.cause };
-  return { label, step, cause: 'Tension between the great powers' };
+  return { ...base, cause: last && last.data.to === game.nuclearReadiness ? last.data.cause : 'Tension between the great powers' };
 };
 
 const LEVELS: TensionLevel[] = ['cooperation', 'competition', 'confrontation', 'crisis', 'conflict'];
@@ -108,7 +114,9 @@ const ACT_NAMES = { 1: 'Act I', 2: 'Act II', 3: 'Act III' } as const;
 export const actName = (turn: number): string => ACT_NAMES[actOf(turn)];
 
 export interface PactLine {
+  /** "China and EU vs you": short enough for the column. */
   text: string;
+  /** "Pact against you: China and EU. They work together against the leader." */
   full: string;
   onYou: boolean;
 }
@@ -116,15 +124,19 @@ export interface PactLine {
 const together = (names: string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** "Pact against you: China and EU". Null while there is none. */
+/** Who has joined against whom. Null while there is none. */
 export const pactLine = (game: GameState): PactLine | null => {
   const { pact, playerFaction: me } = game;
   if (!pact || pact.members.length === 0) return null;
   const name = (id: FactionId): string => (id === me ? 'you' : FACTIONS[id].shortName);
   const members = [...pact.members].sort((a, b) => Number(b === me) - Number(a === me));
   const onYou = pact.against === me;
-  const text = `Pact against ${name(pact.against)}: ${together(members.map(name))}`;
-  return { text, onYou, full: `${text}. They work together against the leader.` };
+  const names = together(members.map(name));
+  const capital = names.charAt(0).toUpperCase() + names.slice(1);
+  return {
+    onYou, text: `${capital} vs ${name(pact.against)}`,
+    full: `Pact against ${name(pact.against)}: ${names}. They work together against the leader.`,
+  };
 };
 
 /** Why a goal cannot be counted yet, such as "Counts from turn 12". */

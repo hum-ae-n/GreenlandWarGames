@@ -1,5 +1,5 @@
 import type { Box } from './labelLayout';
-import { CLOSE, LOW, TINY, countAt, nameBottom, nameRoom, nameTop, plateBox, rowBox, signAt, unitsBox } from './labelLayout';
+import { CLOSE, LOW, TINY, countAt, nameBottom, nameRoom, nameTop, plateBox, pipAt, rowBox, signAt, unitsBox } from './labelLayout';
 import type { Pick, ZoneSign } from './signs';
 import { PLATES, pickSigns } from './signs';
 import type { ResourceKey } from './sprites';
@@ -14,6 +14,8 @@ export interface ZonePlan {
   plate: { sign: ZoneSign; box: Box } | null;
   sign: { sign: ZoneSign; x: number; y: number; radius: number } | null;
   count: { n: number; x: number; y: number; radius: number } | null;
+  /** What does not concern the player, as dots, while the board is full. */
+  pips: { sign: ZoneSign; x: number; y: number; radius: number }[];
   /** What is folded away at rest, one beside the other. */
   row: RowItem[];
   /** Resources at the foot, beside the garrison. */
@@ -29,6 +31,8 @@ export interface PlanInput {
   lines: number;
   /** Selected, next to the selection or pointed at. */
   full: boolean;
+  /** The board is full: what does not concern the player steps back. */
+  busy?: boolean;
   /** The player could take it: what it is worth matters. */
   open: boolean;
   /** The player's own or open, so its riches are on show. */
@@ -43,12 +47,12 @@ export const isShort = (r: number): boolean => r < LOW;
 
 const GAP = 2;
 
-export const planZone = ({ signs, r, lines, full: asked, open, worth, resources, measure }: PlanInput): ZonePlan => {
+export const planZone = ({ signs, r, lines, full: asked, busy = false, open, worth, resources, measure }: PlanInput): ZonePlan => {
   const short = isShort(r);
   const tiny = r < TINY;
   const close = r >= CLOSE;
   const full = (asked || close) && !tiny;
-  const picked: Pick = pickSigns(signs, { tiny, full, open });
+  const picked: Pick = pickSigns(signs, { tiny, full, open, quiet: busy });
   let { plate } = picked;
   const { sign, rest } = picked;
   let { folded } = picked;
@@ -113,14 +117,18 @@ export const planZone = ({ signs, r, lines, full: asked, open, worth, resources,
   }
 
   if (tiny && plate?.kind === 'garrison' && !worth) plate = null;
+  // Dots that would run into the plate join the count.
+  const pips = picked.pips.map((s, i) => ({ sign: s, ...pipAt(r, lines, i) }))
+    .filter(p => p.y + p.radius < (plate ? at.y - at.h / 2 - 1 : r * 0.7));
+  folded += picked.pips.length - pips.length;
   const count = folded > 0 && !tiny ? { n: folded, ...countAt(r, lines) } : null;
-  const beside = sign !== null || count !== null;
+  const beside = sign !== null || count !== null || pips.length > 0;
   const hidden = tiny || (short && row.length > 0);
   return {
     name: { x: 0, y: (nameTop(r, lines) + nameBottom(r, lines)) / 2, w: nameRoom(r), h: nameBottom(r, lines) - nameTop(r, lines) },
     plate: plate && { sign: plate, box: plateAt },
     sign: sign && { sign, ...signAt(r, lines, big) },
-    count, row, foot,
-    units: hidden ? null : { box: unitsBox(r, short ? 1 : lines, beside, row[0], big), most: short ? 1 : beside && !close ? 2 : 3 },
+    count, pips, row, foot,
+    units: hidden ? null : { box: unitsBox(r, short ? 1 : lines, beside, row[0], big, count !== null), most: short ? 1 : beside && !close ? 2 : 3 },
   };
 };

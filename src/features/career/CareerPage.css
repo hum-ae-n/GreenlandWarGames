@@ -195,6 +195,25 @@
   font-weight: 600;
 }
 
+.career-scenarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+
+.career-scenarios li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--power);
+  border-radius: var(--radius);
+}
+
+.career-scenarios strong,
+.career-scenarios small { display: block; }
+.career-scenarios strong { font-size: var(--text-m); }
+.career-scenarios small { color: var(--text-dim); font-size: var(--text-s); }
+
 .career-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

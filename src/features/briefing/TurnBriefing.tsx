@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { playSound } from '../../audio/eventSounds';
 import type { LeaderLine as Line } from '../../app/moments';
@@ -12,6 +12,7 @@ import { LowerThird } from '../news/LowerThird';
 import { useStill } from '../news/useStill';
 import { gagFor, jokes } from '../gags';
 import { useLate } from '../news/late';
+import { OddsLine, slate } from '../odds';
 import { useMediaQuery } from '../../ui/useMediaQuery';
 import { autosaveInfo } from '../save/saveStore';
 import { forwardHook } from './hook';
@@ -53,6 +54,18 @@ const saveLine = ({ game }: GameSession): string => {
 
 const at = (order: number): CSSProperties => ({ '--order': order }) as CSSProperties;
 
+/** How much of the foot has given way: nothing, the running joke, the bookmaker's remark as well. */
+const useRoom = (body: React.RefObject<HTMLElement>, active: boolean, key: unknown): number => {
+  const [given, give] = useState(0);
+  useLayoutEffect(() => {
+    const powers = body.current?.querySelector<HTMLElement>('.briefing__powers');
+    if (!active || !body.current || !powers || given >= 2) return;
+    // Offsets do not mind the entrance that is still running. All four powers have to be in view, above the fade at the edge.
+    if (powers.offsetTop + powers.offsetHeight > body.current.offsetTop + body.current.clientHeight) give(given + 1);
+  }, [body, active, given, key]);
+  return given;
+};
+
 /** The end of a turn on one page: what changed, who did what, and one reason to play the next. */
 export const TurnBriefing: React.FC<TurnBriefingProps> = ({
   session, events, resumed = false, leaderLine, read = false, question, onContinue, onShowBattle, onShowZone, onOpenFrontPage,
@@ -84,9 +97,14 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
   const { edition, hook, items, leader } = view;
   // A phone has no room for it at the foot, so there it follows the powers.
   const flat = useMediaQuery('(max-height: 500px), (max-width: 767px)');
+  const slim = useMediaQuery('(max-width: 767px)');
   const hasNews = !!edition.lead;
   const hasSide = items.length > 0 || !!leader;
   // A quiet turn leaves most of the column beside the powers empty. The running joke moves up there and is set larger.
+  const body = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery('(min-width: 1000px) and (min-height: 501px)');
+  // The bookmaker's line may arrive after the page, and takes room then.
+  const given = useRoom(body, wide, useLate(slate));
   const roomy = !flat && hasSide && !leader && items.length <= 2 && items.every(item => !item.card);
   const gag = view.gag && (
     <p className={`briefing__gag briefing__part${roomy ? ' briefing__gag--large' : ''}`} style={at(7)}><strong>Meanwhile</strong> {view.gag.text}</p>
@@ -116,7 +134,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
         <Stamp turn={turn} season={date.season} />
       </header>
 
-      <div className={`briefing__body${hasSide ? '' : ' is-calm'}${hasNews ? '' : ' is-newsless'}`} tabIndex={-1}>
+      <div className={`briefing__body${hasSide ? '' : ' is-calm'}${hasNews ? '' : ' is-newsless'}`} tabIndex={-1} ref={body}>
         <section className="briefing__part briefing__changes" style={at(1)} aria-label="What changed for you">
           <Changes changes={view.changes} counting={counting} instant={skipped} />
         </section>
@@ -145,11 +163,13 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
             </section>
           )}
         </div>
+        {flat && <div className="briefing__part briefing__odds" style={at(6)}><OddsLine session={session} narrow={slim} onShowZone={onShowZone} /></div>}
         {flat && gag}
       </div>
 
       <footer className="briefing__foot">
-        {!flat && !roomy && gag}
+        {!flat && <div className="briefing__part briefing__odds" style={at(7)}><OddsLine session={session} brief={given > 1} onShowZone={onShowZone} /></div>}
+        {!flat && !roomy && given === 0 && gag}
         <div className={`briefing__hook briefing__part is-${hook.tone}`} style={at(8)}>
           <Icon name={hook.icon} size={24} />
           <div>

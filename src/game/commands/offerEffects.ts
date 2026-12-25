@@ -16,6 +16,8 @@ import { RULES } from '../rules';
 import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { callOff, planOf } from '../threats';
 import { nextLine, signTreaty, signingText, TREATY, treatyPays } from '../treaties';
+import { answerUltimatum, describeUltimatum, ultimatumProblem } from '../ultimatum';
+import type { UltimatumEffect } from '../ultimatum';
 import { draftDeal } from './deals';
 import { calculateDealEffects, TRADE_DEAL_TEMPLATES, DEAL_WORDS } from './economyData';
 import { addGarrison, deltaParts, joinList, shortName, signed } from './effects';
@@ -50,6 +52,8 @@ export type OfferEffect =
   | { kind: 'join_pact' }
   /** The player leaves zones to the people who live there. */
   | { kind: 'withdraw'; zoneIds: string[] }
+  /** The answers to an ultimatum. */
+  | UltimatumEffect
   | { kind: 'gamble'; chance: number; win: OfferEffect[]; lose: OfferEffect[] };
 
 const RICHNESS_CAP = 10;
@@ -132,6 +136,10 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
       return 'the pact breaks up';
     case 'join_pact':
       return `you join the pact: +${PACT.bonus} support for each of your campaign orders against ${state.pact ? nameInText(state, state.pact.against) : 'its target'}`;
+    case 'comply':
+    case 'stand_firm':
+    case 'call_bluff':
+      return describeUltimatum(state, effect);
     case 'withdraw':
       return `you hand back ${joinList(effect.zoneIds.map(id => state.zones[id].name))}`;
     case 'gamble':
@@ -201,6 +209,10 @@ export const effectProblem = (state: GameState, effect: OfferEffect): string | n
       if (lost) return `You no longer hold ${state.zones[lost].name}.`;
       return Object.values(state.zones).some(z => z.controller === me && !effect.zoneIds.includes(z.id)) ? null : 'It is the only land you hold.';
     }
+    case 'comply':
+    case 'stand_firm':
+    case 'call_bluff':
+      return ultimatumProblem(state, effect);
     case 'gamble':
       return [...effect.win, ...effect.lose].map(e => effectProblem(state, e)).find(p => p !== null) ?? null;
     default:
@@ -297,7 +309,7 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       return effect.text;
     case 'stand_down': {
       const plan = planOf(state, effect.by);
-      if (plan) callOff(state, plan, `${shortName(state, effect.by)} takes the way out you offered.`);
+      if (plan) callOff(state, plan, `${shortName(state, effect.by)} takes the way out you offered.`, 'bought');
       return `${shortName(state, effect.by)} calls off its attack`;
     }
     case 'sign': {
@@ -364,6 +376,10 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       });
       return `you hand back ${names}`;
     }
+    case 'comply':
+    case 'stand_firm':
+    case 'call_bluff':
+      return answerUltimatum(state, effect);
     case 'gamble': {
       const won = chance(state, effect.chance);
       const parts = (won ? effect.win : effect.lose).map(e => applyEffect(state, e)).filter(Boolean);

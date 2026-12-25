@@ -14,6 +14,8 @@ export class Backdrop {
   private painter: ReturnType<typeof terrainPainter> | null = null;
   private fading = new Map<HTMLCanvasElement, ReturnType<typeof setTimeout>>();
   private key = '';
+  /** The ground is scaled up softly. */
+  private smooth = false;
 
   constructor(private stage: HTMLElement, private ambient: Ambient) {
     ambient.sky.className = 'living-map__world living-map__world--sky';
@@ -26,11 +28,13 @@ export class Backdrop {
   /** Starts a new terrain picture when the season or the ice changed. */
   refresh(scene: Scene, gradual: boolean): void {
     const { season, globalIceExtent } = scene.state;
-    const key = `${season}|${Math.round(globalIceExtent)}|${Object.keys(scene.state.routesOpened ?? {})}`;
+    const { look } = scene;
+    const key = `${look.id}|${season}|${Math.round(globalIceExtent)}|${Object.keys(scene.state.routesOpened ?? {})}`;
     if (key === this.key) return;
     this.key = key;
+    this.smooth = look.smooth;
     this.ambient.configure(scene);
-    this.painter = terrainPainter(season, iceRadius(globalIceExtent, season));
+    this.painter = terrainPainter(season, iceRadius(globalIceExtent, season), look);
     // The first picture is needed at once; later ones are painted a little per frame.
     if (!gradual || document.hidden) this.paint(Infinity);
   }
@@ -41,7 +45,7 @@ export class Backdrop {
     if (!image) return false;
     this.painter = null;
     const old = this.terrain;
-    image.className = 'living-map__world';
+    image.className = `living-map__world${this.smooth ? ' living-map__world--soft' : ''}`;
     this.stage.prepend(image);
     this.terrain = image;
     if (!old) return true;
@@ -71,7 +75,7 @@ export class Backdrop {
 
   drawGround(ctx: CanvasRenderingContext2D, cam: Camera, corner: Vec = { x: 0, y: 0 }): void {
     if (!this.terrain) return;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = this.smooth;
     this.copy(ctx, cam, this.terrain, { x: -WORLD_X, y: -WORLD_Y }, this.terrain.width * CELL, corner);
   }
 

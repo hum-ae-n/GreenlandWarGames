@@ -53,11 +53,11 @@ const AmbitionPanel: FC<PanelProps> = ({ session, dispatch, onClose }) => {
   };
   return (
     <div className="amb" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
+      <h2 className="amb__title">{said && choices.length === 0 ? 'Your ambition, on the record' : 'What do you want to win by?'}</h2>
       {choices.length > 0 ? (
         <>
           <p className="amb__lead">
-            {choices.length} goals, no action point. The one you declare gets easier, and pays you {AMBITIONS.steps.length} times on the way. You cannot take it back:
-            it will be on mugs by the evening.
+            No action point. Your goal gets easier and pays {AMBITIONS.steps.length} times. No take-backs: it is on mugs by tonight.
           </p>
           <div ref={cards} className="amb__cards" role="radiogroup" aria-label="What you want to win by" onKeyDown={onKey}>
             {choices.map((choice, i) => (

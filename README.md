@@ -9,12 +9,13 @@
 *The play link has v3 once this branch is merged into `main` and deployed.*
 
 - **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
-- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by.
+- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line always names the next order.
+- **Something is always at stake.** Rivals send ultimatums, and mean most of them. A boat owner in Nuuk changes your odds after every turn.
 - **Rivals have faces.** They have plans, secrets and a memory, and show their next move on the map.
 - **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
 - **More to play for:** three acts, grand projects, contested zones, stories in chapters, pacts, and zones won or lost by a vote.
 - **Endings worth watching.** Animated endings, a film of your match, and a picture or video to share.
-- **Reasons to come back:** a daily operation, 17 modifiers, 33 career achievements and a ladder.
+- **Reasons to come back:** four short scenarios, a daily operation, 20 modifiers, 38 career achievements, three looks for the map and a ladder.
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
 

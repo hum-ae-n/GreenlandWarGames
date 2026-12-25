@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { MapStyleId } from '../map/styles';
 
 export interface Settings {
   reducedMotion: boolean;
@@ -18,6 +19,8 @@ export interface Settings {
   intro: 'auto' | 'full' | 'off';
   /** Single keys for End turn, zones and sections. See features/shortcuts. */
   shortcuts: boolean;
+  /** The look of the map. One that this career has not opened yet is drawn as the usual one. See features/map/styles. */
+  mapStyle: MapStyleId;
 }
 
 const KEY = 'arctic_dominion_settings';
@@ -34,11 +37,15 @@ const defaults = (): Settings => ({
   briefing: 'auto',
   intro: 'auto',
   shortcuts: true,
+  mapStyle: 'usual',
 });
+
+const LOOKS: readonly MapStyleId[] = ['usual', 'chart', 'night', 'war'];
 
 const load = (): Settings => {
   try {
-    return { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const settings: Settings = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    return LOOKS.includes(settings.mapStyle) ? settings : { ...settings, mapStyle: 'usual' };
   } catch {
     return defaults();
   }

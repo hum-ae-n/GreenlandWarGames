@@ -9,6 +9,7 @@ import type { FactionId } from '../../types/game';
 import { newsName } from './newsworthy';
 import { offerSubject } from './offers';
 import type { NewsKind } from './templates';
+import { senderOf, ultimatumStep } from './ultimatum';
 
 /** What the other newsrooms call the world events that have headlines of their own. */
 const WORLD_TOPICS: Record<string, string> = {
@@ -73,7 +74,8 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'deal': return { ...base, what: evt.data.dealName, topic: `the ${evt.data.dealName}` };
     case 'sanction': return { ...base, what: evt.data.sanctionName.toLowerCase(), topic: `the sanctions on ${target}` };
     case 'zone_action': return { ...base, topic: `the blockade of ${zone}` };
-    case 'threat': return { ...base, who: newsName(evt.data.by), target: newsName(evt.target ?? player), topic: `the build-up near ${zone}` };
+    case 'threat': return { ...base, who: newsName(evt.data.by), target: newsName(evt.target ?? player),
+      topic: ultimatumStep(evt) ? `the ultimatum from ${newsName(evt.data.by)}` : `the build-up near ${zone}` };
     case 'crisis': return { ...base, topic: `the emergency known as "${evt.title}"` };
     case 'crisis_resolved': return { ...base, what: evt.title.split(': ')[0], topic: `the way ${who} handled the crisis` };
     case 'discovery': return { ...base, topic: `the find in ${zone}` };
@@ -81,7 +83,7 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'world': return evt.data.eventId === 'ambition_declared'
       // "The USA declares its ambition: Arctic Hegemony"
       ? { ...base, what: afterColon(evt.title), topic: `the ambition of ${who}` }
-      : { ...base, topic: evt.data.eventId === 'final_countdown' ? `the countdown for ${who}` : WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
+      : { ...base, topic: ultimatumStep(evt) ? `the ultimatum from ${who}` : evt.data.eventId === 'final_countdown' ? `the countdown for ${who}` : WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
     case 'tension': return { ...base, what: evt.data.to, topic: `the mood between ${who} and ${target}` };
     case 'nuclear': {
       const level = READINESS_NAMES[evt.data.to];
@@ -102,6 +104,8 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     }
     case 'opportunity': {
       const topic = offerSubject(evt.title);
+      const sender = senderOf(evt.title);
+      if (sender) return { ...base, target: sender, what: topic, topic: `the answer to ${sender}` };
       // In the middle of a sentence: "What does a passage without ice mean for Canada?"
       return { ...base, what: topic, topic: topic.replace(/^(An?|The) /, article => article.toLowerCase()) };
     }

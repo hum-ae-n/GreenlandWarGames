@@ -17,6 +17,7 @@ import { updateGoals } from './goals';
 import { stepGrandProjects } from './grandProjects';
 import { eventsThisTurn, recordTurn, trackOf } from './history';
 import { stepIce } from './ice';
+import { stepOdds } from './odds';
 import { closeOpportunities, offerOpportunities } from './opportunities';
 import { stepModifiers } from './modifiers';
 import { stepRivalDiplomacy } from './rivalDiplomacy';
@@ -260,6 +261,7 @@ export const resolveTurn = (session: GameSession): void => {
     stepStories(state);
     announceCountdown(session);
   }
+  stepOdds(session);
   recordTurn(state);
   state.phase = 'planning';
   if (over) return;

@@ -1,6 +1,6 @@
-/* The countdown to an early win, in the colour of whoever is about to have one. At most 150 px high in the left column. */
+/* The countdown to an early win, in the colour of whoever is about to have one. At most 176 px high in the left column, enough for a long name in the title and in both orders. */
 .fin {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 150px; padding: 5px 7px 6px; overflow: hidden; color: var(--text); font-family: var(--font-ui);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 176px; padding: 5px 7px 6px; overflow: hidden; color: var(--text); font-family: var(--font-ui);
   background: color-mix(in srgb, var(--power) 17%, var(--bg-panel)); border: 2px solid var(--power); border-radius: var(--radius); animation: fin-in 420ms var(--ease);
 }
 .fin.is-last.is-rival { animation: fin-in 420ms var(--ease), fin-alarm 1.6s 420ms ease-in-out infinite; }

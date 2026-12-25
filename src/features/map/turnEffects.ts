@@ -142,7 +142,20 @@ const arrowHead = (ctx: CanvasRenderingContext2D, p: Vec & { angle: number }, si
 };
 
 /** A heavy arrow pushes out of the rival's zone again and again and stops at the border. */
-export const threatFx = (geo: ZoneGeo, from: ZoneGeo | undefined, faction: FactionId): Shape => {
+/** The map around a zone goes dark, and only the two zones it is about stay in the light. */
+const spotlight = (ctx: CanvasRenderingContext2D, from: Vec, to: Vec, alpha: number): void => {
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const reach = Math.hypot(from.x - to.x, from.y - to.y) / 2 + 100;
+  const g = ctx.createRadialGradient(mid.x, mid.y, reach * 0.72, mid.x, mid.y, reach + 128);
+  [0, alpha, 0].forEach((a, i) => g.addColorStop([0, 0.35, 1][i], `rgba(2,5,12,${a})`));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(mid.x, mid.y, reach + 128, 0, Math.PI * 2);
+  ctx.fill();
+};
+
+/** `mine`: it is the player who is threatened, so the map tells it with more weight in the same time. */
+export const threatFx = (geo: ZoneGeo, from: ZoneGeo | undefined, faction: FactionId, mine: boolean): Shape => {
   const color = factionColor(faction);
   const c = geo.c;
   const start = from?.c ?? { x: c.x, y: c.y - 190 };
@@ -155,6 +168,15 @@ export const threatFx = (geo: ZoneGeo, from: ZoneGeo | undefined, faction: Facti
       const fade = Math.min(span(t, 0, 0.1), 1 - span(t, 0.9, 1));
       // Slow pulses, about one a second whatever the film speed.
       const beat = env.still ? 0.8 : (env.ms / 950) % 1;
+      if (mine) {
+        spotlight(ctx, start, c, 0.58 * fade);
+        // The blow that is only announced: it lands once, when the arrow first arrives.
+        const u = span(t, 0.2, 0.62);
+        if (u > 0) {
+          ring(ctx, c, 40 + easeOut(u) * 150, '#ff6b61', 1 - u, 9 * (1 - u) + 2);
+          env.shake(Math.max(0, 3.5 - u * 8));
+        }
+      }
       ctx.globalAlpha = fade;
       hexPath(ctx, c, 0.93);
       ctx.fillStyle = rgba('#ff3b30', 0.1 + 0.12 * Math.sin(beat * Math.PI));

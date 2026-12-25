@@ -13,6 +13,8 @@ export interface GuideProgress {
   /** The turn of the last tip, so that no turn has two. */
   tipTurn: number;
   left: boolean;
+  /** The turns on which each card stood on the screen, by card id. A card that was shown enough gives way. */
+  shown?: Partial<Record<string, number[]>>;
 }
 
 interface Stored {
@@ -69,6 +71,22 @@ export const progressFor = (session: GameSession, { progress }: Stored): GuidePr
   const match = matchKey(session);
   if (progress?.match === match && progress.fromTurn <= session.game.turn) return progress;
   return { match, fromTurn: 1, looked: [], tipTurn: 0, left: false };
+};
+
+/** A card nobody acts on leaves after it has been up on this many turns. */
+export const TURNS_UP = 2;
+
+/** Progress with this card noted as seen on this turn. The same object when that is already known. */
+export const withShown = (progress: GuideProgress, id: string, turn: number): GuideProgress => {
+  const before = progress.shown?.[id] ?? [];
+  if (before.includes(turn)) return progress;
+  return { ...progress, shown: { ...progress.shown, [id]: [...before.filter(t => t < turn), turn].slice(-TURNS_UP) } };
+};
+
+export const noteShown = (progress: GuideProgress, id: string, turn: number): void => {
+  const next = withShown(progress, id, turn);
+  // The farewell card seen once counts as the guide finished, so a new match stops suggesting it.
+  if (next !== progress) save({ progress: next, seen: guideStore().seen || id === 'done' });
 };
 
 export const looked = (progress: GuideProgress, step: StepId): void =>

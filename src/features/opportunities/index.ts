@@ -1,1 +1,1 @@
-export { OpportunityCards } from './OpportunityCards';
+export { OpportunityCards, preloadUltimatum } from './OpportunityCards';

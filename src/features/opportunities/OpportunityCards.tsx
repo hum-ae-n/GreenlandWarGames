@@ -1,5 +1,5 @@
 // The offers on the table: one card each, one button per answer, everything it costs and does in plain sight.
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ZONES } from '../../data/zones';
 import { previewCommand } from '../../game/commands';
@@ -7,6 +7,7 @@ import { describeCost } from '../../game/commands/effects';
 import type { Opportunity } from '../../game/opportunities';
 import { openOffers, turnsLeft } from '../../game/opportunities';
 import type { ActionCost } from '../../game/rules';
+import { activePlans } from '../../game/threats';
 import type { GameCommand, GameSession, PanelProps } from '../../game/session';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
@@ -15,6 +16,16 @@ import { Emblem } from '../acts/Emblem';
 import { isSpent } from '../zone/OrderBits';
 import { Fold } from './Fold';
 import './OpportunityCards.css';
+
+// Nobody threatens anybody on the first turn.
+const importUltimatum = () => import('./UltimatumCard');
+const UltimatumCard = lazy(() => importUltimatum().then(m => ({ default: m.UltimatumCard })));
+const StandoffStrip = lazy(() => importUltimatum().then(m => ({ default: m.StandoffStrip })));
+
+/** Fetches the ultimatum before the first one can arrive. */
+export const preloadUltimatum = (): void => {
+  importUltimatum().catch(() => undefined);
+};
 
 interface Result {
   turn: number;
@@ -94,10 +105,14 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
 }) => {
   const [result, setResult] = useState<Result | null>(null);
   const { game } = session;
+  // An army at the gate comes first and is never folded away.
+  const all = game.outcome ? [] : openOffers(game);
+  const ultimatum = all.find(o => o.kind === 'ultimatum');
   // The one that closes first comes first, and is open on its last turn.
-  const offers = game.outcome ? [] : openOffers(game).sort((a, b) => a.expiresTurn - b.expiresTurn);
+  const offers = all.filter(o => o !== ultimatum).sort((a, b) => a.expiresTurn - b.expiresTurn);
+  const refused = !game.outcome && activePlans(game).some(p => p.answered === 'refused' && p.turn === game.turn);
   const shown = result && result.turn === game.turn ? result : null;
-  if (offers.length === 0 && !shown) return null;
+  if (all.length === 0 && !shown && !refused) return null;
 
   const take = (command: GameCommand): void => {
     const answer = dispatch(command);
@@ -107,7 +122,7 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
       turn: game.turn,
       title: evt?.title ?? 'That did not go through',
       text,
-      tone: !answer.ok || /gamble backfires/i.test(text) ? 'bad' : /gamble pays off/i.test(text) ? 'good' : 'plain',
+      tone: !answer.ok || /gamble backfires|not bluffing/i.test(text) ? 'bad' : /gamble pays off|it was a bluff/i.test(text) ? 'good' : 'plain',
     });
   };
 
@@ -122,13 +137,19 @@ export const OpportunityCards: React.FC<PanelProps & { onShowZone?: (zoneId: str
           </div>
         )}
       </div>
+      {(ultimatum || refused) && (
+        <Suspense fallback={null}>
+          {ultimatum && <UltimatumCard session={session} offer={ultimatum} onTake={take} onShowZone={onShowZone} />}
+          {refused && <StandoffStrip session={session} onShowZone={onShowZone} />}
+        </Suspense>
+      )}
       {offers.map((offer, i) => {
         const left = turnsLeft(game, offer);
         const last = left <= 1;
         const open = offer.options.filter(o => previewCommand(session, { type: 'take_opportunity', opportunityId: offer.id, optionId: o.id }).ok).length;
         return (
           <Fold
-            key={`${offer.id}|${last}`} icon={iconFor(offer)} title={offer.title} urgent={last} open={last && i === 0}
+            key={`${offer.id}|${last}`} icon={iconFor(offer)} title={offer.title} urgent={last} open={last && i === 0 && !ultimatum}
             accent={offer.partner ? factionColor(offer.partner) : undefined} badge={last ? 'Last turn' : `${left} turns`}
             mark={(offer.kind === 'treaty' || offer.kind === 'deal') && offer.partner ? <Emblem faction={offer.partner} size={24} /> : undefined}
             note={offer.story ? `${offer.story.name}, chapter ${offer.story.chapter} of ${offer.story.chapters}` : open === 0 ? 'No answer you can pay' : `${open} of ${offer.options.length} open`}

@@ -116,6 +116,8 @@
 
 .mil-confirm { position: sticky; bottom: 0; display: grid; gap: 6px; padding: 8px 0; background: linear-gradient(transparent, var(--bg-panel) 14px); box-shadow: 0 24px 0 var(--bg-panel); }
 .mil-confirm-sheet { z-index: 2; gap: 8px; margin-inline: -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg-raised); border-top: 1px solid var(--accent); box-shadow: 0 24px 0 var(--bg-raised), 0 -10px 24px rgba(3, 8, 16, .5); }
+/* The sheet has 12px under its content; the bar reaches down through them, so nothing shows beneath it. */
+.mil-confirm-sheet { bottom: -12px; }
 .mil-confirm-sheet .mil-stance { min-height: 58px; background: var(--bg-panel); }
 .mil-confirm-sheet .mil-stance-loss { font-size: 12px; }
 /* Warnings stand beside Launch, not somewhere above it: this bar is the one place that is always in view. */
@@ -136,6 +138,7 @@
 .mil-breach-answers button:hover { filter: brightness(1.15); }
 .mil-confirm .mil-chance { display: flex; align-items: baseline; justify-content: space-between; color: var(--text); }
 .mil-chance b { font: 800 20px/1 var(--font-mono); }
+.mil-chance strong, .mil-confirm .mil-aim { font-size: 16px; font-weight: 800; color: var(--text); }
 .mil-confirm p, .mil-why { font-size: 14px; color: var(--warn); }
 .mil-go { min-height: 46px; padding: 0 16px; font-weight: 700 !important; color: var(--bg-deep) !important; background: var(--accent); border: 0; border-radius: var(--radius); transition: transform var(--dur-fast), filter var(--dur-fast); }
 .mil-go small { display: block; font-size: 14px; font-weight: 500; }
@@ -166,6 +169,21 @@
 .mil-builds .mil-build-off { background: transparent; border-style: dashed; }
 .mil-build-off > .mil-glyph { opacity: .5; }
 
+/* A small upright phone with a target chosen: unit counts, readiness and tabs fold away until "Change" is pressed. */
+@media (max-width: 767px), (max-height: 500px) {
+  .mil-orders { bottom: -12px; }
+}
+@media (max-width: 767px) and (min-height: 501px) {
+  .mil-panel--aimed .mil-head, .mil-panel--aimed .mil-readiness { display: none; }
+  .mil-panel--aimed .mil-notice:empty { display: none; }
+}
+@media (max-width: 767px) and (min-height: 501px) and (max-height: 700px) {
+  .mil-panel--aimed { gap: 6px; }
+  .mil-panel--aimed .mil-tabs { display: none; }
+  .mil-panel--aimed .mil-confirm-sheet { gap: 5px; padding-block: 6px; }
+  .mil-panel--aimed .mil-confirm-sheet .mil-stance { min-height: 56px; }
+}
+
 /* A phone on its side: the bar must leave the question whole. */
 @media (max-height: 500px) {
   .mil-panel { gap: 6px; }
@@ -174,7 +192,9 @@
   .mil-confirm-sheet:not(.mil-confirm-asking) { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
   .mil-confirm-sheet { gap: 5px; padding-block: 5px; }
   .mil-confirm-sheet > * { grid-column: 1 / -1; }
-  .mil-confirm-sheet > .mil-chance { order: 1; display: grid; grid-column: 1; min-width: 104px; font-size: 13px; }
+  .mil-confirm-sheet > .mil-chance { order: 1; display: grid; grid-column: 1; min-width: 104px; max-width: 150px; font-size: 13px; line-height: 1.2; }
+  .mil-chance strong { display: block; font-size: 14px; }
+  .mil-confirm-sheet > .mil-aim { order: 1; }
   .mil-confirm-sheet > .mil-go { order: 2; }
   .mil-confirm-sheet > .mil-chance ~ .mil-go { grid-column: 2; }
   .mil-confirm-sheet .mil-stance { min-height: 48px; }
