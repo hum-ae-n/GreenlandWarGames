@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 8 built, round 9 to come, not yet merged into `main`)
+## v3 (rounds 1 to 8 built, round 9 under way, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -919,3 +919,17 @@ What the playtest and a second look at the running game found. Nothing in the ga
 - Music tracks as unlocks stay out (ISS-220).
 - No person has played the round yet.
 
+### Round 8 audit
+
+What the playtest and a second look at the running game found. Nothing in the game changed in this step.
+
+- **Holds up:** build, lint and all 1383 tests pass. No page errors in the playtest or in one more whole match (Russia, 390x844): at most two screens on 93% of turns, countdown on turn 13, two emergency sessions, a treaty signed and renewed, one order taken back without a trace. 800 matches on Diplomat were simulated again, 100 a row, with results like those reported: 59, 56, 56 and 44% wins, 36 to 46% not decided on points, 1.7 to 2.5 ultimatums a match.
+- **Best of the round:** the scenarios, "the best new reason to start again", the bookmaker, who gives every turn a verdict, and a late board that can be read.
+- **Reopened in part:** the line to win by (ISS-304), and with it REQ-061. "Open" on "Sign what Greenland has put on your desk" opens some other offer (ISS-316), and the line goes on asking for orders after the goal is met (ISS-317).
+- **What costs the fun:** pressing the button is close to enough to win (ISS-308). Three treaties, three talks or three times "Build Ground Forces" and End turn, without a dilemma, and ultimatums hardly show up for whoever plays like that.
+- **Measured for round 9**, 96 matches from turn 7 on, the three ambitions in turn: the line as it is wins 62. Limited to two orders a turn it wins 45, to one order 21, and one order followed by any legal ones 23. So the line shrinks to one order, and the same order again in a turn has to cost more.
+- **New:** 11 issues, ISS-316 to ISS-326. Besides those above: the arrow under the buttons of the map, a sheet that leaves only coast, a quote cut in the slip, two likelihoods that seem to contradict each other, a paragraph where a list should be, the flattest lines, and four measurements that nobody has made.
+- **Playtest scores out of 10:** playability 7.5 (8 in round 7), depth 8.5, visuals 8.5 (8), fun 7.5 (8), one more turn 7.5 (target 8), cinematic feel 8.5 (8).
+- **Humour:** still the strength of the game. Best: "The ships have applied for citizenship of the ice." and "Diplomacy with nobody in particular is a press conference." Flattest: "Why not?" under the emergency session and "The hall gets to its feet."
+- **Not checked:** scenarios with two and three stars on the screen, frame rates, and as ever a person playing, the sound, other browsers and real phones.
+- **Round 9, "It takes two to win":** the last round. One order a turn from the line, rivals that work against a declared goal, a dearer second helping, and the balance set again. Everything else is repair and proof. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 11.
