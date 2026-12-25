@@ -701,3 +701,16 @@ The levels lie closer together than before. The EU gains nothing from an easier 
 **How it was checked:** whole matches with every power at four sizes, two of them on a phone, without a page error. At most two screens followed on 89 to 100% of their turns, never more than three. Before, 30% of turns needed three or more. Saves from rounds 1 to 5 were loaded and played to the end, the crash script survived 10 of 10, and all browser scripts pass. New script: `qa/round6-play.cjs`.
 
 **Missed:** the first turn of a match now downloads 434 KB, against a limit of 410 for this round (ISS-263). It is the text and the ice. No person has played the round yet.
+
+### Round 6 audit
+
+What the playtest and a second look at the running game found. Nothing in the game changed in this step.
+
+- **Holds up:** build, lint and all 1031 tests pass. No page errors in the playtest or in one more whole match. Turns hand control back: at most two screens on 89 to 100% of turns, and on 7 of 19 turns of the extra match no window at all. The news of today, the ice, the prices in votes and the running jokes work as claimed.
+- **Simulated again**, 40 competent matches a row: 20, 35, 30 and 35% do not end on points, and the zone count stands still on 64% (Russia), 67% (China) and 75% (EU) of turns from turn 8. That fits the reported numbers.
+- **Reopened:** goal titles are still cut on busy turns (ISS-238), the reward card pushes the goals under the advisor (ISS-239), "7 more alerts" on turn 2 (ISS-261), and all five whole matches in the browser ended on points (ISS-217).
+- **New, most serious first:** nothing on the screen says that somebody is about to win early (ISS-276), a power far behind is told to "overtake EU on points" with 83 points against 459 (ISS-277), the left column (ISS-268) and the briefing (ISS-269) do not fit, the vote warning is a paragraph (ISS-270), the late map is a thicket (ISS-275), and the first two turns of Russia decide too much (ISS-279). 13 issues were added, ISS-268 to ISS-280.
+- **Playtest scores out of 10:** playability 8, depth 8.5, visuals 8 (down from 8.5, for the clipping), fun 8 (target met for the first time), one more turn 7.5, cinematic feel 9.
+- **Humour:** it survived and grew. Best: "Russia calls it piracy. The judge calls it Wednesday." and "It has been there long enough to receive post." Flattest: "A little quicker to move against you." and "Achievement: Ice Legs. Finish a match." The flattest are rewritten in round 7 (ISS-278).
+- **Not checked:** a person playing, the sound, other browsers, real phones. Bots gave all orders, so the scores for fun are read off the screens.
+- **Round 7, "A finish line":** a countdown when a win is near, ambitions declared in Act II, treaties that end and pay, rivals that offer deals and impose sanctions, a choice between two technologies, undo, and a board and a briefing that fit. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 9.

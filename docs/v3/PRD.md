@@ -1,8 +1,8 @@
 # Arctic Dominion v3: product requirements
 
-Status: rounds 1 to 6 are built, rounds 7 to 9 are to come. Of 59 requirements 41 are verified, 11 done but not confirmed, 6 partial and 1 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: rounds 1 to 6 are built, rounds 7 to 9 are to come. Of 60 requirements 41 are verified, 9 done but not confirmed, 8 partial and 2 not started. The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**59 requirements: 26 P0, 26 P1, 7 P2, delivered in 9 rounds.**
+**60 requirements: 27 P0, 26 P1, 7 P2, delivered in 9 rounds.**
 
 ## 1. Vision
 
@@ -157,7 +157,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-010: A HUD that shows the game
 
-**P0** · size **L** · round 2 · status: **verified** (goal titles are cut on busy turns: ISS-238, ISS-239)
+**P0** · size **L** · round 2 · status: **verified** (the left column overflows on a busy turn: ISS-268, ISS-270)
 
 - At 1366x768 with no scrolling the player sees: the map, turn and date, their resources with next-turn income, action points, tension with major rivals, victory progress and End Turn.
 - End Turn is pinned in one place and never moves.
@@ -224,7 +224,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-017: Undo a safe action
 
-**P2** · size **S** · round 7 · status: **todo** (planned for round 7, ISS-134)
+**P2** · size **S** · round 7 · status: **todo** (in round 7, ISS-134)
 
 - An Undo button reverses the last action in the current turn when it rolled no dice and revealed nothing.
 - When undo is not available, the button says why.
@@ -244,7 +244,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-019: Goals that end the game, and endings that are true
 
-**P0** · size **M** · round 1 · status: **verified** (every ending is held by a test and can happen; in 800 competent matches on Diplomat only four of the seven kinds came up: ISS-217, ISS-237)
+**P0** · size **M** · round 1 · status: **verified** (every ending is held by a test, and 20-42% of simulated matches do not end on points; all five browser matches of round 6 did: ISS-217)
 
 - One function decides the outcome after every turn and nuclear decision, stores it in state and is the only source for the end screen. Defeat is checked first.
 - Every victory type shown to the player can end a match. Multi-turn goals show "held 2 of 3 turns". None starts complete on turn 1.
@@ -446,7 +446,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-041: Three goals and a victory race
 
-**P1** · size **M** · round 3 · status: **verified** (ISS-238, ISS-239, ISS-242 and ISS-243 fixed in round 6)
+**P1** · size **M** · round 3 · status: **partial** (goals are cut or lie under the advisor on busy turns: ISS-238, ISS-268; the match goal can name something out of reach: ISS-277)
 
 - A tray always shows one goal for this turn, one for the next 2-4 turns and one for the match, with progress and a small reward.
 - A race view compares the player with each rival's closest path to victory.
@@ -454,7 +454,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-042: Turn summary and teaser
 
-**P1** · size **S** · round 2 · status: **verified**
+**P1** · size **S** · round 2 · status: **partial** (at 1366x768 the ranking, sometimes with the player, is cut off in every briefing: ISS-269)
 
 - After each turn a short summary shows the player's changes in resources, zones, points and rank, and each major rival's main move.
 - It ends with one line about something true and close, such as research due next turn or a rival one zone from a goal.
@@ -524,7 +524,7 @@ Added after the round 3 playtest. Once the free zones are gone the map stands st
 
 #### REQ-058: The Arctic as it is today
 
-**P0** · size **L** · round 6 · status: **done** (dates, cast, relations, events, crises and facts are in and tested; nobody outside the project has read the text for tone)
+**P0** · size **L** · round 6 · status: **verified** (every criterion is held by a test or was seen in the playtest of round 6; the EU leader has no name yet, ISS-280, and nobody outside the project has read it for tone)
 
 Added on the owner's request. The brief with sources is [GEOPOLITICS.md](GEOPOLITICS.md).
 
@@ -536,7 +536,7 @@ Added on the owner's request. The brief with sources is [GEOPOLITICS.md](GEOPOLI
 
 #### REQ-059: Comedy that remembers
 
-**P0** · size **M** · round 6 · status: **done** (twelve running jokes, six of them earned; the playtest of round 6 has not judged them yet)
+**P0** · size **M** · round 6 · status: **verified** (13 to 16 jokes a match, none told twice, judged funnier by the playtest of round 6; its flattest lines are ISS-278)
 
 Added on the owner's request.
 
@@ -544,6 +544,18 @@ Added on the owner's request.
 - At least six running jokes start from something that happened in the match, come back at least once, and name the earlier event.
 - Jokes fall evenly on the four great powers: in no set of texts has one power more than twice the jokes of another.
 - The playtest of every round lists the five best and the five flattest lines. The flattest are rewritten in the next round.
+
+#### REQ-060: A finish line
+
+**P0** · size **L** · round 7 · status: **todo** (ISS-276, ISS-277)
+
+Added after the playtest of round 6. Every whole match in the browser ends on points at turn 20, and until then the goal for the match says "Overtake EU on points", even with 83 points against 459.
+
+- When any great power, the player included, is three turns or fewer from a win that is not on points, one prominent countdown says who, how, in how many turns, and what stops it or what is still needed. It takes the place of the goal for the match, on every screen size.
+- The player can act on it: at least one order that sets a rival back is named with its price and is one click away, or the countdown says honestly that there is none.
+- In Act II every great power declares an ambition: the goal it wants to win by. The player chooses from three, with numbers. A declared ambition has steps with rewards, and rivals can see it, react to it and help to bring it down. The rules are the same for all four.
+- The goal for the match is always one that can still be reached, or says plainly that the match is lost on points and what else is open.
+- In simulation 35-60% of competent matches on Diplomat end on something other than points for each power, at least five of the seven ways to win come up in 800 matches, no win rate leaves 35-60%, and no passive win rate rises by more than 2 points.
 
 ### Cinematic
 
@@ -641,8 +653,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: **7, missed** | 8 or more |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: **7.5, missed** | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs. After round 5: 0 | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
@@ -653,7 +665,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB** | 150 KB for the title, 300 KB without 3D |
 | Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
 | Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%** | 65% or less for each |
-| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42% | 15% or more for each |
+| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5 | 35-60% for each (15% until round 6) |
+| Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16 | All |
 | New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
@@ -670,7 +683,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 4 | Endings and come back tomorrow | Endings, recap, time-lapse and sharing; career, modifiers and the daily operation; a peaceful way to take ground from the leader; battle scenes with weight. | REQ-043 (P1), REQ-044 (P1), REQ-045 (P1), REQ-046 (P2), REQ-052 (P1), REQ-053 (P1), REQ-054 (P1), REQ-057 (P0) |
 | 5 | Depth and reach | What is shown counts, the four powers play differently, the match has three acts, a vote can be fought off, and the rough edges go. | REQ-010 (P0), REQ-015 (P1), REQ-026 (P1), REQ-027 (P1), REQ-030 (P2, in part), REQ-038 (P2), REQ-047 (P2), REQ-053 (P1), REQ-055 (P2), REQ-056 (P0), REQ-057 (P0) |
 | 6 | Tomorrow's news, faster turns | The match opens on the news of today with a cast that is in office. The turn hands back control at once, money can defend a zone, ice opens routes, and the jokes remember. | REQ-058 (P0), REQ-059 (P0), REQ-008 (P0), REQ-041 (P1), REQ-042 (P1), REQ-019 (P0), REQ-057 (P0), REQ-028 (P1) |
-| 7 | Contracts and consequences | Treaties that end, deals and sanctions from rivals, exclusive technology, the last two stories, undo, and balance on all three levels. | REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-012 (P1), REQ-027 (P1) |
+| 7 | A finish line | Act II asks what you want to win by, and a countdown says who is about to. Treaties end, pay and can be broken; rivals propose deals and impose sanctions. One of two technologies. Undo. A board and a briefing that fit. Balance on all three levels. | REQ-060 (P0), REQ-019 (P0), REQ-057 (P0), REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-041 (P1), REQ-042 (P1), REQ-012 (P1), REQ-027 (P1) |
 | 8 | More ways to play | Scenarios, map styles and other unlocks, daily headlines, epilogues that quote the match, a smaller first turn. | REQ-046 (P2), REQ-045 (P1), REQ-052 (P1), REQ-006 (P0) |
 | 9 | Polish and proof | No new systems. What the playtests of rounds 6 to 8 liked least, the last look at pictures and sound, and a final audit. | All |
 

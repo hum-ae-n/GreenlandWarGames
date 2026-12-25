@@ -4,7 +4,9 @@ The state of the game at commit `08fee9a`, after round 5. Requirements are in [P
 
 > **Update, 24 December 2026.** Rounds 6 to 9 have been added. The code has not changed since this audit, so its findings stand. Two requirements are new and partial: REQ-058 (the Arctic as it is today) and REQ-059 (comedy that remembers), which makes 59: 39 verified, 9 done but not confirmed, 9 partial and 2 not started. The next audit follows the integration of round 6. "After v3" and "the last round" below were written when round 5 was the end.
 
-> **Update, 25 December 2026, round 6 is integrated.** The table of requirements, the balance table and the list of open bugs below are brought up to date. The scores and the checks are still those of round 5: the playtest and the audit of round 6 come next.
+> **Update, 25 December 2026, round 6 is integrated.** The table of requirements, the balance table and the list of open bugs below are brought up to date. The checks listed further down are those of round 5.
+
+> **Update, 25 December 2026, round 6 is audited.** The playtest and this audit confirm nearly all of round 6. Build and lint pass, 1031 of 1031 tests pass, 160 matches were simulated again with results like those reported, and one more whole match with China was played at 1440x900. Fun reaches the target for the first time (8). Wanting one more turn does not yet (7.5), and visuals lost half a point to a board and a briefing that do not fit. Round 7 answers that first. With the new REQ-060 there are 60 requirements: 41 verified, 9 done but not confirmed, 8 partial, 2 not started.
 
 ## In short (after round 5)
 
@@ -45,9 +47,9 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-005 | P0 | Tests and simulation | Verified | A: both run. Seven fixed bugs are not named in a test |
 | REQ-006 | P0 | Fast load, smooth play | **Partial** | Title 74 KB of 150. Round 6: a first turn is 434 KB and everything 593, against 300 (ISS-196, ISS-263). Frame rates never measured on real hardware (ISS-082) |
 | REQ-007 | P0 | No blank screens | Verified | A: 10 of 10. P: the recovery screen caught a damaged save |
-| REQ-008 | P0 | One modal at a time | Verified | Round 6: at most three screens follow a turn, usually none or one (ISS-247) |
+| REQ-008 | P0 | One modal at a time | Verified | P round 6: at most two screens on 89-100% of turns, never more than three (ISS-247) |
 | REQ-009 | P0 | Every action answers back | Done, unconfirmed | P: works. The 200 ms were never measured |
-| REQ-010 | P0 | A HUD that shows the game | Verified | A: `round5-hud` at six sizes. Round 6: goals keep their titles on busy turns (ISS-238) |
+| REQ-010 | P0 | A HUD that shows the game | Verified | A: `round5-hud` at six sizes. P round 6: on a busy turn the left column overflows at 1440x900 (ISS-268) |
 | REQ-011 | P0 | Save and resume | Verified | A: `edges`, `features`; T |
 | REQ-012 | P1 | Difficulty levels | Verified | P: New Game screen; T. Balance away from Diplomat is uneven (ISS-198) |
 | REQ-013 | P1 | Learn by doing | Verified | A: `opening`. Round 6: the card leaves the top bar free on phones (ISS-236) |
@@ -56,7 +58,7 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-016 | P0 | Comfort and audio settings | Verified | A: `features`; T |
 | REQ-017 | P2 | Undo a safe action | **Not started** | ISS-134 |
 | REQ-018 | P0 | Action points | Verified | T, P |
-| REQ-019 | P0 | Goals that end the game | Verified | T: every victory and defeat. Round 6: 23-42% of competent matches end on something other than points (ISS-217). Hegemony still does not come up |
+| REQ-019 | P0 | Goals that end the game | Verified | T: every victory and defeat. Round 6: 20-42% of competent matches end on something other than points, but none of the five in the browser did (ISS-217) |
 | REQ-020 | P0 | Military operations that work | Verified | A: `ground` takes a zone from order to report; T |
 | REQ-021 | P1 | See the odds first | Verified | T: shown odds against results; P |
 | REQ-022 | P0 | Rivals play the same game | Verified | A: 152 to 197 different openings in 200 matches, at most 0.3 zones unclaimed on turn 10; T |
@@ -78,8 +80,8 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-038 | P2 | Adaptive music | Done, unconfirmed | T: layers follow act and tension. Nobody has listened |
 | REQ-039 | P1 | Rivals with a face and a memory | Verified | A: acts per agenda in the simulation; T. "The quiet arsenal" shows only a little (ISS-199) |
 | REQ-040 | P1 | The Arctic on air | Verified | A: `turn`; T, P |
-| REQ-041 | P1 | Three goals and a race | Verified | Round 6: T `tests/hud`; ISS-238, ISS-239, ISS-242 and ISS-243 fixed and seen |
-| REQ-042 | P1 | Turn summary and teaser | Verified | A: `turn`; P. Round 6: a quiet turn has a slip instead of a window (ISS-262) |
+| REQ-041 | P1 | Three goals and a race | **Partial** | P round 6: goals cut or under the advisor on busy turns (ISS-238, ISS-268). A: the goal for the match can be out of reach, 83 points of 460 on turn 15 (ISS-277) |
+| REQ-042 | P1 | Turn summary and teaser | **Partial** | P round 6: the slip is the best change of the round. The full briefing hides part of the ranking in 16 of 16 cases at 1366x768 (ISS-269) |
 | REQ-043 | P1 | Career and achievements | Verified | A: `endings`, 33 achievements; T |
 | REQ-044 | P1 | Match modifiers | Verified | A: 17 modifiers, `endings`; T |
 | REQ-045 | P1 | Daily operation | Verified | A: the same match in two browser profiles; T |
@@ -95,21 +97,22 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-055 | P2 | Photo and clip mode | Verified | A: saves a PNG and an MP4 |
 | REQ-056 | P0 | Grand projects and contests | Verified | A: at a cap on 7-17% of turns, target under 20%. The playtest still sat at the economy cap for four turns |
 | REQ-057 | P0 | Ground that changes hands without war | **Partial** | Round 6: economy pays for missing influence (ISS-241). The zone count stands still on 60, 60, 67 and 74% of turns, target 65% (ISS-216) |
-| REQ-058 | P0 | The Arctic as it is today | Done, unconfirmed | Round 6: T `tests/world`, `tests/leaders/cast`, `tests/crises`. Nobody outside the project has read it for tone |
-| REQ-059 | P0 | Comedy that remembers | Done, unconfirmed | Round 6: T `tests/gags`; 11 to 18 jokes a match, none told twice. The playtest has not judged them yet |
+| REQ-058 | P0 | The Arctic as it is today | Verified | T `tests/world`, `tests/leaders/cast`, `tests/crises`; P round 6. The EU leader has no name yet (ISS-280). Nobody outside the project has read it for tone |
+| REQ-059 | P0 | Comedy that remembers | Verified | T `tests/gags`; P and A round 6: 13 to 16 jokes a match, none told twice. The flattest lines are ISS-278 |
+| REQ-060 | P0 | A finish line | **Not started** | Added for round 7 (ISS-276, ISS-277) |
 
 ## Scores
 
 Given by the playtest of each round, out of 10. One scripted tester, so read the direction rather than the decimals.
 
-| | Baseline | R1 | R2 | R3 | R4 | R5 | Change | Target 8 |
-|---|---|---|---|---|---|---|---|---|
-| Playability | 3 | 6 | 7.5 | 8 | 8 | **8** | +5 | Met |
-| Depth | 5 | 6 | 6 | 7.5 | 8 | **8.5** | +3.5 | Met |
-| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | **8.5** | +3.5 | Met |
-| Fun | 4 | 5 | 6 | 6.5 | 7 | **7.5** | +3.5 | Missed |
-| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | **9** | +7 | Met |
-| One more turn | not scored | 4 | 5 | 6 | 6.5 | **7** | +3 since R1 | Missed |
+| | Baseline | R1 | R2 | R3 | R4 | R5 | R6 | Change | Target 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| Playability | 3 | 6 | 7.5 | 8 | 8 | 8 | **8** | +5 | Met |
+| Depth | 5 | 6 | 6 | 7.5 | 8 | 8.5 | **8.5** | +3.5 | Met |
+| Visuals | 5 | 6.5 | 7 | 7.5 | 8 | 8.5 | **8** | +3 | Met |
+| Fun | 4 | 5 | 6 | 6.5 | 7 | 7.5 | **8** | +4 | Met |
+| Cinematic | 2 | 4 | 6.5 | 7 | 8.5 | 9 | **9** | +7 | Met |
+| One more turn | not scored | 4 | 5 | 6 | 6.5 | 7 | **7.5** | +3.5 since R1 | Missed |
 
 Balance on Diplomat, 200 matches a row, run again for this audit:
 
@@ -137,10 +140,16 @@ In baseline a USA or Russia that claimed on two turns and then waited won every 
 
 After round 6. The six bugs that stood here are fixed. All rows, with places and pictures, are in [ISSUES.md](ISSUES.md).
 
-1. On a phone with a zone open, the slip cuts off a leader's line at its lower edge (ISS-265).
+1. On a busy turn the goals lie under the advisor (ISS-268, ISS-238, ISS-239), because the vote warning takes nine lines (ISS-270) and every campaign counts as an alert (ISS-261).
+2. The briefing cuts off the ranking (ISS-269) and tells one grievance three times (ISS-272).
+3. In winter the map says "frozen" about zones that are open to you (ISS-271), and late in a match it is overcrowded (ISS-275).
+4. On a phone with a zone open, the slip cuts off a leader's line at its lower edge (ISS-265). At 360x640 the guide lies on the goal strip (ISS-274).
+5. The credits say 2025 (ISS-273).
 
 Balance and weight:
 
+- All five whole matches in the browser ended on points (ISS-217). A power far behind has no goal it can reach (ISS-277, ISS-248).
+- Russia can lead 538 to 200 after two turns and be down to four zones by turn 4 (ISS-279).
 - The map still stands still too often for China (67%) and the EU (74%), target 65% (ISS-216).
 - The player finishes fewer grand projects, because campaigns eat what projects need (ISS-264).
 - Observer is too easy with Russia (72%) and no help to the EU (31%); Commander is hard with the EU (30%) (ISS-198).
@@ -155,7 +164,9 @@ Balance and weight:
 
 ## Next up
 
-Ranked by what a player gains for the work. Written after round 5: 1, 2, 3, 5, 7 and 8 were built in round 6, and 6 in part.
+Round 7 takes the finish line (REQ-060), treaties as contracts, the choice between two technologies, undo, and a board and a briefing that fit. Rounds 8 and 9 are in [PRD.md](PRD.md), section 7.
+
+The list below was written after round 5 and ranks by what a player gains for the work: 1, 2, 3, 5, 7 and 8 were built in round 6, and 6 in part.
 
 1. **Let economy pay for an answer to a vote**, or change it into influence at a shown rate, and correct the text (ISS-241, ISS-240). It gives the unused money a purpose and makes the defence a real choice. Simulate again afterwards.
 2. **Give the goals their full height** and the reward card its place (ISS-238, ISS-239), with the double sentence and the race (ISS-242, ISS-243). Small, and it is what pulls a player into the next turn.

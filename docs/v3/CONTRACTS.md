@@ -1634,3 +1634,144 @@ Everything above holds, with these changes and additions.
 **Greenland's two voices.** `getLeaderForFaction('denmark', 'home' | 'state')`: Nielsen for its zones, votes and crisis, Frederiksen for treaties, sanctions and fleets elsewhere.
 
 **Browser scripts.** `open()` in `docs/v3/qa/helpers.cjs` sets the full briefing so that older scripts can count on it; `briefing: 'auto'` is what players get. A new page ignores clicks for 260 ms: wait `TURN_MS`. `round6-play.cjs` plays a whole match as a player gets it and counts the screens.
+
+## 9. Round 7 interfaces
+
+Six streams build against these: **finish**, **contracts**, **ground**, **hud**, **map** and **words**. Files marked *new* are created by their owner **as the very first step**, with these signatures and an answer that changes nothing, so that the others can import them. Nobody else writes them. New fields on `GameState` are optional and declared in the owner's file with `declare module`. Old saves lack them and must play on.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator.
+
+| File | Owner | What it holds | Used by |
+|---|---|---|---|
+| `src/game/ambitions.ts` *(new)* | finish | What each great power has declared it wants to win by | ground, words, map |
+| `src/game/finishLine.ts` *(new)* | finish | Who can win early, when, and what stops it | hud, map |
+| `src/features/finish/index.ts` *(new)* | finish | The countdown, the choice of an ambition, the card | hud |
+| `src/game/treaties.ts` *(new)* | contracts | Terms, renewal, notice and pay of a treaty | finish, ground |
+| `src/game/rivalDiplomacy.ts` *(new)* | contracts | Deals and sanctions that rivals propose and impose | finish (`turns.ts`) |
+| `src/game/undo.ts` *(new)* | hud | Whether the last order can be taken back | hud |
+
+No new event kind: it would touch a dozen exhaustive tables. Use the ones there are.
+
+### `src/game/ambitions.ts` (owner: finish)
+
+```ts
+/** A goal other than points. Rivals do not research, so none of them declares 'scientific'. */
+export type AmbitionId = 'hegemonic' | 'economic' | 'diplomatic' | 'military' | 'scientific' | 'nobel_peace';
+export interface Ambition { id: AmbitionId; declaredTurn: number; stepsDone: number }
+/** Every number of the rule. */
+export const AMBITIONS: { /* ... */ };
+export const ambitionOf: (state: GameState, faction: FactionId) => Ambition | undefined;
+export interface AmbitionChoice {
+  id: AmbitionId; name: string;
+  /** Why it fits now, with a number, dry. */
+  why: string;
+  /** What declaring it changes. */
+  gives: string;
+  /** The three steps and what each pays. */
+  steps: string[];
+  /** The earliest turn it could be won, played well. */
+  bestTurn: number | null;
+}
+/** Three, best first. Empty before Act II, after the match, and once the player has chosen. */
+export const ambitionChoices: (session: GameSession) => AmbitionChoice[];
+export const checkAmbition: (session: GameSession, id: AmbitionId) => CommandPreview;
+export const declareAmbition: (session: GameSession, faction: FactionId, id: AmbitionId) => void;
+/** What a rival's own ambition, and the ambition of somebody close to winning, does to one of its ideas. 1 changes nothing. */
+export const ambitionLean: (state: GameState, me: FactionId,
+  idea: { key: string; kind: IntentKind; zoneId?: string; target?: FactionId; detail?: string }) => number;
+/** Called by resolveTurn after updateStreaks. Rivals declare here, steps are paid here. */
+export const stepAmbitions: (session: GameSession) => void;
+```
+
+New command `{ type: 'declare_ambition'; ambition: AmbitionId }`, free of action points. A declaration emits `world` with `data.eventId` `ambition_declared`, the power as `actor`, importance 2.
+
+### `src/game/finishLine.ts` (owner: finish)
+
+```ts
+/** An order that sets the front-runner back, or that brings the player closer. */
+export interface FinishHelp { label: string; price?: string; ok: boolean; command?: GameCommand; zoneId?: string; panel?: 'economy' | 'tech' | 'reputation' | 'objectives' | 'actions' }
+export interface FinishLine {
+  faction: FactionId; mine: boolean; type: EndType; name: string;
+  /** The condition holds now, so the clock is running. */
+  running: boolean;
+  /** End turns left until the win, 1 to 3. */
+  turnsLeft: number;
+  held: number; needed: number;
+  title: string; text: string;
+  /** At most two. For a rival what stops it, for the player what is missing. */
+  help: FinishHelp[];
+}
+/** Everybody within three turns of a win that is not on points, the nearest first. Pure. */
+export const finishLines: (session: GameSession) => FinishLine[];
+```
+
+The first time in a match that a rival's clock runs, `resolveTurn` emits `world` with `data.eventId` `final_countdown`, and `hasCard` in `acts.ts` knows that id.
+
+### `src/features/finish/index.ts` (owner: finish)
+
+```ts
+/** Takes the place of the goal for the match. Null when nobody is near. `compact` is one line for phones. */
+export const FinishBanner: React.FC<{ session: GameSession; compact?: boolean; dispatch: Dispatch;
+  onShowZone(zoneId: string): void; onOpen(panel: NonNullable<FinishHelp['panel']>): void }>;
+/** The panel in which the player declares an ambition. Lazy. */
+export const AmbitionPanel: React.FC<PanelProps>;
+/** The full-screen card of `final_countdown`, like `ActCard`. Lazy. */
+export const CountdownCard: React.FC<{ session: GameSession; onDone: () => void }>;
+```
+
+The hud stream mounts all three: the banner in the left column and the goal strip, `PanelId` `'ambition'`, and the moment kind `'countdown'`.
+
+### `src/game/treaties.ts` and `src/game/rivalDiplomacy.ts` (owner: contracts)
+
+```ts
+export interface TreatyTerm { between: readonly [FactionId, FactionId]; name: string; signedTurn: number;
+  /** The last turn it is in force. Null: no end date. */
+  endsTurn: number | null;
+  /** Somebody has given notice: the turn. */
+  noticeTurn?: number }
+export interface TreatyView { partner: FactionId; name: string; turnsLeft: number | null; notice: boolean; pays: string; signedInMatch: boolean }
+/** Every treaty of this power, those that end first on top. A name without a term is from before the match, or from an older save, and has no end. */
+export const treatiesOf: (state: GameState, faction: FactionId) => TreatyView[];
+/** The only way to put a name into `relation.treaties` during a match. */
+export const signTreaty: (state: GameState, a: FactionId, b: FactionId, name: string, options?: { forever?: boolean }) => void;
+export const checkRenewal: (state: GameState, actor: FactionId, partner: FactionId, name: string, forever?: boolean) => CommandPreview;
+export const renewTreaty: (state: GameState, actor: FactionId, partner: FactionId, name: string, forever?: boolean) => void;
+export const checkNotice: (state: GameState, actor: FactionId, partner: FactionId, name: string) => CommandPreview;
+export const giveNotice: (state: GameState, actor: FactionId, partner: FactionId, name: string) => void;
+/** What the treaties of a power pay each turn. Added by collectIncome in forecast.ts. */
+export const treatyIncome: (state: GameState, faction: FactionId) => Partial<Resources>;
+/** Called by resolveTurn right after rememberVotes: notices run out, terms end, rivals renew. */
+export const stepTreaties: (state: GameState) => void;
+
+/** Called by resolveTurn just before runRivals. At most one deal or sanction a turn, paid at the player's prices. */
+export const stepRivalDiplomacy: (session: GameSession) => void;
+```
+
+New commands `{ type: 'renew_treaty'; partner: FactionId; name: string; forever?: boolean }` and `{ type: 'give_notice'; partner: FactionId; name: string }`. The finish stream owns `session.ts`, `commands/index.ts` and `turns.ts`, and wires these in as part of its first step.
+
+### Technologies that exclude each other (owner: words, `src/game/technology.ts`)
+
+```ts
+/** The other half of a pair, or undefined. */
+export const rivalTechOf: (id: string) => string | undefined;
+/** Why this technology is closed for good: "You bought the icebreakers instead." Null when it is not. */
+export const closedBy: (tech: Pick<TechState, 'researched' | 'currentResearch'>, id: string) => string | null;
+/** Researched, or its counterpart is, where either will do as a base for something later. */
+export const knows: (tech: Pick<TechState, 'researched'>, id: string) => boolean;
+```
+
+`checkResearch` in `commands/index.ts` refuses with the sentence of `closedBy`. `victory.ts` counts the way to a final technology with `knows` and leaves closed ones out.
+
+### `src/game/undo.ts` (owner: hud)
+
+```ts
+/** Null when the order can be taken back, otherwise a short sentence that says why not. */
+export const undoProblem: (before: GameSession, after: GameSession, command: GameCommand, events: GameEvt[]) => string | null;
+```
+
+An order can be taken back in the same turn while it is the last one, when it did not move the dice (`game.rng.cursor`), showed nothing that was hidden, answered no question and ended no turn. Undo puts the session from before in place and saves it. It lives in the store and is not a command.
+
+### Simulating while others build
+
+The tree changes under you. Copy it once (`cp -r` without `node_modules`, `dist` and `docs/v3/qa`, with a link to `node_modules`) to a scratch folder outside the repository, put only your own changes there, and simulate in that copy. The integrator simulates the merged tree and has the last word on numbers.
+
