@@ -2177,3 +2177,76 @@ Everything above holds, with these changes and additions.
 **Let Claude play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
 
 **Browser scripts.** `round10-words` (reading), `round10-door` (plays by the names in the prompt alone), `round10-walkthrough`, `round10-scenes`, `round10-place`, `round10-pictures` and `round10-goal`. In `helpers.cjs`, `open({ scenes: 'on' })` plays scenes and endings, and `allOrders(page)` opens the whole list of a zone.
+
+## 13. Round 11 interfaces
+
+The last round. Five streams build at the same time in the same tree: **landmarks** (rules and balance), **evenings** (the line, the goals, the countermoves), **map** (pictures, landmarks on the board, the map on phones, frame times), **stage** (the card of a place, the landmark for the player's eyes, briefing, texts) and **guide** (walkthrough, prompt, new game, crisis, resume).
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator, and so does everything in `docs`. The integrator also has the last word on numbers. New fields on `GameState` are optional and declared in the owner's file with `declare module`; old saves lack them and must play on. Nobody uses `git stash`, `git checkout`, `git reset` or a commit while others build. Simulate in a copy, as in section 9.
+
+### Who owns what
+
+| Place | Owner |
+|---|---|
+| `src/game` except the files named below; `src/data` except `zoneFacts.ts`; `scripts/sim.ts`; `tests/landmarks` *(new)*, `engine`, `rules`, `rivals`, `military`, `commands`, `contracts`, `proof`, `projects`, `modifiers`, `scenarios`, `undo`, `world`, `ice`, `tech`, `acts` | landmarks |
+| `src/game/nextStep.ts`, `countermoves.ts`, `ambitions.ts`, `goals.ts`, `finishLine.ts`, `support.ts`, `threats.ts`, `ultimatum.ts`; `src/features/goals`, `finish`; `src/components/ObjectivesPanel.*`; `tests/goals` except `guide.test.ts`, `tests/spine`, `countermoves`, `ambitions`, `support`, `ultimatum`, `tests/hud/race.test.ts`, `tests/shell/goal-press.test.ts` | evenings |
+| `src/features/map`; `src/features/landmarks/art.ts` *(new)*; `src/features/place/paint.ts`, `scenes.ts`, `Vignette.tsx`; `src/features/settings`; `src/app/MapStage.*`; `tests/map`, `tests/pictures`, `tests/place/places.test.ts`, `tests/feedback/settings.test.ts` | map |
+| `src/features/landmarks` except `art.ts` *(new)*; `src/features/place` except the three files above; `src/features/zone`, `projects`, `briefing`, `feedback`, `news`, `gags`, `leaders`, `recap`, `ending`, `scenes`, `odds`, `opportunities`; `src/app/GameLayout.*`, `TopBar.*`, `CommandBar.*`, `hud.ts`, `advisorTips.ts`, `leaderLines.ts`, `Dashboard.css`; `src/components/Dashboard.tsx`, `Advisor.*`, `BattleReportModal.*`; `src/game/drama.ts` (texts only); `src/data/zoneFacts.ts`; `tests/place` except `places.test.ts`, `tests/briefing`, `news`, `gags`, `leaders`, `recap`, `ending`, `scenes`, `odds`, `hud` except `race.test.ts`, `tests/shell/hud.test.ts`, `breach.test.ts` | stage |
+| `src/features/guide`, `coplay`, `title`, `shortcuts`; `src/components/CrisisModal.*`, `ActionPanel.*`, `Tutorial.*`; `src/app/store.ts`, `moments.ts`, `ModalHost.tsx`; `tests/goals/guide.test.ts`, `tests/coplay`, `title`, `app`, `crises`, `shortcuts` | guide |
+
+A file in no row belongs to nobody: say in your report what it needs. A new browser script is written to a scratch folder and handed to the integrator, who puts it at `docs/v3/qa/round11-<stream>.cjs`. Preview ports: landmarks 4211, evenings 4212, map 4213, stage 4214, guide 4215.
+
+### `src/game/landmarks.ts` (owner: landmarks, the very first step)
+
+A landmark is large, useless, dear and worth points. It stands in a zone of the builder, and its points belong to whoever holds that zone. Each one a power builds makes its next one dearer.
+
+```ts
+export interface LandmarkInfo {
+  id: LandmarkId;
+  /** "Northernmost Opera House". */
+  name: string;
+  /** At most 9 words, a joke. */
+  line: string;
+}
+/** At least eight kinds. The ids are fixed, because pictures are drawn for them. */
+export type LandmarkId = 'opera' | 'sauna' | 'museum' | 'lighthouse' | 'arch' | 'airport' | 'statue' | 'clock';
+export const LANDMARKS: readonly LandmarkInfo[];
+
+/** One that stands. At most one in a zone. */
+export interface Landmark { id: LandmarkId; zoneId: string; by: FactionId; turn: number }
+declare module '../types/game' { interface GameState { landmarks?: Landmark[] } }
+
+export const landmarksOf: (state: GameState) => readonly Landmark[];
+export const landmarkIn: (state: GameState, zoneId: string) => Landmark | undefined;
+/** What this power would build next. The same answer until it is built. */
+export const nextLandmark: (state: GameState, faction: FactionId) => LandmarkInfo;
+export const landmarkCost: (state: GameState, faction: FactionId) => ActionCost;
+/** The points that one landmark is worth to the holder of its zone. */
+export const landmarkWorth: (state: GameState, zoneId: string) => number;
+export const landmarkPoints: (state: GameState, faction: FactionId) => number;
+/** Zones where this power could build one now if it can pay, the best first. */
+export const landmarkSites: (state: GameState, faction: FactionId) => string[];
+```
+
+- **The order** is a zone action: `ZoneActionId` gains `'landmark'`, so it is `{ type: 'zone_action', actionId: 'landmark', zoneId }`, with `previewCommand`, undo, the log and the replay as for every other. `ZONE_ACTION_NAMES.landmark` is **"Build landmark"**, a fixed name. The event is of kind `zone_action` with `data.actionId: 'landmark'`.
+- **Points:** `PointSource` gains `'landmarks'`.
+- The first step also puts these names into every table that `tsc` then asks for in files of this stream. evenings adds the row in `goals.ts` and `VictoryRace.tsx`, stage the one in `place/orders.ts`.
+- First numbers, to be tuned: from turn 4, 1 action, 90 economy and 45 more for each one this power has built, 14 points, one a turn.
+
+### `src/features/landmarks/art.ts` (owner: map, the very first step)
+
+```ts
+/** Paints a landmark with whole pixels, its foot at the middle of the lower edge. `size` is 16 (map) or 32 (cards and scenes). */
+export const drawLandmark: (ctx: CanvasRenderingContext2D, id: LandmarkId, x: number, y: number, size: 16 | 32, look?: { winter?: boolean; owner?: FactionId }) => void;
+```
+
+### Fixed names that change
+
+- New game: the button is called "Start as USA", "Start as Russia", "Start as China", "Start as EU". That is what stands on it.
+- New on the zone card: "Build landmark".
+
+### Limits
+
+- Words: before the first order 150, until turn 4 400 (308 to 360 now). Landmarks open on turn 4, so nothing about them is said earlier. A window from turn 4 on 45 words in view.
+- The first turn of a match stays under 450 KB (442 now), the title under 80 (76 now). Texts and pictures of landmarks load late.
+- The other limits of section 12 hold.

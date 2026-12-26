@@ -1111,3 +1111,19 @@ Six wishes of the owner after playing on a real phone, all six built. No rule ch
 - Russia needs 152 words before the first order, not 150. After an answer has been chosen a crisis shows more than 30 (ISS-364).
 - A guided player can lose the first zone to an invasion from the end of turn 5 on (ISS-361).
 - Nobody has listened to the new sounds, and no person has played the round.
+
+### Round 10 audit
+
+What the playtest and a second look at the code and the numbers found. Nothing in the game changed in this step.
+
+- **Holds up:** build and lint pass, all 1686 tests pass. No page error in two whole matches of the playtest and the seven scripts of round 10. All six wishes of the owner are in the game and work, as far as anybody here can tell.
+- **Still open for the owner:** whether the phone draws whole pictures now (ISS-345), and a match played by the real browser extension (ISS-362).
+- **Reading:** 147 new words before the first order as the USA and 149 as China at 390x844, and 309 and 295 until turn 4. The longest window has 42.
+- **What spoils the first minutes:** the card of the walkthrough covers the zone that the camera has just flown to, and at three more steps what the player should look at (ISS-366, ISS-367). REQ-065 is partial again.
+- **What spoils the middle:** money and influence fill up on turn 3 and buy nothing that shows. Points stand still for six turns running, and many turns are "Do it, End turn" (ISS-376). Simulated: a competent USA has a full treasury or full influence on 28% of turns on Diplomat, and whoever only follows the line on 41 to 52%. On Observer, which a first visitor gets, that is 38 to 71%.
+- **The wrong card on top:** the choice of a goal starts on the one that can be reached last, and one tap declares it (ISS-369).
+- **New:** 19 issues, ISS-366 to ISS-384, and one requirement, REQ-069. One was found by reading: influence in the purse counts for points, so spending it costs points (ISS-384). It stays open, because it would move every number of the balance.
+- **Playtest scores out of 10:** playability 8 (7.5 in round 9), depth 9, visuals 8.5, fun 7.5, one more turn 7 (7.5), cinematic feel 9 (8.5).
+- **Humour:** it survived the cut to half the words. Best: "Claimed. The fish have been informed.", "Visitors. They have not brought cake." and "Four thousand mugs still say so. They hold tea as well as any other mug." Flattest: "It costs fuel and three days, and everybody watches the ship go out." (ISS-382).
+- **Not checked:** a real phone, the sound, frame times, other browsers, and people playing.
+- **Round 11, the last:** five streams. Landmarks to spend late money on, evenings that differ, a map that can be read on a phone, the stage for all of it, and a walkthrough and a prompt without faults. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 13.

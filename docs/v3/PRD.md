@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: ten rounds are built, nine of them audited. Of 68 requirements 57 are verified, 9 done but not confirmed, 2 partial (REQ-006, REQ-056). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: ten rounds are built and audited, the eleventh and last is planned. Of 69 requirements 56 are verified, 9 done but not confirmed, 3 partial (REQ-006, REQ-056, REQ-065), 1 not started (REQ-069). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **68 requirements: 34 P0, 27 P1, 7 P2, delivered in 10 rounds. Round 11 polishes.**
 
@@ -504,7 +504,7 @@ Always something resolving now, something landing soon and something building. N
 
 #### REQ-056: Grand projects and contested objectives
 
-**P0** · size **L** · round 3 · status: **partial** (projects and contests work. Since round 9 a competent USA is at a cap on 28% of turns, against under 20 wanted; Russia 5, China 13, EU 10%: ISS-338)
+**P0** · size **L** · round 3 · status: **partial** (projects and contests work. Since round 9 a competent USA is at a cap on 28% of turns, against under 20 wanted; Russia 5, China 13, EU 10%. Simulated again after round 10 with the same result, and whoever follows the line is at a cap on 41 to 52%: ISS-338)
 
 - From about turn 4 there is always something large to save up for. Five or more grand projects are paid for in stages over several turns, stand on the map while they grow, and give each a benefit nothing else gives.
 - A project can be finished by one power only. Rivals start and race for them, and the player can see how far each has come.
@@ -561,7 +561,7 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 
 #### REQ-061: One line to win by
 
-**P0** · size **M** · round 8 · status: **verified** (`qa/round10-goal.cjs`, `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. The choice of a goal stays until it is made, and a lost goal is called lost. China wins 8% by the line alone: ISS-329)
+**P0** · size **M** · round 8 · status: **verified** (`qa/round10-goal.cjs`, `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. The choice of a goal stays until it is made, and a lost goal is called lost. China wins 10% by the line alone: ISS-329. The choice starts on the goal that is hardest to reach: ISS-369)
 
 Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
 
@@ -602,7 +602,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-064: Let Claude play
 
-**P0** · size **M** · round 10 · status: **verified** (by a script that knows only the names in the prompt; the real extension has not been tried, ISS-362)
+**P0** · size **M** · round 10 · status: **verified** (by a script that knows only the names in the prompt; the real extension has not been tried, ISS-362. One sentence of the prompt is wrong and the start button reads otherwise than its name: ISS-368, ISS-371)
 
 - The title and How to play open a page with a power picker, a prompt and a Copy button. A player pastes it into the Claude browser extension and watches the match being played.
 - The prompt names the buttons and rules that are really in the game. A test renders the real controls and fails when a name in the prompt is not among them.
@@ -611,7 +611,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-065: Show me
 
-**P0** · size **L** · round 10 · status: **verified** (an invasion can still take the first zone, ISS-361)
+**P0** · size **L** · round 10 · status: **partial** (every step works by touch, mouse and keys. The card covers the zone that has just been chosen and the buttons of the next step: ISS-366, ISS-367. An invasion can still take the first zone: ISS-361)
 
 - On the first launch, and at any time from How to play, the game shows itself on the real screen: a light on the real control, one short sentence, and the player does it.
 - It covers the goal of the match, the top bar, claiming a zone, action points, a policy, ending the turn, the briefing, and tension and how you lose.
@@ -643,6 +643,20 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 - Choosing a zone glides the camera to it in under half a second and centres it in what the controls leave free. Closing it glides back, unless the player has moved the map in between. Reduced motion cuts instead.
 - A small card shows a pixel picture of the place, what it is in a few words, who holds it, what it yields, who threatens it, and the one or two best orders with their price.
 - It works by touch, mouse and keyboard, and from every "Show on map".
+
+### What the last playtest asked for (round 11)
+
+#### REQ-069: Landmarks
+
+**P1** · size **M** · round 11 · status: **todo**
+
+From about turn 3 on money and influence buy nothing that shows, and points hardly move (ISS-376). A landmark is a large, useless and dear building that is worth points.
+
+- From turn 4 a power can build a landmark in one of its own zones: one action, a price in economy that rises with each one it has built, and points at once. It can always be done again, so late money always has a use.
+- The points belong to whoever holds the zone. A zone with a landmark is worth more to everybody, and rivals go for it.
+- Rivals build them too, by the same rules.
+- It stands on the map and on the card of its place as a pixel picture, and the briefing, the news and the recap mention it. Each kind has its own joke.
+- In simulation on Diplomat a competent player is at a cap on fewer than 20% of turns with every power, and whoever only follows the line on fewer than 30%. No win rate leaves its band, and passive play does not get stronger by more than 2 points.
 
 ### Cinematic
 
@@ -778,7 +792,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 8 | Something at stake every turn | One line to win by, with its next order marked on the map. A bookmaker whose odds move every turn. Rivals that make demands and mean them. Four short scenarios, map styles and daily headlines. Phones that show everything. | REQ-061 (P0), REQ-062 (P1), REQ-022 (P0), REQ-046 (P2), REQ-045 (P1), REQ-014 (P0), REQ-013 (P1), REQ-059 (P0) |
 | 9 | Polish and proof | The line carries one order a turn, and rivals work against a declared goal, so that winning takes decisions and not one button. The balance is set again for it. Then only repairs: offers that open where they should, phones, the flattest lines, a smaller first turn, the measurements that were never made, and a final audit. | REQ-061 (P0), REQ-022 (P0), REQ-012 (P1), REQ-027 (P1), REQ-006 (P0), REQ-014 (P0), REQ-059 (P0), REQ-004 (P0), REQ-009 (P0), REQ-015 (P1), REQ-036 (P1) |
 | 10 | Show me | What the owner asked for after playing on a phone: whole pictures, a map that flies to the zone, a walkthrough on the real screen, cut scenes for the big moments, a prompt that lets Claude play, and half as much to read. The choice of a goal can no longer be missed. | REQ-063 (P0), REQ-064 (P0), REQ-065 (P0), REQ-066 (P0), REQ-067 (P0), REQ-068 (P0), REQ-061 (P0), REQ-014 (P0) |
-| 11 | Polish and balance | The six again, after the playtest. Then prices that bite, countermoves that do not repeat, and a last audit. | REQ-063 to REQ-068 (P0), REQ-056 (P0), REQ-061 (P0) |
+| 11 | Something to spend it on | The six again, after the playtest: a walkthrough that covers nothing, a map that can be read on a phone, a prompt that tells the truth. Then landmarks, so that late money moves points and zones; evenings that differ; countermoves that do not repeat; and a last audit. | REQ-063 to REQ-068 (P0), REQ-069 (P1), REQ-056 (P0), REQ-061 (P0), REQ-031 (P0) |
 
 Rounds 1 to 10 are built. Rounds 1 to 8 are merged into `main` and live, rounds 9 and 10 are not. Rounds 10 and 11 were added after the owner played on a real phone, and what they asked for comes before the order in [AUDIT.md](AUDIT.md).
 

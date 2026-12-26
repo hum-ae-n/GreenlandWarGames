@@ -2,7 +2,11 @@
 
 The state of the game after round 9, the last, at commit `70630ec`. Written on 26 December 2026. Requirements are in [PRD.md](PRD.md), issues in [ISSUES.md](ISSUES.md), results per round in [CHANGELOG.md](CHANGELOG.md). Earlier versions of this audit are in the history of this file.
 
-> **Since this audit:** rounds 10 and 11 have been added at the wish of the owner, who played on a real phone. Their six wishes are REQ-063 to REQ-068 and come before the list under "Next up". Nothing in the game has changed yet. Two sentences below no longer hold: pictures on a real phone are now known to be broken (ISS-345), and round 9 is no longer the last.
+> **Since this audit:** round 10 has built the six wishes of the owner (REQ-063 to REQ-068), and round 11, the last, is planned. The tables below describe the game after round 9 and are brought up to date at the end of round 11. What has changed so far:
+> - The choice of a goal can no longer be missed (ISS-333, ISS-334), the first point of "Next up".
+> - Reading before the first order went from 359 words to 148 as the USA, and until turn 4 from 998 to 323.
+> - Pictures on a real phone are known to be broken (ISS-345). The repair is built and nobody has confirmed it.
+> - Scores of the playtest of round 10: playability 8, depth 9, visuals 8.5, fun 7.5, one more turn 7, cinematic 9. What holds back the two that fall short is a middle game in which money buys nothing (ISS-376).
 
 ## In short
 
