@@ -2250,3 +2250,25 @@ export const drawLandmark: (ctx: CanvasRenderingContext2D, id: LandmarkId, x: nu
 - Words: before the first order 150, until turn 4 400 (308 to 360 now). Landmarks open on turn 4, so nothing about them is said earlier. A window from turn 4 on 45 words in view.
 - The first turn of a match stays under 450 KB (442 now), the title under 80 (76 now). Texts and pictures of landmarks load late.
 - The other limits of section 12 hold.
+
+### As built (round 11)
+
+Everything above holds, with these changes and additions.
+
+**Landmarks.** `RULES.landmarks` is `{ fromTurn: 4, dearer: 60, most: 270, points: 14 }`, on a first price of 90. More in `game/landmarks.ts`: `landmarkInfo(id)`, `landmarkStake(state, zoneId)` (the points that change hands with the zone as it stands, 0 without a landmark; `landmarkWorth` gives 14 either way), `landmarkProblem` (the refusal as a sentence, or null), `raiseLandmark` (rules only) and `withFreshLandmark(state)`: the match with the landmark of this turn in the player's points, for tables on the screen and never for rules. The event carries `data.landmark`. A rival's intent has kind 'invest' and a move that begins with `landmark|`. Constants for tuning are named in `ai.ts` (`VANITY`, `TROPHY`, `PLOTTING`) and `rivalMind.ts` (`ENVY`).
+
+**On the board.** `MapEffect` has `{ kind: 'landmark', zoneId, faction }`, played by `app/orderEffects.ts`. `PlaceMoment.landmark`, `Scene.landmarkOf(zoneId)`. Pictures and effect load late and are asked for from turn 3 on. Below a hexagon radius of 50 px the board is calm: one sign for each zone, decided in `map/signs.ts`.
+
+**Pictures.** `Settings.pictures` is 'auto', 'memory' or 'card'. `penSettings` stays the one place that decides, the address goes before the setting, and `picturesNow()` says what is in use.
+
+**Scenes.** The kind 'landmark' is the last in `SCENE_KINDS`. After a turn the card of a pact or a countdown gives way when two questions are waiting (`afterTurn` in `app/store.ts`).
+
+**The line and the goals.** `NextStep.brim` says what is wasted tonight and what to buy with it. `AmbitionChoice.tight` is a warning of at most five words. `lastNightOf(session)` in `features/goals/tonight.ts`. `CounterId` has six more, `GameState.counters` also `told` and `whys`, `GameState.clockDates` the turns a clock was set for. `doorProblem(state, faction, zoneId)` in `support.ts` keeps a zone shut for `DOOR_SHUT` turns, for claims and campaigns alike.
+
+**The note after a quiet turn** has one line, `.slip__line`. `.slip__hook` is there only after "More about this turn". `SLIP_WORDS` is gone, `NOTE_WORDS` is 12. `GameState.heard` remembers how the last turn was told.
+
+**Walkthrough.** `placeInTurn(shapes, view, target, avoid, never)` and `covers(...)` in `guide/place.ts`, `GuideCard.holds` for a zone that has to stay in sight. The card reads the hexagon from `data-view`, `--x` and `--y` of the map.
+
+**Late parts.** `features/projects` hands out `FlashpointCard` and `ProjectDone` as late parts and `preloadProjects()`, called from turn 3 on with `preloadLandmarks()`.
+
+**Browser scripts.** `round11-guide` takes the place of `round10-walkthrough`. `round11-match` plays a whole match with landmarks, all three picture modes and a reload after a quiet turn.

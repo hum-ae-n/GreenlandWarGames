@@ -1,6 +1,7 @@
 // Which moment of a match gets a scene. Pure: the match before and after, and what happened in between.
 import { ZONES } from '../../data/zones';
 import type { GameEvt } from '../../game/events';
+import { landmarkIn, landmarkInfo } from '../../game/landmarks';
 import type { GameSession } from '../../game/session';
 import { endName } from '../../game/victory';
 import type { FactionId } from '../../types/game';
@@ -19,6 +20,7 @@ const groundOf = (zoneId: string): Ground => {
 const isMyBattle = (evt: GameEvt, me: FactionId): evt is GameEvt<'battle'> =>
   evt.kind === 'battle' && (evt.data.attacker === me || evt.data.defender === me);
 const isMyZone = (evt: GameEvt, me: FactionId): boolean => (evt.kind === 'claim' || evt.kind === 'capture') && evt.actor === me;
+const isMyLandmark = (evt: GameEvt, me: FactionId): boolean => evt.kind === 'zone_action' && evt.data.actionId === 'landmark' && evt.actor === me;
 const isAlarm = (evt: GameEvt): evt is GameEvt<'nuclear'> =>
   evt.kind === 'nuclear' && ALERTS.indexOf(evt.data.to) >= DANGER && ALERTS.indexOf(evt.data.to) > ALERTS.indexOf(evt.data.from);
 
@@ -94,6 +96,13 @@ const NOTICES: { [K in SceneKind]: Notice<K> } = {
     const taken = events.find(evt => isMyZone(evt, me) && evt.zoneId);
     if (!taken || log.some(evt => isMyZone(evt, me))) return null;
     return { kind: 'zone', me, zone: nameOf(session, taken.zoneId), ground: groundOf(taken.zoneId!), voted: taken.kind === 'capture' && !!taken.data.peaceful };
+  },
+  landmark: ({ game: { log = [] } }, { game }, events) => {
+    const me = game.playerFaction;
+    const opened = events.find(evt => isMyLandmark(evt, me) && evt.zoneId);
+    const building = opened && landmarkIn(game, opened.zoneId!);
+    if (!building || log.some(evt => isMyLandmark(evt, me))) return null;
+    return { kind: 'landmark', me, id: building.id, name: landmarkInfo(building.id).name, ground: groundOf(building.zoneId) };
   },
 };
 

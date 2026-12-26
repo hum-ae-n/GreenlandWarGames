@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { MapStyleId } from '../map/styles';
+import { SETTINGS_KEY as KEY } from '../map/util';
+import type { Pictures } from '../map/util';
 
 export interface Settings {
   reducedMotion: boolean;
@@ -23,9 +25,9 @@ export interface Settings {
   shortcuts: boolean;
   /** The look of the map. One that this career has not opened yet is drawn as the usual one. See features/map/styles. */
   mapStyle: MapStyleId;
+  /** Where pictures live: 'memory' is safe, 'card' is fast. Read by features/map/util when the page loads, and only then. */
+  pictures: Pictures;
 }
-
-const KEY = 'arctic_dominion_settings';
 
 const defaults = (): Settings => ({
   reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -41,9 +43,12 @@ const defaults = (): Settings => ({
   intro: 'auto',
   shortcuts: true,
   mapStyle: 'usual',
+  pictures: 'auto',
 });
 
 const LOOKS: readonly MapStyleId[] = ['usual', 'chart', 'night', 'war'];
+
+const PICTURES: readonly Pictures[] = ['auto', 'memory', 'card'];
 
 const SCENES: readonly Settings['scenes'][] = ['on', 'first', 'off'];
 
@@ -53,6 +58,7 @@ const load = (): Settings => {
     const settings: Settings = { ...defaults(), ...stored };
     // Whoever had switched off the opening before there were other scenes wants none of those either.
     if (!SCENES.includes(stored.scenes!)) settings.scenes = stored.intro === 'off' ? 'off' : 'on';
+    if (!PICTURES.includes(settings.pictures)) settings.pictures = 'auto';
     return LOOKS.includes(settings.mapStyle) ? settings : { ...settings, mapStyle: 'usual' };
   } catch {
     return defaults();

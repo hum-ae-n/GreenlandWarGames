@@ -9,6 +9,7 @@ import { affordable, describeCost, joinList, refuse, shortName } from './command
 import { ventureIn } from './commands/projects';
 import { emit } from './events';
 import { isRush } from './ice';
+import { landmarkStake } from './landmarks';
 import { banned } from './modifiers';
 import { RULES, apOf, keepBill, markUsed, onceKey, pay, promiseProblem, wasUsed, zonesTooMany } from './rules';
 import type { ActionCost } from './rules';
@@ -101,6 +102,8 @@ declare module '../types/game' {
     restless?: Partial<Record<FactionId, RestlessZone>>;
     /** The turn on which answers ended a campaign, by "power:zone". */
     turnedDown?: Record<string, number>;
+    /** The turn from which a zone that walked out is open to its old holder again, by "power:zone". */
+    doorsShut?: Record<string, number>;
   }
 }
 
@@ -269,6 +272,22 @@ export const GUIDED_CAMPAIGNS_FROM = 6;
 const isSpared = (state: GameState, actor: FactionId, zoneId: string): boolean =>
   !!state.guided && state.turn < GUIDED_CAMPAIGNS_FROM && actor !== state.playerFaction && state.zones[zoneId].controller === state.playerFaction;
 
+/** A zone that has walked out does not open to its old holder for this many turns. Otherwise it could be claimed back the next morning for less than it costs to keep it. */
+export const DOOR_SHUT = 4;
+
+const doorKey = (faction: FactionId, zoneId: string): string => `${faction}:${zoneId}`;
+
+/** Called when a zone walks out on its holder while a turn ends. It opens again after that many full turns. */
+export const closeDoor = (state: GameState, faction: FactionId, zoneId: string): void => {
+  state.doorsShut = { ...state.doorsShut, [doorKey(faction, zoneId)]: state.turn + DOOR_SHUT + 1 };
+};
+
+/** Why this power may neither claim the zone nor ask its people yet: it walked out not long ago. Null when the door is open. */
+export const doorProblem = (state: GameState, faction: FactionId, zoneId: string): string | null => {
+  const opens = state.doorsShut?.[doorKey(faction, zoneId)] ?? 0;
+  return state.turn < opens ? `${state.zones[zoneId].name} has just walked out on ${faction === state.playerFaction ? 'you' : named(state, faction)}. The door opens again on turn ${opens}.` : null;
+};
+
 /** Only a power that is behind starts a campaign, unless a new sea route has everybody asking everybody. */
 export const mayStart = (state: GameState, actor: FactionId, zoneId: string): boolean =>
   !isSpared(state, actor, zoneId)
@@ -284,7 +303,7 @@ export const campaignProblem = (state: GameState, actor: FactionId, zoneId: stri
   if (!isGreat(actor)) return 'Only the great powers can win over a zone.';
   if (!holder) return `Nobody holds ${zone.name}. Claim it instead.`;
   if (holder === actor) return `You already hold ${zone.name}.`;
-  const promised = promiseProblem(state, actor, zoneId);
+  const promised = promiseProblem(state, actor, zoneId) ?? doorProblem(state, actor, zoneId);
   if (promised) return promised;
   if (!isGreat(holder)) return `The people of ${zone.name} stand by ${named(state, holder)}. Only zones held by a great power can be won over.`;
   if (isHeartland(zoneId, holder)) return `${zone.name} is the homeland of ${named(state, holder)}. Its people will not change sides.`;
@@ -367,7 +386,7 @@ export const campaignOptions = (state: GameState, faction: FactionId): CampaignO
 /** What the zone would bring in points. */
 const worth = (state: GameState, zoneId: string): number => {
   const { resources: r, type } = state.zones[zoneId];
-  return 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0);
+  return 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0) + landmarkStake(state, zoneId);
 };
 
 /** 2 when the player is part of it, 1 for what others do to each other. */

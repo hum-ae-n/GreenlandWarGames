@@ -7,6 +7,7 @@ import { AMBITIONS } from '../../game/ambitions';
 import { trayGoals } from '../../game/goals';
 import type { TrayGoal } from '../../game/goals';
 import { finishLinesOf } from '../../game/finishLine';
+import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { FACTIONS } from '../../data/factions';
 import type { Resources } from '../../types/game';
@@ -18,7 +19,7 @@ import { Burst, CountUp } from '../juice';
 import { MoreButton } from '../feedback/More';
 import { wordsIn } from '../feedback/punch';
 import { AlertSlot } from './AlertSlot';
-import { alertsFor } from './alerts';
+import { alertsFor, stripAlert } from './alerts';
 import type { HudAlert } from './alerts';
 import { CHOICE_TITLE, ChoiceRow, choiceIsOpen } from './Choice';
 import { hintOf, isNewWarning, progressOf, targetOf, whenOf } from './firstSeen';
@@ -239,7 +240,8 @@ const STRIP_WORDS = 8;
 /** Two lines for the strip: what it is about goes first when both do not fit. */
 const strip = (small: string, strong: string): { small: string; strong: string } => {
   // "Answer the campaign in Kara Sea" and "Score in the contest for Kara Sea" have a short way of saying it.
-  const brief = wordsIn(strong) <= STRIP_WORDS ? strong : strong.replace(/^(\w+) (?:the|in the) \w+ (?:in|for) /, '$1: ');
+  const brief = wordsIn(strong) <= STRIP_WORDS ? strong
+    : strong.replace(/^(\w+) (?:the|in the) \w+ (?:in|for) /, '$1: ').replace(/^Sign what (.+) ha(?:s|ve) put on your desk$/, 'Sign the treaty from $1').replace(/ about your .+$/, ' about your contract');
   return { small: wordsIn(`${small} ${brief}`) <= STRIP_WORDS ? small : '', strong: brief };
 };
 
@@ -303,6 +305,8 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   /** The question what to win by. While it is open it has the place of the line, and no order stands under it. */
   const choosing = choiceIsOpen(session);
   const lined = choosing || !!step || coming || near;
+  /** The last two evenings: what they decide stands over everything else. */
+  const night = game.turn > RULES.maxTurns - 2;
   const shown = choosing ? goals.filter(goal => goal.span !== 'match') : goals;
   // An order that the alert at the top asks for is not repeated by the line, and what the line asks for not by a goal.
   const { lineWaits, byAlert, byLine, goals: own } = sayOnce(shown, choosing ? null : step, alerts);
@@ -347,6 +351,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   );
   const list = (
     <ul className="gt-list">
+      {night && kit && <li><kit.LastNight session={session} onShowZone={openers.onShowZone} /></li>}
       {lead}
       {!lineWaits && byAlert?.reward && <li>{also(byAlert, "The vote above is today's goal:")}</li>}
       {rest.map((goal, i) => {
@@ -376,10 +381,11 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
     </section>
   );
 
-  // The first that still needs doing. What this turn decides goes before it, and says what is lost.
+  // The first that still needs doing. Before it goes only what is lost tonight unless somebody does something about it.
   const next = goals.find(g => g.status === 'open') ?? goals[2];
-  const alarm = alerts[0]?.last && (next.task.kind !== 'survive' || alerts[0].kind === 'vote') ? alerts[0] : null;
-  const danger = alarm ? ['vote', 'attack', 'crisis'].includes(alarm.kind) : next.task.kind === 'survive';
+  const urgent = stripAlert(alerts, step?.state === 'order' ? step.order : null);
+  const alarm = urgent && (next.task.kind !== 'survive' || urgent.kind === 'vote') ? urgent : null;
+  const danger = !!alarm || next.task.kind === 'survive';
   // The choice has the strip, unless something worse is going on. Then it has a row of its own under it, with the same button.
   const choice = choosing && !open && !alarm && !danger;
   const lost = step?.lost;
@@ -398,7 +404,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
     : alarm ? strip(alarm.vote ? 'Votes tonight' : alarm.text, headline(game, alarm))
     : strip(timeOf(next, game.turn), next.title);
   return (
-    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger && !near ? ' is-danger' : ''}${choice ? ' is-new' : ''}${settled ? ' is-settled' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
+    <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger && !near ? ' is-danger' : ''}${choice ? ' is-new' : ''}${settled ? (lost ? ' is-lost' : ' is-settled') : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
       {/* A countdown comes before everything else, and nothing beside it raises its voice. */}
       {!open && banner(true)}
       <div className={follow || choice ? `gt-row${follow?.step.state === 'answer' ? ' is-answer' : ''}` : undefined}>
@@ -406,7 +412,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
           <Icon name={danger ? 'warning' : alarm ? 'clock' : choice ? 'crown' : lost && line ? 'close' : settled ? settled.icon : ICONS[next.span]} size={18} />
           <span>{words.small && <small>{words.small}</small>}{words.strong && <strong>{words.strong}</strong>}</span>
           {alerts.length > 0
-            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> alerts</span></span>
+            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> {alerts.length === 1 ? 'alert' : 'alerts'}</span></span>
             : <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>}
           <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
         </button>
@@ -414,6 +420,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
         {follow && <follow.kit.StepGo session={session} step={follow.step} {...openers} onWhy={() => setOpen(true)} />}
       </div>
       {choosing && !choice && !open && <ChoiceRow onChoose={choose} />}
+      {!open && kit && <kit.LastNight session={session} bare />}
       {told}
       {paid.length > 0 && <Paid paid={paid} />}
       {open && (

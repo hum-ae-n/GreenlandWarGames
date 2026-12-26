@@ -2,6 +2,7 @@
 import type { FactionId, GameState } from '../../types/game';
 import { neighborsOf } from '../../game/adjacency';
 import { SEA_ROUTES, iceView, isRush, routeOpenedOn } from '../../game/ice';
+import { landmarkIn, landmarkInfo, landmarkWorth } from '../../game/landmarks';
 import { MAJOR_FACTIONS, RULES, isBlocked } from '../../game/rules';
 import { campaignsIn, describeUnrest, earliestVote } from '../../game/support';
 import { activePlans, threatsTo } from '../../game/threats';
@@ -81,8 +82,10 @@ export const threatOf = (state: GameState, zoneId: string): PlaceThreat => {
 /** What else the map says about a zone in its hover tip, for those who cannot hover. */
 export const placeNews = (state: GameState, zoneId: string): string[] => {
   const name = (f: FactionId): string => state.factions[f].shortName;
+  const landmark = landmarkIn(state, zoneId);
   const route = SEA_ROUTES.find(r => r.zones.includes(zoneId) && routeOpenedOn(state, r.id) !== undefined);
   return [
+    ...(landmark ? [`${landmarkInfo(landmark.id).name}, built by ${name(landmark.by)}: ${landmarkWorth(state, zoneId)} points for whoever holds this`] : []),
     ...flashpointMarks(state).filter(f => f.zoneId === zoneId).map(f =>
       `Contested, ${f.turnsLeft} ${f.turnsLeft === 1 ? 'turn' : 'turns'} left: ${f.leader ? `${name(f.leader)} leads` : 'nobody leads'}`),
     ...projectMarks(state).filter(p => p.zoneId === zoneId).map(p =>

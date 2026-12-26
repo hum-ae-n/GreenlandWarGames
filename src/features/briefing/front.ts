@@ -1,14 +1,15 @@
 // What stands in view first when a turn is over: one warning and one voice, inside a budget of words. The rest waits behind "More".
 // Pure: everything it chooses from goes in.
 import { punch, wordsIn } from '../feedback/punch';
+import type { IconName } from '../../ui/Icon';
 import type { Hook } from './hook';
 
 /** Words in view before the player has to do anything. `early` are the first three turns of a match. */
 export const WORDS = { earlyTurns: 3, early: 30, later: 45 } as const;
 /** On every page of a turn: the season, "Turn 3 of 20", the stamp, the place, four names, More and Continue. */
 export const FRAME_WORDS = 11;
-/** The slip has the season, the place and "More". */
-export const SLIP_WORDS = 4;
+/** The note over the map after a quiet turn has one line of this many words at most, and that is two rows on a phone. */
+export const NOTE_WORDS = 12;
 /** A warning that is longer has a short version for the front. */
 const TITLE_WORDS = 8;
 /** A leader is never longer than this in one breath. */
@@ -71,4 +72,26 @@ export const frontOf = (turn: number, hook: Hook, question: string | undefined, 
     if (fits(said.front, speaker.caption)) return { warning, voice: { ...speaker, text: said.front, rest: said.rest } };
   }
   return { warning, voice: null };
+};
+
+export interface NoteLine {
+  kind: VoiceKind | 'ahead';
+  text: string;
+  /** Who says it. Empty for the outlook. */
+  caption: string;
+  tone: Hook['tone'] | 'plain';
+  /** For the outlook only. A voice has the sign of its trade. */
+  icon?: IconName;
+}
+
+/**
+ * The one line of a quiet turn: a danger when there is one, otherwise the first joke that fits whole, and the outlook when none does.
+ * Everything else is behind "More".
+ */
+export const noteLine = (turn: number, hook: Hook, speakers: readonly Speaker[]): NoteLine | null => {
+  const title = [hook.title, hook.short ?? ''].find(text => text && wordsIn(text) <= NOTE_WORDS);
+  const ahead: NoteLine | null = title ? { kind: 'ahead', text: title, caption: '', tone: hook.tone, icon: hook.icon } : null;
+  if (ahead && hook.tone === 'bad') return ahead;
+  const joke = inOrder(turn, speakers).find(({ text }) => wordsIn(text) <= NOTE_WORDS);
+  return joke ? { kind: joke.kind, text: joke.text, caption: joke.caption, tone: joke.first ? 'warn' : 'plain' } : ahead;
 };

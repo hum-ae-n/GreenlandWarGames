@@ -2,6 +2,7 @@ import { spokenZone } from '../../app/leaderLines';
 import { ZONES } from '../../data/zones';
 import type { EndType, GameEvt, MatchOutcome } from '../../game/events';
 import { projectInfo } from '../../game/grandProjects';
+import { landmarkInfo, landmarksOf } from '../../game/landmarks';
 import { ambitionOf } from '../../game/rules';
 import { trackOf } from '../../game/history';
 import type { GameSession } from '../../game/session';
@@ -26,6 +27,7 @@ export type Claim =
   | { kind: 'lead'; by: FactionId; from: FactionId | null; turn: number }
   | { kind: 'vote'; by: FactionId; against: FactionId; zoneId: string; turn: number }
   | { kind: 'project'; by: FactionId; projectId: string; turn: number; total: number }
+  | { kind: 'landmarks'; by: FactionId; total: number; zoneId: string; holder: FactionId | null }
   | { kind: 'treaties'; by: FactionId; total: number }
   | { kind: 'ambition'; by: FactionId; id: EndType; turn: number; steps: number; won: boolean }
   | { kind: 'sessions'; about: FactionId; total: number }
@@ -204,6 +206,33 @@ const treaties = (game: GameState, by: FactionId): Told[] => {
 /** One of these, the same for the same match. */
 const oneOf = (game: GameState, salt: number, lines: readonly string[]): string =>
   lines[Math.floor(hash((game.rng?.seed ?? 0) + game.outcome!.turn * 31, salt) * lines.length)];
+
+/** Large, useless and still there: what the player built, or whoever built most when the player had better things to do. */
+const monuments = (game: GameState): Told[] => {
+  const me = game.playerFaction;
+  const by = [me, ...MAJOR_POWERS].map(f => ({ f, all: landmarksOf(game).filter(l => l.by === f) }))
+    .find(({ f, all }) => (f === me ? all.length > 0 : all.length > 1));
+  if (!by) return [];
+  const { f, all } = by;
+  const mine = f === me;
+  const total = all.length;
+  // One that somebody else walks through now is the better story.
+  const one = all.find(l => game.zones[l.zoneId].controller !== f) ?? all[total - 1];
+  const holder = game.zones[one.zoneId].controller;
+  const { name } = landmarkInfo(one.id);
+  const built = mine ? 'You' : nameOf(f, true);
+  const lines = holder && holder !== f
+    ? [`${built} built the ${name} in ${zoneName(one.zoneId)}. ${holder === me ? 'You have it now, and you have' : `${nameOf(holder, true)} has it now, and has`} turned the plaque round.`,
+      `The ${name} went to ${who(game, holder)} together with ${zoneName(one.zoneId)}. ${mine ? 'You still have' : `${nameOf(f, true)} still has`} the receipt, and a key that no longer fits.`]
+    : total === 1
+      ? [`You left the Arctic the ${name}. It is lit at night, for the snow.`, `The ${name} is still open. If you ever go back, the seat in the first row is yours, and so is the second row.`]
+      : [`${built} left ${several(total, 'landmark')} in the snow. Archaeologists will say that somebody was worshipped here, and they will be right.`,
+        `${built} left the Arctic ${several(total, 'landmark')}, all of them open on Sundays. The ${name} had a visitor once.`];
+  return [{
+    topic: 'landmarks', at: 97.5, weight: (mine ? 40 : 30) + Math.min(12, total * 3), text: oneOf(game, 18, lines),
+    claim: { kind: 'landmarks', by: f, total, zoneId: one.zoneId, holder },
+  }];
+};
 
 /** What somebody said they would win by, and what became of it. */
 const ambition = (game: GameState, by: FactionId): Told[] => {
@@ -632,7 +661,7 @@ export const tell = (session: GameSession): Tale => {
   const rival = winner && winner !== me ? winner : null;
   const sides = [me, ...(rival ? [rival] : [])];
   const known: Told[] = [
-    ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
+    ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...monuments(game), ...treaties(game, me),
     ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...inTheWay(game), ...odds(game), ...paper(game),
     ...crisis(game), ...leftBehind(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
     ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),

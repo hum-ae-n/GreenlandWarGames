@@ -11,6 +11,7 @@ import { READINESS_NAMES } from './drama';
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { landmarkPoints } from './landmarks';
 import { actionsPerTurn, treatyWorth } from './modifiers';
 import { buildPrice } from './operations';
 import { treatyOdds } from './reputation';
@@ -505,7 +506,7 @@ export const finalTable = (state: GameState): FinalRow[] => {
     .sort((a, b) => Number(b.winner) - Number(a.winner));
 };
 
-export type PointSource = 'zones' | 'treaties' | 'projects' | 'contests' | 'standing';
+export type PointSource = 'zones' | 'treaties' | 'projects' | 'landmarks' | 'contests' | 'standing';
 
 /** Where a power's points come from as things stand. Together they are what calculateVictoryPoints counts. */
 export const pointParts = (state: GameState, faction: FactionId): Record<PointSource, number> => {
@@ -517,6 +518,7 @@ export const pointParts = (state: GameState, faction: FactionId): Record<PointSo
     zones,
     treaties: newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints),
     projects: projectPoints(state, faction),
+    landmarks: landmarkPoints(state, faction),
     contests: flashpointPoints(state, faction),
     standing: influencePoints * 0.5 + legitimacy * 0.3,
   };

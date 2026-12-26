@@ -262,3 +262,25 @@ describe('orders on the map', () => {
     expect(texts[1]).toBe('Fortify');
   });
 });
+
+describe('landmarks in the film', () => {
+  const landmark = (actor: FactionId, zoneId: string): GameEvt =>
+    event({ kind: 'zone_action', actor, zoneId, data: { actionId: 'landmark' } } as Partial<GameEvt>);
+
+  it('are seen by everybody, in the picture that all small things share', () => {
+    const beats = planBeats([landmark('russia', 'murmansk')], game, { visible: () => false }).slice(1);
+    expect(beats).toHaveLength(1);
+    expect(beats[0]).toMatchObject({ quiet: true, zoneIds: ['murmansk'], steps: [[{ kind: 'landmark', zoneId: 'murmansk', faction: 'russia' }]] });
+    expect(words(beats[0])).toContain('large and useless in Murmansk Coast');
+  });
+
+  it('cost a full turn no more time than any other small thing', () => {
+    const busy = [move('russia', 'kara', 'laptev'), move('eu', 'svalbard', 'fram_strait')];
+    const small = filmMs(planBeats(busy, game, { visible: everywhere }));
+    expect(filmMs(planBeats([...busy, landmark('russia', 'murmansk'), landmark('china', 'kara')], game, { visible: everywhere }))).toBeLessThan(small + 60);
+  });
+
+  it('do not play the one that the player has just built', () => {
+    expect(planBeats([landmark(game.playerFaction, 'alaska')], game, { visible: everywhere })).toHaveLength(1);
+  });
+});

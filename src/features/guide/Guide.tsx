@@ -6,8 +6,8 @@ import { reopenCrisis } from '../../app/store';
 import { PixelPortrait } from '../../components/PixelArt';
 import type { GameSession } from '../../game/session';
 import type { GameState } from '../../types/game';
-import { boxOf, findTarget, inReach, lookAround, scrollTo, shownPart, zoneBox } from './find';
-import { arrowOf, dimPath, placeCard } from './place';
+import { chosenZone, findTarget, inReach, lookAround, mapAtRest, scrollTo, shownPart, zoneBox } from './find';
+import { arrowOf, dimPath, overlap, placeInTurn } from './place';
 import type { Box } from './place';
 import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipRead } from './progress';
 import { SKIPPED, STEP_COUNT, nextCard } from './steps';
@@ -33,10 +33,20 @@ const FINGER = 44;
 /** The ring stands this far outside of what it marks. */
 const RING = 5;
 
+/** The camera flies to a zone in under half a second. Until it has arrived the card stays away, so that it lands once. */
+const FLIGHT_MIN_MS = 550;
+const FLIGHT_MAX_MS = 2000;
+/** The shapes of the card, the roomiest first: as it is, lower, and one slim row. */
+const SHAPES = ['', 'is-low', 'is-slim'] as const;
+
 /** Controls that a card should leave free besides the one it points at. */
-const KEEP_FREE = '.topbar, .living-map__zoom, [data-guide="goals"], .briefing__score, .briefing__changes';
-/** What the player may need at any moment. */
-const NEVER_COVER = '.stage__zone, .tabbar, .cmdbar, .playback__bar, .briefing__continue, [data-guide="continue"]';
+const KEEP_FREE = '.topbar, .living-map__zoom, [data-guide="goals"], .briefing__changes';
+/** What the player may need at any moment, or has just caused: orders and their results, and what a briefing is for. */
+const NEVER_COVER = [
+  '.stage__zone, .tabbar, .cmdbar, .playback__bar, [data-guide="continue"]',
+  '.act-tabs, .act-block, .zone-note, .zone-report-slot',
+  '.briefing__head, .briefing__score, .briefing__hook, .briefing__next, .briefing__continue, .slip__place, .slip__line',
+].join(', ');
 
 interface Light {
   box: Box;
@@ -46,6 +56,9 @@ interface Light {
 interface Spot {
   card: Box;
   lights: Light[];
+  /** Left out of the dimming without a ring: the hexagon that stays in sight. */
+  holes: Box[];
+  shape: (typeof SHAPES)[number];
   view: { width: number; height: number };
   arrow: ReturnType<typeof arrowOf>;
 }
@@ -77,6 +90,8 @@ const targetOf = (card: GuideCard, game: GameState): { element: HTMLElement | nu
 /** Keeps the light on its target, and the card beside it, while the page moves around them. */
 const useSpot = (card: GuideCard | null, game: GameState, cardRef: React.RefObject<HTMLElement>): Spot | null => {
   const [spot, setSpot] = useState<Spot | null>(null);
+  /** The zone that was open at the last look, since when, and where the camera stood. */
+  const flight = useRef<{ chosen: string | null; since: number; view?: string }>({ chosen: chosenZone(), since: 0 });
   useLayoutEffect(() => {
     if (!card) {
       setSpot(null);
@@ -86,19 +101,42 @@ const useSpot = (card: GuideCard | null, game: GameState, cardRef: React.RefObje
       const own = cardRef.current;
       if (!own) return;
       const view = { width: window.innerWidth, height: window.innerHeight };
+      const chosen = chosenZone();
+      const camera = document.querySelector<HTMLElement>('.living-map')?.dataset.view;
+      const now = performance.now();
+      const seen = flight.current;
+      const moved = camera !== seen.view;
+      flight.current = { chosen, view: camera, since: chosen === seen.chosen ? seen.since : now };
+      const flying = now - flight.current.since;
+      if (flight.current.since > 0 && (flying < FLIGHT_MIN_MS || (flying < FLIGHT_MAX_MS && (moved || !mapAtRest())))) {
+        setSpot(null);
+        return;
+      }
       const inside = own.closest('.dlg__body');
       const found = targetOf(card, game);
       const target = found && inReach(found.box, found.element, own) ? found.box : null;
       const around = (selector: string): Box[] => [...document.querySelectorAll(selector)]
         // The bar around a button is no reason to stay away from the button. The card of a zone is: it is there to be read.
         // Inside a window nothing that lies under it counts.
-        .filter(e => (!inside || inside.contains(e)) && !found?.element?.contains(e) && !own.contains(e) && (e.matches('.stage__zone') || !found?.element || !e.contains(found.element)))
-        .map(boxOf).filter(({ width, height }) => width > 0 && height > 0);
+        .filter((e): e is HTMLElement => e instanceof HTMLElement
+          && (!inside || inside.contains(e)) && !found?.element?.contains(e) && !own.contains(e) && (e.matches('.stage__zone') || !found?.element || !e.contains(found.element)))
+        .map(shownPart).filter(({ width, height }) => width > 0 && height > 0);
       const extra = target ? (card.also ?? []).flatMap(name => findTarget(name) ?? [])
         .map(e => ({ e, box: shownPart(e) })).filter(({ e, box }) => box.height > 8 && inReach(box, e, own)).map(({ box }) => box) : [];
-      const box = placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target && grown(target, RING), [...around(KEEP_FREE), ...extra], around(NEVER_COVER));
+      // The zone in hand, and the one just claimed: the camera has flown there for the player to see it.
+      const holes = inside ? [] : [...new Set([chosen, card.holds])].flatMap(id => (id ? zoneBox(game, id) ?? [] : []));
+      const had = SHAPES.filter(shape => shape && own.classList.contains(shape));
+      own.classList.remove('is-low', 'is-slim');
+      const sizes = SHAPES.map(shape => {
+        if (shape) own.classList.add(shape);
+        const size = { width: own.offsetWidth, height: own.offsetHeight };
+        if (shape) own.classList.remove(shape);
+        return size;
+      });
+      own.classList.add(...had);
+      const { box, shape } = placeInTurn(sizes, view, target && grown(target, RING), [...around(KEEP_FREE), ...extra], [...around(NEVER_COVER), ...holes]);
       const next: Spot = {
-        card: box, view,
+        card: box, view, holes, shape: SHAPES[shape],
         lights: [...(target ? [{ box: onScreen(grown(target, RING), view), main: true }] : []), ...extra.map(e => ({ box: onScreen(grown(e, 4), view), main: false }))],
         arrow: target && arrowOf(box, target),
       };
@@ -274,14 +312,14 @@ const Walkthrough: React.FC<GuideProps> = ({ session, scene, onShowZone, onFindZ
     <div className={`guide${film ? ' is-film' : ''}${tip ? ' is-tip' : ''}`}>
       {spot && dim && (
         <svg key={`dim:${face}`} className="guide__dim" width={spot.view.width} height={spot.view.height} aria-hidden="true">
-          <path fillRule="evenodd" d={dimPath(spot.view, spot.lights.map(l => l.box))} />
+          <path fillRule="evenodd" d={dimPath(spot.view, [...spot.lights.map(l => l.box), ...spot.holes.filter(hole => spot.lights.every(l => overlap(hole, l.box) === 0))])} />
         </svg>
       )}
       {spot?.lights.map(({ box, main }, i) => (
         <div key={`${main ? 'main' : i}:${id}`} className={`guide__ring${main ? '' : ' is-also'}`} aria-hidden="true" style={{ ...box }} />
       ))}
       <section
-        ref={cardRef} tabIndex={-1} className={`guide__card${ready ? ' is-ready' : ''}`}
+        ref={cardRef} tabIndex={-1} className={`guide__card${ready ? ' is-ready' : ''}${spot?.shape ? ` ${spot.shape}` : ''}`}
         style={spot ? { left: spot.card.left, top: spot.card.top } : undefined}
         aria-label={step ? `Walkthrough, step ${step} of ${STEP_COUNT}` : tip ? 'Tip' : 'Walkthrough, the end'}
       >

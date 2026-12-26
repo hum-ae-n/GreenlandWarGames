@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeStorage } from '../feedback/fakes';
 import type { LeaderLine } from '../../src/app/moments';
-import { FRAME_WORDS, SLIP_WORDS, WORDS, roomOn } from '../../src/features/briefing/front';
+import { FRAME_WORDS, NOTE_WORDS, WORDS, noteLine, roomOn } from '../../src/features/briefing/front';
 import type { Hook } from '../../src/features/briefing/hook';
 import { punch, wordsIn } from '../../src/features/feedback/punch';
 import { play, POWERS } from '../news/play';
@@ -42,7 +42,11 @@ describe('what is in view when a turn is over', () => {
           turns++;
           if (voice) heard[voice.kind] = (heard[voice.kind] ?? 0) + 1;
           else silent++;
-          expect(SLIP_WORDS).toBeLessThan(FRAME_WORDS);
+          // The note after a quiet turn: one line, whole, and never a joke in place of a danger.
+          const note = noteLine(turn, hook, speakers);
+          if (note) expect(wordsIn(note.text), note.text).toBeLessThanOrEqual(NOTE_WORDS);
+          if (note && note.kind !== 'ahead') expect(speakers.map(s => s.text)).toContain(note.text);
+          if (note && hook.tone === 'bad' && wordsIn(hook.short ?? hook.title) <= NOTE_WORDS) expect(note.kind).toBe('ahead');
         },
       });
     });

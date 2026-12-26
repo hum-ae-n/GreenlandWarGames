@@ -111,19 +111,18 @@ export interface Pick {
 /** None of the player's business: a campaign, a plan or a building site of somebody else, aimed at somebody else. */
 export const isQuiet = (s: ZoneSign): boolean => !s.mine && (s.kind === 'campaign' || s.kind === 'project' || s.kind === 'intent');
 
+/** A garrison that is known and not empty. Nobody needs a sign that says nobody. */
+const manned = (s: ZoneSign): boolean => s.kind === 'garrison' && s.size !== null && s.size > 0;
+
 /**
- * `tiny`: a zone has room for one thing only. `open`: the player could take this zone, so its lie matters now.
+ * `open`: the player could take this zone, so its lie matters now.
  * `quiet`: the board is full, and what does not concern the player is a dot until somebody asks.
  */
-export const pickSigns = (all: ZoneSign[], { tiny = false, full = false, open = false, quiet = false } = {}): Pick => {
-  const pips = quiet && !full && !tiny ? all.filter(isQuiet) : [];
-  const known = full ? all : all.filter(s => (s.kind !== 'garrison' || s.size !== null) && !pips.includes(s));
-  let plate = known.find(s => PLATES.includes(s.kind)) ?? null;
-  let sign = known.find(s => !PLATES.includes(s.kind) && (s.kind !== 'choke' || open || full)) ?? null;
-  if (tiny && plate && sign) {
-    if (known.indexOf(plate) < known.indexOf(sign)) sign = null;
-    else plate = null;
-  }
+export const pickSigns = (all: ZoneSign[], { full = false, open = false, quiet = false } = {}): Pick => {
+  const pips = quiet && !full ? all.filter(isQuiet) : [];
+  const known = all.filter(s => (s.kind !== 'garrison' || manned(s) || (full && s.size === null)) && !pips.includes(s));
+  const plate = known.find(s => PLATES.includes(s.kind)) ?? null;
+  const sign = known.find(s => !PLATES.includes(s.kind) && (s.kind !== 'choke' || open || full)) ?? null;
   const rest = known.filter(s => s !== plate && s !== sign);
   // They stand where the sign would be. Beside a sign there is no room, so they are counted with the rest.
   if (sign) rest.push(...pips);
@@ -132,6 +131,23 @@ export const pickSigns = (all: ZoneSign[], { tiny = false, full = false, open = 
     folded: rest.filter(s => s.kind !== 'garrison' && s.kind !== 'choke' && !('joined' in s && s.joined)).length,
   };
 };
+
+/**
+ * On a small map a zone has one sign: whatever concerns the player most. What others do to each other is one dot, and the
+ * rest waits until somebody taps. `target`: an attack is being planned, so ice, weather and garrison decide about it.
+ */
+export const pickCalm = (all: ZoneSign[], target: boolean): { sign: ZoneSign | null; dot: ZoneSign | null } => {
+  const counts = (s: ZoneSign): boolean => s.mine
+    && (s.kind === 'garrison' ? target && manned(s) : s.kind === 'ice' ? target : s.kind !== 'choke');
+  return { sign: all.find(counts) ?? null, dot: all.find(s => !s.mine && ('support' in s || 'project' in s || 'intent' in s)) ?? null };
+};
+
+/** Two campaigns this close to each other may change places any turn. */
+const CLOSE_RACE = 10;
+
+/** The plate of this campaign says no more than that there is one: it is not the player's, and nothing is about to change. */
+export const isMinor = (s: ZoneSign): boolean =>
+  s.kind === 'campaign' && !s.mine && !(s.rival && s.support.support - s.rival.support <= CLOSE_RACE);
 
 /** The words on a plate. `short` for a small map. */
 export const plateText = (s: ZoneSign, short: boolean): string => {

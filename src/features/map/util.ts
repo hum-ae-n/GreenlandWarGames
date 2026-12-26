@@ -43,6 +43,19 @@ export const mix = (a: string, b: string, t: number): string => {
   return '#' + p.map((v, i) => Math.round(lerp(v, q[i], t)).toString(16).padStart(2, '0')).join('');
 };
 
+const widths = new Map<string, number>();
+
+/** How wide a text is at this size. Measured once: asking the browser for every name in every redraw took a third of it. */
+export const textWidth = (ctx: CanvasRenderingContext2D, text: string, size: number, weight: number, face: string): number => {
+  const key = `${weight}|${face}|${text}`;
+  let width = widths.get(key);
+  if (width === undefined) {
+    ctx.font = `${weight} 100px ${face}`;
+    widths.set(key, width = ctx.measureText(text).width / 100);
+  }
+  return width * size;
+};
+
 /** 'memory': sprites, tiles, caches, everything that is drawn once and copied. 'screen': a canvas on the page that is redrawn all the time. */
 export type CanvasUse = 'memory' | 'screen';
 
@@ -52,21 +65,49 @@ export const picturesFrom = (search: string): 'memory' | 'card' | null => {
   return wish === 'memory' || wish === 'card' ? wish : null;
 };
 
-let forced: 'memory' | 'card' | null | undefined;
-let onAndroid = false;
+/** The same three ways as a choice in Settings, for whoever cannot type an address. 'auto' leaves it to the game. */
+export type Pictures = 'auto' | 'memory' | 'card';
+
+/** Where the settings are kept. Only this one field is read here, so that the title needs nothing else for it. */
+export const SETTINGS_KEY = 'arctic_dominion_settings';
+
+const chosen = (): 'memory' | 'card' | null => {
+  try {
+    const { pictures } = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as { pictures?: unknown };
+    return pictures === 'memory' || pictures === 'card' ? pictures : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Settled when the page asks for its first picture, and kept until it is loaded again: a canvas cannot move house. */
+let settled: { forced: 'memory' | 'card' | null; by: 'address' | 'settings' | 'game'; android: boolean } | null = null;
+
+const settle = (): NonNullable<typeof settled> => {
+  if (settled) return settled;
+  const address = typeof location === 'undefined' ? null : picturesFrom(location.search ?? '');
+  const setting = address ? null : chosen();
+  return (settled = {
+    forced: address ?? setting, by: address ? 'address' : setting ? 'settings' : 'game',
+    android: typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent ?? ''),
+  });
+};
+
+/** What this page does with its pictures, and who decided it. Without a choice, phones with Android have all of them in memory. */
+export const picturesNow = (): { mode: Pictures; by: 'address' | 'settings' | 'game'; memory: 'all' | 'most' | 'none' } => {
+  const { forced, by, android } = settle();
+  return { mode: forced ?? 'auto', by, memory: forced === 'card' ? 'none' : forced === 'memory' || android ? 'all' : 'most' };
+};
 
 /**
- * The one place that decides where a picture lives. Some phones lose parts of small pictures that live on the
+ * The one place that decides where a picture lives: the address first, then Settings, then this. Some phones lose parts of small pictures that live on the
  * graphics card, so whatever is drawn once and copied stays in ordinary memory. What is redrawn every frame may go to the
  * card, except on Android, where the fault was seen: a picture in memory that is drawn on a canvas in memory never touches
  * the card on its way. docs/v3/qa/round10-pictures.cjs measures what that costs.
  */
 export const penSettings = (use: CanvasUse, alpha: boolean): CanvasRenderingContext2DSettings => {
-  if (forced === undefined) {
-    forced = typeof location === 'undefined' ? null : picturesFrom(location.search ?? '');
-    onAndroid = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent ?? '');
-  }
-  return { alpha, willReadFrequently: forced ? forced === 'memory' : use === 'memory' || onAndroid };
+  const { forced, android } = settle();
+  return { alpha, willReadFrequently: forced ? forced === 'memory' : use === 'memory' || android };
 };
 
 /** The pen of a canvas that React made. Call it before anything else asks for one: the first to ask settles where it lives. */

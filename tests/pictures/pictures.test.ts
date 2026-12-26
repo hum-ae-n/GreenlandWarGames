@@ -2,6 +2,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LANDMARKS } from '../../src/game/landmarks';
+import type { LandmarkId } from '../../src/game/landmarks';
+import type { FactionId } from '../../src/types/game';
+
 type Util = typeof import('../../src/features/map/util');
 
 /** As a browser does it: the first question settles the pen, and every later one gets the same. */
@@ -98,6 +102,85 @@ describe('sizes', () => {
     expect(wiped).toBe(0);
     expect(sizeCanvas(canvas, 9, 5)).toBe(true);
     expect(wiped).toBe(1);
+  });
+});
+
+describe('the choice in Settings', () => {
+  const chosen = async (pictures: unknown, search = '', agent = COMPUTER): Promise<Util> => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ speed: 'fast', pictures }) });
+    return load(search, agent);
+  };
+
+  it('decides where pictures live when the address says nothing', async () => {
+    const safe = await chosen('memory');
+    expect(safe.penSettings('screen', true).willReadFrequently).toBe(true);
+    expect(safe.picturesNow()).toEqual({ mode: 'memory', by: 'settings', memory: 'all' });
+    const fast = await chosen('card', '', PHONE);
+    expect(fast.penSettings('memory', true).willReadFrequently).toBe(false);
+    expect(fast.picturesNow()).toEqual({ mode: 'card', by: 'settings', memory: 'none' });
+  });
+
+  it('gives way to the address', async () => {
+    const util = await chosen('memory', '?pictures=card');
+    expect(util.penSettings('memory', true).willReadFrequently).toBe(false);
+    expect(util.picturesNow()).toMatchObject({ mode: 'card', by: 'address' });
+  });
+
+  it('leaves it to the game by default, and says so', async () => {
+    expect((await chosen('auto', '', PHONE)).picturesNow()).toEqual({ mode: 'auto', by: 'game', memory: 'all' });
+    expect((await chosen(undefined)).picturesNow()).toEqual({ mode: 'auto', by: 'game', memory: 'most' });
+    expect((await chosen('polaroid')).picturesNow().mode).toBe('auto');
+  });
+
+  it('does without storage', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); } });
+    expect((await load()).picturesNow().mode).toBe('auto');
+  });
+
+  it('holds until the page is loaded again', async () => {
+    const util = await chosen('memory');
+    util.makeCanvas(2, 2);
+    vi.stubGlobal('localStorage', { getItem: () => '{"pictures":"card"}' });
+    expect(util.picturesNow().mode).toBe('memory');
+  });
+});
+
+describe('the eight landmarks', () => {
+  /** Every cell that was painted, with the colour that stays on it. */
+  const paint = async (id: LandmarkId, size: 16 | 32, look?: { winter?: boolean; owner?: FactionId }): Promise<Map<string, string>> => {
+    const { drawLandmark } = await import('../../src/features/landmarks/art');
+    const cells = new Map<string, string>();
+    const pen = {
+      fillStyle: '',
+      fillRect(x: number, y: number, w: number, h: number) {
+        [x, y, w, h].forEach(n => expect(Number.isInteger(n)).toBe(true));
+        for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) cells.set(`${i},${j}`, this.fillStyle);
+      },
+    };
+    drawLandmark(pen as unknown as CanvasRenderingContext2D, id, 40, 60, size, look);
+    return cells;
+  };
+
+  it.each(LANDMARKS.map(l => l.id))('%s has a picture at both sizes, with its foot where it was asked for', async id => {
+    for (const size of [16, 32] as const) for (const winter of [false, true]) {
+      const cells = [...(await paint(id, size, { winter, owner: 'usa' })).keys()].map(k => k.split(',').map(Number));
+      expect(cells.length).toBeGreaterThan(size * size * 0.25);
+      const [xs, ys] = [cells.map(c => c[0]), cells.map(c => c[1])];
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(40 - size / 2);
+      expect(Math.max(...xs)).toBeLessThan(40 + size / 2);
+      expect(Math.max(...ys)).toBe(59);
+      expect(Math.min(...ys)).toBeGreaterThanOrEqual(60 - size);
+    }
+  });
+
+  it('look different from each other, in winter, and under another flag', async () => {
+    const all = await Promise.all(LANDMARKS.map(async l => JSON.stringify([...await paint(l.id, 16, { owner: 'usa' })])));
+    expect(new Set(all).size).toBe(8);
+    for (const { id } of LANDMARKS) {
+      const plain = [...await paint(id, 16, { owner: 'usa' })];
+      expect([...await paint(id, 16, { owner: 'usa', winter: true })]).not.toEqual(plain);
+      expect([...await paint(id, 16, { owner: 'russia' })]).not.toEqual(plain);
+    }
   });
 });
 

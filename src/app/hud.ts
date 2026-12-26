@@ -4,6 +4,7 @@ import { actOf, nameInText } from '../game/acts';
 import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
 import { finishLinesOf } from '../game/finishLine';
+import { withFreshLandmark } from '../game/landmarks';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
@@ -102,9 +103,9 @@ export interface PowerRow {
 /** The four powers that can win, leader first. */
 export const powerTable = (game: GameState): PowerRow[] => {
   const before = game.turnHistory?.[game.turnHistory.length - 2]?.points;
-  return standings(game).map(({ faction, points, zones }, i) => ({
+  return standings(withFreshLandmark(game)).map(({ faction, points, zones }, i) => ({
     faction, place: i + 1, points: Math.round(points), zones,
-    trend: before?.[faction] === undefined ? null : Math.round(points - before[faction]!),
+    trend: before?.[faction] === undefined ? null : Math.round(game.factions[faction].victoryPoints - before[faction]!),
   }));
 };
 
@@ -157,7 +158,7 @@ export const victoryStatus = (session: GameSession): VictoryStatus => {
   return {
     goal,
     percent: goal.type === 'points' || waitingFor(goal) ? null : goal.progress,
-    place: placeOf(session.game, session.game.playerFaction),
+    place: placeOf(withFreshLandmark(session.game), session.game.playerFaction),
   };
 };
 
@@ -170,6 +171,13 @@ export const endIsNear = (session: GameSession): boolean => {
     || dangerLevels(game).some(d => d.danger >= ALARM)
     || MAJOR_POWERS.some(id => goalProgress(session, id).some(g => g.type !== 'points' && g.held > 0));
 };
+
+/** The treasury is at its limit, and by now there is something to spend it on. */
+export const treasuryFull = (game: GameState, economy: number): boolean =>
+  game.turn >= RULES.landmarks.fromTurn && !game.outcome && Math.round(economy) >= RULES.economyCap;
+
+/** What a full treasury lets run over the edge, by what the last turn brought in. */
+export const treasuryWaste = (game: GameState): number => Math.max(0, Math.round(game.track?.income[game.playerFaction] ?? 0));
 
 type ZoneListener = (zoneId: string) => void;
 let zoneListener: ZoneListener | null = null;

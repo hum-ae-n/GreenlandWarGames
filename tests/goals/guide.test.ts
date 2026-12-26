@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { arrowOf, dimPath, overlap, placeCard } from '../../src/features/guide/place';
+import { arrowOf, covers, dimPath, overlap, placeCard, placeInTurn } from '../../src/features/guide/place';
+import type { Box } from '../../src/features/guide/place';
+import { RULES } from '../../src/game/rules';
 import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, progressFor, replayGuide, withShown } from '../../src/features/guide/progress';
 import type { GuideProgress, StepId } from '../../src/features/guide/progress';
 import { MAX_WORDS, PLAIN_VIEW, SKIPPED, STEPS, nextCard } from '../../src/features/guide/steps';
@@ -363,5 +365,86 @@ describe('the place of a card', () => {
     const path = dimPath({ width: 400, height: 300 }, [card, { left: 0, top: 0, width: 10, height: 10 }]);
     expect(path.match(/M/g)).toHaveLength(3);
     expect(path).not.toMatch(/NaN/);
+  });
+});
+
+describe('the card never lies on what the player needs (ISS-366, ISS-367)', () => {
+  type Rect = [number, number, number, number];
+  const box = ([left, top, width, height]: Rect): Box => ({ left, top, width, height });
+  /** The three shapes of the card as measured in a browser: as it is, lower, one slim row. */
+  const SHAPES = [{ width: 330, height: 107 }, { width: 330, height: 94 }, { width: 344, height: 61 }];
+  const grown = ({ left, top, width, height }: Box): Box => ({ left: left - 5, top: top - 5, width: width + 10, height: height + 10 });
+
+  // Real boxes, read from the match screen at these sizes.
+  const cases: [string, { width: number; height: number }, Rect, Rect[]][] = [
+    ['the claim at 390x844', { width: 390, height: 844 }, [5, 604, 192, 80], [[137, 214, 116, 100], [0, 446, 390, 289], [0, 735, 390, 109]]],
+    ['the claim at 360x640', { width: 360, height: 640 }, [3, 410, 179, 74], [[125, 163, 110, 95], [0, 279, 360, 252], [0, 531, 360, 109]]],
+    ['the claim at 1440x900', { width: 1440, height: 900 }, [778, 677, 169, 96], [[410, 363, 220, 191], [772, 529, 346, 297]]],
+    ['the policy at 390x844', { width: 390, height: 844 }, [8, 597, 330, 66], [[133, 164, 124, 107], [12, 482, 366, 46], [0, 735, 390, 109]]],
+    ['the policy at 360x640', { width: 360, height: 640 }, [8, 393, 300, 66], [[124, 115, 112, 97], [12, 278, 336, 46], [0, 531, 360, 109]]],
+    ['End turn at 390x844', { width: 390, height: 844 }, [219, 737, 166, 56], [[133, 132, 124, 107], [12, 418, 366, 46], [12, 473, 366, 57], [0, 735, 390, 109]]],
+    ['the briefing at 390x844', { width: 390, height: 844 }, [113, 788, 261, 48], [[0, 0, 390, 73], [16, 87, 358, 132], [16, 738, 358, 44], [113, 788, 261, 48]]],
+  ];
+
+  it.each(cases)('%s', (_, view, target, never) => {
+    const aim = grown(box(target));
+    const held = never.map(box);
+    const { box: card } = placeInTurn(SHAPES, view, aim, [], held);
+    expect(covers(card, aim, held)).toBe(false);
+    expect(card.left).toBeGreaterThanOrEqual(0);
+    expect(card.top).toBeGreaterThanOrEqual(0);
+    expect(card.left + card.width).toBeLessThanOrEqual(view.width);
+    expect(card.top + card.height).toBeLessThanOrEqual(view.height);
+  });
+
+  it('lowers the card, then slims it, before it lets it cover anything', () => {
+    const view = { width: 360, height: 640 };
+    // Free: a band of 98 px, which the lower card fits, and then one of 70.
+    const walls = (gap: number): Box[] => [box([0, 0, 360, 200]), box([0, 200 + gap, 360, 440 - gap])];
+    expect(placeInTurn(SHAPES, view, null, [], walls(120)).shape).toBe(0);
+    expect(placeInTurn(SHAPES, view, null, [], walls(98)).shape).toBe(1);
+    expect(placeInTurn(SHAPES, view, null, [], walls(70)).shape).toBe(2);
+  });
+
+  it('goes to an edge as a slim row when there is no free place, and stays off its target', () => {
+    const view = { width: 360, height: 640 };
+    const all = [box([0, 0, 360, 640])];
+    const target = box([100, 4, 100, 60]);
+    const { box: card, shape } = placeInTurn(SHAPES, view, target, [], all);
+    expect(shape).toBe(2);
+    expect([8, view.height - card.height - 8]).toContain(card.top);
+    expect(overlap(card, target)).toBe(0);
+  });
+
+  it('keeps the zone being claimed, and then the zone claimed, in sight', () => {
+    const start = createSession('usa', 3, { guided: true });
+    const progress: GuideProgress = { ...fresh(start), looked: ['goal'] };
+    const ask = nextCard(start, progress, [])!;
+    const pressed = nextCard(start, progress, [], view({ claimOpen: true, chosen: ask.zoneId }))!;
+    expect(pressed.holds).toBe(ask.zoneId);
+    const claimed = run(start, { type: 'zone_action', actionId: 'claim', zoneId: ask.zoneId! });
+    const next = nextCard(claimed, progress, [])!;
+    expect(next.id).toBe('purse');
+    expect(next.holds).toBe(ask.zoneId);
+  });
+});
+
+describe('the tip about landmarks', () => {
+  const done: GuideProgress = { match: 'm', fromTurn: 1, looked: [...STEPS], tipTurn: 0, left: false };
+  const others = ['vote', 'attack', 'crisis', 'nuclear', 'contest', 'offer', 'project', 'plan'];
+  const at = (turn: number, money: number): GameSession => {
+    const session = createSession('usa', 3, { guided: true });
+    session.game.turn = turn;
+    session.game.factions.usa.resources.economicOutput = money;
+    return session;
+  };
+
+  it('is told once, from the first turn a landmark can be paid for', () => {
+    expect(nextCard(at(RULES.landmarks.fromTurn - 1, 500), done, others)?.id).not.toBe('tip:landmark');
+    expect(nextCard(at(RULES.landmarks.fromTurn, 10), done, others)?.id).not.toBe('tip:landmark');
+    const card = nextCard(at(RULES.landmarks.fromTurn, 500), done, others)!;
+    expect(card).toMatchObject({ id: 'tip:landmark', targets: ['actions'], read: true });
+    expect(wordsIn(card.text)).toBeLessThanOrEqual(MAX_WORDS.tip);
+    expect(nextCard(at(RULES.landmarks.fromTurn, 500), done, [...others, 'landmark'])?.id).not.toBe('tip:landmark');
   });
 });

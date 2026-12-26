@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ZONES } from '../../src/data/zones';
 import { ZONE_FACTS, ZONE_LINES } from '../../src/data/zoneFacts';
+import { drawLandmark } from '../../src/features/landmarks/art';
 import { paintPlace } from '../../src/features/place/paint';
 import { PLACE_SCENES, momentOf } from '../../src/features/place/scenes';
 import type { PlaceMoment } from '../../src/features/place/scenes';
@@ -21,7 +22,7 @@ const pen = () => {
 };
 const draw = (id: string, moment: Partial<PlaceMoment> = {}, t = 2.4): string[] => {
   const ctx = pen();
-  paintPlace(ctx as unknown as CanvasRenderingContext2D, PLACE_SCENES[id], { owner: 'usa', winter: false, ice: 0.3, navy: null, site: false, storm: false, ...moment }, t);
+  paintPlace(ctx as unknown as CanvasRenderingContext2D, PLACE_SCENES[id], { owner: 'usa', winter: false, ice: 0.3, navy: null, site: false, storm: false, ...moment }, t, drawLandmark);
   return ctx.rects;
 };
 
@@ -52,9 +53,9 @@ describe('every place has a picture and a line', () => {
     expect(draw(id)).toEqual(draw(id));
   });
 
-  it('shows the match: holder, season, ice, a warship, a building site', () => {
+  it('shows the match: holder, season, ice, a warship, a building site, a landmark', () => {
     const plain = draw('kara');
-    for (const change of [{ owner: 'russia' }, { owner: null }, { winter: true }, { ice: 0 }, { navy: 'china' }, { site: true }] as Partial<PlaceMoment>[])
+    for (const change of [{ owner: 'russia' }, { owner: null }, { winter: true }, { ice: 0 }, { navy: 'china' }, { site: true }, { landmark: 'sauna' }] as Partial<PlaceMoment>[])
       expect(draw('kara', change)).not.toEqual(plain);
   });
 });
@@ -69,6 +70,12 @@ describe('what of the match shows', () => {
       expect(now.ice).toBeGreaterThanOrEqual(0);
       expect(now.ice).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('knows the landmark of the place', () => {
+    const { game } = createSession('usa', 7);
+    const built = { ...game, landmarks: [{ id: 'clock' as const, zoneId: 'alaska', by: 'usa' as const, turn: 4 }] };
+    expect([momentOf(built, 'alaska').landmark, momentOf(built, 'kara').landmark, momentOf(game, 'alaska').landmark]).toEqual(['clock', undefined, undefined]);
   });
 
   it('shows no foreign warship that the player cannot see', () => {

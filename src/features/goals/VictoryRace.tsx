@@ -25,6 +25,7 @@ const SOURCES: Record<PointSource, { name: string; said: string; strength: strin
   standing: { name: 'Influence and legitimacy', said: 'influence and legitimacy', strength: '55%' },
   treaties: { name: 'Treaties', said: 'treaties', strength: '75%' },
   projects: { name: 'Projects', said: 'grand projects', strength: '40%' },
+  landmarks: { name: 'Landmarks', said: 'landmarks', strength: '85%' },
   contests: { name: 'Contests', said: 'contested zones', strength: '65%' },
 };
 

@@ -7,6 +7,7 @@ import { AI_PROFILES, attackOutlook } from './ai';
 import { shortName } from './commands/effects';
 import { tensionStep } from './drama';
 import { emit } from './events';
+import { landmarkStake } from './landmarks';
 import { addOffer } from './opportunities';
 import { pick, randomInt } from './rng';
 import { RULES } from './rules';
@@ -157,7 +158,8 @@ const round5 = (n: number): number => Math.round(n / 5) * 5;
 const stakeOf = (state: GameState, zoneId: string): number => {
   const { resources: r, type } = state.zones[zoneId];
   return 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0)
-    + (ZONES[zoneId].controller !== state.playerFaction ? RULES.expansionPoints : 0);
+    + (ZONES[zoneId].controller !== state.playerFaction ? RULES.expansionPoints : 0)
+    + landmarkStake(state, zoneId);
 };
 
 /** Which of its demands suits a power. Trade, trouble between friends, silence or order: everybody has a favourite. */

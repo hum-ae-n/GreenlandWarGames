@@ -3,6 +3,7 @@ import { checkPolicy, policiesOf } from '../../game/actions';
 import { previewCommand } from '../../game/commands';
 import { openFlashpoints } from '../../game/flashpoints';
 import { grandProjectViews } from '../../game/grandProjects';
+import { landmarkSites } from '../../game/landmarks';
 import { openOpportunities } from '../../game/opportunities';
 import { rivalView } from '../../game/rivalMind';
 import { RULES, apOf } from '../../game/rules';
@@ -26,6 +27,8 @@ export interface GuideView {
   scene: GuideScene;
   /** The card of a zone offers the claim. */
   claimOpen: boolean;
+  /** The zone whose card is open. */
+  chosen?: string | null;
   /** The list of policies: out of sight, without an order that can be given, or with one. */
   orders: 'closed' | 'empty' | 'ready';
   /** The short account of a quiet turn lies over the map. */
@@ -43,6 +46,8 @@ export interface GuideCard {
   /** Lit as well, without the arrow. */
   also?: GuideTarget[];
   zoneId?: string;
+  /** The zone whose hexagon the card must leave in sight: the one being claimed, or just claimed. */
+  holds?: string;
   /** Read and put away with a tap. Everything else is finished by doing it. */
   read: boolean;
   /** 1-based, for steps only. */
@@ -103,6 +108,10 @@ const canGivePolicy = ({ game }: GameSession): boolean => {
 const did = ({ game }: GameSession, kind: 'claim' | 'policy', fromTurn: number): boolean =>
   (game.log ?? []).some(e => e.kind === kind && e.actor === game.playerFaction && e.turn >= fromTurn);
 
+/** The first zone claimed since the walkthrough began: the flag the player has just planted. */
+const claimedSince = ({ game }: GameSession, fromTurn: number): string | undefined =>
+  (game.log ?? []).find(e => e.kind === 'claim' && e.actor === game.playerFaction && e.turn >= fromTurn)?.zoneId;
+
 /** The card of a step, or null when it is done, cannot be done now, or belongs to another moment. */
 const stepCard = (step: StepId, session: GameSession, progress: GuideProgress, view: GuideView): Card | null => {
   const { game } = session;
@@ -113,16 +122,16 @@ const stepCard = (step: StepId, session: GameSession, progress: GuideProgress, v
   if (step === 'film' ? view.scene !== 'film' : step === 'briefing' ? view.scene === 'film' : view.scene !== 'map') return null;
   switch (step) {
     case 'goal':
-      return { text: `Most points after ${RULES.maxTurns} turns wins. Sooner is allowed, if rude.`, targets: ['standing'], read: true };
+      return { text: `Most points after ${RULES.maxTurns} turns wins. Or sooner, rudely.`, targets: ['standing'], read: true };
     case 'claim': {
       const free = did(session, 'claim', fromTurn) ? null : freeZone(session);
       if (!free) return null;
       return view.claimOpen
-        ? { text: `Press Claim. ${free.ip} influence, one flag nobody ordered.`, targets: ['claim'] }
+        ? { text: `Press Claim. ${free.ip} influence, flag unrequested.`, targets: ['claim'], holds: view.chosen ?? free.zoneId }
         : { text: `Nobody owns ${game.zones[free.zoneId].name}. Fix that.`, targets: ['zone'], zoneId: free.zoneId };
     }
     case 'purse':
-      return { text: 'Influence and money: you spend both. Tap any icon for its excuse.', targets: ['resources'], read: true };
+      return { text: 'Influence and money: you spend both. Tap any icon for its excuse.', targets: ['resources'], read: true, holds: claimedSince(session, fromTurn) };
     case 'alert':
       return { text: 'This is the nuclear alert. Annoy everyone at once and it climbs.', targets: ['tension'], read: true };
     case 'policy': {
@@ -134,7 +143,7 @@ const stepCard = (step: StepId, session: GameSession, progress: GuideProgress, v
         case 'empty':
           return { text: 'Now try Economy, where money pretends to be a plan.', targets: ['economy'], also: ['points'] };
         case 'ready':
-          return { text: 'Give this order, or any other. Somebody will call it strategy.', targets: ['policy'], also: ['points'] };
+          return { text: 'Order this. It bombs nobody, which is worth a press conference.', targets: ['policy'], also: ['points'] };
       }
       break;
     }
@@ -228,6 +237,14 @@ const TIPS: { id: string; card(session: GameSession): Card | null }[] = [
         text: `Your spies read a rival's diary. The next entry is ${game.zones[known.zoneId].name}.`, targets: ['zone'], zoneId: known.zoneId,
       } : null;
     },
+  },
+  {
+    id: 'landmark',
+    // Only when it can be paid for, and can be built today.
+    card: session => (landmarkSites(session.game, session.game.playerFaction)
+      .some(zoneId => previewCommand(session, { type: 'zone_action', actionId: 'landmark', zoneId }).ok)
+      ? { text: 'You can afford a landmark. Useless, dear, and worth points. See Actions.', targets: ['actions'] }
+      : null),
   },
   {
     id: 'research',

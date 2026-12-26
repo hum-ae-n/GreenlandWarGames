@@ -19,7 +19,7 @@ const leader = (ctx: Ctx, id: Parameters<typeof portraitShapes>[0], mouth: 0 | 1
 export const ambition: SceneDef<'ambition'> = {
   length: 5,
   still: 2.9,
-  words: ({ who, goal, rival }) => ({ head: `${who} wants ${goal}`, power: rival, icon: 'crown', line: 'Flag to scale. Promises less so.' }),
+  words: ({ who, goal, rival }) => ({ head: `${who} wants ${goal}`, power: rival, icon: 'crown', line: 'Five microphones. No questions. Falling flag.' }),
   picture: ({ rival }) => (w, h) => {
     const color = factionColor(rival);
     const id = FACTION_VISUALS[rival].leader ?? 'nato_chief';

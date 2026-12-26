@@ -101,7 +101,7 @@ const PowerCard: React.FC<PowerCardProps> = ({ id, difficulty, open, onMore, onS
         )}
         <More open={open} onToggle={onMore} about={faction.shortName} controls={`pick-${id}-more`} />
       </div>
-      <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.name}`}>
+      <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.shortName}`}>
         <span>Start<i> as {faction.shortName}</i></span><Icon name="chevronRight" size={22} />
       </button>
     </article>
@@ -166,7 +166,7 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStar
     >
       <header className="pick-head">
         <button type="button" className="title-back" onClick={onBack}><Icon name="chevronLeft" size={20} />Back</button>
-        <h2>Choose your power</h2>
+        <h2>Your power</h2>
       </header>
 
       <div className="pick-faces" role="group" aria-label="Powers">

@@ -6,7 +6,7 @@ import { intensityOf } from '../audio/intensity';
 import { autosave, clearAutosave } from '../features/save/saveStore';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
-import { apOf } from '../game/rules';
+import { RULES, apOf } from '../game/rules';
 import { undoProblem } from '../game/undo';
 import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
@@ -29,6 +29,8 @@ declare module '../types/game' {
   interface GameState {
     /** When the match ended, in milliseconds since 1970. The career tells finished matches apart by it. */
     endedAt?: number;
+    /** How the last finished turn was told, and whether the player is done with it, so that a reload does not tell it anew. */
+    heard?: { turn: number; by: 'slip' | 'page'; closed?: boolean };
   }
 }
 
@@ -187,7 +189,7 @@ const refuse = (session: GameSession, text: string): CommandResult => {
   return { session, ok: false, reason: text, events: [] };
 };
 
-const enterMatch = (session: GameSession, opening: Moment[] = []): void => {
+const enterMatch = (session: GameSession, opening: Moment[] = [], slip: Slip | null = null): void => {
   takenBack = new Set();
   matchMusic(session.game.playerFaction);
   followTension(session.game, intensityOf(session.game));
@@ -196,6 +198,7 @@ const enterMatch = (session: GameSession, opening: Moment[] = []): void => {
     ...freshMatch,
     screen: 'playing',
     session,
+    slip,
     matchId: state.matchId + 1,
     queue: enqueue([], [...pendingDecisions(session), ...opening]),
     lastLineTurn: session.game.turn,
@@ -217,14 +220,34 @@ const noteEnd = ({ game }: GameSession): void => {
   if (game.outcome) game.endedAt ??= Date.now();
 };
 
-/** Resumes a saved match: first what the last turn brought, then any decision that was still open. */
+/** The player is done with the turn's account. False when there was nothing to note. */
+const closeTurn = ({ game }: GameSession): boolean => {
+  if (!game.heard || game.heard.closed) return false;
+  game.heard = { ...game.heard, closed: true };
+  return true;
+};
+
+/** The note over the map, put together from the match alone. */
+const slipOf = (session: GameSession, events: GameEvt[] = lastTurnEvents(session), leaderLine?: LeaderLine): Slip => {
+  const found = events.find(evt => evt.kind === 'discovery' && evt.scope !== 'rival')?.title;
+  return { key: `slip:${lastFinishedTurn(session.game)}`, turn: { events: lastTurnEvents(session), leaderLine, found } };
+};
+
+/**
+ * Resumes a saved match. A turn that has not been closed is told as it was told before the reload, by its window or by the
+ * note over the map, and a decision that was still open is asked again. A save that says neither gets the briefing.
+ */
 export const loadSession = (session: GameSession): void => {
   noteEnd(session);
   // An older save has its finished technologies in one place only.
   syncTechs(session.game, session.tech);
   const card = cardOf(session);
-  const briefing = briefingOf(session, { resumed: true });
-  enterMatch(session, [...(card ? [card] : []), ...(briefing ? [briefing] : [])]);
+  const heard = session.game.heard?.turn === lastFinishedTurn(session.game) ? session.game.heard : undefined;
+  const briefing = heard?.closed || heard?.by === 'slip' ? null : briefingOf(session, { resumed: true });
+  // An order given over the note has put it away, as it did on the screen.
+  const unspent = apOf(session.game, session.game.playerFaction) >= RULES.actionPoints;
+  const slip = heard?.by === 'slip' && !heard.closed && unspent && !session.game.outcome ? slipOf(session) : null;
+  enterMatch(session, [...(card ? [card] : []), ...(briefing ? [briefing] : [])], slip);
 };
 
 /** Back to the title screen. Everything that belonged to the match is dropped except its save. */
@@ -309,13 +332,12 @@ const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null)
   const waiting = game.outcome ? state.queue.filter(m => !isDecision(m)) : state.queue;
   const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
   const base = { moment: state.moment, pages: 0 };
-  if (!game.outcome && isSlipTurn(session, events)) {
-    const found = events.find(evt => evt.kind === 'discovery' && evt.scope !== 'rival')?.title;
-    const slip: Slip = { key: `slip:${lastFinishedTurn(game)}`, turn: { events: lastTurnEvents(session), leaderLine, found } };
-    return { ...base, slip, queue: enqueue(waiting, decisions) };
-  }
+  const quiet = !game.outcome && isSlipTurn(session, events);
+  game.heard = { turn: lastFinishedTurn(game), by: quiet ? 'slip' : 'page' };
+  if (quiet) return { ...base, slip: slipOf(session, events, leaderLine), queue: enqueue(waiting, decisions) };
   const briefing = briefingOf(session, leaderLine ? { leaderLine } : {});
-  const card = cardOf(session);
+  // The briefing tells of a pact and of a clock as well, so with two questions waiting the card gives way.
+  const card = decisions.length + 2 > MAX_PAGES ? null : cardOf(session);
   return { ...base, slip: null, queue: enqueue(waiting, [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions]) };
 };
 
@@ -467,7 +489,9 @@ export const reopenCrisis = (): void => {
 };
 
 export const dismissSlip = (): void => {
-  if (state.slip) set({ slip: null });
+  if (!state.slip) return;
+  if (state.session && closeTurn(state.session)) save(state.session);
+  set({ slip: null });
 };
 
 /** The whole briefing of the last finished turn, for a player who wants more than the slip. */
@@ -509,6 +533,7 @@ export const closeMoment = (): void => {
   const open = state.moment;
   if (!open || !state.session) return;
   if (isCard(open)) noteSeen(state.session, open.key);
+  if (open.kind === 'briefing' && closeTurn(state.session)) save(state.session);
   const unanswered = pendingDecisions(state.session).filter(
     m => m.key === open.key || !state.queue.some(waiting => waiting.key === m.key),
   );

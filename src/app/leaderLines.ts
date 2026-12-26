@@ -289,6 +289,7 @@ const TONES: Record<Cause, LeaderTone> = {
   elected: 'victory', outvoted: 'defeat',
   massing: 'taunt', torn: 'defeat', quit: 'negotiation', treaty: 'greeting', hit: 'defeat', hitting: 'threat',
   raced: 'victory', outraced: 'defeat', prize: 'victory', outprized: 'defeat', closing: 'victory',
+  opens: 'victory', outshone: 'taunt',
   watch: 'negotiation', fell: 'negotiation',
   declares: 'taunt', delayed: 'threat', counters: 'taunt', countered: 'defeat', notice: 'defeat', expired: 'negotiation',
 };

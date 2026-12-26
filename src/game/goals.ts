@@ -1353,7 +1353,7 @@ export const victoryRace = (session: GameSession): RaceLine[] => {
 };
 
 const SOURCES: Record<PointSource, string> = {
-  zones: 'zones', treaties: 'treaties', projects: 'grand projects', contests: 'contested zones', standing: 'influence and legitimacy',
+  zones: 'zones', treaties: 'treaties', projects: 'grand projects', landmarks: 'landmarks', contests: 'contested zones', standing: 'influence and legitimacy',
 };
 
 /** Who leads, by how much, and what makes the difference. For the player's eyes: the other side is always "you" when it can be. */

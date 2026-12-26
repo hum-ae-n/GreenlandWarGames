@@ -19,7 +19,8 @@
 @keyframes crisis-sweep { to { transform: translateX(100%); } }
 .crisis-head h2 { font: 800 clamp(21px, 5vw, 28px)/1.15 var(--font-ui); color: var(--text); text-wrap: balance; animation: crisis-rise 420ms both cubic-bezier(.2, 1, .3, 1); }
 @keyframes crisis-rise { from { opacity: 0; transform: translateY(14px); } }
-.crisis-head h2 .act-emblem { display: inline-grid; margin-right: 10px; vertical-align: -4px; }
+/* Beside the title and not in its first line, where it would lie on the second. */
+.crisis-head h2:has(> .act-emblem) { display: flex; align-items: center; gap: 10px; }
 .crisis-head .crisis-text { margin-top: 6px; font-size: 17px; line-height: 1.35; text-wrap: pretty; }
 .crisis-where { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-dim); }
 
@@ -81,13 +82,19 @@
 .crisis-choice:has(input:focus-visible), .crisis-choice:focus-visible, .crisis-primary:focus-visible, .crisis-launch:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
-.crisis-choice-on { border-color: var(--crisis-tone); background: color-mix(in srgb, var(--crisis-tone) 16%, var(--bg-raised)); }
+.crisis-choice-on { border-color: var(--crisis-tone); background: color-mix(in srgb, var(--crisis-tone) 22%, var(--bg-raised)); box-shadow: inset 0 0 0 2px var(--crisis-tone); }
+/* Empty until this is the answer, then filled. */
+.crisis-mark {
+  display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px;
+  border: 2px solid var(--text-dim); border-radius: 50%; color: var(--bg-deep);
+}
+.crisis-choice-on .crisis-mark { border-color: var(--crisis-tone); background: var(--crisis-tone); animation: crisis-stamp 260ms cubic-bezier(.3, 1.6, .5, 1); }
+.crisis-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .crisis-choice-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .crisis-choice strong { font-size: 16px; line-height: 1.25; }
 .crisis-odds { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 700 15px/1 var(--font-mono); color: var(--crisis-tone); }
 .crisis-odds > i { width: 46px; height: 7px; overflow: hidden; background: var(--bg-deep); border-radius: 4px; }
 .crisis-odds > i > i { display: block; height: 100%; background: currentColor; }
-.crisis-odds-sure { color: var(--good); }
 .crisis-choice-text { font-size: 14px; line-height: 1.4; color: var(--text-dim); animation: crisis-rise 220ms ease-out; }
 .crisis-effects { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .crisis-effects-label { font-size: 13px; color: var(--text-dim); }

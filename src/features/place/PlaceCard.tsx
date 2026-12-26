@@ -2,6 +2,7 @@ import { useId, useMemo } from 'react';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { PixelPortrait } from '../../components/PixelArt';
 import { ZONE_LINES } from '../../data/zoneFacts';
+import { landmarkIn, landmarkInfo, landmarkWorth } from '../../game/landmarks';
 import type { NextStep } from '../../game/nextStep';
 import type { ActionCost } from '../../game/rules';
 import { apOf } from '../../game/rules';
@@ -23,10 +24,10 @@ import { Vignette } from './Vignette';
 import './PlaceCard.css';
 
 /** The richest three of what a zone gives, nothing that is not there. */
-export const bestYields = (game: GameState, zoneId: string): { icon: OrderIconName & keyof GameState['zones'][string]['resources']; label: string; value: number }[] => {
+export const bestYields = (game: GameState, zoneId: string): { icon: OrderIconName & keyof GameState['zones'][string]['resources']; label: string; word: string; value: number }[] => {
   const { resources } = game.zones[zoneId];
-  return ([['oil', 'Oil'], ['gas', 'Gas'], ['minerals', 'Minerals'], ['fish', 'Fish'], ['shipping', 'Shipping']] as const)
-    .map(([icon, label]) => ({ icon, label, value: resources[icon] })).filter(y => y.value > 0)
+  return ([['oil', 'Oil', 'oil'], ['gas', 'Gas', 'gas'], ['minerals', 'Minerals', 'ore'], ['fish', 'Fish', 'fish'], ['shipping', 'Shipping', 'sea']] as const)
+    .map(([icon, label, word]) => ({ icon, label, word, value: resources[icon] })).filter(y => y.value > 0)
     .sort((a, b) => b.value - a.value).slice(0, 3);
 };
 
@@ -121,6 +122,7 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({ session, dispatch, zoneId,
   const { game } = session;
   const zone = game.zones[zoneId];
   const owner = zone.controller;
+  const landmark = landmarkIn(game, zoneId);
   const moment = useMemo(() => momentOf(game, zoneId), [game, zoneId]);
   const threat = useMemo(() => threatOf(game, zoneId), [game, zoneId]);
   const orders = bestOrders(session, zoneId, zoneOrders.orders, step);
@@ -135,15 +137,17 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({ session, dispatch, zoneId,
             {zone.name}
             <Burst run={owner === game.playerFaction ? 1 : 0} tone="good" size="small" />
           </h3>
-          <p className="place__line">{ZONE_LINES[zoneId]}</p>
+          {landmark ? (
+            <p className="place__landmark"><OrderIcon name="landmark" size={15} /><span>{landmarkInfo(landmark.id).name} <b>+{landmarkWorth(game, zoneId)}<i className="place__sr"> points</i></b></span></p>
+          ) : <p className="place__line">{ZONE_LINES[zoneId]}</p>}
           <div className="place__facts">
             <span className="zone-owner place__owner">
               {owner && <img src={emblemUrl(owner)} alt="" width={18} height={18} />}
               {owner ? game.factions[owner].shortName : 'Unclaimed'}
             </span>
             <ul className="zone-stats">
-              {bestYields(game, zoneId).map(({ icon, label, value }) => (
-                <li key={icon} aria-label={`${label}: ${value}`}><OrderIcon name={icon} size={14} />{value}</li>
+              {bestYields(game, zoneId).map(({ icon, label, word, value }) => (
+                <li key={icon} role="img" aria-label={`${label}: ${value}`}><OrderIcon name={icon} size={14} />{word} <b>{value}</b></li>
               ))}
             </ul>
           </div>

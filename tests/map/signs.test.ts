@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Board } from '../../src/features/map/geometry';
-import { LOW, TINY, unitRow } from '../../src/features/map/labelLayout';
+import { LEAST_TYPE, LOW, TINY, nameSize, unitRow } from '../../src/features/map/labelLayout';
 import type { Box } from '../../src/features/map/labelLayout';
 import { CROWDED_MARKS, crowdedState } from '../../src/features/map/devCrowd';
 import { aroundOf, byOwner, isBusy, nameLines, planView } from '../../src/features/map/labels';
@@ -8,9 +8,10 @@ import { NO_MARKS, nextShown } from '../../src/features/map/marks';
 import type { MarkState } from '../../src/features/map/marks';
 import { flashpointMarks, intentMarks, projectMarks, supportMarks } from '../../src/features/map/objectiveMarks';
 import { Scene } from '../../src/features/map/scene';
-import { PLATES, SIGN_ORDER, factsOf, pickSigns, plateText, signWords, signsOf } from '../../src/features/map/signs';
+import { PLATES, SIGN_ORDER, factsOf, isMinor, pickCalm, pickSigns, plateText, signWords, signsOf } from '../../src/features/map/signs';
 import type { ZoneView } from '../../src/features/map/scene';
 import type { ZoneFacts, ZoneSign } from '../../src/features/map/signs';
+import { drawDisc, plateFit } from '../../src/features/map/signDraw';
 import { planZone } from '../../src/features/map/zonePlan';
 import type { PlanInput, ZonePlan } from '../../src/features/map/zonePlan';
 import { isLockedFor } from '../../src/game/ice';
@@ -38,9 +39,17 @@ const touch = (a: Placed, b: Placed): boolean => {
 
 /** What the markers of these units cover: the pictures with their strength bars, and the number beside the last one. */
 const unitsOf = (v: ZoneView, plan: ZonePlan, r: number, joined: boolean): Box[] => {
-  const groups = joined ? byOwner(v.groups) : v.groups;
+  const groups = joined || plan.calm ? byOwner(v.groups) : v.groups;
   if (!plan.units || !v.visible || groups.length === 0) return [];
   const { box, most } = plan.units;
+  if (plan.calm) {
+    const n = Math.min(most, groups.length);
+    const calm = unitRow(r, box, n, 'nothing') ?? unitRow(r, box, 1, 'nothing');
+    if (!calm) return [];
+    const left = calm.at[0] - calm.w / 2;
+    const right = calm.at[calm.at.length - 1] + calm.w / 2;
+    return [{ x: (left + right) / 2, y: calm.y + calm.w * 0.09, w: right - left, h: calm.w * 0.8 }];
+  }
   const shown = Math.min(most, groups.length);
   const many = groups.length > most ? 'more' : groups.some(g => g.count > 1) ? 'count' : 'nothing';
   const row = unitRow(r, box, shown, many);
@@ -61,6 +70,7 @@ const placed = (zone: string, at: { x: number; y: number }, plan: ZonePlan, unit
     things: [
       ...units.map(u => ({ zone, what: 'units', box: move(u) })),
       ...(plan.plate ? [{ zone, what: `plate ${plan.plate.sign.kind}`, box: move(plan.plate.box) }] : []),
+      ...(plan.landmark ? [{ zone, what: 'landmark', box: move(plan.landmark) }] : []),
       ...(plan.sign ? [{ zone, what: `sign ${plan.sign.sign.kind}`, disc: disc(plan.sign) }] : []),
       ...plan.pips.map(p => ({ zone, what: `dot ${p.sign.kind}`, disc: disc(p) })),
       ...(plan.count ? [{ zone, what: 'count', disc: disc(plan.count) }] : []),
@@ -120,15 +130,17 @@ describe('late boards of forty matches', () => {
       plans.forEach(p => {
         // At rest a zone has one plate and one sign, and the rest is a number.
         expect(p.row).toEqual([]);
-        signs += Number(p.sign !== null) + Number(p.plate !== null);
+        const here = Number(p.sign !== null) + Number(p.plate !== null);
+        if (r < LOW) expect([here <= 1, p.pips.length <= 1, p.count, p.foot]).toEqual([true, true, null, []]);
+        signs += here;
       });
     });
     expect(boards.length).toBeGreaterThan(80);
-    expect(signs / boards.length).toBeGreaterThan(6);
+    expect(signs / boards.length).toBeGreaterThan(r < LOW ? 2 : 6);
   });
 
   it.each(SIZES)('stay clear with a zone selected and its neighbours in full at a radius of %s', r => {
-    boards.filter((_, i) => i % 4 === 0).forEach(({ state, marks }, i) => {
+    boards.forEach(({ state, marks }, i) => {
       const ids = Object.keys(state.zones);
       expect(boardOf(state, { ...marks, selected: ids[(i * 5) % ids.length], hovered: ids[(i * 11) % ids.length] }, r).found).toEqual([]);
     });
@@ -223,7 +235,6 @@ describe('the order of importance', () => {
     expect(rest.plate).toMatchObject({ support: { by: 'china' }, rival: { by: 'russia', support: 85 } });
     const full = pickSigns(signs, { full: true });
     expect([full.plate!, full.sign!, ...full.rest]).toHaveLength(signs.length);
-    expect(pickSigns(signs, { tiny: true })).toMatchObject({ plate: null, sign: { kind: 'attack' } });
   });
 
   it('puts what concerns the player first among things of a kind', () => {
@@ -295,5 +306,102 @@ describe('the worst zone there is', () => {
 
   it('knows how many lines a name takes', () => {
     expect([nameLines('nsr_east', 'Northern Sea Route East', 60), nameLines('kara', 'Kara Sea', 60), nameLines('nsr_east', 'x', 40)]).toEqual([2, 1, 1]);
+  });
+});
+
+describe('the calm board of a phone', () => {
+  const at = (id: string, owner: FactionId | null, marks: Partial<MarkState>, facts: Partial<ZoneFacts> = {}): ZoneSign[] =>
+    signsOf({ id, owner, garrison: 10, visible: true, blocked: false, choke: false, ice: null, ...facts }, { ...NO_MARKS, ...marks }, 'usa', 10);
+  const threat = { zoneId: 'kara', by: 'russia', level: 'danger' } as const;
+  const vote = { zoneId: 'kara', by: 'china', support: 90, voteTurn: 10, mine: true } as const;
+  const prize = { zoneId: 'kara', leader: null, turnsLeft: 2 } as const;
+  const own = { zoneId: 'kara', by: 'usa', support: 40, voteTurn: 13, mine: true } as const;
+  const theirs = { zoneId: 'kara', by: 'china', support: 40, voteTurn: 13, mine: false } as const;
+
+  it('shows the one thing that concerns the player most: attack, vote, contest, own campaign', () => {
+    const kind = (marks: Partial<MarkState>, owner: FactionId = 'usa'): string | undefined => pickCalm(at('kara', owner, marks), false).sign?.kind;
+    expect(kind({ threatened: [threat], supports: [vote], flashpoints: [prize] })).toBe('attack');
+    expect(kind({ supports: [vote], flashpoints: [prize] })).toBe('vote');
+    expect(kind({ supports: [own], flashpoints: [prize] }, 'russia')).toBe('contest');
+    expect(kind({ supports: [own] }, 'russia')).toBe('campaign');
+    expect(kind({})).toBeUndefined();
+  });
+
+  it('makes one dot of whatever others do to each other', () => {
+    const { sign, dot } = pickCalm(at('kara', 'russia', {
+      supports: [theirs], intents: [{ zoneId: 'kara', by: 'eu', kind: 'court', exact: true }],
+    }), false);
+    expect(sign).toBeNull();
+    expect(dot).toMatchObject({ kind: 'campaign', support: { by: 'china' } });
+  });
+
+  it('shows garrison, ice and weather of others only while an attack is planned', () => {
+    const signs = (targets: string[]): ZoneSign[] => at('kara', 'russia', { targets }, { ice: { kind: 'shut', needed: 9, missing: 4 } });
+    expect(pickCalm(signs([]), false)).toEqual({ sign: null, dot: null });
+    expect(pickCalm(signs(['kara']), true).sign?.kind).toBe('ice');
+    expect(pickCalm(at('kara', 'russia', { targets: ['kara'] }), true).sign).toMatchObject({ kind: 'garrison', size: 10 });
+  });
+
+  it('gives everything back for the chosen zone and from close by', () => {
+    const signs = at('kara', 'russia', { supports: [theirs] });
+    const plan = (r: number, full: boolean): ZonePlan => planZone({ signs, r, lines: 1, full, open: false, worth: false, resources: [], measure });
+    expect(plan(34, false)).toMatchObject({ calm: true, plate: null });
+    expect(plan(34, true)).toMatchObject({ calm: false, plate: { bar: false, sign: { kind: 'campaign' } } });
+    expect(plan(60, false)).toMatchObject({ calm: false, plate: { bar: true } });
+    expect(plan(120, false)).toMatchObject({ plate: { bar: false } });
+  });
+
+  it('never hides a landmark, whatever else goes on there', () => {
+    const lots = signsOf({ ...crowded, id: 'north_pole' }, crowd, 'usa', 16);
+    for (const r of SIZES) for (const signs of [[], lots]) for (const manned of [false, true]) for (const full of [false, true]) {
+      const { landmark, name } = planZone({ signs, r, lines: 1, full, landmark: true, manned, open: false, worth: true, resources: [], measure });
+      expect(landmark, `${r}, ${signs.length} signs, full ${full}`).not.toBeNull();
+      expect(landmark!.w).toBeGreaterThanOrEqual(14);
+      expect(landmark!.y - landmark!.h / 2).toBeGreaterThanOrEqual(name.y + name.h / 2 - 0.01);
+    }
+  });
+
+  it('sets no letter smaller than nine pixels', () => {
+    for (let r = 17; r < 120; r++) expect(nameSize(r)).toBeGreaterThanOrEqual(LEAST_TYPE);
+    for (let room = 6; room < 90; room++) for (const h of [10, 12, 14, 16, 22]) {
+      const { size } = plateFit(64, room, h);
+      expect(size === 0 || size >= LEAST_TYPE).toBe(true);
+    }
+    expect(plateFit(40, 60, 14)).toMatchObject({ icon: true });
+    // Without its icon, and then without its letters.
+    expect(plateFit(42, 30, 14)).toMatchObject({ icon: false });
+    expect(plateFit(42, 18, 14)).toEqual({ size: 0, icon: true });
+  });
+});
+
+describe('plates', () => {
+  it('say nothing about a garrison of nobody', () => {
+    const empty = signsOf({ ...crowded, blocked: false, choke: false, ice: null, garrison: 0 }, NO_MARKS, 'usa', 16);
+    expect(empty).toMatchObject([{ kind: 'garrison', size: 0 }]);
+    expect([pickSigns(empty).plate, pickSigns(empty, { full: true }).plate, pickCalm(empty, true).sign]).toEqual([null, null, null]);
+    // The words stay for whoever asks.
+    expect(signWords(game, 'north_pole', empty[0])).toBe('Garrison 0');
+  });
+
+  it('keep their numbers for the player\'s own business, a vote, and a lead that may change', () => {
+    const campaign = (support: number, mine: boolean, rival?: number): ZoneSign => ({
+      kind: 'campaign', mine, support: { zoneId: 'kara', by: 'china', support, voteTurn: 14, mine },
+      ...(rival === undefined ? {} : { rival: { zoneId: 'kara', by: 'eu', support: rival, voteTurn: 15, mine: false } }),
+    });
+    expect([campaign(50, false), campaign(50, false, 20), campaign(50, false, 45), campaign(50, true)].map(isMinor)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('a map that a sheet has squeezed to next to nothing', () => {
+  it('draws every disc without asking for a circle of less than nothing', () => {
+    const radii: number[] = [];
+    const pen = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
+      get: (target, key) => (key === 'arc' ? (_x: number, _y: number, radius: number) => radii.push(radius) : key in target ? target[key as string] : () => undefined),
+    });
+    const project: ZoneSign = { kind: 'project', mine: true, project: { projectId: 'x', zoneId: 'kara', faction: 'usa', paid: 1, stages: 4, finished: false } };
+    for (let radius = 2; radius < 14; radius += 0.5) for (const sign of [project, { kind: 'ice', mine: true, missing: 3 } as const])
+      drawDisc(pen as unknown as CanvasRenderingContext2D, sign, 0, 0, radius);
+    expect(radii.length).toBeGreaterThan(40);
+    expect(Math.min(...radii)).toBeGreaterThanOrEqual(0);
   });
 });

@@ -15,6 +15,8 @@ export type MapEffect =
   | { kind: 'support'; zoneId: string; faction: FactionId; from: number; to: number }
   /** A zone changes hands by a vote. */
   | { kind: 'vote'; zoneId: string; faction: FactionId; previousOwner: FactionId | null }
+  /** The landmark that this power has just built here. Which one, and what it is worth, is in the state. */
+  | { kind: 'landmark'; zoneId: string; faction: FactionId }
   | { kind: 'project'; zoneId: string; faction: FactionId; paid: number; stages: number; status: EventData['project']['status'] };
 
 /** A finished turn, or a battle the player has just ordered. */

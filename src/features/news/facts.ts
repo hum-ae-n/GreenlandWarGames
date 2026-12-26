@@ -2,6 +2,7 @@
 import { ACHIEVEMENTS, READINESS_NAMES } from '../../game/drama';
 import type { GameEvt } from '../../game/events';
 import { grandProjectName } from '../../game/goals';
+import { LANDMARKS } from '../../game/landmarks';
 import { UNIT_SPECS } from '../../game/military';
 import { TECH_TREE } from '../../game/technology';
 import { endName } from '../../game/victory';
@@ -49,6 +50,9 @@ export interface Facts {
   topic: string;
 }
 
+/** An opening names its building in the title, so that the paper of an old turn can be set again. */
+const landmarkNamed = (title: string): string | undefined => LANDMARKS.find(l => title.includes(l.name))?.name;
+
 const afterColon = (text: string): string => text.slice(text.indexOf(': ') + (text.includes(': ') ? 2 : 0));
 
 /** Everything a headline may mention, read from the event. */
@@ -74,7 +78,11 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'policy': return { ...base, topic: `the pact between ${who} and ${target}` };
     case 'deal': return { ...base, what: evt.data.dealName, topic: `the ${evt.data.dealName}` };
     case 'sanction': return { ...base, what: evt.data.sanctionName.split(' against ')[0].toLowerCase(), topic: `the sanctions on ${target}` };
-    case 'zone_action': return { ...base, topic: `the blockade of ${zone}` };
+    case 'zone_action': {
+      const building = evt.data.actionId === 'landmark' && landmarkNamed(evt.title);
+      if (building) return { ...base, what: building, topic: `the ${building}` };
+      return { ...base, topic: `the blockade of ${zone}` };
+    }
     case 'threat': return { ...base, who: newsName(evt.data.by), target: newsName(evt.target ?? player),
       topic: ultimatumStep(evt) ? `the ultimatum from ${newsName(evt.data.by)}` : `the build-up near ${zone}` };
     case 'crisis': return { ...base, topic: `the emergency known as "${evt.title}"` };

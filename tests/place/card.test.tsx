@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FactionId } from '../../src/types/game';
 import type { GameSession } from '../../src/game/session';
+import { LANDMARKS } from '../../src/game/landmarks';
 import { playMatch } from '../engine/bots';
 
 // Whole matches are played here, which is slow on a busy machine.
@@ -46,6 +47,23 @@ describe('the card of a zone', () => {
       }
     }
     expect(most).toBeGreaterThan(15);
+  });
+
+  it('names the landmark that stands there, still in 35 words', () => {
+    const { session } = playMatch('usa', 23, 'competent', { untilTurn: 7 });
+    for (const [i, id] of Object.keys(session.game.zones).entries()) {
+      const { id: kind, name } = LANDMARKS[i % LANDMARKS.length];
+      const game = { ...session.game, landmarks: [{ id: kind, zoneId: id, by: 'russia' as const, turn: 5 }] };
+      const html = render({ ...session, game }, id);
+      expect(html).toContain(name);
+      expect(html).toContain('+14');
+      if (!html.includes('zone-report')) expect(words(html), id).toBeLessThanOrEqual(35);
+    }
+  });
+
+  it('says what each yield is, in a word', () => {
+    const { session } = playMatch('usa', 23, 'competent', { untilTurn: 1 });
+    expect(render(session, 'alaska')).toMatch(/(oil|gas|ore|fish|sea) <b>\d+<\/b>/);
   });
 
   it('carries the marks and the fixed names', () => {

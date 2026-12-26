@@ -15,11 +15,12 @@ import { counterOf } from '../../src/game/countermoves';
 import type { DifficultyId } from '../../src/game/difficulty';
 import type { GameEvt } from '../../src/game/events';
 import { objectiveValue, openFlashpoints } from '../../src/game/flashpoints';
-import { fundingIdeas } from '../../src/game/grandProjects';
+import { fundingIdeas, grandProjectCost } from '../../src/game/grandProjects';
 import { checkOperation, eligibleUnits, suggestForce, unitsAt } from '../../src/game/operations';
 import { nextStepOf } from '../../src/game/nextStep';
 import { openOffers } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
+import { landmarkSites, landmarkStake } from '../../src/game/landmarks';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
 import { SUPPORT, campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
@@ -140,7 +141,7 @@ const bestOffer = (session: GameSession): GameCommand | null => {
 const pointsIn = ({ game }: GameSession, id: string): number => {
   const z = game.zones[id];
   return 10 + z.resources.shipping * 2 + (z.resources.oil + z.resources.gas) * 1.5 + (z.type === 'chokepoint' ? 20 : 0)
-    + (ZONES[id].controller !== game.playerFaction ? RULES.expansionPoints : 0);
+    + (ZONES[id].controller !== game.playerFaction ? RULES.expansionPoints : 0) + landmarkStake(game, id);
 };
 
 /** Weighs what each answer to an ultimatum costs against the zone it is about, with the odds on the card. Better walls count as an answer. */
@@ -215,7 +216,7 @@ const promised = (session: GameSession): GameCommand | null => {
 const zoneValue = (session: GameSession, id: string): number => {
   const z = session.game.zones[id];
   return 10 + z.resources.shipping * 2 + (z.resources.oil + z.resources.gas) * 1.5 + (z.type === 'chokepoint' ? 20 : 0)
-    + objectiveValue(session.game, session.game.playerFaction, id) * 0.4;
+    + objectiveValue(session.game, session.game.playerFaction, id) * 0.4 + landmarkStake(session.game, id);
 };
 
 const bestClaim = (session: GameSession): GameCommand | null => {
@@ -403,6 +404,22 @@ const STAGE_FROM = 170;
 /** With this much economy it stops earning and starts spending. */
 const SPEND_FROM = 190;
 
+/** Economy that stays in the chest after a landmark: enough to pay for whatever cannot wait, and less of it when nothing better is left to do. */
+const VANITY = { kept: 100, idle: 30, comesIn: 50, brimming: 250 } as const;
+
+/** What it has to keep for the next stage of a grand project it has begun: half a palace is worth nothing, and an opera house can wait. */
+const savedForStage = ({ game }: GameSession): number => Math.max(0, ...(game.grandProjects ?? [])
+  .filter(p => !p.owner && (p.paid[game.playerFaction] ?? 0) > 0)
+  .map(p => (grandProjectCost(game, game.playerFaction, p.id).eo ?? 0) - VANITY.comesIn));
+
+/** One a turn, where it is safest, while the money for it has nothing better to do. */
+const bestLandmark = (session: GameSession, kept: number): GameCommand | null => {
+  const [zoneId] = landmarkSites(session.game, session.game.playerFaction);
+  if (!zoneId) return null;
+  const order: GameCommand = { type: 'zone_action', actionId: 'landmark', zoneId };
+  return canSpare(session, order, Math.max(kept, savedForStage(session))) ? order : null;
+};
+
 const competentOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
@@ -417,6 +434,9 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   // A stage that takes no action is paid before the influence goes into the next speech, when there is money for both.
   const free = stageIsFree(game, me) && res.economicOutput >= STAGE_FROM ? bestFunding(session) : null;
   if (free) return free;
+  // What comes in on top of a full chest is lost, so before it runs over the architects get a call.
+  const spill = res.economicOutput >= VANITY.brimming ? bestLandmark(session, VANITY.kept) : null;
+  if (spill) return spill;
   const campaign = bestCampaign(session, true);
   if (campaign) return campaign;
   // A zone won counts as much as a zone kept, and wins the argument for good. What is not urgent waits until that is under way.
@@ -425,6 +445,8 @@ const competentOrder = (session: GameSession): GameCommand | null => {
 
   const funding = bestFunding(session);
   if (funding) return funding;
+  const landmark = bestLandmark(session, VANITY.kept);
+  if (landmark) return landmark;
   const bought = bestCampaign(session, false, true) ?? bestCampaign(session, true, true);
   if (bought) return bought;
   const contest = bestContest(session);
@@ -440,6 +462,9 @@ const competentOrder = (session: GameSession): GameCommand | null => {
       if (preview.ok && preview.odds >= 70) return { type: 'operation', ...order };
     }
   }
+
+  const vanity = bestLandmark(session, VANITY.idle);
+  if (vanity) return vanity;
 
   const partners = (Object.keys(game.factions) as FactionId[]).filter(f => f !== me);
   const treaties = partners
@@ -473,10 +498,27 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   return others.find(c => legal(session, c)) ?? null;
 };
 
+/** What takes money and no influence, the most useful first. */
+const bestWorks = (session: GameSession): GameCommand | null => {
+  const { zones, playerFaction } = session.game;
+  const mine = Object.keys(zones).filter(id => zones[id].controller === playerFaction)
+    .sort((a, b) => zoneValue(session, b) - zoneValue(session, a));
+  return ([
+    { type: 'policy', actionId: 'icebreaker_construction' },
+    ...mine.flatMap((zoneId): GameCommand[] => [
+      { type: 'policy', actionId: 'resource_extraction', zoneId }, { type: 'policy', actionId: 'base_expansion', zoneId },
+    ]),
+    ...mine.map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'fortify', zoneId })),
+  ] as GameCommand[]).find(c => legal(session, c) && !previewCommand(session, c).cost.ip) ?? null;
+};
+
 /** What the next technology costs at most, kept back from two turns before the laboratory is free, by whoever has promised science. */
 const LAB = { ip: 50, eo: 60, turns: 2 } as const;
 
-/** The order, or one that brings money while the laboratory is waiting for it. */
+/**
+ * The order, or one that leaves the laboratory what it is waiting for: something large that only takes money, and otherwise something that
+ * brings money. Digging for more with a full treasury is how it used to fill up.
+ */
 const sparingLab = (session: GameSession, order: GameCommand | null): GameCommand | null => {
   const { game, tech } = session;
   const me = game.playerFaction;
@@ -485,7 +527,8 @@ const sparingLab = (session: GameSession, order: GameCommand | null): GameComman
   const { cost } = previewCommand(session, order);
   const { influencePoints, economicOutput } = game.factions[me].resources;
   if ((!cost.ip || influencePoints - cost.ip >= LAB.ip) && (!cost.eo || economicOutput - cost.eo >= LAB.eo)) return order;
-  return Object.keys(game.zones).map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })).find(c => legal(session, c)) ?? null;
+  const spend = bestLandmark(session, LAB.eo) ?? (economicOutput > SPEND_FROM ? bestWorks(session) : null);
+  return spend ?? Object.keys(game.zones).map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })).find(c => legal(session, c)) ?? null;
 };
 
 /** What a talk is worth to a peacemaker: the warmer the relation, the nearer the end of that work. */
@@ -531,7 +574,9 @@ const takeTurn = (table: Table, bot: BotName, hook?: (s: GameSession) => void): 
   }
   if (plays(bot)) {
     const choices = ambitionChoices(table.session);
-    const ambition = bot === 'peacemaker' ? choices.find(c => c.id === 'nobel_peace') : choices[0];
+    // What lies nearest for this power, while there is room for a bad evening or two. Otherwise the first on the list.
+    const own = choices.find(c => c.id === ownGoalOf(table.session.game.playerFaction) && !c.tight);
+    const ambition = bot === 'peacemaker' ? choices.find(c => c.id === 'nobel_peace') : own ?? choices[0];
     if (ambition) play(table, { type: 'declare_ambition', ambition: ambition.id });
     const stand = bestStand(table.session);
     if (stand) play(table, stand);

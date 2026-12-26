@@ -137,6 +137,12 @@ interface Tally {
   counters: { raised: number; answered: number; ignored: number };
   /** What the player declared: how often, wins by that goal, and wins at all. */
   said: Record<string, { n: number; by: number; won: number }>;
+  /** Landmarks built, and those whose zone went to somebody else, once for each time. */
+  landmarks: { player: number; rivals: number; moved: number };
+  /** Turns from turn 8 on whose end moved the player's points by 5 or more. The other half of the sum is lateTurns. */
+  liveTurns: number;
+  /** Matches that went to the last turn, those in which it changed the player's place, and those in which it changed who was first. */
+  lastTurns: { played: number; place: number; leader: number };
   problems: Record<string, number>;
 }
 
@@ -154,6 +160,9 @@ const WINS: EndType[] = ['hegemonic', 'economic', 'diplomatic', 'military', 'sci
 const DEAL_OFFER = 'offers you a trade deal';
 /** What the report of such a deal says, and no other. */
 const RIVAL_PAYS = ' pays the influence.';
+
+/** A turn that moves the player's points by at least this much is one in which something happened. */
+const LIVE = 5;
 
 const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'defcon1';
 
@@ -194,7 +203,7 @@ const runSet = (faction: FactionId, bot: PlayerName): Tally => {
     standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0, boughtAnswers: 0, boughtCampaigns: 0,
     ambitions: { player: 0, rivals: 0 }, earlyWins: {}, winTurns: {}, sessions: { player: 0, rivals: 0 }, treaties: { signed: 0, renewed: 0, expired: 0 },
     rivalOffers: 0, offersSigned: 0, rivalDeals: 0, rivalSanctions: 0, earlyLeads: [], fellBelowFive: 0, unrest: 0, unrestVotes: 0, channels: 0,
-    attacks: {}, answersGiven: {}, counters: { raised: 0, answered: 0, ignored: 0 }, said: {}, problems: {},
+    attacks: {}, answersGiven: {}, counters: { raised: 0, answered: 0, ignored: 0 }, said: {}, landmarks: { player: 0, rivals: 0, moved: 0 }, liveTurns: 0, lastTurns: { played: 0, place: 0, leader: 0 }, problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
   const openings = new Set<string>();
@@ -355,7 +364,21 @@ const runSet = (faction: FactionId, bot: PlayerName): Tally => {
       if (at < 8 || i === 0) return;
       t.lateTurns++;
       if (zones === held[i - 1].zones) t.stillTurns++;
+      if (Math.abs(turnHistory[i].points[faction] - turnHistory[i - 1].points[faction]) >= LIVE) t.liveTurns++;
     });
+    (run.session.game.landmarks ?? []).forEach(l => {
+      t.landmarks[l.by === faction ? 'player' : 'rivals']++;
+      const owners = turnHistory.filter(h => h.turn >= l.turn).map(h => h.owners[l.zoneId]);
+      owners.forEach((owner, i) => {
+        if (owner !== (i === 0 ? l.by : owners[i - 1])) t.landmarks.moved++;
+      });
+    });
+    if (turnHistory.length > 1 && turnHistory[turnHistory.length - 1].turn === RULES.maxTurns) {
+      const [before, after] = turnHistory.slice(-2).map(({ points }) => [...MAJOR_POWERS].sort((a, b) => points[b] - points[a]));
+      t.lastTurns.played++;
+      if (before.indexOf(faction) !== after.indexOf(faction)) t.lastTurns.place++;
+      if (before[0] !== after[0]) t.lastTurns.leader++;
+    }
 
     // Only turns that were played to the end. A match can stop in the middle of one.
     const byTurn = new Map<number, GameEvt[]>();
@@ -432,6 +455,11 @@ const roundRow = (t: Tally): (string | number)[] => [
   t.faction, t.bot, percent(matches - (t.endings.points ?? 0)), each(t.standoffs), t.longestAlarm, percent(t.alarmTurns, t.turns),
   perMatch(t.ownOrders), each(t.ventures), each(t.answers),
   Math.round(t.boughtAnswers / matches), Math.round(t.boughtCampaigns / matches),
+];
+
+const landmarkRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, each(t.landmarks.player), each(t.landmarks.rivals), each(t.landmarks.moved), percent(t.liveTurns, t.lateTurns),
+  percent(t.lastTurns.place, t.lastTurns.played), percent(t.lastTurns.leader, t.lastTurns.played), t.lastTurns.played,
 ];
 
 const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
@@ -530,6 +558,9 @@ const main = async (): Promise<void> => {
   console.log('Standoffs, own orders and ventures, per match.\n');
   table(['Faction', 'Player', 'Not decided on points', 'Standoffs', 'Longest, in turns', 'Turns at DEFCON 2 or worse', 'Own orders given', 'Joint ventures of the player',
     'Answers of the player', 'Economy paid for answers', 'Economy paid for campaigns'], tallies.map(roundRow));
+  console.log('Landmarks per match, and how much moves late.\n');
+  table(['Faction', 'Player', 'Built by the player', 'By rivals', 'Changed hands', `Turns from T8 that move the player's points by ${LIVE} or more`,
+    'Last turn changes the place of the player', 'And who is first', 'Matches that reach it'], tallies.map(landmarkRow));
   console.log('The opening, ambitions, treaties and unrest, per match. "Said" is an early win by the goal its winner had declared.\n');
   table(['Faction', 'Player', 'Median lead on T3', 'Below five zones on T3-5', 'Ambitions, player / rivals', 'Early wins, anybody', 'Sessions called, player / rivals',
     'Treaties signed / renewed / run out for the player', 'Deals offered to the player / signed / between rivals', 'Sanctions by rivals', 'Zones that grew restless', 'Votes won there',

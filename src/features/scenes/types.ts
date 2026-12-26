@@ -1,10 +1,11 @@
 import type { SceneSound } from '../../app/music';
+import type { LandmarkId } from '../../game/landmarks';
 import type { FactionId } from '../../types/game';
 import type { IconName } from '../../ui/Icon';
 import type { Painter } from '../title/stage';
 
 /** The moments of a match that have a scene of their own, the rarest first. When several fall together the first of them is shown. */
-export const SCENE_KINDS = ['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone'] as const;
+export const SCENE_KINDS = ['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone', 'landmark'] as const;
 export type SceneKind = (typeof SCENE_KINDS)[number];
 
 /** What a zone looks like from its flag: open water, ice, or land. */
@@ -19,7 +20,8 @@ export type SceneSpec =
   | { kind: 'route'; route: string }
   | { kind: 'broken'; me: FactionId; other: FactionId; treaty: string; mine: boolean }
   | { kind: 'signed'; me: FactionId; other: FactionId; treaty: string }
-  | { kind: 'zone'; me: FactionId; zone: string; ground: Ground; voted: boolean };
+  | { kind: 'zone'; me: FactionId; zone: string; ground: Ground; voted: boolean }
+  | { kind: 'landmark'; me: FactionId; id: LandmarkId; name: string; ground: Ground };
 
 export type SpecOf<K extends SceneKind> = Extract<SceneSpec, { kind: K }>;
 

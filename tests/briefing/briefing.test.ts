@@ -10,6 +10,7 @@ import { rivalView } from '../../src/game/rivalMind';
 import { cardsFor, notesFor } from '../../src/features/briefing/cards';
 import { forwardHook } from '../../src/features/briefing/hook';
 import type { HookKind } from '../../src/features/briefing/hook';
+import { movedLandmarks } from '../../src/features/briefing/moved';
 import { rivalMoves } from '../../src/features/briefing/rivals';
 import { changesFor, lastTurnEvents, placeLine, placesOf } from '../../src/features/briefing/summary';
 import { play, POWERS } from '../news/play';
@@ -131,7 +132,8 @@ describe('rivals', () => {
     const claim = evt('claim', { previousOwner: null }, far);
     const battle = evt('battle', { operation: 'invasion', success: false } as EventData['battle'], far);
     const capture = evt('capture', { previousOwner: 'eu' }, far);
-    const rising = [build, treaty, sanction, threat, claim, battle, capture];
+    const landmark = evt('zone_action', { actionId: 'landmark' }, far);
+    const rising = [build, treaty, sanction, landmark, threat, claim, battle, capture];
     rising.forEach((main, i) => {
       expect(russia(rising.slice(0, i + 1))).toMatchObject({ faction: 'russia', main, more: i });
     });
@@ -157,11 +159,29 @@ describe('rivals', () => {
       onTurn: (_, after, events) => rivalMoves(after, events).forEach(({ main }) => {
         if (!main) return;
         const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint', 'support'].includes(main.kind)
+          || (main.kind === 'zone_action' && main.data.actionId === 'landmark')
           || (main.kind === 'policy' && main.data.actionId === 'propose_treaty');
         const mine = main.target === faction || (!!main.zoneId && after.game.zones[main.zoneId].controller === faction);
         expect(open || mine).toBe(true);
       }),
     });
+  });
+});
+
+describe('a landmark that changes hands', () => {
+  const capture = (actor: string, previousOwner: string, id = 'c') => evt('capture', { previousOwner, peaceful: true } as EventData['capture'], { id, actor: actor as never, zoneId: 'alaska' });
+  const s = createSession('usa', 4);
+  s.game.landmarks = [{ id: 'opera', zoneId: 'alaska', by: 'usa', turn: 5 }];
+
+  it('is named with the points that went along, up or down', () => {
+    expect(movedLandmarks(s.game, [capture('russia', 'usa')])).toEqual([{ zoneId: 'alaska', name: 'Northernmost Opera House', points: -14 }]);
+    expect(movedLandmarks(s.game, [capture('usa', 'russia')])[0].points).toBe(14);
+    expect(cardsFor(s, [capture('russia', 'usa')])[0].text).toMatch(/The Northernmost Opera House went with it: \u221214 points\.$/);
+  });
+
+  it('is no news when it came back at once, or went between two others', () => {
+    expect(movedLandmarks(s.game, [capture('russia', 'usa'), capture('usa', 'russia', 'd')])).toEqual([]);
+    expect(movedLandmarks(s.game, [capture('russia', 'china')])).toEqual([]);
   });
 });
 

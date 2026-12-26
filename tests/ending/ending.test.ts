@@ -152,6 +152,22 @@ describe('the race, as the epilogue tells it', () => {
     }
   });
 
+  it('and the landmarks, whoever walks through them now', { timeout: 60_000 }, () => {
+    for (const power of POWERS) {
+      const session = match({ type: 'points', side: 'theirs' }, power);
+      const { game } = session;
+      const mine = Object.values(game.zones).find(z => z.controller === power)!;
+      const theirs = Object.values(game.zones).find(z => z.controller && z.controller !== power)!;
+      game.landmarks = [{ id: 'opera', zoneId: mine.id, by: power, turn: 5 }];
+      tales(session, 'landmarks').forEach(text => expect(text).toContain('Northernmost Opera House'));
+      game.landmarks = [...game.landmarks, { id: 'clock', zoneId: theirs.id, by: power, turn: 9 }];
+      const lost = tales(session, 'landmarks');
+      expect(lost.size).toBeGreaterThanOrEqual(2);
+      lost.forEach(text => expect(text).toContain('Grand Clock of Destiny'));
+      lost.forEach(text => expect(text).not.toMatch(NOT_FILLED));
+    }
+  });
+
   it('and the emergency sessions, about you or about whoever won in spite of them', { timeout: 60_000 }, () => {
     const session = match({ type: 'diplomatic', side: 'theirs' }, 'usa');
     session.game.sessions = { russia: 2 };
@@ -281,6 +297,8 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
       && (e.data as GameEvt<'capture'>['data']).previousOwner === claim.against && !!(e.data as GameEvt<'capture'>['data']).peaceful);
     case 'project': return game.grandProjects!.some(p => p.id === claim.projectId && p.owner === claim.by && p.finishedTurn === claim.turn)
       && game.grandProjects!.filter(p => p.owner === claim.by).length === claim.total && (done(claim.by) === 0 || done(claim.by) >= 1);
+    case 'landmarks': return (game.landmarks ?? []).filter(l => l.by === claim.by).length === claim.total && game.zones[claim.zoneId].controller === claim.holder
+      && game.landmarks!.some(l => l.by === claim.by && l.zoneId === claim.zoneId);
     case 'treaties': return newTreaties(game, claim.by) === claim.total;
     case 'ambition': return game.ambitions?.[claim.by]?.id === claim.id && events.some(e => e.kind === 'world' && e.actor === claim.by
       && e.turn === claim.turn && e.data.eventId === 'ambition_declared') && game.ambitions[claim.by]!.stepsDone === claim.steps

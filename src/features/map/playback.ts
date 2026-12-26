@@ -238,8 +238,10 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
     if (small.length === 0) return null;
     // Each power once before any of them a second time, and pictures before mere words.
     const turnOf = (s: Small): number => small.filter(x => x.by === s.by && x.order < s.order).length;
+    // Claims change the map, landmarks the points.
+    const rank = (s: Small): number => (s.sort === 'claim' ? 2 : s.sort === 'landmark' ? 1 : 0);
     const picked = small.filter(s => s.fx)
-      .sort((a, b) => Number(b.sort === 'claim') - Number(a.sort === 'claim') || turnOf(a) - turnOf(b) || a.order - b.order).slice(0, MAX_SMALL);
+      .sort((a, b) => rank(b) - rank(a) || turnOf(a) - turnOf(b) || a.order - b.order).slice(0, MAX_SMALL);
     const step = picked.map(s => s.fx!);
     const powers = [...new Set([...picked, ...small].map(s => s.by))];
     const sortsOf = (by: FactionId): Small['sort'][] => [...new Set(small.filter(s => s.by === by).map(s => s.sort))];
@@ -362,6 +364,11 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
       }
       case 'zone_action': {
         if (!zone || !actor || actor === me) return;
+        // The whole point of it is to be seen from everywhere.
+        if (e.data.actionId === 'landmark') {
+          note(actor, 'landmark', i, [zone], { kind: 'landmark', zoneId: zone, faction: actor });
+          return;
+        }
         if (visible(zone)) note(actor, 'work', i, [zone], { kind: 'work', zoneId: zone, faction: actor });
         return;
       }
@@ -566,7 +573,14 @@ export const planBeats = (events: GameEvt[], state: GameState, options: PlanOpti
   });
   const rest = meanwhile();
   const card = cardBeat(events, state, old ?? null);
-  return [card, ...arrange(trim(rest ? [rest, ...beats] : beats, filmMs([card])))];
+  const film = arrange(trim(rest ? [rest, ...beats] : beats, filmMs([card])));
+  // The film begins on the old map, also in a zone whose first change was left out for want of time.
+  const begun = new Set<string>();
+  film.forEach(b => [...b.before.keys()].filter(z => !begun.has(z)).forEach(z => {
+    begun.add(z);
+    b.before.set(z, ownerBefore(z, 0) ?? null);
+  }));
+  return [card, ...film];
 };
 
 /** What can happen to the player at the end of a turn without an order. */

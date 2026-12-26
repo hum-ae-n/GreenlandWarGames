@@ -7,6 +7,7 @@ import { openOffers, turnsLeft } from '../../game/opportunities';
 import { RULES, apOf, onceKey, wasUsed } from '../../game/rules';
 import type { ActionCost } from '../../game/rules';
 import type { GameSession } from '../../game/session';
+import type { StepOrder } from '../../game/nextStep';
 import { SUPPORT, campaignsAgainst, checkAnswer, voteOutlook } from '../../game/support';
 import type { VoteOutlook } from '../../game/support';
 import { threatsTo } from '../../game/threats';
@@ -113,6 +114,14 @@ const attack = (state: GameState, zoneId: string, by: FactionId): HudAlert => {
     ? { ...threat, offerId: demand.offerId, text: `${name} demands ${demand.demand}, or attacks (${demand.odds}%)` }
     : { ...threat, text: `You told ${name} no. It attacks when this turn ends: ${demand.odds}%` };
 };
+
+/**
+ * The alert that takes the closed strip of a phone from the next step: something of the player's goes tonight, and an order can still keep it.
+ * Whatever cannot be helped, was answered already, or only runs out keeps its place in the badge. What the line asks for itself is said by the line, which has the button.
+ */
+export const stripAlert = (alerts: HudAlert[], line?: StepOrder | null): HudAlert | null =>
+  alerts.find(({ last, kind, vote, zoneId }) => last && (kind === 'attack' || (kind === 'vote' && !!vote?.ok))
+    && !(line?.ok && line.zoneId === zoneId && line.command && ['answer_campaign', 'zone_action'].includes(line.command.type))) ?? null;
 
 /** One line for each kind: the most urgent of them speaks, and the others wait behind it. */
 const inLines = (alerts: HudAlert[]): HudAlert[] =>

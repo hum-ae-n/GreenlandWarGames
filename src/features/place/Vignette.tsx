@@ -11,6 +11,8 @@ const STILL_AT = 2.4;
 
 // Nobody needs the painter before the first zone is open.
 const loadPainter = () => import('./paint');
+/** And landmarks open on turn 4. Without the picture the place is painted as it was. */
+const loadLandmarks = () => import('../landmarks/art').then(m => m.drawLandmark, () => undefined);
 
 interface VignetteProps {
   scene: PlaceScene;
@@ -21,7 +23,7 @@ interface VignetteProps {
 /** The small picture of a place. */
 export const Vignette: React.FC<VignetteProps> = ({ scene, moment, still }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { owner, winter, ice, navy, site, storm } = moment;
+  const { owner, winter, ice, navy, site, storm, landmark } = moment;
   useEffect(() => {
     const element = canvas.current;
     // Small and rarely drawn: it stays in ordinary memory, where no phone loses parts of it.
@@ -31,9 +33,9 @@ export const Vignette: React.FC<VignetteProps> = ({ scene, moment, still }) => {
     let timer = 0;
     let forget: (() => void) | null = null;
     const began = performance.now();
-    loadPainter().then(({ paintPlace }) => {
+    Promise.all([loadPainter(), landmark && loadLandmarks()]).then(([{ paintPlace }, drawLandmark]) => {
       if (over) return;
-      const draw = (): void => paintPlace(ctx, scene, { owner, winter, ice, navy, site, storm }, STILL_AT + (still ? 0 : (performance.now() - began) / 1000));
+      const draw = (): void => paintPlace(ctx, scene, { owner, winter, ice, navy, site, storm, landmark }, STILL_AT + (still ? 0 : (performance.now() - began) / 1000), drawLandmark || undefined);
       draw();
       element.dataset.drawn = '';
       forget = onPicturesLost([element], draw);
@@ -44,6 +46,6 @@ export const Vignette: React.FC<VignetteProps> = ({ scene, moment, still }) => {
       window.clearInterval(timer);
       forget?.();
     };
-  }, [scene, owner, winter, ice, navy, site, storm, still]);
+  }, [scene, owner, winter, ice, navy, site, storm, landmark, still]);
   return <canvas ref={canvas} className="place__picture" width={W} height={H} aria-hidden="true" />;
 };

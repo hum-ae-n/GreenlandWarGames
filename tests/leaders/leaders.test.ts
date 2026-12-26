@@ -4,6 +4,7 @@ import { endingLine } from '../../src/app/endingLine';
 import { aboutLine, automaticLine, crisisLine, forgetLines, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { spokenCrisis } from '../../src/features/news/crisisNames';
+import { landmarkInfo } from '../../src/game/landmarks';
 import { isUntraced } from '../../src/features/news/newsworthy';
 import { READINGS } from '../../src/features/ending/reading';
 import { sampleOf } from '../../src/features/ending/samples';
@@ -62,6 +63,8 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
     const zone = e.zoneId ? ZONES[e.zoneId]?.name : undefined;
     switch (e.kind) {
       case 'reaction': return [e.data.cause, ...(game.grandProjects ?? []).filter(p => p.owner === me).map(p => projectName(p.id))];
+      case 'zone_action': return e.data.actionId === 'landmark' ? [e.title] : [];
+      case 'income': return (game.landmarks ?? []).filter(l => l.by === me && l.turn === e.turn).map(l => landmarkInfo(l.id).name);
       case 'project': return [projectName(e.data.projectId)];
       case 'goal': return [endName(e.data.endType)];
       case 'deal': return mine ? [e.data.dealName] : [];

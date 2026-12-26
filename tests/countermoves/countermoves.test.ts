@@ -11,6 +11,8 @@ import type { Opportunity } from '../../src/game/opportunities';
 import { AMBITIONS, RULES, needOf } from '../../src/game/rules';
 import type { AmbitionId } from '../../src/game/rules';
 import type { GameSession } from '../../src/game/session';
+import { DOOR_SHUT, campaignProblem, doorProblem } from '../../src/game/support';
+import { claimableZones } from '../../src/game/threats';
 import { signTreaty } from '../../src/game/treaties';
 import { newTreaties } from '../../src/game/state';
 import { turnsLeft } from '../../src/game/technology';
@@ -95,9 +97,9 @@ const raised = (me: FactionId, id: CounterId): GameSession | null => {
 };
 
 describe('a countermove', () => {
-  it('has two kinds or more for every goal, and prices that do not compare', () => {
+  it('has three kinds for every goal, and prices that do not compare', () => {
     expect(GOALS).toHaveLength(6);
-    GOALS.forEach(goal => expect(IDS.filter(id => COUNTERS[id].goal === goal).length).toBeGreaterThanOrEqual(2));
+    GOALS.forEach(goal => expect(IDS.filter(id => COUNTERS[id].goal === goal).length).toBe(3));
     IDS.forEach(id => {
       const [a, b] = COUNTERS[id].prices.map(price => (Object.keys(price) as (keyof typeof price)[]).filter(key => price[key]).sort().join());
       expect(a, id).not.toBe('');
@@ -281,6 +283,58 @@ describe('how often it comes', () => {
     expect(Math.max(...diplomat)).toBeLessThanOrEqual(5);
     expect(diplomat.filter(n => n >= 2).length / diplomat.length).toBeGreaterThan(0.8);
     expect(mean(observer)).toBeLessThan(mean(diplomat) - 0.8);
+  });
+
+  it('uses every kind before one comes back, and never the same words twice in a match (ISS-336)', async () => {
+    let moves = 0;
+    let encores = 0;
+    for (const [n, me] of MAJOR_POWERS.entries()) for (let i = 0; i < 8; i++) {
+      await breathe();
+      const from = openingOf(me, 1700 + n * 20 + i, i % 3, i % 2 ? 'commander' : 'diplomat');
+      if (!from) continue;
+      const seen: Opportunity[] = [];
+      playOut(from, theLine, i, { onTurn: session => {
+        const offer = offerOf(session);
+        if (offer && !seen.some(o => o.id === offer.id)) seen.push(offer);
+      } });
+      moves += seen.length;
+      const kinds = seen.map(o => o.templateId);
+      expect(new Set(kinds.slice(0, 3)).size, kinds.join()).toBe(Math.min(3, kinds.length));
+      encores += Math.max(0, kinds.length - 3);
+      // Names and numbers may come back. The sentences around them may not.
+      const bare = (text: string): string => text.replace(/\d+/g, 'n');
+      const said = seen.flatMap(o => [...o.text.split(/(?<=[.!?]) /).slice(0, 2), ...o.options.map(option => option.label), o.silence!.text ?? '']).map(bare).filter(Boolean);
+      const twice = said.filter((line, at) => said.indexOf(line) !== at);
+      expect(twice, `${me} ${i}`).toEqual([]);
+    }
+    expect(moves).toBeGreaterThan(70);
+    expect(encores).toBeGreaterThan(0);
+  });
+
+  it('shuts the door of a zone that walked out, for some turns and with a reason (ISS-337)', () => {
+    for (const id of ['walkout', 'census'] as const) {
+      const session = raised('russia', id);
+      if (!session) throw new Error('No zone was stirred up.');
+      const { zoneId, threat } = counterOf(session.game)!;
+      expect(threat).toContain(`for ${DOOR_SHUT} turns or more`);
+      const gone = endTurn(session);
+      if (settledOf(gone).length === 0 || gone.game.outcome) continue;
+      const opens = session.game.turn + DOOR_SHUT + 1;
+      for (let turn = gone.game.turn; turn < opens; turn++) {
+        gone.game.turn = turn;
+        expect(doorProblem(gone.game, 'russia', zoneId!)).toMatch(new RegExp(`has just walked out on you\\. The door opens again on turn ${opens}\\.$`));
+        expect(claimableZones(gone.game, 'russia')).not.toContain(zoneId);
+        expect(previewCommand(gone, { type: 'zone_action', actionId: 'claim', zoneId: zoneId! })).toMatchObject({ ok: false, reason: expect.stringContaining('walked out') });
+        gone.game.zones[zoneId!].controller = 'usa';
+        expect(campaignProblem(gone.game, 'russia', zoneId!)).toContain('walked out');
+        gone.game.zones[zoneId!].controller = null;
+        // Everybody else is welcome.
+        expect(doorProblem(gone.game, 'usa', zoneId!)).toBeNull();
+      }
+      gone.game.turn = opens;
+      expect(doorProblem(gone.game, 'russia', zoneId!)).toBeNull();
+      return;
+    }
   });
 
   it('never comes to somebody who has declared nothing', () => {

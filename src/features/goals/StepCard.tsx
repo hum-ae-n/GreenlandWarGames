@@ -83,6 +83,14 @@ const Idea: FC<{ session: GameSession; order: StepOrder; onGive(): void } & Step
   );
 };
 
+/** Money that will find no room tonight, and what to buy with it. The button works like an idea. */
+const Brim: FC<{ session: GameSession; brim: NonNullable<NextStep['brim']>; onGive(): void } & StepOpeners> = ({ session, brim: { what, spill, order }, onGive, ...openers }) => (
+  <ul className="gt-ideas gt-brim" aria-label="Before it is wasted">
+    <li className="gt-brim__head"><Icon name={what} size={15} /><strong>+{spill} {what} spills tonight.</strong> Buy:</li>
+    <Idea session={session} order={order} onGive={onGive} {...openers} />
+  </ul>
+);
+
 /** The order of the turn is given, or the goal is held: a sentence in place of the button, and two other things to do. */
 const Settled: FC<StepProps & { just: boolean }> = ({ session, step, just, ...openers }) => {
   const { state, note, ideas = [] } = step;
@@ -99,6 +107,7 @@ const Settled: FC<StepProps & { just: boolean }> = ({ session, step, just, ...op
         <strong>{head}</strong>
         {text && <More about={safe ? 'your goal' : 'this order'} small><small>{text.charAt(0).toUpperCase()}{text.slice(1)}</small></More>}
       </div>
+      {step.brim && <Brim session={session} brim={step.brim} onGive={() => setRun(n => n + 1)} {...openers} />}
       {ideas.length > 0 && (
         <ul className="gt-ideas" aria-label="Other uses for this turn">
           {ideas.slice(0, 2).map(order => <Idea key={order.label} session={session} order={order} onGive={() => setRun(n => n + 1)} {...openers} />)}
@@ -162,7 +171,7 @@ export const StepButton: FC<StepProps & {
         {counter && <small className="gt-next__stake">{threatText(counter.threat)}</small>}
       </button>
       {extra}
-      <Remark session={session} step={step} />
+      {step.brim ? <Brim session={session} brim={step.brim} onGive={() => setGiven(n => n + 1)} {...openers} /> : <Remark session={session} step={step} />}
     </div>
   );
 };

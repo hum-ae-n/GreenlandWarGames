@@ -1,5 +1,6 @@
 // What stands in the picture of each zone: a kind of place, and the one thing that only this place has.
 import type { FactionId, GameState } from '../../types/game';
+import type { LandmarkId } from '../../game/landmarks';
 import { breakersNeeded, openMonths } from '../../game/ice';
 import { isBlocked } from '../../game/rules';
 import { knownForces } from '../../game/visibility';
@@ -56,6 +57,8 @@ export interface PlaceMoment {
   /** A grand project is being built here, or stands. */
   site: boolean;
   storm: boolean;
+  /** Something large and useless has been built here. */
+  landmark?: LandmarkId;
 }
 
 export const momentOf = (state: GameState, zoneId: string): PlaceMoment => {
@@ -70,5 +73,6 @@ export const momentOf = (state: GameState, zoneId: string): PlaceMoment => {
     navy: mine ? me : knownForces(state, me, zoneId).seen[0]?.owner ?? null,
     site: projectMarks(state).some(p => p.zoneId === zoneId),
     storm: isBlocked(state, zoneId),
+    landmark: state.landmarks?.find(l => l.zoneId === zoneId)?.id,
   };
 };

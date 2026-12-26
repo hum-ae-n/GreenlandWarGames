@@ -104,7 +104,12 @@ const Settled: React.FC<{ game: GameState; flashpoint: Flashpoint }> = ({ game, 
   );
 };
 
-export const FlashpointCard: React.FC<{ session: GameSession; onShowZone?: (zoneId: string) => void }> = ({ session, onShowZone }) => {
+export interface FlashpointCardProps {
+  session: GameSession;
+  onShowZone?: (zoneId: string) => void;
+}
+
+export const FlashpointCard: React.FC<FlashpointCardProps> = ({ session, onShowZone }) => {
   const { game } = session;
   if (game.outcome) return null;
   const open = openFlashpoints(game);

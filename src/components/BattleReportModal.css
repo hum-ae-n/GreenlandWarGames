@@ -97,3 +97,8 @@
 @media (prefers-reduced-motion: reduce) {
   .battle-report, .battle-report * { animation: none !important; transition: none !important; }
 }
+
+/* The landmark that changed hands with the zone. */
+.battle-prize { --tone: var(--good); display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; padding: 3px 10px 3px 7px; background: color-mix(in srgb, var(--tone) 14%, transparent); border-left: 3px solid var(--tone); border-radius: 4px; }
+.battle-prize.is-lost { --tone: var(--bad); }
+.battle-prize svg, .battle-prize b { color: var(--tone); }

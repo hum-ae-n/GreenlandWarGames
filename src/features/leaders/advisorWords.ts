@@ -26,6 +26,8 @@ export type AdviceKind =
   | 'closer' | 'last_call'
   /** {x} is a whole sentence: which rival works against our goal, and what happens if nobody answers. */
   | 'counter'
+  /** The treasury is at its limit, and a landmark would use it. */
+  | 'full'
   /** Nothing declared yet, and a sentence about ships that nobody sends. */
   | 'ambition' | 'delivery'
   | 'research' | 'unarmed'
@@ -36,7 +38,7 @@ export type AdviceKind =
 /** What cannot happen in the first turn: LATE_ADVICE in lateLines.ts, fetched when that turn is over. */
 export type LateKind =
   | 'nuclear' | 'crisis' | 'danger' | 'goal' | 'contest' | 'project' | 'unarmed' | 'calm' | 'counter'
-  | 'late' | 'countdown' | 'closer' | 'last_call' | 'finish' | 'treaty' | 'ambition' | 'delivery';
+  | 'late' | 'full' | 'countdown' | 'closer' | 'last_call' | 'finish' | 'treaty' | 'ambition' | 'delivery';
 
 export type AdvisorWords = Record<Exclude<AdviceKind, LateKind>, readonly string[]>;
 export type LateAdvice = Record<LateKind, readonly string[]>;

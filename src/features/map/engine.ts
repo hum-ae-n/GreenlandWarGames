@@ -13,6 +13,7 @@ import { FlashLimit } from './fxKit';
 import { Board } from './geometry';
 import { attachInput, moveByKey } from './input';
 import { drawLabels, isBusy } from './labels';
+import { prepareArt } from './landmarkArt';
 import { loadLook } from './looks';
 import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
@@ -61,6 +62,10 @@ export interface EngineCallbacks {
 
 /** Quiet scenery runs at half rate; camera moves and effects get every frame. */
 const AMBIENT_MS = 32;
+/** On a slow machine nobody watches the floes while something happens on the map. */
+const AMBIENT_FILM_MS = 260;
+/** Effects are pictures of a second or two. On a phone they do with fewer pixels than the names. */
+const EFFECT_SCALE = 1.5;
 /** On a slow machine: how long the camera must rest before the picture is drawn anew, and the least time between redraws on the way. */
 const SETTLE_MS = 130;
 const REDRAW_MS = 900;
@@ -154,6 +159,8 @@ export class MapEngine {
   private board = new BoardPicture();
   /** What is on show was drawn on the move and is not sharp. */
   private rough = false;
+  /** A redraw under the one picture, a layer in each frame. `view` is what they all show. */
+  private staged: { step: number; rough: boolean; view: Camera } | null = null;
   private director: Director;
   private flashes = new FlashLimit();
   private shakeNow = 0;
@@ -239,6 +246,13 @@ export class MapEngine {
     );
     this.resize();
     this.dress();
+    this.wantArt();
+  }
+
+  /** The pictures of the landmarks come late. The board and the legend are drawn again when they are here. */
+  private wantArt(): void {
+    const { turn, landmarks = [] } = this.scene.state;
+    prepareArt(turn, landmarks.length > 0, () => { if (!this.dead) this.ownersChanged(); });
   }
 
   /** The look asked for last. */
@@ -288,6 +302,7 @@ export class MapEngine {
     this.scene.busy = isBusy(this.scene);
     this.backdrop.refresh(this.scene, true);
     this.ambient.schedule(this.scene);
+    this.wantArt();
     this.touch();
   }
 
@@ -315,7 +330,7 @@ export class MapEngine {
     this.lastLive = 0;
     this.place();
     this.touch();
-    if (!document.hidden) this.render(performance.now(), 0);
+    if (!document.hidden) this.render(performance.now(), 0, true);
   }
 
   hover(id: string | null): void {
@@ -585,7 +600,7 @@ export class MapEngine {
     if (!anchor) this.aimVisit(!same);
     this.touch();
     // Draw now: a new size has cleared the canvases.
-    if (!document.hidden) this.render(performance.now(), 0);
+    if (!document.hidden) this.render(performance.now(), 0, true);
   }
 
   get instant(): boolean {
@@ -859,7 +874,7 @@ export class MapEngine {
     this.render(now, Math.min(60, dt));
     this.last = now;
     const resting = getSettings().reducedMotion && this.running.size === 0 && this.timers.size === 0
-      && this.buttonsAt === this.viewKey && !this.staticDirty && !this.liveDirty && !this.rough && !this.camera.busy && !this.backdrop.painting;
+      && this.buttonsAt === this.viewKey && !this.staticDirty && !this.liveDirty && !this.namesDirty && !this.staged && !this.rough && !this.camera.busy && !this.backdrop.painting;
     if (!resting && !document.hidden) this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -880,7 +895,8 @@ export class MapEngine {
     style.setProperty('--view-z', z.toFixed(4));
   }
 
-  private render(now: number, dt: number): void {
+  /** `whole`: the pictures are gone or have a new size, so all of them are painted in this frame. */
+  private render(now: number, dt: number, whole = false): void {
     const s = getSettings();
     const cam = this.camera;
     cam.update(this.time, dt);
@@ -897,42 +913,88 @@ export class MapEngine {
     // A drag pauses between two pointer events; that is not its end.
     const moving = moved || (slow && (this.rested < SETTLE_MS || this.root.classList.contains('is-dragging')));
     const stale = this.drawn.z !== cam.z || this.drawn.x !== cam.x || this.drawn.y !== cam.y;
-    const redraw = this.staticDirty || (this.rough && !moving)
+    const due = this.staticDirty || (this.rough && !moving)
       || (stale && (!moving || (moved && (slow ? now - this.drawnAt > (cam.z < this.drawn.z * 0.98 ? REDRAW_ZOOM_MS : REDRAW_MS) && this.farOff : true))));
-    if (redraw) {
-      if (this.staticDirty) this.board.forget();
-      this.staticDirty = false;
-      this.namesDirty = false;
-      this.drawn = { x: cam.x, y: cam.y, z: cam.z };
-      this.rough = moved;
-      const show = this.photo ?? SHOW_ALL;
-      if (moved) this.board.draw(this.base, this.scene, cam, this.dpr, show);
-      else drawStatic(this.base, this.scene, cam, this.dpr, show);
-      this.drawNames();
-      this.drawnAt = performance.now();
-      // Where the camera stands, for the checks in a browser: a zone's place on screen follows from it.
-      this.root.dataset.view = `${Math.round(cam.x)},${Math.round(cam.y)},${cam.z.toFixed(4)}`;
-    } else if (this.namesDirty && !stale) {
-      this.namesDirty = false;
-      this.drawNames();
-    } else if (!slow && !stale && this.rested > READY_MS && this.running.size === 0) this.board.prepare(this.scene, cam, this.dpr, this.photo ?? SHOW_ALL);
-    const live = redraw || (this.liveDirty && !stale)
-      || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS));
-    if (live) {
-      this.liveDirty = false;
-      this.lastLive = now;
-      this.ambient.draw(this.live, cam, 1, now, s.reducedMotion);
-      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.shownMarks);
-    }
+    const show = this.photo ?? SHOW_ALL;
+    if (this.staticDirty) this.board.forget();
+    if (whole || this.staticDirty) this.staged = null;
 
-    const flat = slow && moving && !this.backdrop.changing;
+    /** Every layer now shows the same view. */
+    let redrawn = false;
+    /** This frame has painted enough. What is left waits for the next one. */
+    let full = false;
+    if (!whole && this.flatView && (this.staged || due)) {
+      // The layers lie hidden under the one picture, so each of them can have a frame of its own.
+      this.staged ??= { step: 0, rough: moved, view: Object.create(cam, Object.fromEntries((['x', 'y', 'z'] as const).map(k => [k, { value: cam[k] }]))) as Camera };
+      this.staticDirty = false;
+      full = true;
+      redrawn = this.paintStep(now, show);
+    } else if (due && !whole && slow && moving && !this.backdrop.changing) {
+      // The way has just begun: this frame puts what there is into one picture, and the layers are painted under it.
+      full = true;
+    } else if (due && !whole && !stale && !moving && !this.rough) {
+      // The view is the same and only the board has changed: the zones now, names and marks in the next two frames.
+      this.staticDirty = false;
+      full = this.namesDirty = this.liveDirty = true;
+      drawStatic(this.base, this.scene, cam, this.dpr, show);
+      this.drawnAt = performance.now();
+    } else if (due) {
+      this.staged = { step: 0, rough: moved, view: cam };
+      this.staticDirty = false;
+      while (!redrawn) redrawn = this.paintStep(now, show);
+      full = true;
+    } else if (this.namesDirty && !stale && !this.liveDirty) {
+      this.namesDirty = false;
+      full = true;
+      this.drawNames();
+    } else if (!slow && !stale && !this.namesDirty && this.rested > READY_MS && this.running.size === 0) this.board.prepare(this.scene, cam, this.dpr, show);
+
+    // What answers a tap comes first, and the names after it.
+    const live = !full && !stale
+      && (this.liveDirty || (!s.reducedMotion && now - this.lastLive >= (!slow ? AMBIENT_MS : this.running.size > 0 ? AMBIENT_FILM_MS : AMBIENT_MS * 2.5)));
+    if (live) this.drawLive(cam, now);
+
+    const flat = this.staged !== null || (slow && moving && !this.backdrop.changing);
     if (!flat && this.flatView) {
       this.unflatten();
       this.place();
-    } else if (flat && (redraw || live || this.flatShort)) this.flatten();
-    if (moved || redraw || flat) this.place();
+    } else if (flat && !this.staged && (redrawn || live || this.flatShort || !this.flatView)) this.flatten();
+    if (moved || redrawn || flat) this.place();
     if (!moved && !cam.busy && !this.root.classList.contains('is-dragging')) this.placeButtons();
     this.renderEffects(now);
+  }
+
+  /** Paints the next layer for the view that was settled at the first one. True when all three are done. */
+  private paintStep(now: number, show: Shown): boolean {
+    const { view, rough, step } = this.staged!;
+    this.staged!.step++;
+    if (step === 0) {
+      // Copying the picture of the board costs more than painting it where canvases live in memory, and there is one step a frame.
+      if (rough && view === this.camera) this.board.draw(this.base, this.scene, view, this.dpr, show);
+      else drawStatic(this.base, this.scene, view, this.dpr, show);
+      return false;
+    }
+    if (step === 1) {
+      this.namesDirty = false;
+      this.rough = rough;
+      this.drawNames(view);
+      return false;
+    }
+    this.drawLive(view, now);
+    this.staged = null;
+    this.drawn = { x: view.x, y: view.y, z: view.z };
+    this.drawnAt = performance.now();
+    // Where the camera stands, for the checks in a browser: a zone's place on screen follows from it.
+    this.root.dataset.view = `${Math.round(view.x)},${Math.round(view.y)},${view.z.toFixed(4)}`;
+    return true;
+  }
+
+  private drawLive(view: Camera, now: number): void {
+    const still = getSettings().reducedMotion;
+    this.liveDirty = false;
+    this.lastLive = now;
+    this.ambient.draw(this.live, view, 1, now, still);
+    drawMarks(this.live, this.scene, view, 1, now, still, this.shownMarks);
   }
 
   /** The drawn zones have been shifted or scaled so far that part of the board is missing, or that it is a blur. */
@@ -948,8 +1010,8 @@ export class MapEngine {
       || x + w * k < Math.min(w, b.x) - w * spare || y + h * k < Math.min(h, b.y) - h * spare;
   }
 
-  private drawNames(): void {
-    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL, this.rough);
+  private drawNames(view = this.camera): void {
+    drawLabels(this.names, this.scene, view, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL, this.rough);
   }
 
   /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */
@@ -957,7 +1019,7 @@ export class MapEngine {
     const cam = this.camera;
     const m = 230 * cam.z;
     const wide = [...this.running].some(r => r.fx.wide);
-    const scale = wide ? WIDE_SCALE : this.dpr;
+    const scale = wide ? WIDE_SCALE : this.phone ? Math.min(EFFECT_SCALE, this.dpr) : this.dpr;
     const pts = wide ? [{ x: 0, y: 0 }, { x: cam.w, y: cam.h }] : [...this.running].flatMap(r => r.fx.area).map(p => cam.toScreen(p));
     const step = 64;
     const snap = (v: number, max: number, up: boolean): number =>

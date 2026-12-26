@@ -8,6 +8,7 @@ import { nuclearHeat, readinessFor, tensionHeat, tensionPercent } from './drama'
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { landmarkPoints } from './landmarks';
 import { treatyWorth } from './modifiers';
 import { newSeed, seedRng } from './rng';
 import { MAJOR_FACTIONS, RULES, ambitionOf, peaceTalksOf, refreshActionPoints } from './rules';
@@ -286,21 +287,6 @@ export const setZoneController = (state: GameState, zoneId: string, owner: Facti
   if (owner) state.factions[owner].controlledZones.push(zoneId);
 };
 
-export const getZoneControl = (state: GameState): Record<FactionId, number> => {
-  const control: Record<FactionId, number> = {} as Record<FactionId, number>;
-  const factionIds = Object.keys(FACTIONS) as FactionId[];
-
-  factionIds.forEach(f => { control[f] = 0; });
-
-  Object.values(state.zones).forEach(zone => {
-    if (zone.controller) {
-      control[zone.controller]++;
-    }
-  });
-
-  return control;
-};
-
 /** Treaties this faction has signed during the match, leaving out partners it is now in crisis with. */
 export const newTreaties = (state: GameState, faction: FactionId): number =>
   state.relations.reduce((total, r) => {
@@ -329,7 +315,7 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
   points += factionData.resources.legitimacy * 0.3;
 
   points += newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints);
-  points += projectPoints(state, faction) + flashpointPoints(state, faction);
+  points += projectPoints(state, faction) + landmarkPoints(state, faction) + flashpointPoints(state, faction);
 
   return Math.round(points);
 };

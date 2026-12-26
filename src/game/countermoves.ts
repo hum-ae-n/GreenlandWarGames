@@ -20,7 +20,7 @@ import { RULES, ambitionOf, canPay, needOf } from './rules';
 import type { ActionCost, AmbitionId } from './rules';
 import type { GameSession } from './session';
 import { addResources, newTreaties, setZoneController, updateTension } from './state';
-import { SUPPORT, isHeartland } from './support';
+import { DOOR_SHUT, SUPPORT, closeDoor, isHeartland } from './support';
 import { turnsLeft } from './technology';
 import { nextLine, treatiesOf } from './treaties';
 import { MAJOR_POWERS, forceStrength, standings } from './victory';
@@ -28,7 +28,8 @@ import { MAJOR_POWERS, forceStrength, standings } from './victory';
 // --- The numbers ---
 
 export type CounterId =
-  | 'courted' | 'quoted' | 'undercut' | 'outbid' | 'arms' | 'audit' | 'walkout' | 'court' | 'poach' | 'review' | 'paint' | 'tales';
+  | 'courted' | 'quoted' | 'upstaged' | 'undercut' | 'outbid' | 'inspected' | 'arms' | 'audit' | 'boots' | 'walkout' | 'court' | 'census'
+  | 'poach' | 'review' | 'customs' | 'paint' | 'tales' | 'seating';
 
 interface Price extends ActionCost {
   /** Stored tension points with the rival behind the move. */
@@ -54,24 +55,30 @@ export const COUNTERS: Record<CounterId, CounterRow> = {
   /** Treaties that end. */
   courted: { goal: 'diplomatic', on: true, weight: 1, hit: 1, prices: [{ ap: 0, eo: 45 }, { ap: 1, tension: 12 }] },
   quoted: { goal: 'diplomatic', on: true, weight: 1, hit: 1, prices: [{ ap: 0, legitimacy: 7 }, { ap: 0, ip: 25 }] },
+  upstaged: { goal: 'diplomatic', on: true, weight: 1, hit: 1, prices: [{ ap: 1, eo: 20 }, { ap: 0, legitimacy: 6 }] },
   /** Economy a turn that one zone earns less, for `turns` turns. */
   undercut: { goal: 'economic', on: true, weight: 1, hit: 14, turns: 3, prices: [{ ap: 0, eo: 45 }, { ap: 1, tension: 15 }] },
   /** Contracts that end: the one that pays best, a venture or a port included. */
   outbid: { goal: 'economic', on: true, weight: 1, hit: 1, prices: [{ ap: 0, ip: 25 }, { ap: 0, legitimacy: 7 }] },
+  inspected: { goal: 'economic', on: true, weight: 1, hit: 11, turns: 4, prices: [{ ap: 0, ip: 22 }, { ap: 1, eo: 20 }] },
   /** Strength of the new formation. Every unit has 100 at most. */
   arms: { goal: 'military', on: true, weight: 1, hit: 100, prices: [{ ap: 0, eo: 55 }, { ap: 1, tension: 15 }] },
   /** Strength that every unit of the player loses, in percent. */
   audit: { goal: 'military', on: true, weight: 1, hit: 10, prices: [{ ap: 0, legitimacy: 7 }, { ap: 0, ip: 25 }] },
+  boots: { goal: 'military', on: true, weight: 1, hit: 9, prices: [{ ap: 0, eo: 45 }, { ap: 1, ip: 10 }] },
   /** Zones that go their own way. */
   walkout: { goal: 'hegemonic', on: true, weight: 1, hit: 1, prices: [{ ap: 0, eo: 50 }, { ap: 0, legitimacy: 7 }] },
   court: { goal: 'hegemonic', on: true, weight: 1, hit: 1, prices: [{ ap: 0, ip: 28 }, { ap: 1, tension: 15 }] },
+  census: { goal: 'hegemonic', on: true, weight: 1, hit: 1, prices: [{ ap: 1, eo: 20 }, { ap: 0, legitimacy: 6 }] },
   /** Turns that research takes longer. */
   poach: { goal: 'scientific', on: true, weight: 1, hit: 1, prices: [{ ap: 0, eo: 45 }, { ap: 0, ip: 22 }] },
   /** Legitimacy, the other half of the goal. */
   review: { goal: 'scientific', on: true, weight: 1, hit: 9, prices: [{ ap: 0, ip: 22 }, { ap: 1, eo: 15 }] },
+  customs: { goal: 'scientific', on: true, weight: 1, hit: 1, prices: [{ ap: 1, tension: 12 }, { ap: 0, legitimacy: 5 }] },
   /** Friendships among the great powers that cool to competition. */
   paint: { goal: 'nobel_peace', on: true, weight: 1, hit: 1, prices: [{ ap: 0, legitimacy: 6 }, { ap: 0, eo: 45 }] },
   tales: { goal: 'nobel_peace', on: true, weight: 1, hit: 1, prices: [{ ap: 0, ip: 22 }, { ap: 1, eo: 15 }] },
+  seating: { goal: 'nobel_peace', on: true, weight: 1, hit: 1, prices: [{ ap: 1, ip: 10 }, { ap: 0, eo: 45 }] },
 };
 
 interface Pace {
@@ -117,6 +124,10 @@ interface CounterMemory {
   /** The turn of the last one, and which it was. */
   lastTurn?: number;
   last?: CounterId;
+  /** How often each kind has come. Missing in matches saved before round 11. */
+  told?: Partial<Record<CounterId, number>>;
+  /** Reasons that have been given, without the names in them. */
+  whys?: string[];
   /** How far the goal was when the last turn ended, 0-100. */
   stood?: number;
   open?: { offerId: string; by: FactionId; goal: AmbitionId; about: string; zoneId?: string; target?: FactionId };
@@ -194,6 +205,18 @@ const WORDS: Record<CounterId, Script> = {
     ],
     silence: '{It} has returned the treaty with the spelling corrected.',
   },
+  upstaged: {
+    title: '{Who} upstages you in {it}',
+    texts: [
+      '{Who} has opened an embassy in {it} with a cinema and a slide. Yours has a flag and a ringing telephone.',
+      '{Who} has named a bridge after {it}. The bridge you promised is still a very good font.',
+    ],
+    answers: [
+      ['Open a bigger slide', 'The ambassador went first, and has asked for a helmet.'],
+      ['Call it bribery', 'You called it bribery at your own reception, with your mouth full. It worked anyway.'],
+    ],
+    silence: '{It} has moved your treaty to the cinema, where it is used as a door stop.',
+  },
   undercut: {
     title: '{Who} undercuts {it}',
     texts: [
@@ -217,6 +240,18 @@ const WORDS: Record<CounterId, Script> = {
       ['Waive the safety rules', 'Business goes on, in helmets that people bought themselves.'],
     ],
     silence: 'They thanked you for the good years. There were two, and both were forecasts.',
+  },
+  inspected: {
+    title: '{Who} inspects {it}',
+    texts: [
+      '{Who} has sent forty inspectors to {it}. They have found a fish without papers, and closed the pier until it is identified.',
+      'The insurers of {who} now rate {it} as "haunted". The premium has been adjusted for ghosts.',
+    ],
+    answers: [
+      ['Know somebody who knows them', 'You knew a cousin. The fish has been given papers, and a pension.'],
+      ['Label every fish', 'It took all night. Four of them are called Steve.'],
+    ],
+    silence: 'The pier is closed. The inspectors have asked for a second pier.',
   },
   arms: {
     title: '{Who} adds a formation',
@@ -242,6 +277,18 @@ const WORDS: Record<CounterId, Script> = {
     ],
     silence: 'The crew has been reassigned to explaining.',
   },
+  boots: {
+    title: '{Who} buys up the winter boots',
+    texts: [
+      '{Who} has bought every left boot north of the sixtieth parallel. Your army can still march, in circles.',
+      '{Who} has cornered the market in long underwear. Your generals call the situation "exposed".',
+    ],
+    answers: [
+      ['Pay the price for boots', 'They are ski boots. The parade has never looked so cautious.'],
+      ['Launch a knitting campaign', 'Eleven thousand grandmothers have been mobilised, and will not stand down.'],
+    ],
+    silence: 'The army has been told that the cold is a mindset. It is not.',
+  },
   walkout: {
     title: '{Who} stirs up {it}',
     texts: [
@@ -265,6 +312,18 @@ const WORDS: Record<CounterId, Script> = {
       ['Detain the lawyers\' yacht', 'The yacht is in your harbour, and the map is at the bottom of it.'],
     ],
     silence: 'The court rules for the coffee. {It} belongs to nobody until somebody asks nicely.',
+  },
+  census: {
+    title: '{Who} holds a census in {it}',
+    texts: [
+      '{Who} has counted the people of {it} for you. Every one of them turns out to be a cousin of {who}.',
+      '{Who} has asked {it} one question: "Would you like a better life, or this?" The second box was very small.',
+    ],
+    answers: [
+      ['Count them again, with cake', 'There were twice as many this time. Nobody refused a second slice.'],
+      ['Annul the arithmetic', 'Sums done in {it} are now void. The shops have noticed.'],
+    ],
+    silence: 'The cousins have voted. The family reunion will be held without you.',
   },
   poach: {
     title: '{Who} hires your scientists',
@@ -290,6 +349,18 @@ const WORDS: Record<CounterId, Script> = {
     ],
     silence: 'The correction ran on page 31, as a clue in the crossword.',
   },
+  customs: {
+    title: '{Who} impounds your instruments',
+    texts: [
+      '{Who} is holding your thermometers at the border. They were found to contain information.',
+      '{Who} has classed your ice cores as frozen food. They may enter once they have been thawed.',
+    ],
+    answers: [
+      ['Impound something of theirs', 'You took a ceremonial samovar, a trade delegate or a cheese. All three were handed back.'],
+      ['Sign the 90-page form', 'You have declared your ice as "soup, unfinished". It is through.'],
+    ],
+    silence: 'The thermometers are still in customs. It is said to be cold there, but nobody can prove it.',
+  },
   paint: {
     title: '{Who} finds a scratch',
     texts: [
@@ -314,7 +385,31 @@ const WORDS: Record<CounterId, Script> = {
     ],
     silence: '{It} has asked for time, for space, and for its umbrella back.',
   },
+  seating: {
+    title: '{Who} leaks the seating plan to {it}',
+    texts: [
+      'At your peace dinner {it} was to sit behind a pillar. {Who} has published the plan, and a portrait of the pillar.',
+      '{Who} has shown {it} your list of "essential guests". It is a short list, and {it} is under "maybe".',
+    ],
+    answers: [
+      ['Move the pillar', 'The dinner is now in the garden. {It} has the best seat, next to the heater.'],
+      ['Buy a rounder table', 'It is so round that nobody can find the head, or the salt.'],
+    ],
+    silence: '{It} sends regrets, a cold, and the same cold again next week.',
+  },
 };
+
+/** A kind that comes back after all the others: the same two answers in other words, by what they ask for. Two at most in a match. */
+const ENCORES: Record<'tension' | 'legitimacy' | 'ip' | 'eo', readonly (readonly [string, string])[]> = {
+  tension: [['Lose your temper, in writing', 'The letter came back with the adverbs underlined. It did its work.'], ['Slam a door', 'It was a revolving door. The point was made four times.']],
+  legitimacy: [['Deny it with a straight face', 'It held for most of the press conference.'], ['Blame your predecessor', 'He was you. The press is still working it out.']],
+  ip: [['Call in an old favour', 'They remember the favour differently, and did it anyway.'], ['Hint at a long memory', 'Nobody knows what you remember. Neither do you.']],
+  eo: [['Throw money at it again', 'It was a good throw. The accountants applauded with one hand.'], ['Open the emergency envelope', 'It held money, and a note saying not to.']],
+};
+const ENCORE_SILENCE = ['It worked the first time as well.', 'Tradition is what happens when nobody answers.'] as const;
+
+const encoreOf = (price: Price, nth: number): readonly [string, string] =>
+  ENCORES[price.tension ? 'tension' : price.legitimacy ? 'legitimacy' : price.ip ? 'ip' : 'eo'][nth % 2];
 
 /** What an answer saves. */
 const SAVES: Record<AmbitionId, string> = {
@@ -359,7 +454,7 @@ export const describeCounter = (state: GameState, effect: CounterEffect): string
       const lost = shareAfter(state, undefined, 0, lossOf(state, effect.percent));
       return `every unit of yours loses ${effect.percent}% strength, and your strongest rival has ${lost}% of your forces, not ${shareAfter(state)}%`;
     }
-    case 'walkout': return `${state.zones[effect.zoneId].name} leaves you, and you hold ${count(zonesOf(state) - 1, 'zone')}, not ${zonesOf(state)}`;
+    case 'walkout': return `${state.zones[effect.zoneId].name} leaves you for ${DOOR_SHUT} turns or more, and you hold ${count(zonesOf(state) - 1, 'zone')}, not ${zonesOf(state)}`;
     case 'delay': return `the research under way, or else your next project, takes ${count(effect.turns, 'turn')} longer`;
     case 'smear': {
       const now = Math.floor(state.factions[me].resources.legitimacy);
@@ -424,6 +519,7 @@ export const applyCounter = (state: GameState, effect: CounterEffect): string =>
     case 'walkout':
       state.zones[effect.zoneId].militaryPresence[me] = 0;
       setZoneController(state, effect.zoneId, null);
+      closeDoor(state, me, effect.zoneId);
       break;
     case 'delay':
       for (let i = 0; i < effect.turns; i++) (state.counterDebts ??= []).push({ kind: 'research' });
@@ -525,17 +621,17 @@ const draftOf = (session: GameSession, id: CounterId, by: FactionId): Draft | nu
   const { game, tech } = session;
   const { hit, turns = 3 } = COUNTERS[id];
   switch (id) {
-    case 'courted': case 'quoted': return paperDraft(game, by);
-    case 'undercut': return cutDraft(session, hit, turns);
+    case 'courted': case 'quoted': case 'upstaged': return paperDraft(game, by);
+    case 'undercut': case 'inspected': return cutDraft(session, hit, turns);
     case 'outbid': return streamDraft(session, by);
     case 'arms': return armDraft(game, hit);
-    case 'audit': return ownUnits(game).length > 0 ? { about: 'your army', hit: { kind: 'wear', percent: hit, amount: lossOf(game, hit) } } : null;
-    case 'walkout': case 'court': return zoneDraft(game, looseZones(game), zoneId => ({ kind: 'walkout', zoneId }));
+    case 'audit': case 'boots': return ownUnits(game).length > 0 ? { about: 'your army', hit: { kind: 'wear', percent: hit, amount: lossOf(game, hit) } } : null;
+    case 'walkout': case 'court': case 'census': return zoneDraft(game, looseZones(game), zoneId => ({ kind: 'walkout', zoneId }));
     // What is ready tonight cannot be made late any more. An idle laboratory begins its next project with an empty chair.
-    case 'poach': return tech.currentResearch && turnsLeft(tech) < 2 ? null : { about: 'your laboratory', hit: { kind: 'delay', turns: hit } };
+    case 'poach': case 'customs': return tech.currentResearch && turnsLeft(tech) < 2 ? null : { about: 'your laboratory', hit: { kind: 'delay', turns: hit } };
     case 'review': return game.factions[game.playerFaction].resources.legitimacy > hit * 2 ? { about: 'your ice', hit: { kind: 'smear', amount: hit } } : null;
     case 'paint': return friendDraft(game, by, true);
-    case 'tales': return friendDraft(game, by, false);
+    case 'tales': case 'seating': return friendDraft(game, by, false);
   }
 };
 
@@ -562,7 +658,7 @@ const suspects = (state: GameState, goal: AmbitionId): { by: FactionId; weight: 
       { weight: 0.6, lines: [points < own ? `${who} is ${count(own - points, 'point')} behind you, and has decided whose fault that is.`
         : `${who} has ${points} points to your ${own}, and would like to keep it that way.`] },
     ].sort((a, b) => b.weight - a.weight);
-    return { by, weight: reasons.reduce((sum, r) => sum + r.weight, 0), why: reasons[0].lines };
+    return { by, weight: reasons.reduce((sum, r) => sum + r.weight, 0), why: reasons.filter(r => r.weight > 0).flatMap(r => r.lines) };
   });
 };
 
@@ -576,9 +672,14 @@ const costOf = ({ ap, ip, eo, legitimacy }: Price): ActionCost => ({ ap, ...(ip 
 const raise = (session: GameSession, goal: AmbitionId): void => {
   const { game } = session;
   const next = game.turn + 1;
-  const ids = (Object.keys(COUNTERS) as CounterId[]).filter(id => COUNTERS[id].on && COUNTERS[id].goal === goal && id !== game.counters?.last);
+  const { last, told = last ? { [last]: 1 } : {}, whys = [] } = game.counters ?? {};
+  const all = (Object.keys(COUNTERS) as CounterId[]).filter(id => COUNTERS[id].on && COUNTERS[id].goal === goal);
+  // None comes back before the others have had their turn.
+  const least = Math.min(...all.map(id => told[id] ?? 0));
+  const ids = all.filter(id => (told[id] ?? 0) === least && (id !== last || all.length === 1)).map(id => ({ id, weight: COUNTERS[id].weight }));
+  const encores = Object.values(told).reduce((sum, n) => sum + n - 1, 0);
   const rivals = shuffled(game, suspects(game, goal));
-  for (const { id } of shuffled(game, ids.map(id => ({ id, weight: COUNTERS[id].weight })))) {
+  for (const { id } of shuffled(game, ids)) {
     const { prices } = COUNTERS[id];
     // A question with one answer is a bill.
     if (!prices.every(price => canPay(game, game.playerFaction, { ...costOf(price), ap: 0 }).ok)) continue;
@@ -586,23 +687,29 @@ const raise = (session: GameSession, goal: AmbitionId): void => {
       const draft = draftOf(session, id, rival.by);
       if (!draft) continue;
       const { by, why } = draft.by ? rivals.find(r => r.by === draft.by)! : rival;
-      const { title, texts, answers, silence } = WORDS[id];
+      const { title, texts, ...script } = WORDS[id];
+      const again = !!told[id];
+      const answers = again ? prices.map(price => encoreOf(price, encores)) : script.answers;
+      const silence = again ? ENCORE_SILENCE[encores % 2] : script.silence;
+      // A reason is given once. After that the rival has none left, and does it anyway.
+      const reason = why.map(line => ({ line, key: line.replace(/\d+|^.+?(?= (?:is|has|wants|leads|does)\b)/g, '') })).find(({ key }) => !whys.includes(key));
       const say = (text: string): string => fill(text, { who: nameInText(game, by), it: draft.about });
       const offer = addOffer(game, {
         kind: 'counter', templateId: `counter_${id}`, partner: by, turns: 1, quiet: true, ...(draft.zoneId ? { zoneId: draft.zoneId } : {}),
-        title: say(title), text: `${say(nextLine(game, `counter ${id}`, texts))} ${nextLine(game, 'counter why', why)}`,
-        options: answers.map(([label, told], i) => {
+        title: `${say(title)}${again ? ', again' : ''}`, text: [say(nextLine(game, `counter ${id}`, texts)), reason?.line].filter(Boolean).join(' '),
+        options: answers.map(([label, outcome], i) => {
           const { tension } = prices[i];
           return {
             id: i ? 'second' : 'first', label: say(label), cost: costOf(prices[i]),
             effects: [{ kind: 'fend', text: say(SAVES[goal]) }, ...(tension ? [{ kind: 'tension', with: by, change: tension } as const] : [])],
-            end: { id: 'answered', title: `${upper(nameInText(game, by))} gets nowhere`, text: say(told) },
+            end: { id: 'answered', title: `${upper(nameInText(game, by))} gets nowhere`, text: say(outcome) },
           };
         }),
         silence: { text: say(silence), effects: [draft.hit], end: { id: 'ignored', title: `${upper(nameInText(game, by))} gets its way`, text: say(silence) } },
       });
       game.counters = {
         stood: game.counters?.stood, raised: (game.counters?.raised ?? 0) + 1, lastTurn: next, last: id,
+        told: { ...told, [id]: (told[id] ?? 0) + 1 }, whys: [...whys, ...(reason ? [reason.key] : [])],
         open: { offerId: offer.id, by, goal, about: id === 'outbid' ? `your ${draft.about}` : id === 'paint' ? 'the damage' : draft.about, ...(draft.zoneId ? { zoneId: draft.zoneId } : {}), ...(draft.target ? { target: draft.target } : {}) },
       };
       emit(game, {
@@ -659,7 +766,7 @@ export const stepCountermoves = (session: GameSession): void => {
   const waited = memory?.lastTurn ? next - memory.lastTurn - pace.gap : next - said.declaredTurn - pace.first;
   // Written down first, so that a quiet turn still knows tomorrow how far the goal had come.
   const raised = memory?.raised ?? 0;
-  game.counters = { raised, stood: progress, ...(memory?.last ? { lastTurn: memory.lastTurn, last: memory.last } : {}) };
+  game.counters = { raised, stood: progress, ...(memory?.last ? { lastTurn: memory.lastTurn, last: memory.last, told: memory.told, whys: memory.whys } : {}) };
   if (waited < 0 || next >= RULES.maxTurns || raised >= pace.most) return;
   if (!chance(game, pace.chance + waited * pace.waiting + (forward ? pace.progress : 0))) return;
   if (openOffers(game).some(o => o.kind === 'ultimatum' && o.expiresTurn > game.turn)) return;

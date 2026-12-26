@@ -2,6 +2,8 @@
 import { spokenZone } from '../../app/leaderLines';
 import { FACTIONS } from '../../data/factions';
 import { ZONES } from '../../data/zones';
+import { LANDMARKS } from '../../game/landmarks';
+import { count } from '../ending/words';
 import type { GameEvt } from '../../game/events';
 import type { AmbitionId } from '../../game/rules';
 import type { FactionId } from '../../types/game';
@@ -18,6 +20,10 @@ export interface Memory {
   paper?: string;
   /** What the player had declared. */
   goal?: AmbitionId;
+  /** Which landmark was opened. */
+  building?: string;
+  /** Landmarks that stand by now, whoever built them. */
+  total?: number;
 }
 
 /** The names a line may use. `who` and `other` are ready for the middle of a sentence. */
@@ -30,6 +36,8 @@ export interface Names {
   zone: string;
   paper: string;
   goal?: AmbitionId;
+  building: string;
+  total: number;
 }
 
 type Line = (n: Names) => string;
@@ -69,6 +77,7 @@ export const namesFor = (memory: Memory, me: FactionId): Names => {
     other: memory.other ? name(memory.other).replace('your government', 'you') : 'a rival',
     zone: memory.zoneId ? spokenZone(ZONES[memory.zoneId]?.name ?? memory.zoneId) : 'the High Arctic',
     paper: memory.paper ?? 'treaty', goal: memory.goal,
+    building: memory.building ?? 'landmark', total: memory.total ?? 1,
   };
 };
 
@@ -179,6 +188,9 @@ const OBSTACLES: Record<AmbitionId, Line> = {
   nobel_peace: n => `The trouble that ${n.who} made for you on turn ${n.turn} was traced to a crossword. The clue was "neighbour", and the answer was "walrus".`,
 };
 
+/** "the only landmark", "both landmarks", "all seven landmarks". */
+const allOf = (total: number): string => (total < 2 ? 'the only landmark' : total === 2 ? 'both landmarks' : `all ${count(total)} landmarks`);
+
 /** Jokes that this match has to earn. Every line names what started them. */
 export const EARNED: readonly Thread[] = [
   {
@@ -245,6 +257,32 @@ export const EARNED: readonly Thread[] = [
       ],
       [
         n => `The last chance that ${n.who} gave on turn ${n.turn} celebrates its anniversary. It has been given eleven times since, and it still fits.`,
+      ],
+    ],
+  },
+  {
+    // Landmarks: they multiply, and nobody comes. The joke counts them.
+    id: 'landmark', butt: null, onWho: true, every: 4,
+    starts: evt => (evt.kind === 'zone_action' && evt.data.actionId === 'landmark' && isGreat(evt.actor)
+      ? { turn: evt.turn, who: evt.actor, zoneId: evt.zoneId, building: LANDMARKS.find(l => evt.title.includes(l.name))?.name } : null),
+    lines: [
+      [
+        n => `The ${n.building}, opened by ${n.who} on turn ${n.turn}, has a guest book. So far the wind has signed it.`,
+        n => `The ${n.building} that ${n.who} opened on turn ${n.turn} has had a visitor. He asked for the toilet, which is in phase two.`,
+      ],
+      [
+        n => `The Arctic has one guide for ${allOf(n.total)}. He has been ${n.total < 2 ? 'talking to himself' : 'running'} since turn ${n.turn}.`,
+        n => `Somebody has to dust ${allOf(n.total)}. The post has been advertised since turn ${n.turn}, with a photograph of a warmer place.`,
+      ],
+      [
+        n => `The keepers of ${allOf(n.total)} in the Arctic have founded a union. They meet in the ${n.building} of turn ${n.turn}, because nobody disturbs them there.`,
+        n => `A tour of ${allOf(n.total)} takes nine days. No tourist has finished it since turn ${n.turn}, but two of them have married.`,
+      ],
+      [
+        n => `The ${n.building} of turn ${n.turn} is now protected as ancient. It is the oldest of ${count(n.total)}, and the paint is nearly dry.`,
+      ],
+      [
+        n => `Penguins have written to ask why ${allOf(n.total)} went to the other pole. The ${n.building} of turn ${n.turn} is the one they wanted.`,
       ],
     ],
   },

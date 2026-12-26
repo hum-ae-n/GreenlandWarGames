@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 8 merged into `main` on 25 December 2026, rounds 9 and 10 not yet)
+## v3 (rounds 1 to 8 merged into `main` on 25 December 2026, rounds 9 to 11 not yet)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -1127,3 +1127,67 @@ What the playtest and a second look at the code and the numbers found. Nothing i
 - **Humour:** it survived the cut to half the words. Best: "Claimed. The fish have been informed.", "Visitors. They have not brought cake." and "Four thousand mugs still say so. They hold tea as well as any other mug." Flattest: "It costs fuel and three days, and everybody watches the ship go out." (ISS-382).
 - **Not checked:** a real phone, the sound, frame times, other browsers, and people playing.
 - **Round 11, the last:** five streams. Landmarks to spend late money on, evenings that differ, a map that can be read on a phone, the stage for all of it, and a walkthrough and a prompt without faults. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 13.
+
+### Round 11: something to spend it on
+
+The last round. Late money buys points, evenings differ, and the faults that the playtest found in the owner's six wishes are gone.
+
+**Landmarks**
+- From turn 4 every power can build large, useless and dear buildings in its own zones: an opera house for 41 people, a Strategic Sauna, a Museum of Future Victories. Eight kinds, each with its picture and its joke.
+- One action, one a turn, one in a zone. The first costs 90 economy, each further one 60 more, 270 at most. Each is worth 14 points to whoever holds the zone, so they are worth stealing. The points stand in the table at once.
+- Rivals build them by the same rules and prefer zones that have one.
+- They stand on the map with the flag of the holder. The card of a zone, the Actions section, the briefing, the news, the leaders, the awards and the epilogue know them, and the first one is opened in a cut scene with scissors and a crowd of three.
+- A full treasury says FULL in the top bar, and a tap leads to what would empty it.
+
+**Evenings that differ**
+- The line no longer asks for the same kind of order three evenings running while anything else helps. When money or influence would be wasted tonight, it says how much and what to buy.
+- Goals are offered in the order in which they can be won, not with the hardest on top. Tight ones say "Room for one mistake" or "Works if nobody sneezes".
+- Six new countermoves make three for each goal, and none returns before the other two were used. A zone that walked out keeps its door shut for four turns.
+- On the last two turns one line says what the night can bring: "-98 tonight. USA 84 ahead." The reasons are behind it.
+- The countdown says who bought the turn, and on which turn the win comes now.
+
+**The six wishes, polished**
+- **Walkthrough:** its card covers neither the zone you are told to claim nor the buttons you need next. The first policy is a peaceful one. In a guided match nobody attacks before turn 6.
+- **Phones:** the map shows colour, emblem, name and at most one sign for each zone. Numbers come back when you tap a zone or zoom in.
+- **Pictures:** Settings, Pictures: Automatic, Safe, Fast. If anything is missing on your phone, try Safe.
+- **Let Claude play:** the prompt no longer calls the slowest goal the nearest, knows landmarks, and names the Start buttons as they read: "Start as USA".
+- **Crises:** you can see which answer is chosen.
+- **Quiet turns:** the note over the map is one line, and a reload no longer turns it into the whole briefing.
+- **On its side**, a phone shows all four Start buttons at once.
+- 21 flat lines were rewritten.
+
+**Fixed while putting the round together**
+- After an answer to a crisis was chosen, the other answers had lost their labels. They keep them.
+- The line about the last night counted other points than the table beside it.
+- With a pact, a briefing and two questions after one turn, four windows would have followed each other. The pact gives way to the briefing now, which tells of it anyway.
+- The cards for contested zones and finished projects load when they are due, so the first turn stays under its limit.
+
+**Balance on Diplomat**, 200 matches a row on the finished rules, in the order USA, Russia, China, EU:
+
+| | Before | After | Target |
+|---|---|---|---|
+| Wins, competent player | 54, 56, 56, 53% | 57, 59, 52, 50% | 35-60% |
+| Wins, the line alone | 34, 20, 9, 41% | 42, 32, **14**, 44% | 15-45% |
+| Wins, passive | 1, 0, 0, 0% | 1, 0, 0, 0% | under 5% |
+| Turns at a cap, competent | **28**, 6, 12, 10% | 12, 4, 10, 8% | under 20% |
+| Turns at a cap, the line alone | **41, 46, 52, 49%** | 14, 18, 18, 17% | under 30% |
+| Not decided on points, competent | 37, 42, 54, 45% | 37, 38, 51, 36% | 35-60% |
+| Zone count unchanged from turn 8 | 61, **66**, 56, 60% | 62, **66**, 59, 64% | 65% at most |
+| Landmarks built by the player, competent | - | 2.2, 1.2, 1.1, 1.7 | |
+| Matches whose last turn changes the player's place | 60, 61, 49, 51% | 55, 60, 55, 41% | |
+
+Other levels, 100 a row, competent player: Observer 82, 77, 77 and 55% wins, Commander 33, 39, 32 and 23%. The line alone on Commander: 6, 10, 3 and 20%.
+
+**Reading** at 412x915, new words before the first order / until turn 4 begins: USA 145 / 309, Russia 149 / 313, China 145 / 309, EU 148 / 298.
+
+**Weight:** title 76 KB, first turn 448 KB (442 in round 10, limit 450).
+
+**Frame times** at 412x915 on a processor four times slower, both builds measured at the same moment: the 95th percentile of the End turn film went from 67 to 50 ms and that of a moving map from 83 to 67. Medians stay at 16.7 ms. There is no graphics card here, so what a real phone does is not known (ISS-363).
+
+**How it was checked:** build, lint and all 1828 tests pass. Whole matches in the browser with landmarks, scenes and all three picture modes: USA 412x915, Russia 1440x900, EU 844x390, China 360x640 (`round11-match`), and three played by the prompt alone (`round10-door`): no page error, never more than three windows after a turn, at most two on 84 to 95% of turns, and on 89% of 1,440 turns in the test. The walkthrough at six sizes (`round11-guide`), every zone at four sizes (`round10-place`), all pictures wiped by force and drawn again, every panel at four upright sizes (`round10-pictures`), four matches at normal speed for the scenes. Fourteen saves from rounds 1 to 10 and the four of `round9-saves` load and play to the end, and the crash script survived 10 of 10. The states that a playtest seldom meets were loaded and looked at: a treaty broken, a goal lost and Plan B, the own goal under a rival's countdown, a countdown pushed back, a landmark won and one lost with its zone. Pictures are in `qa/round-11`.
+
+**Missed or left**
+- Whether the owner's phone draws whole pictures (ISS-345), and whether a real browser agent gets through a match (ISS-362).
+- China by the line alone wins 14%, a point under its band (ISS-329). Russia stands still on 66% of late turns, and China on Observer is at a cap on 30% of turns, nearly all before turn 4 (ISS-330).
+- The film of a match does not show landmarks (ISS-387).
+- Nobody has listened to the new sounds, and no person has played the round.

@@ -84,12 +84,12 @@ export const answerIt = (session: GameSession): GameCommand | null => {
 
 const inHand = (order: StepOrder | null | undefined): GameCommand | null => (order?.ok && order.command ? order.command : null);
 
-/** What the screen names: the one order of the turn, an answer when a rival waits for one, or the order under a countdown. */
+/** What the screen names: the one order of the turn, an answer when a rival waits for one, or the order under a countdown. When money is about to be wasted the line names a purchase too. */
 export const theLine: Player = session => {
   if (finishLinesOf(session).length > 0) return onTheClock(session);
   const step = nextStepOf(session);
   if (step?.state === 'answer') return answerIt(session);
-  return step?.state === 'order' ? inHand(step.order) : null;
+  return (step?.state === 'order' ? inHand(step.order) : null) ?? inHand(step?.brim?.order);
 };
 
 /** The line, and then the first idea that it offers for the actions left over. */

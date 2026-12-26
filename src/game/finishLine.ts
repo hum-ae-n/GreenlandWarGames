@@ -65,6 +65,8 @@ declare module '../types/game' {
     sessions?: Partial<Record<FactionId, number>>;
     /** The countdown has had its card in this match. */
     countdownTold?: boolean;
+    /** The turn on which the clock of each power was last said to run out, and the one before when it has moved since: who moved it, if anybody did. */
+    clockDates?: Partial<Record<FactionId, { type: AmbitionId; wins: number; was?: number; by?: FactionId }>>;
   }
 }
 
@@ -353,6 +355,38 @@ const LAST_TURN: Record<AmbitionId, string> = {
 /** In the last turn the number gives way to words: nobody should have to work out what "1 turn" means. */
 const whenText = (turns: number): string => (turns === 1 ? 'this turn' : `in ${count(turns, 'turn')}`);
 
+/** The last emergency session of this turn about a power, and who called it. */
+const callerOf = (state: GameState, target: FactionId): FactionId | undefined =>
+  [...(state.log ?? []), ...(state.eventQueue ?? [])].filter(e => e.turn === state.turn && e.kind === 'world' && e.target === target && e.data.eventId === 'emergency_session').pop()?.actor as FactionId | undefined;
+
+/** The date has moved since the player last read it: from when, and by whose hand. Null while it stands. */
+const movedClock = (state: GameState, faction: FactionId, type: AmbitionId, wins: number): { was: number; by?: FactionId } | null => {
+  const said = state.clockDates?.[faction];
+  if (said?.type !== type) return null;
+  if (wins > said.wins) return { was: said.wins, by: callerOf(state, faction) };
+  return said.was !== undefined && wins > said.was ? { was: said.was, by: said.by } : null;
+};
+
+/** "The EU bought a turn. China now wins on turn 18: Grand Alliance". Nobody is told "this turn" twice without hearing why. */
+const movedText = (state: GameState, faction: FactionId, turns: number, name: string, by?: FactionId): string => {
+  const date = `turn ${state.turn + turns - 1}`;
+  const why = by === state.playerFaction ? 'You bought a turn' : by ? `${upper(nameInText(state, by))} bought a turn` : 'The clock had to start again';
+  return `${why}. ${upper(nameInText(state, faction))} now wins ${turns === 1 ? `tonight, ${date}` : `on ${date}`}: ${name}`;
+};
+
+/** What the player reads next turn about each running clock, and what became of the date from last time. Called once a turn, before the turn is counted on. */
+const noteClocks = (session: GameSession, lines: FinishLine[]): void => {
+  const { game } = session;
+  const next = game.turn + 1;
+  lines.filter(l => !l.mine && l.running).forEach(({ faction, type, turnsLeft }) => {
+    const wins = next + turnsLeft - 1;
+    const before = game.clockDates?.[faction];
+    const by = callerOf(game, faction);
+    const moved = before?.type === type && wins > before.wins ? { was: before.wins, ...(by ? { by } : {}) } : {};
+    game.clockDates = { ...game.clockDates, [faction]: { type: type as AmbitionId, wins, ...moved } };
+  });
+};
+
 const winText = (state: GameState, who: string, you: boolean, turns: number, name: string): string =>
   `${upper(who)} ${you ? 'win' : 'wins'} ${whenText(turns)}: ${name}${state.turn + turns - 1 === RULES.maxTurns && turns > 1 ? ', on the last evening' : ''}`;
 
@@ -417,8 +451,9 @@ const lineFor = (session: GameSession, faction: FactionId, goal: GoalProgress): 
   }
   if (running) {
     const help = stopping(session, faction, type, turnsLeft);
+    const moved = movedClock(game, faction, type, game.turn + turnsLeft - 1);
     return {
-      ...base, title: winText(game, who, false, turnsLeft, name),
+      ...base, title: moved ? movedText(game, faction, turnsLeft, name, moved.by) : winText(game, who, false, turnsLeft, name),
       text: turnsLeft === 1 ? `${verdict(help)} ${detail} ${LAST_TURN[type]}` : `${tally(help)}${detail} ${ON_THE_WAY[type]}`,
       help,
     };
@@ -458,14 +493,17 @@ export const finishLinesOf = (session: GameSession): FinishLine[] => {
 };
 
 /**
- * The first clock of a rival in a match gets a card of its own. Called by resolveTurn once the acts have been stepped: a turn that
+ * Writes down what the player will read about every clock. The first clock of a rival in a match gets a card of its own. Called by resolveTurn once the acts have been stepped: a turn that
  * opens an act or forms a pact has a card already, and then this one waits until the next.
  */
 export const announceCountdown = (session: GameSession): void => {
   const { game } = session;
   const next = game.turn + 1;
+  if (!MAJOR_POWERS.some(f => f !== game.playerFaction && clockOf(game, f))) return;
+  const lines = finishLines({ ...session, game: { ...game, turn: next } });
+  noteClocks(session, lines);
   if (game.countdownTold || next === ACT_STARTS[actOf(next)] || game.pact?.startedTurn === next) return;
-  const line = finishLines({ ...session, game: { ...game, turn: next } }).find(l => !l.mine && l.running && l.held > 0);
+  const line = lines.find(l => !l.mine && l.running && l.held > 0);
   if (!line) return;
   game.countdownTold = true;
   emit(game, {

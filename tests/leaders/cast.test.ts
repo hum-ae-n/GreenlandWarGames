@@ -34,7 +34,7 @@ const LINES = Object.fromEntries(IDS.map(id => [id, { ...EARLY_LINES[id], ...LAT
 const PAPER: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting', 'notice', 'expired'];
 const GROUND: Cause[] = ['won', 'lost', 'beaten', 'held', 'massing'];
 const MOOD: Cause[] = ['angry', 'pleased'];
-const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing', 'declares', 'delayed', 'counters', 'countered'];
+const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'opens', 'outshone', 'closing', 'declares', 'delayed', 'counters', 'countered'];
 /** What can happen to whom. Smaller powers run no projects, win no prizes and are not asked for their votes; Greenland's zones can be given back. */
 const REACH: Partial<Record<LeaderId, Cause[]>> = {
   trump: GREAT, putin: GREAT, xi: GREAT, eu_president: GREAT,
@@ -208,14 +208,14 @@ describe('the last turn before a win', () => {
 describe('the advisors', () => {
   const NEEDS: Record<string, RegExp> = {
     nuclear: /\{x\}/, crisis: /\{x\}/, legitimacy: /\{n\}%.*zero/, economy: /(treasury|money).*(build|building).*survey/, fronts: /\{x\}/,
-    behind: /\{x\}.*\{n\} points/, ambition: /ambition.*pays|pays.*ambition/i, delivery: /cooperat|[Nn]o friend/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
+    behind: /\{x\}.*\{n\} points/, ambition: /ambition.*pays|pays.*ambition/i, full: /full/i, delivery: /cooperat|[Nn]o friend/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
     zone_free: /^\{x\} is free to take/, zone_foreign: /^\{x\} belongs to \{y\}/,
   };
 
   it.each(POWERS)('the advisor of %s says every fact, in a voice, and never the same words two turns running', me => {
     const { leader } = ADVISORS[me];
     const words = { ...ADVISOR_WORDS[leader]!, ...LATE_ADVICE[leader]! };
-    expect(Object.keys(words)).toHaveLength(28);
+    expect(Object.keys(words)).toHaveLength(29);
     for (const [kind, lines] of Object.entries(words)) {
       lines.forEach(line => {
         expect(line, line).toMatch(NEEDS[kind] ?? (['spent', 'calm'].includes(kind) ? /./ : /^\{x\}/));

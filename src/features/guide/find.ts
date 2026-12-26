@@ -22,7 +22,8 @@ const OTHER_WAY: Record<Exclude<GuideTarget, 'zone'>, () => HTMLElement | null> 
   points: () => firstShown('.endturn .pips'),
   claim: () => firstShown('.stage__zone button', says(/^\s*Claim\b/)),
   actions: () => firstShown('.tabbar__tabs button, .shell__tabs button', says(/^\s*Actions\b/)),
-  policy: () => firstShown('.act-list button', enabled),
+  // Only the order the panel has marked: whatever else stands first in a list may well be a carrier group.
+  policy: () => null,
   economy: () => firstShown('.act-tabs button[aria-pressed="false"]', says(/^\s*Economy\b/)),
   'end-turn': () => firstShown('.endturn__btn'),
   film: () => firstShown('.playback__skip'),
@@ -69,9 +70,22 @@ export const inReach = (box: Box, element: HTMLElement | null, card: Element | n
   return element ? element.contains(at) || at.contains(element) : at.closest('.living-map') !== null;
 };
 
+/** The zone whose card is open, by the button that the map keeps for it. */
+export const chosenZone = (): string | null => document.querySelector<HTMLElement>('.living-map__zones [aria-pressed="true"]')?.dataset.zone ?? null;
+
+/** True while the camera is where it was last told to rest. False in the middle of a flight or a drag. */
+export const mapAtRest = (): boolean => {
+  const map = document.querySelector<HTMLElement>('.living-map');
+  if (!map) return true;
+  const [x, y, z] = (map.dataset.view ?? '').split(',').map(Number);
+  const rest = ['--view-x', '--view-y', '--view-z'].map(name => parseFloat(map.style.getPropertyValue(name)));
+  return rest.some(Number.isNaN) || (Math.abs(rest[0] - x) <= 1 && Math.abs(rest[1] - y) <= 1 && Math.abs(rest[2] - z) < 0.002);
+};
+
 /** What the player has in view, as far as the page itself is the only one who knows. */
 export const lookAround = (): Omit<GuideView, 'scene'> => ({
   claimOpen: findTarget('claim') !== null,
+  chosen: chosenZone(),
   orders: firstShown('.act-panel') === null ? 'closed' : findTarget('policy') ? 'ready' : 'empty',
   slip: firstShown('.slip') !== null,
 });

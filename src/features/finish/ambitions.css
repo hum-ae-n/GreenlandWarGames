@@ -44,6 +44,8 @@
 .amb__steps > span::before { content: counter(step); display: grid; place-items: center; width: 18px; height: 18px; background: var(--bg-track); border-radius: 50%; font-size: 12px; font-weight: 700; }
 .amb__when { display: flex; align-items: center; gap: 6px; font-size: var(--text-s); font-weight: 600; }
 .amb__when svg { color: var(--you); }
+.amb__tight { display: flex; align-items: center; gap: 6px; color: var(--warn); font-size: var(--text-s); font-weight: 600; }
+.amb__tight svg { flex: none; }
 .amb__confirm { position: sticky; bottom: calc(-1 * var(--dlg-foot, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 14px; margin: 0 -4px; padding: 12px 4px; background: var(--bg-panel); border-top: 1px solid var(--line); }
 .amb__confirm p { color: var(--text-dim); font-size: var(--text-s); line-height: 1.45; }
 .amb__say { min-height: 48px; padding: 0 22px; color: #06101e; background: var(--you); border: 0; border-radius: var(--radius-small); font: 750 var(--text-l)/1.15 var(--font-ui); cursor: pointer; }
@@ -60,6 +62,7 @@
   .amb__card { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; }
   .amb__target { grid-row: 2; }
   .amb__when { grid-area: 1 / 2; }
+  .amb__tight { grid-column: 1 / -1; }
   .amb__card[aria-checked='true'] { transform: none; }
   .amb__confirm { grid-template-columns: auto minmax(0, 1fr); }
   .amb__confirm > p { grid-column: 1 / -1; }

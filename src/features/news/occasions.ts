@@ -6,6 +6,7 @@ import {
 import type { LeaderId } from '../../components/PixelArt';
 import type { GameEvt } from '../../game/events';
 import { GRAND_PROJECTS } from '../../game/grandProjects';
+import { landmarkIn, landmarkInfo, landmarksOf } from '../../game/landmarks';
 import { getLeaderForFaction } from '../../game/leaders';
 import { ambitionOf } from '../../game/rules';
 import type { AmbitionId } from '../../game/rules';
@@ -27,7 +28,7 @@ export interface Occasion {
 /** Most deserving first. An answer to what the player did comes before all else. */
 const RANK: Cause[] = [
   'delayed', 'countered', 'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'counters', 'torn', 'notice', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
-  'prize', 'outprized', 'closing', 'declares', 'expired', 'beaten', 'held', 'massing',
+  'prize', 'outprized', 'opens', 'outshone', 'closing', 'declares', 'expired', 'beaten', 'held', 'massing',
 ];
 
 /** Paper and money are Copenhagen's business. */
@@ -128,6 +129,17 @@ export const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
         const about = eventId === 'ambition_declared' ? evt.actor : eventId === 'emergency_session' && mine ? evt.target : undefined;
         const aim = about && about !== 'world' && ambitionOf(game, about);
         if (aim) add(about, eventId === 'ambition_declared' ? 'declares' : 'delayed', endName(aim.id), endName(aim.id));
+        break;
+      }
+      case 'zone_action': {
+        const building = !mine && evt.data.actionId === 'landmark' && evt.zoneId && landmarkIn(game, evt.zoneId);
+        if (building) add(other, 'opens', landmarkInfo(building.id).name, landmarkInfo(building.id).name);
+        break;
+      }
+      case 'income': {
+        // One of the player's own is talked about when the turn is over: on the spot it would be one more window for an order that has its scene.
+        const own = mine && landmarksOf(game).find(l => l.by === me && l.turn === evt.turn);
+        if (own) add(runnerUp(), 'outshone', landmarkInfo(own.id).name, landmarkInfo(own.id).name);
         break;
       }
       case 'threat':

@@ -8,7 +8,7 @@ const { open, turnOf, isOver } = require('./helpers.cjs');
 const [turns = '20', powers = 'usa,china', shots] = process.argv.slice(2);
 const SIZES = [[412, 915], [1440, 900]];
 const WAYS = ['key', 'tap', 'button', 'watch'];
-const NAMES = { usa: 'United States', russia: 'Russia', china: 'China', eu: 'European Union' };
+const NAMES = { usa: 'USA', russia: 'Russia', china: 'China', eu: 'EU' };
 const faults = [];
 const report = [];
 let way = 0;
@@ -121,7 +121,7 @@ const match = async (width, height, power) => {
     },
   });
   await page.getByRole('button', { name: /^New game/i }).first().click();
-  await page.getByRole('button', { name: new RegExp(`^Start as .*${NAMES[power]}`) }).first().click();
+  await page.getByRole('button', { name: new RegExp(`^Start as ${NAMES[power]}`) }).first().click();
   await page.locator('.cutscene').waitFor({ timeout: 20000 });
   await seeScene(page, where);
   await page.locator('.shell').waitFor({ timeout: 40000 });

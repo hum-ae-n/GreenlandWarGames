@@ -41,6 +41,16 @@ export const LATE_LINES: Partial<Record<LeaderId, Lines>> = {
       '{X} was rigged. The ice was leaning your way the whole time.',
       'Enjoy {x}. I am building a better one next door.',
     ],
+    opens: [
+      'We opened the {x}. Biggest in the world. There are no others, but still.',
+      'The {x} is done. I picked the marble. The marble cried.',
+      'Look at our {x}. You may stand near it. There is a fee for near.',
+    ],
+    outshone: [
+      'You built the {x}? Where is the gold? I looked for the gold for an hour.',
+      'Nice {x}. It needs a bigger name on it. I happen to have one.',
+      'I have seen your {x}. Small door. You can tell a lot from a door.',
+    ],
     closing: [
       '{X}: that is what they will carve under my statue. We are nearly there.',
       'We are this close to {x}. I have already ordered the cake.',
@@ -107,6 +117,16 @@ export const LATE_LINES: Partial<Record<LeaderId, Lines>> = {
       '{X} goes to you. Enjoy it slowly. Everything there is slow to thaw.',
       'You won {x}. I lost my patience, but I have another one in the cellar.',
       'Remember who was second at {x}. Second is a very good view of your back.',
+    ],
+    opens: [
+      'The {x} is open. Attendance is voluntary, and complete.',
+      'We have built the {x}. The architect wished to remain anonymous. We agreed.',
+      'Everybody who has been inside the {x} speaks well of it. We asked them inside.',
+    ],
+    outshone: [
+      'I have seen your {x}. It is a fine building to lose.',
+      'So you have the {x}. I have a longer table.',
+      'Your {x} spoils the view from my submarine. It had a good view.',
     ],
     closing: [
       '{X} is one door away. You can hear me on the stairs.',
@@ -175,6 +195,16 @@ export const LATE_LINES: Partial<Record<LeaderId, Lines>> = {
       'You have won {x}. The committee will now meet until it knows why.',
       'Take {x}. We shall take notes.',
     ],
+    opens: [
+      'The {x} took eleven days. The plaque took a year.',
+      'We open the {x}. We expect the first visitor in a century. The cloakroom is ready.',
+      'The {x} serves no purpose. It took great discipline to keep it so.',
+    ],
+    outshone: [
+      'We admire the {x}. We admired it first in the plans, which we also have.',
+      'Your {x} is charming. We have ordered forty.',
+      'You have built the {x}. Either all your work is done, or none of it. We take no position.',
+    ],
     closing: [
       '{X} is on page two hundred of the plan. We are on page one ninety-nine.',
       'We approach {x}. Slowly, so that nobody spills anything.',
@@ -241,6 +271,16 @@ export const LATE_LINES: Partial<Record<LeaderId, Lines>> = {
       '{X} is yours. We came second, with the best paperwork.',
       'You won {x}. We shall study how, and then forbid it.',
       'I had a speech ready about {x}. I will read it to my cat.',
+    ],
+    opens: [
+      'The {x} is open, and fully accessible, apart from the way there.',
+      'The ribbon at the {x} was recycled. So was the speech.',
+      'All twenty-seven agreed on the {x}. None of them will be seen with it.',
+    ],
+    outshone: [
+      'The {x}? Without an impact assessment? I had to sit down, on a certified chair.',
+      'Your {x} is magnificent. It is also eleven centimetres too close to something.',
+      'I have toured your {x}. I have two hundred questions, and most concern the banister.',
     ],
     closing: [
       '{X} is within reach. The press release has been ready since March.',
@@ -619,6 +659,10 @@ export const LATE_ADVICE: Partial<Record<LeaderId, LateAdvice>> = {
       '{x} Somebody has moved the stop, and the bus.',
       '{x} I blame engineering works. In fancy dress.',
     ],
+    full: [
+      'The treasury is full. Every new coin rolls off the platform. Build something daft and tall.',
+      'Our money box is full. Buy a landmark. People can wait for the bus under it.',
+    ],
     late: ['{x} Last orders, as we say.', '{x} Time to find our coats and some points.'],
     countdown: ['{x} I would like to speak to the manager.', '{x} Pull the cord. Any cord.'],
     closer: ['{x} That is two stops. We can still get off.', '{x} One leaf on the line and it stands still.'],
@@ -656,6 +700,10 @@ export const LATE_ADVICE: Partial<Record<LeaderId, LateAdvice>> = {
       '{x} I have a stick for this wheel. And a wheel!',
       '{x} I would ban it, and then ask what it was!',
       '{x} Nobody cheats here without asking me first!',
+    ],
+    full: [
+      'The treasury is full! Build something large, with my face on it! Or yours, smaller!',
+      'Full to the lid! In my country we then build an ice rink. And another!',
     ],
     late: ['{x} I never had a last turn. Avoid it.', '{x} Hurry! History closes at six.'],
     countdown: ['{x} Impossible! I was not asked!', '{x} Lock the hall, and lose the key!'],
@@ -695,6 +743,10 @@ export const LATE_ADVICE: Partial<Record<LeaderId, LateAdvice>> = {
       '{x} An insult! Finally! I was getting bored!',
       '{x} They have a plan! Who gave them paper?',
     ],
+    full: [
+      'The treasury is full! Gold falls off the table! Build a landmark! Bigger! No, bigger!',
+      'We are full of money! It has never happened to me! Build, and clap while you build!',
+    ],
     late: ['{x} The victory speech is ready! Nine hours!', '{x} Only victory remains! And some paperwork!'],
     countdown: ['{x} This was not in my newspaper!', '{x} Somebody must faint! As a delay!'],
     closer: ['{x} Interrupt them with an anthem! All verses!', '{x} Arrest the clock! It has been ticking!'],
@@ -732,6 +784,10 @@ export const LATE_ADVICE: Partial<Record<LeaderId, LateAdvice>> = {
       '{x} I know that elbow. We met in lane four.',
       '{x} That is not a puddle. That is a policy.',
       '{x} They greased our skis. The wrong side.',
+    ],
+    full: [
+      'The treasury is full, and the rest melts. A sauna would be sensible. I say that neutrally.',
+      'Full treasury, so new money is lost. Build something tall, then jog around it.',
     ],
     late: ['{x} Now we sprint. Quietly, we are Europe.', '{x} The last kilometre is the honest one.'],
     countdown: ['{x} We could still trip them. Diplomatically.', '{x} I can hear the finish-line music.'],

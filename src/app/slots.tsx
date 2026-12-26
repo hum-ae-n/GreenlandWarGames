@@ -14,7 +14,7 @@ export { ToastStack } from '../features/feedback/ToastStack';
 export { NewsTicker } from '../features/news/NewsTicker';
 export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
-export { FlashpointCard, ProjectDone } from '../features/projects';
+export { FlashpointCard, ProjectDone, preloadProjects } from '../features/projects';
 export { GoalTray } from '../features/goals';
 export { AmbitionPanel, CountdownCard } from '../features/finish';
 export { replayGuide } from '../features/guide/progress';

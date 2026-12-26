@@ -57,6 +57,14 @@ export const REMARKS = {
   arctic_council_motion: ['A motion to talk about talking. It has momentum.', 'The coffee break is where it happens.', 'You will be statesmanlike for a whole afternoon.'],
   negotiate: ['Smile. They have files on that as well.', 'The weather is safe ground. It is also the problem.', 'Say "partner" often, and "border" never.'],
   fund_project: ['Late and over budget, but in that order.', 'A monument that also does something.', 'The model of it is already finished.'],
+  landmark: [
+    'It has no purpose, and a very good view of it.', 'The architect asked what it is for. He was replaced.', 'Visible from space. Not visited from anywhere.',
+    'The scissors for the ribbon have their own budget.', 'Future generations will ask why. They will pay to.',
+  ],
+  patrol: ['Sail past slowly, and look as if you lost something.', 'You are only passing through. Four times a day.', 'The captain waves. It is in the manual.'],
+  fortify: ['The wall is symbolic. The concrete is not.', 'Sandbags, but with a mission statement.', 'Nobody will come. That is how you know it works.'],
+  silk_loan: ['It is not a debt trap. It is a debt invitation.', 'Friendship at four per cent.', 'The bridge comes free. The road back does not.'],
+  ice_convoy: ['Eleven ships, one road, no overtaking.', 'The band plays on deck, in mittens.', 'It arrives everywhere. That is the message.'],
   extract: ['The Arctic is a savings account with fish.', 'The impact study found an impact, and was thanked.', 'The accountants call it liquidity. It is oil.'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -106,8 +114,8 @@ export const leadsTo = (order: StepOrder): NonNullable<StepOrder['panel']> | 'zo
   (isOffer(order) ? 'actions' : order.zoneId ? 'zone' : order.panel ?? 'objectives');
 
 /** The closed strip of a phone in the states without an order: how it stands, in one line. */
-export const stripOf = ({ state, ideas = [] }: NextStep): { icon: 'check' | 'shield'; text: string } => {
-  const more = ideas.length === 0 ? '' : ideas.length === 1 ? '. 1 idea' : `. ${ideas.length} ideas`;
+export const stripOf = ({ state, ideas = [], brim }: NextStep): { icon: 'check' | 'shield'; text: string } => {
+  const more = brim ? `. ${brim.spill} ${brim.what} to spend` : ideas.length === 0 ? '' : ideas.length === 1 ? '. 1 idea' : `. ${ideas.length} ideas`;
   return state === 'safe' ? { icon: 'shield', text: `Held for today${more}` } : { icon: 'check', text: `Order given${more}` };
 };
 export const shortPrice = (price: string): string =>

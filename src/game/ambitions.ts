@@ -41,7 +41,36 @@ const isOpen = (session: GameSession, faction: FactionId, id: AmbitionId, prospe
 /** Peace suits whoever has been working on it: for each point that relations with the great powers have warmed since turn 1. */
 const THAW = { perPoint: 0.8, most: 70 } as const;
 
-/** How well a goal suits a power now. Higher is better. */
+/** What is realistic, for the player's own list: turns to spare first, then how much of the way is done. A goal of one's own only breaks a tie: it is worth little more than one turn. */
+const FIT = { spare: 10, progress: 0.25, held: 25, own: 14, thaw: 0.4 } as const;
+
+/** Turns to spare from which nobody is in a hurry any more: a sixth evening of slack makes no goal more realistic. */
+const PLENTY = 5;
+
+/** A goal that can be won no sooner than this many turns before the end has no room for a single bad evening. */
+const ROOM = 2;
+
+/** Turns that are left over when everything goes well. */
+const spareOf = (bestTurn: number | null): number => (bestTurn === null ? 0 : RULES.maxTurns - bestTurn);
+
+/** Turns that a zone takes when nobody has to be shot for it: two orders and a vote, and in the meantime another zone votes the other way. */
+const TURNS_A_ZONE = 4;
+/** And a treaty: one signature an evening, and nearly as many that come in the post. */
+const TURNS_A_TREATY = 0.6;
+
+/** The judge counts zones as fast as an army takes them, and treaties as fast as pens allow. A player who gives an order or two an evening is told an earliest turn that can be kept. */
+const earliestOf = ({ game }: GameSession, id: AmbitionId, { bestTurn, held }: GoalProgress, need: EndNeeds): number | null => {
+  if ((id !== 'hegemonic' && id !== 'diplomatic') || bestTurn === null || held > 0) return bestTurn;
+  const me = game.playerFaction;
+  const work = id === 'hegemonic' ? (need.hegemonicZones - Object.values(game.zones).filter(z => z.controller === me).length) * TURNS_A_ZONE
+    : (need.diplomaticTreaties - newTreaties(game, me)) * TURNS_A_TREATY;
+  return Math.min(RULES.maxTurns, Math.max(bestTurn, game.turn + Math.ceil(work) + need.turns[id] - 1));
+};
+
+/** What stands on the card of a goal without room, by the turns to spare. */
+const TIGHT = ['Works if nobody sneezes', 'Room for one mistake'] as const;
+
+/** How well a goal suits a rival now. Higher is better. */
 const appealOf = (p: GoalProgress, own: boolean, thaw = 0): number =>
   Math.max(0, Math.min(THAW.most, thaw * THAW.perPoint)) + p.progress * 0.8 + p.held * 10 + (p.bestTurn ? (RULES.maxTurns - p.bestTurn) * 3 : 0) + (own ? 40 : 0);
 
@@ -192,7 +221,21 @@ const mayDeclare = ({ game }: GameSession): string | null =>
 export const mayChoose = (session: GameSession): boolean =>
   mayDeclare(session) === null && AMBITION_IDS.some(id => isOpen(session, session.game.playerFaction, id, prospectOf(session, session.game.playerFaction, id)));
 
-/** The goals that can still be won, the best fit first. */
+interface Prospect { id: AmbitionId; prospect: GoalProgress; earliest: number | null }
+
+/** The goals that the player can still win, the most realistic first. Whatever has no room to spare comes after everything that has. */
+const realistic = (session: GameSession): Prospect[] => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const fit = ({ id, prospect, earliest }: Prospect): number =>
+    Math.min(PLENTY, spareOf(earliest)) * FIT.spare + prospect.progress * FIT.progress + prospect.held * FIT.held + (ownGoalOf(me) === id ? FIT.own : 0)
+    + (id === 'nobel_peace' ? Math.max(0, Math.min(THAW.most, thawOf(game, me) * THAW.perPoint)) * FIT.thaw : 0) - (spareOf(earliest) < ROOM ? 1000 : 0);
+  return AMBITION_IDS.map(id => ({ id, prospect: prospectOf(session, me, id) })).filter(({ id, prospect }) => isOpen(session, me, id, prospect))
+    .map(row => ({ ...row, earliest: earliestOf(session, row.id, row.prospect, needOf(as(session, me, row.id).game, me)) }))
+    .map(row => ({ ...row, fit: fit(row) })).sort((a, b) => b.fit - a.fit || AMBITION_IDS.indexOf(a.id) - AMBITION_IDS.indexOf(b.id));
+};
+
+/** The goals that a rival can still win, the best fit first. */
 const ranked = (session: GameSession, faction: FactionId, ids: readonly AmbitionId[]): { id: AmbitionId; prospect: GoalProgress; appeal: number }[] =>
   ids.map(id => ({ id, prospect: prospectOf(session, faction, id) })).filter(({ id, prospect }) => isOpen(session, faction, id, prospect))
     .map(row => ({ ...row, appeal: appealOf(row.prospect, ownGoalOf(faction) === row.id, row.id === 'nobel_peace' ? thawOf(session.game, faction) : 0) })).sort((a, b) => b.appeal - a.appeal || AMBITION_IDS.indexOf(a.id) - AMBITION_IDS.indexOf(b.id));
@@ -202,16 +245,18 @@ export const ambitionChoices = (session: GameSession): AmbitionChoice[] => {
   if (mayDeclare(session)) return [];
   const { game } = session;
   const me = game.playerFaction;
-  const all = ranked(session, me, AMBITION_IDS);
+  const all = realistic(session);
   const best = all.slice(0, AMBITIONS.choices);
+  // The goal that history has in mind for this power is always on the list, as the last one if need be.
   const own = all.find(c => c.id === ownGoalOf(me));
   if (own && !best.includes(own)) best[best.length - 1] = own;
-  return best.map(({ id, prospect }) => ({
+  return best.map(({ id, prospect, earliest }) => ({
     id, name: prospect.name,
     why: `${prospect.detail}. ${WHY[id]}`,
     gives: givesOf(game, me, id),
     steps: stepsFor(id, marksFor(session, me, id), needOf(as(session, me, id).game, me), 0).map(s => `${s.text}: ${s.pays}`),
-    bestTurn: prospect.bestTurn,
+    bestTurn: earliest,
+    ...(spareOf(earliest) < ROOM ? { tight: TIGHT[spareOf(earliest)] } : {}),
   }));
 };
 
@@ -226,6 +271,8 @@ export interface AmbitionChoice {
   steps: string[];
   /** The earliest turn it could be won, played well. */
   bestTurn: number | null;
+  /** Set when fewer than two turns are to spare: five words at most, for the card. */
+  tight?: string;
 }
 
 const FREE = { ap: 0 };

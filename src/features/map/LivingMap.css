@@ -183,6 +183,7 @@
 /* Plates and discs share one column, so that the words line up. */
 .map-legend__signs { gap: 4px !important; padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); }
 .map-legend__pic { flex: none; display: grid; place-items: center; width: 58px; }
+.map-legend__pic .is-pixels { image-rendering: pixelated; }
 .map-legend__symbols { grid-template-columns: repeat(3, auto); justify-content: start; column-gap: 14px !important; padding-top: 8px !important; border-top: 1px solid var(--line, #2b4365); color: var(--text-dim, #9fb3cc); }
 .map-legend__mark { width: 16px; height: 16px; flex: none; }
 .map-legend__mark polygon { fill: none; stroke-width: 2; }

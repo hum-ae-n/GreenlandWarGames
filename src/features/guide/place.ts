@@ -18,10 +18,13 @@ const clamp = (value: number, min: number, max: number): number => Math.max(min,
 
 const centre = ({ left, top, width, height }: Box): [number, number] => [left + width / 2, top + height / 2];
 
-/** The free spot with the least in its way. `avoid` lists controls that should stay in reach as well, and `never` what must not be covered. */
-export const placeCard = (
-  card: { width: number; height: number }, view: { width: number; height: number }, target: Box | null, avoid: Box[], never: Box[] = [],
-): Box => {
+type Size = { width: number; height: number };
+
+/**
+ * The free spot with the least in its way. `avoid` lists controls that should stay in reach as well, and `never` what must not be covered.
+ * With `edges` the card keeps to the top or the bottom of the screen.
+ */
+export const placeCard = (card: Size, view: Size, target: Box | null, avoid: Box[], never: Box[] = [], edges = false): Box => {
   const right = view.width - card.width - EDGE;
   const bottom = view.height - card.height - EDGE;
   const spots: [number, number][] = [];
@@ -43,7 +46,9 @@ export const placeCard = (
   const [aimX, aimY] = target ? centre(target) : [view.width / 2, view.height];
   let best: { box: Box; cost: number } | null = null;
   for (const [x, y] of spots) {
-    const box = { left: clamp(x, EDGE, right), top: clamp(y, EDGE, bottom), width: card.width, height: card.height };
+    const top = clamp(y, EDGE, bottom);
+    if (edges && top > EDGE && top < bottom) continue;
+    const box = { left: clamp(x, EDGE, right), top, width: card.width, height: card.height };
     const [cx, cy] = centre(box);
     const cost = (target ? overlap(box, target) * 1000 : 0)
       + never.reduce((sum, other) => sum + overlap(box, other), 0) * 3000
@@ -52,6 +57,25 @@ export const placeCard = (
     if (!best || cost < best.cost) best = { box, cost };
   }
   return best!.box;
+};
+
+/** True when a card lies on its target or on something that it must not cover. A shared pixel at a rounded corner does not count. */
+export const covers = (card: Box, target: Box | null, never: readonly Box[]): boolean =>
+  [...(target ? [target] : []), ...never].some(other => overlap(card, other) > 4);
+
+/**
+ * The first of the card's shapes, the roomiest first, that finds a place where it covers nothing it must not. When none does,
+ * the last one, the slimmest, goes to the top or the bottom edge of the screen, or wherever it covers least when its target is there.
+ */
+export const placeInTurn = (shapes: readonly Size[], view: Size, target: Box | null, avoid: Box[], never: Box[]): { box: Box; shape: number } => {
+  for (const [shape, size] of shapes.entries()) {
+    const box = placeCard(size, view, target, avoid, never);
+    if (!covers(box, target, never)) return { box, shape };
+  }
+  const slim = shapes[shapes.length - 1];
+  const edge = placeCard(slim, view, target, avoid, never, true);
+  // An edge is the calmest place for it, unless what it points at lies there.
+  return { box: covers(edge, target, []) ? placeCard(slim, view, target, avoid, never) : edge, shape: shapes.length - 1 };
 };
 
 export type Side = 'top' | 'bottom' | 'left' | 'right';

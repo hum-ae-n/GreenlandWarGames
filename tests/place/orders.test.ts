@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { bestOrders, effectOf, listLine, zoneOrders } from '../../src/features/place/orders';
 import { threatOf } from '../../src/features/place/threat';
 import type { NextStep } from '../../src/game/nextStep';
+import { landmarkSites } from '../../src/game/landmarks';
 import { nextStepOf } from '../../src/game/nextStep';
 import { createSession } from '../../src/game/session';
 import type { GameCommand, GameSession } from '../../src/game/session';
@@ -54,6 +55,22 @@ describe('which orders come first', () => {
     expect(best(usa, 'alaska', stepWith({ type: 'zone_action', actionId: 'fortify', zoneId: 'alaska' }, 'alaska'))[0].id).toBe('fortify');
     // A step for somewhere else says nothing about this zone.
     expect(best(usa, 'alaska', stepWith({ type: 'zone_action', actionId: 'fortify', zoneId: free }, free))[0].id).toBe('extract');
+  });
+
+  it('a landmark in a zone of your own, when it can be paid for and nobody is after the zone', () => {
+    const rich = change(usa, game => {
+      game.turn = 6;
+      game.factions.usa.resources.economicOutput = 200;
+    });
+    const [site] = landmarkSites(rich.game, 'usa');
+    expect(best(rich, site)[0]).toMatchObject({ id: 'landmark', name: 'Build landmark', icon: 'landmark' });
+    expect(effectOf(rich, best(rich, site)[0], site)).toBe('+14 points');
+    const poor = change(rich, game => { game.factions.usa.resources.economicOutput = 10; });
+    expect(best(poor, site).map(o => o.id)).not.toContain('landmark');
+    const early = change(rich, game => { game.turn = 3; });
+    expect(zoneOrders(early, site).orders.map(o => o.id)).not.toContain('landmark');
+    const attacked = change(rich, game => { game.attackPlans = [{ by: 'russia', zoneId: site, turn: game.turn + 1, calmBelow: -1000 }]; });
+    expect(best(attacked, site)[0].id).toBe('fortify');
   });
 
   it('never one that cannot be given while another can, for every power through a match', () => {

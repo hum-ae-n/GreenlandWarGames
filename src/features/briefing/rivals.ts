@@ -34,7 +34,7 @@ const consequence = (evt: GameEvt): number | null => {
     // Signing a treaty is a deal by another name. Everything else a rival does here is pressure on the player.
     case 'policy': return evt.data.actionId === 'propose_treaty' ? (evt.data.accepted ? 5 : null) : 6;
     case 'nuclear': return 4;
-    case 'zone_action': return 6;
+    case 'zone_action': return evt.data.actionId === 'landmark' ? 3.5 : 6;
     case 'build': return 7;
     case 'intent': return 8;
     default: return null;

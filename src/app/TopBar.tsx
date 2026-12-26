@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSession } from '../game/session';
-import type { Resources } from '../types/game';
+import type { GameState, Resources } from '../types/game';
 import { LEADER_NAMES, PixelPortrait } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
 import { CountUp, FloatingDelta } from '../features/juice';
@@ -11,7 +11,7 @@ import { MAJOR_POWERS } from '../game/victory';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS } from '../ui/factionVisuals';
-import { LEVEL_COUNT, actName, nuclearStatus, rivalsOf, victoryStatus } from './hud';
+import { LEVEL_COUNT, actName, nuclearStatus, rivalsOf, treasuryFull, treasuryWaste, victoryStatus } from './hud';
 import { MatchRulesChip } from './MatchRules';
 import { AudioControls } from './slots';
 import { openPanel, useApp } from './store';
@@ -46,11 +46,13 @@ interface StatProps {
   income: number;
   /** Instead of the usual purpose. */
   note?: string;
+  /** At its limit: what comes in on top is lost. */
+  full?: boolean;
   open: boolean;
   onOpen: () => void;
 }
 
-const Stat: React.FC<StatProps> = ({ spec, value, income, note, open, onOpen }) => {
+const Stat: React.FC<StatProps> = ({ spec, value, income, note, full = false, open, onOpen }) => {
   const { icon, label, unit = '', purpose } = spec;
   const shown = Math.round(value);
   const next = Math.round(income);
@@ -70,7 +72,7 @@ const Stat: React.FC<StatProps> = ({ spec, value, income, note, open, onOpen }) 
 
   return (
     <button
-      type="button" className={`stat-chip${open ? ' is-open' : ''}`} title={`${about}\n${forecast}`} onClick={onOpen}
+      type="button" className={`stat-chip${full ? ' is-full' : ''}${open ? ' is-open' : ''}`} title={`${about}\n${forecast}`} onClick={onOpen}
       aria-expanded={open} aria-label={label} aria-description={`${about} ${forecast}`}
     >
       <Icon name={icon} size={18} />
@@ -79,13 +81,15 @@ const Stat: React.FC<StatProps> = ({ spec, value, income, note, open, onOpen }) 
         <CountUp className="stat-chip__value" value={shown} unit={unit} silent />
         {/* A change stands where the forecast is, which steps aside for it. */}
         <span className="stat-chip__side">
-          <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''}>
-            {next === 0 ? '±0' : signed(next)}
-          </small>
+          {full ? <small className="stat-chip__full">Full</small> : (
+            <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''}>
+              {next === 0 ? '±0' : signed(next)}
+            </small>
+          )}
           <FloatingDelta value={change.amount} nonce={change.nonce} unit={unit} />
         </span>
       </span>
-      {open && <span className="stat-chip__about" role="status"><b>{about}</b> {forecast}</span>}
+      {open && !full && <span className="stat-chip__about" role="status"><b>{about}</b> {forecast}</span>}
     </button>
   );
 };
@@ -138,14 +142,22 @@ const WorldGlance: React.FC<{ session: GameSession; onOpen: () => void }> = ({ s
   );
 };
 
+/** At most ten words with the button under it. */
+const fullNote = (game: GameState): string => {
+  const waste = treasuryWaste(game);
+  return waste > 0 ? `Full. ${waste} economy a turn runs down the drain.` : 'Full. Whatever comes in runs down the drain.';
+};
+
 interface TopBarProps {
   session: GameSession;
   /** Phones and tablets have no World column, so the bar carries its headline and the tools move to More. */
   small: boolean;
   onOpenWorld: () => void;
+  /** Leads to what a full treasury could buy. */
+  onOpenLandmarks: () => void;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) => {
+export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld, onOpenLandmarks }) => {
   const { game } = session;
   const me = game.playerFaction;
   const { color, leader } = FACTION_VISUALS[me];
@@ -154,6 +166,7 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
     app.presenting !== null || app.moment?.kind === 'briefing' || app.queue[0]?.kind === 'briefing');
   const res = useHeld(game.factions[me].resources, covered);
   const income = useMemo(() => incomeForecast(session), [session]);
+  const full = treasuryFull(game, res.economicOutput);
   const nuclear = nuclearStatus(game);
   const season = game.season === 'summer' ? 'Summer' : 'Winter';
   const [asked, ask] = useState<keyof Resources | null>(null);
@@ -197,13 +210,26 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
       {!small && <MatchRulesChip game={game} />}
 
       <div className="topbar__stats" data-guide="resources" ref={stats}>
-        {STATS.map(spec => (
-          <Stat
-            key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0}
-            note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : undefined}
-            open={asked === spec.key} onOpen={() => ask(asked === spec.key ? null : spec.key)}
-          />
-        ))}
+        {STATS.map(spec => {
+          const brim = full && spec.key === 'economicOutput';
+          const open = asked === spec.key;
+          return (
+            <Fragment key={spec.key}>
+              <Stat
+                spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0} full={brim}
+                note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : brim ? fullNote(game) : undefined}
+                open={open} onOpen={() => ask(open ? null : spec.key)}
+              />
+              {/* Beside the chip and not in it, because it has a button of its own. */}
+              {brim && open && (
+                <span className="stat-chip__about stat-full" role="status">
+                  <b>{fullNote(game)}</b>
+                  <button type="button" onClick={() => { ask(null); onOpenLandmarks(); }}>Landmarks<Icon name="chevronRight" size={16} /></button>
+                </span>
+              )}
+            </Fragment>
+          );
+        })}
       </div>
 
       {small ? <WorldGlance session={session} onOpen={onOpenWorld} /> : (

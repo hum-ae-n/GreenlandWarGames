@@ -26,7 +26,7 @@ const ideas = ({ game, economy }: GameSession, seed: number): GameCommand[] => {
   const zones = Object.keys(game.zones);
   const others = Object.keys(game.factions).filter(f => f !== game.playerFaction) as FactionId[];
   const list: GameCommand[] = [
-    ...zones.flatMap(zoneId => (['claim', 'extract', 'fortify', 'explore', 'toll', 'negotiate', 'invest', 'pressure', 'patrol', 'intel'] as const)
+    ...zones.flatMap(zoneId => (['claim', 'extract', 'fortify', 'explore', 'toll', 'negotiate', 'invest', 'pressure', 'patrol', 'intel', 'landmark'] as const)
       .map(actionId => ({ type: 'zone_action', actionId, zoneId }) as const)),
     ...zones.flatMap(zoneId => [{ type: 'campaign', zoneId }, { type: 'answer_campaign', zoneId }] as const),
     ...zones.map(zoneId => ({ type: 'build_unit', unitType: 'submarine', zoneId }) as const),

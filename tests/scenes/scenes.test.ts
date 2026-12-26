@@ -17,6 +17,7 @@ import type { SceneSpec } from '../../src/features/scenes/types';
 import { TREATIES } from '../../src/game/actions';
 import { AMBITION_IDS } from '../../src/game/ambitions';
 import { STARTING_TREATIES } from '../../src/game/state';
+import { LANDMARKS } from '../../src/game/landmarks';
 import { endName } from '../../src/game/victory';
 import type { EndType } from '../../src/game/events';
 
@@ -60,6 +61,7 @@ describe('every kind of scene', () => {
         { kind: 'signed', me: 'usa', other: 'eu', treaty }, { kind: 'broken', me: 'usa', other: 'eu', treaty, mine: true }, { kind: 'broken', me: 'usa', other: 'eu', treaty, mine: false },
       ]),
       ...AMBITION_IDS.map((id): SceneSpec => ({ kind: 'ambition', rival: 'eu', who: 'The EU', goal: endName(id) })),
+      ...LANDMARKS.map(({ id, name }): SceneSpec => ({ kind: 'landmark', me: 'usa', id, name, ground: 'coast' })),
       ...['Northern Sea Route', 'Northwest Passage', 'Transpolar Route'].map((route): SceneSpec => ({ kind: 'route', route })),
     ];
     for (const spec of specs) expect(wordsIn(spec), JSON.stringify(spec)).toBeLessThanOrEqual(12);

@@ -21,7 +21,7 @@ describe('settings', () => {
     const { getSettings } = await load();
     expect(getSettings()).toEqual({
       reducedMotion: false, shake: true, flashes: true, speed: 'normal',
-      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', scenes: 'on', intro: 'auto', shortcuts: true, mapStyle: 'usual',
+      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', scenes: 'on', intro: 'auto', shortcuts: true, mapStyle: 'usual', pictures: 'auto',
     });
   });
 
@@ -48,6 +48,16 @@ describe('settings', () => {
     expect((await load()).getSettings()).toMatchObject({ mapStyle: 'usual', speed: 'fast' });
     storage.data.set('arctic_dominion_settings', '{"mapStyle":"war"}');
     expect((await load()).getSettings().mapStyle).toBe('war');
+  });
+
+  it('loads settings from before there was a choice of pictures, and reads one it does not know as automatic', async () => {
+    const read = async (stored: object) => {
+      storage.data.set('arctic_dominion_settings', JSON.stringify(stored));
+      return (await load()).getSettings();
+    };
+    expect(await read({ speed: 'fast', mapStyle: 'war' })).toMatchObject({ pictures: 'auto', speed: 'fast', mapStyle: 'war' });
+    expect((await read({ pictures: 'memory' })).pictures).toBe('memory');
+    expect((await read({ pictures: 'polaroid' })).pictures).toBe('auto');
   });
 
   it('keeps the wish of whoever had switched off the opening before there were other scenes', async () => {

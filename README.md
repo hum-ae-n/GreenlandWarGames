@@ -15,11 +15,13 @@
 - **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
 - **More to play for:** three acts, grand projects, contested zones, stories in chapters, pacts, and zones won or lost by a vote.
 - **Endings worth watching.** Animated endings, a film of your match, and a picture or video to share.
+- **New: something to spend it on.** From turn 4 every power can build landmarks: large, useless and dear, worth points to whoever holds the zone. A Strategic Sauna, for example.
+- **New: easier to get into.** A walkthrough on the real screen, half the reading, cut scenes, a map that flies to the zone you tap, and a prompt with which Claude plays the match for you while you watch.
 - **Reasons to come back:** four short scenarios, a daily operation, 20 modifiers, 38 career achievements, three looks for the map and a ladder.
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
 
-Still open: on an upright phone the choice of a goal on turn 7 is easy to miss, so open the strip above the map. Tested only in Chromium, the sound has not been checked by ear, and about half of all matches are still decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
+Still open: pictures with holes on some Android phones. Try Settings, Pictures, Safe. Tested only in Chromium, the sound has not been checked by ear, and more than half of all matches are still decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
 
 ---
 
@@ -89,7 +91,8 @@ military brinkmanship.
 ### Before the match
 - **Animated title and intro**, drawn in code and different for each power
 - **Three difficulty levels**, with everything they change written on the screen
-- **Guided first turns** on the real map: skip them or replay them at any time
+- **Show me**: a walkthrough in ten steps on the real screen. Skip it or replay it at any time
+- **Let Claude play**: a prompt for the Claude browser extension, made from the real names of the buttons
 
 ### Rivals with faces
 - **A cast in office**: the leaders of December 2026, as pixels, as satire. Greenland speaks for itself, and it has notes
@@ -100,6 +103,7 @@ military brinkmanship.
 ### Things to play for
 - **7 grand projects**, paid in stages. The first power to finish one owns it
 - **Contested zones** with a date and a prize
+- **Eight landmarks** from turn 4 on, each one dearer than the last. The points go with the zone, whoever paid
 - **Three acts**: the rules change on turns 7 and 15, for you and your rivals alike
 - **Campaigns and votes**: win over the people of a stronger power's zone, or answer a campaign against yours
 - **Pacts**: rivals can join against whoever is far ahead, and there are three ways out

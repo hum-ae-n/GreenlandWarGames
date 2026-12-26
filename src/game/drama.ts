@@ -280,7 +280,7 @@ export const createBoatsInIceCrisis = (state: GameState): CrisisEvent => ({
     {
       id: 'send_icebreaker',
       label: 'Send an icebreaker',
-      description: 'It costs fuel and three days, and everybody watches the ship go out.',
+      description: 'Fuel, three days, and a cook who has been told: anything but fish.',
       consequences: { economicChange: -15, legitimacyChange: 6 },
     },
     {

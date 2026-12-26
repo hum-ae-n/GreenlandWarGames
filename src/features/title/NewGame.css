@@ -489,6 +489,16 @@
   .pick--new .pick-start i { display: none; }
   .pick-art { height: 64px; }
   .scn-page .pick-art { height: 104px; }
+  /* Little height: the button that starts the match stands right under the name, so that all four are in view. */
+  .pick--new { padding-top: calc(8px + var(--safe-top)); }
+  .pick--new .pick-art { height: 44px; }
+  .pick--new .pick-who { min-height: 60px; padding-block: 2px; }
+  .pick--new .pick-face { padding: 1px 1px 0; }
+  .pick--new .pick-face svg { width: 52px; height: 52px; }
+  .pick--new .pick-face + .pick-name { min-width: 0; }
+  .pick--new .pick-who { padding-left: 68px; }
+  .pick--new .pick-start { order: 1; min-height: 46px; }
+  .pick--new .pick-body { order: 2; }
 }
 
 @media (max-width: 600px) {

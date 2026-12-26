@@ -51,6 +51,12 @@
 .is-down svg { animation-name: score-drop; }
 @keyframes score-drop { 50% { transform: translateY(5px); } }
 
+.moved { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.moved li { --tone: var(--good); display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 15px; line-height: 1.25; background: color-mix(in srgb, var(--tone) 12%, var(--bg-deep)); border-left: 3px solid var(--tone); border-radius: 4px; }
+.moved li.is-down { --tone: var(--bad); }
+.moved svg { flex: none; color: var(--tone); }
+.moved b { color: var(--tone); font: 800 16px/1 var(--font-mono); white-space: nowrap; }
+
 .stores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--line); }
 .stores__item { display: grid; justify-items: start; align-content: start; min-width: 0; min-height: 48px; padding: 6px 4px 6px 8px; color: inherit; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .stores__item + .stores__item { border-left: 1px solid var(--line); }

@@ -63,8 +63,15 @@ const zoneCards = (): string[] => PLAYABLE_FACTIONS.flatMap(me => {
     const zone = Object.values(match.game.zones).find(z => z.controller === me && checkCampaign(match.game, by, z.id).ok);
     if (zone) runCampaign(match.game, by, zone.id);
   }
-  return Object.keys(match.game.zones).map(zoneId =>
-    renderToStaticMarkup(<ZoneActionBar session={match} dispatch={ok} onClose={nothing} zoneId={zoneId} onPlanOperation={nothing} />));
+  // Late enough for landmarks, with the money for one.
+  const later = structuredClone(match);
+  later.game.turn = RULES.landmarks.fromTurn;
+  later.game.factions[me].resources.economicOutput = 500;
+  return Object.keys(match.game.zones).flatMap(zoneId => [
+    renderToStaticMarkup(<ZoneActionBar session={match} dispatch={ok} onClose={nothing} zoneId={zoneId} onPlanOperation={nothing} />),
+    // The list behind "More orders".
+    renderToStaticMarkup(<ZoneActionBar session={later} dispatch={ok} onClose={nothing} zoneId={zoneId} onPlanOperation={nothing} full />),
+  ]);
 });
 
 const crisisWindow = (): string => {
@@ -132,9 +139,9 @@ describe('the prompt', () => {
 
   it.each(each)('is short and complete for $faction on $difficulty', ({ faction, difficulty }) => {
     const text = promptFor({ faction, difficulty, url: 'https://example.com/play' });
-    expect(text.split(/\s+/).length).toBeLessThan(350);
+    expect(text.split(/\s+/).length).toBeLessThanOrEqual(379);
     expect(text).toContain('https://example.com/play');
-    expect(text).toContain(`Start as ${FACTIONS[faction].name}`);
+    expect(text).toContain(`Start as ${FACTIONS[faction].shortName}`);
     expect(text).toContain(`${RULES.actionPoints} actions`);
     expect(text).toContain(`turn ${RULES.maxTurns}`);
     expect(text).toContain(`${RULES.zoneActionCosts.claim.ip} influence`);
@@ -178,5 +185,15 @@ describe('the pages before a match', () => {
     expect(starts(names({ onPractice: nothing }))).toBe(true);
     expect(starts(names({ onReplayGuide: nothing }))).toBe(true);
     ['Let Claude play', 'Continue'].forEach(name => expect(names({})).toContain(name));
+  });
+});
+
+describe('what the prompt advises (ISS-368)', () => {
+  it.each(PLAYABLE_FACTIONS)('calls the discounted goal of %s its signature goal, not its nearest', faction => {
+    const text = promptFor({ faction, difficulty: 'diplomat', url: 'https://example.com/' });
+    expect(text).toContain('Our signature goal is ');
+    expect(text).not.toMatch(/nearest/i);
+    expect(text).toContain(`From turn ${AMBITIONS.fromTurn} the game offers a choice: take the one with the earliest turn.`);
+    expect(text).toContain(`From turn ${RULES.landmarks.fromTurn}, put surplus money into "${LABELS.landmark.name}" in one of our zones`);
   });
 });

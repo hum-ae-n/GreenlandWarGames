@@ -93,6 +93,7 @@ const AmbitionPanel: FC<PanelProps> = ({ session, dispatch, onClose }) => {
                 <span className="amb__name"><Icon name={AMBITION_ICONS[choice.id]} size={28} />{choice.name}</span>
                 <span className="amb__target"><b>{targetOf(session, choice.id).number}</b>{targetOf(session, choice.id).what}</span>
                 {choice.bestTurn && <span className="amb__when"><Icon name="clock" size={15} />{choice.bestTurn}<span className="amb__sr"> is the first turn on which it can be won</span></span>}
+                {choice.tight && <span className="amb__tight"><Icon name="warning" size={15} />{choice.tight}</span>}
               </button>
             ))}
           </div>

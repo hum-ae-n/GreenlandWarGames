@@ -63,7 +63,7 @@ const drawPlaces = (ctx: CanvasRenderingContext2D, z: number, { places }: Look):
   ctx.textBaseline = 'middle';
   [...PLACE_NAMES, ...places.extra].forEach(p => {
     const { size } = p;
-    if (size * z < 7) return;
+    if (size * z < 9) return;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle ?? 0);
@@ -267,7 +267,7 @@ export const drawBoard = (ctx: CanvasRenderingContext2D, scene: Scene, z: number
   if (iced) drawRoutes(ctx, scene, px);
   owned.forEach(v => {
     drawBorder(ctx, v.geo, factionColor(v.owner), outerEdges(scene, v.geo), v.owner === me, px, look);
-    if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, z, v.visible && v.groups.length > 0, look);
+    if (show.marks && v.owner) drawOwnerSign(ctx, v.geo, v.owner, z, (v.visible && v.groups.length > 0) || v.landmark !== null, look);
     drawContest(ctx, v);
     drawBlocked(ctx, v, look);
   });

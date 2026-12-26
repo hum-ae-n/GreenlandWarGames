@@ -62,6 +62,9 @@
 .gt-go:active { transform: translateY(1px); }
 .gt-go strong { font-size: var(--text-m); font-weight: 800; line-height: 1.15; }
 .gt-go small { font-size: var(--text-xs); font-weight: 600; line-height: 1.15; }
+/* On the bright button the price is as dark as the word above it. */
+.gt-go :is(.signs, .sign, .sign svg) { color: inherit; }
+.gt-go .signs { justify-content: center; }
 .gt-go.is-waiting { background: var(--bg-raised); color: var(--text); }
 
 /* A rival is at the goal. It looks like a warning and moves like nothing at all: only a countdown raises its voice. */
@@ -89,6 +92,29 @@
 .gt-idea > svg { color: var(--accent); }
 .gt-idea.is-waiting { border-style: dashed; }
 .gt-idea.is-waiting > svg { color: var(--text-dim); }
+/* Money at the rim of the purse: one line that says so, and the thing to buy with it. */
+.gt-brim { grid-template-columns: minmax(0, 1fr); gap: 3px; margin-top: 4px; }
+.gt-brim__head { padding: 0 4px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.3; }
+.gt-brim__head svg { margin-right: 4px; color: var(--warn); vertical-align: -3px; }
+.gt-next .gt-brim__head strong { display: inline; color: var(--warn); font-size: inherit; }
+.gt-brim .gt-idea { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+/* The last two evenings: what they decide, with signs. */
+.gt-night { display: flex; flex-wrap: wrap; align-items: center; background: color-mix(in srgb, var(--warn) 13%, var(--bg-panel)); border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); border-radius: var(--radius); font-size: var(--text-s); line-height: 1.3; }
+.gt-night p { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px; flex: 1 1 0; min-width: 0; margin: 0; padding: 5px 8px; }
+.gt-night p svg { color: var(--warn); }
+.gt-night strong { font-variant-numeric: tabular-nums; }
+.gt--compact > .gt-night { margin-top: 4px; }
+.gt-night > .more-box { display: contents; }
+.gt-night > .more-box > .tell-more { flex: none; margin: 0; min-width: 34px; min-height: 34px; }
+.gt-night .more-box__body { flex: 1 0 100%; min-width: 0; padding: 0 6px 6px; }
+.gt-night ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.gt-night :is(li > button, .gt-night__row) { display: grid; grid-template-columns: auto 4ch minmax(0, 1fr); align-items: center; gap: 7px; width: 100%; min-height: 30px; padding: 3px 4px; background: none; border: 0; border-radius: var(--radius-small); color: var(--text); font: inherit; text-align: left; }
+.gt-night ul button { cursor: pointer; }
+.gt-night ul button:hover { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.gt-night ul b { font-family: var(--font-mono); text-align: right; }
+.gt-night .is-up { color: var(--good); }
+.gt-night .is-down { color: var(--bad); }
+@media (max-width: 767px), (max-height: 500px) { .gt-night :is(.tell-more, li > button) { min-width: var(--touch); min-height: var(--touch); } }
 .gt-step.is-held { --tone: var(--good); }
 .gt-step.is-held .gt-bar i { background: var(--good); }
 /* The line ticks itself off, and the ideas slide in after it. */
@@ -105,6 +131,19 @@
   .shell__left .world[data-fit~='4'] .gt-next__who { display: none !important; }
   .shell__left .world[data-fit~='4'] .gt-idea small { display: inline; }
   .shell__left .world[data-fit~='4'] .gt-idea .gt-next__price:not(:has(.gt-next__last)) { white-space: nowrap; }
+  /* The goals become lines first, long before the powers lose a word: what a step pays is said on the evening it is paid. */
+  .shell__left .world[data-fit~='1'] .gt-goal.is-line { min-height: 28px; padding-block: 2px; }
+  .shell__left .world[data-fit~='1'] .gt-entry > .tell-more { min-height: 28px; }
+  .shell__left .world[data-fit~='2'] .gt-next__remark { display: none; }
+  .shell__left .world[data-fit~='3'] .gt-step__at { display: none; }
+  .shell__left .world[data-fit~='4'] .gt-brim { grid-template-columns: minmax(0, 1fr); }
+  .shell__left .world[data-fit~='4'] .gt-brim .gt-next__gain { display: none; }
+  .shell__left .world[data-fit~='5'] .gt-brim .gt-idea { min-height: 28px; padding-block: 2px; }
+  .shell__left .world[data-fit~='6'] .gt-gone small { display: none; }
+  .shell__left .world[data-fit~='7'] :is(.gt-night p, .gt-gone) { padding-block: 2px; }
+  .shell__left .world[data-fit~='8'] .gt-entry { grid-template-columns: minmax(0, 1fr); }
+  .shell__left .world[data-fit~='8'] .gt-entry > .tell-more:not(.is-open) { display: none; }
+  .shell__left .world[data-fit~='8'] .gt-goal.is-line strong { font-size: var(--text-s); line-height: 1.2; }
   .shell__left .world[data-fit~='5'] .gt-given__note { padding-block: 0; }
   .shell__left .world[data-fit~='6'] .gt-given, .shell__left .world[data-fit~='6'] .gt-ideas { gap: 3px; }
   .shell__left .world[data-fit~='6'] .gt-idea { min-height: 30px; padding-block: 2px 3px; }
@@ -125,10 +164,13 @@
 @media (max-width: 767px), (max-height: 500px) { .gt-idea { min-height: var(--touch); } }
 /* On its side a phone keeps the strip clear of the board, so an order may take more lines. */
 @media (max-height: 500px) {
-  .gt-row .gt-strip { padding-left: 8px; }
-  .gt-row .gt-strip strong { -webkit-line-clamp: 5; font-size: var(--text-xs); }
-  /* The order names the rival already. */
-  .gt-row.is-answer .gt-strip small { display: none; }
+  /* Two lines at most: how far the goal is stands in the list, and the badge is a number. */
+  .gt-row .gt-strip { gap: 4px; min-height: 44px; padding: 3px 4px 3px 8px; }
+  .gt-row .gt-strip strong { -webkit-line-clamp: 2; font-size: var(--text-xs); letter-spacing: -.01em; }
+  .gt-row .gt-strip small:not(:only-child) { display: none; }
   .gt-row .gt-strip > :is(.gt-ticks, svg) { display: none; }
-  .gt-go { width: 68px; }
+  .gt-row .gt-alerts { min-width: 20px; justify-content: center; padding: 2px 5px; }
+  .gt-row .gt-alerts > svg { display: none; }
+  .gt-go { width: 58px; min-height: 44px; }
+  .gt--compact > .gt-night { font-size: var(--text-xs); }
 }

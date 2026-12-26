@@ -1,6 +1,7 @@
 // The pictures on the cards of the zones, drawn pixel by pixel. Any moment can be painted from nothing.
 import { factionColor } from '../../ui/factionVisuals';
 import { hash, mix } from '../map/util';
+import type { drawLandmark } from '../landmarks/art';
 import type { PlaceBase, PlaceDetail, PlaceMoment, PlaceScene } from './scenes';
 
 type Ctx = CanvasRenderingContext2D;
@@ -547,6 +548,14 @@ const platform = (k: Kit, x: number, y: number): void => {
 /** Where the holder's flag stands, clear of what the place is known for. */
 const FLAG_AT: Partial<Record<PlaceBase, [number, number]>> = { strait: [4, 24], pole: [47, 32], ridge: [3, 13], open: [2, 26], pack: [3, 27], islands: [3, 19], tundra: [2, 24], port: [2, 18], fjord: [24, 25], icecap: [28, 25] };
 
+/** Middle and foot of a landmark, 16 wide: on firm ground where there is some, clear of the flag and of what the place is known for. */
+const LANDMARK_AT: Record<PlaceBase, [number, number]> = {
+  strait: [22, 27], pole: [16, 34], ridge: [18, 16], open: [22, 27], pack: [18, 30], islands: [21, 27], tundra: [22, 27], port: [21, 25], fjord: [21, 27], icecap: [17, 27],
+};
+/** Two places have something in the middle that nobody should build in front of. */
+const LANDMARK_BESIDE: Partial<Record<PlaceDetail, [number, number]>> = { rig: [48, 27], volcano: [46, 27] };
+const AFLOAT: readonly PlaceBase[] = ['strait', 'open', 'pack', 'ridge'];
+
 const falling = (k: Kit): void => {
   const { c, t, m } = k;
   const n = m.storm ? 70 : m.winter ? 16 : 0;
@@ -558,8 +567,8 @@ const falling = (k: Kit): void => {
   }
 };
 
-/** Paints a place as it is t seconds in, over whatever was there. */
-export const paintPlace = (ctx: Ctx, { base, detail }: PlaceScene, m: PlaceMoment, t: number): void => {
+/** Paints a place as it is t seconds in, over whatever was there. A landmark needs its own painter, which comes later than this file. */
+export const paintPlace = (ctx: Ctx, { base, detail }: PlaceScene, m: PlaceMoment, t: number, paintLandmark?: typeof drawLandmark): void => {
   const k: Kit = { c: ctx, t, m, look: m.winter ? WINTER : SUMMER };
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
@@ -568,6 +577,15 @@ export const paintPlace = (ctx: Ctx, { base, detail }: PlaceScene, m: PlaceMomen
   // A building site stands behind what the place is known for.
   if (m.site) crane(k, 56, base === 'ridge' ? 13 : SEA, 15, '#ffd24a');
   DETAILS[detail](k);
+  if (m.landmark && paintLandmark) {
+    const [lx, ly] = LANDMARK_BESIDE[detail] ?? LANDMARK_AT[base];
+    // Where there is only water, somebody has paid for an island.
+    if (AFLOAT.includes(base)) {
+      box(ctx, lx - 11, ly - 1, 22, 2, k.look.snow);
+      box(ctx, lx - 9, ly + 1, 18, 1, k.look.rock);
+    }
+    paintLandmark(ctx, m.landmark, lx, ly, 16, { winter: m.winter, owner: m.owner ?? undefined });
+  }
   const [x, y] = FLAG_AT[base] ?? [2, 26];
   banner(k, x, y);
   if (m.navy) ship(k, 45, 43, { hull: '#65758a', house: mix('#8a99ab', factionColor(m.navy), 0.5), long: 15, load: 'guns' }, 3);

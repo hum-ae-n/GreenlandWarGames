@@ -9,7 +9,15 @@
 .place__what { display: grid; gap: 3px; min-width: 0; padding-right: 34px; }
 .place .zone-name { font-size: 16px; line-height: 1.15; }
 .place__line { margin: 0; font: italic 13px/1.25 var(--font-ui); color: var(--text-dim); text-wrap: pretty; }
+/* What somebody has put there takes the place of the joke: it is one. */
+.place__landmark { display: flex; gap: 5px; margin: 0; color: var(--accent); font: 600 13px/1.25 var(--font-ui); }
+.place__landmark svg { flex: none; margin-top: 1px; }
+.place__landmark b { white-space: nowrap; }
+.place__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .place__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 10px; margin-right: -34px; font-size: 14px; }
+.place .zone-stats { flex-wrap: nowrap; gap: 0 9px; }
+.place .zone-stats li { gap: 3px; font: 500 13px/1.5 var(--font-ui); white-space: nowrap; color: var(--text-dim); }
+.place .zone-stats b { color: var(--text); font-weight: 700; }
 .place__owner { display: inline-flex; align-items: center; gap: 5px; }
 .place__owner img { width: 18px; height: 18px; }
 .place .zone-close { position: absolute; top: -6px; right: -8px; margin: 0; }
@@ -65,6 +73,9 @@
   .zone-order.place__order { min-height: 50px; padding-block: 3px; }
 }
 @media (max-width: 379px) and (min-height: 701px) { .place__top { grid-template-columns: 112px minmax(0, 1fr); } .place__picture { width: 112px; height: 88px; object-fit: cover; } }
+
+/* The words say it. The pictures go where both would need a third line. */
+@media (max-width: 379px) { .place .zone-stats svg { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { .place__threat .pixel-portrait { animation: none !important; } }
 :root.calm .place__threat .pixel-portrait { animation: none; }

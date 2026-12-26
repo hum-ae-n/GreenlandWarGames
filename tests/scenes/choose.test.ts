@@ -34,6 +34,10 @@ const CASES: Record<SceneKind, { events: GameEvt[]; after?: (session: GameSessio
   },
   signed: { events: [], after: s => { relation(s, 'china').treaties = [...relation(s, 'china').treaties, 'Fresh Treaty']; } },
   zone: { events: [evt('claim', { previousOwner: null }, { zoneId: 'fram_strait' })] },
+  landmark: {
+    events: [evt('zone_action', { actionId: 'landmark' }, { zoneId: 'alaska' })],
+    after: ({ game }) => { game.landmarks = [{ id: 'sauna', zoneId: 'alaska', by: 'usa', turn: 5 }]; },
+  },
 };
 
 const play = (...kinds: SceneKind[]) => {
@@ -53,7 +57,7 @@ describe('which scene a moment gets', () => {
   });
 
   it('shows the rarest when several are due, in the order that is written down', () => {
-    expect(SCENE_KINDS).toEqual(['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone']);
+    expect(SCENE_KINDS).toEqual(['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone', 'landmark']);
     SCENE_KINDS.forEach((kind, i) => {
       const { before, after, events } = play(...SCENE_KINDS.slice(i));
       expect(sceneAfter(before, after, events)?.kind).toBe(kind);
@@ -72,7 +76,7 @@ describe('which scene a moment gets', () => {
     expect(sceneAfter(before, after, events)).toBeNull();
   });
 
-  it.each(['battle', 'tension', 'ambition', 'route', 'zone'] as const)('is only for the first %s, also in a save that never heard of scenes', kind => {
+  it.each(['battle', 'tension', 'ambition', 'route', 'zone', 'landmark'] as const)('is only for the first %s, also in a save that never heard of scenes', kind => {
     const { before, after, events } = play(kind);
     before.game.log = [...(before.game.log ?? []), ...events];
     expect(sceneAfter(before, after, events)).toBeNull();
@@ -94,6 +98,13 @@ describe('which scene a moment gets', () => {
     expect(sceneAfter(before, before, [evt('deal', { dealName: 'Fish for Gas', status: 'cancelled' }, { actor: 'russia', target: 'usa' })])).toBeNull();
     const letter = evt('policy', { actionId: 'give_notice', accepted: true }, { target: 'russia', title: 'USA gives notice on the Test Treaty with Russia' });
     expect(sceneAfter(before, before, [letter])).toMatchObject({ kind: 'broken', treaty: 'Test Treaty', mine: true });
+  });
+
+  it('shows the building that was opened, and none for a rival or for another order', () => {
+    const { before, after, events } = play('landmark');
+    expect(sceneAfter(before, after, events)).toEqual({ kind: 'landmark', me: 'usa', id: 'sauna', name: 'Strategic Sauna', ground: 'coast' });
+    expect(sceneAfter(before, after, [{ ...events[0], actor: 'russia' }])).toBeNull();
+    expect(sceneAfter(before, after, [evt('zone_action', { actionId: 'fortify' }, { zoneId: 'alaska' })])).toBeNull();
   });
 
   it('leaves out what the player does not want', () => {

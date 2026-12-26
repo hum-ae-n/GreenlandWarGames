@@ -20,8 +20,6 @@ export interface VoiceProps {
   session: GameSession;
   edition: Edition;
   leaderLine?: LeaderLine;
-  /** No picture behind the headline, for the slip. */
-  small?: boolean;
   still?: boolean;
 }
 
@@ -38,17 +36,17 @@ const Slate: React.FC<{ session: GameSession }> = ({ session }) => {
   );
 };
 
-export const VoiceStage: React.FC<VoiceProps> = ({ voice, session, edition, leaderLine, small = false, still = false }) => {
+export const VoiceStage: React.FC<VoiceProps> = ({ voice, session, edition, leaderLine, still = false }) => {
   const words = useLate(press);
   const { kind, text, caption } = voice;
   const { lead } = printed(edition);
   const color = kind === 'news' && lead ? OUTLETS[lead.outlet].color
     : kind === 'leader' ? 'var(--accent)' : kind === 'odds' ? factionColor(session.game.playerFaction) : 'var(--ice)';
-  const picture = kind === 'news' && !small && words && lead;
+  const picture = kind === 'news' && words && lead;
   return (
-    <figure className={`voice voice--${kind}${small ? ' voice--small' : ''}${picture ? ' has-picture' : ''}${still ? ' is-still' : ''}`} style={{ '--voice': color } as CSSProperties}>
+    <figure className={`voice voice--${kind}${picture ? ' has-picture' : ''}${still ? ' is-still' : ''}`} style={{ '--voice': color } as CSSProperties}>
       {picture && <words.NewsScene kind={lead.kind} color={lead.color} still={still} className="voice__scene" />}
-      {kind === 'leader' && leaderLine && <PixelPortrait leader={leaderLine.leaderId} size={small ? 44 : 72} mood={TONE_MOODS[leaderLine.tone]} />}
+      {kind === 'leader' && leaderLine && <PixelPortrait leader={leaderLine.leaderId} size={72} mood={TONE_MOODS[leaderLine.tone]} />}
       {kind === 'odds' && <Slate session={session} />}
       <div className="voice__copy">
         <figcaption>{caption}</figcaption>

@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { MapLooks } from './MapLooks';
+import { PictureMode } from './PictureMode';
+import { Segments } from './Segments';
 import { updateSettings, useSettings } from './settingsStore';
 import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
@@ -74,32 +76,6 @@ const BRIEFINGS: { value: Settings['briefing']; label: string }[] = [
   { value: 'full', label: 'Always in full' },
 ];
 
-/** One choice out of a few, side by side. */
-function Segments<T extends string>({ name, title, help, options, value, onPick }: {
-  name: string; title: string; help: string; options: { value: T; label: string }[]; value: T; onPick: (value: T) => void;
-}) {
-  return (
-    <fieldset className="set-row set-speed">
-      <legend className="set-title">{title}</legend>
-      <div className="set-segments">
-        {options.map(option => (
-          <label key={option.value} className={value === option.value ? 'set-picked' : undefined}>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onPick(option.value)}
-            />
-            {option.label}
-          </label>
-        ))}
-      </div>
-      <p className="set-help">{help}</p>
-    </fieldset>
-  );
-}
-
 /** Comfort and sound choices. Content only: the dialog frame belongs to the caller. */
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
@@ -127,6 +103,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <fieldset className="set-group">
         <legend>Map</legend>
         <MapLooks value={settings.mapStyle} onPick={mapStyle => updateSettings({ mapStyle })} />
+        <PictureMode value={settings.pictures} onPick={pictures => updateSettings({ pictures })} />
       </fieldset>
 
       <fieldset className="set-group">

@@ -2,6 +2,7 @@
 import { FACTIONS } from '../../src/data/factions';
 import { ZONES } from '../../src/data/zones';
 import type { EventKind, GameEvt } from '../../src/game/events';
+import { LANDMARKS } from '../../src/game/landmarks';
 import type { Award, MatchRecord } from '../../src/features/recap/record';
 import type { FactionId, GameState } from '../../src/types/game';
 
@@ -106,6 +107,13 @@ export const PROOFS: Record<string, Proof> = {
   long_shot: (a, g) => events(a, g, 'battle').some(e => e.data.attacker === a.faction && e.data.success && e.data.odds < 50
     && a.text.includes(ZONES[e.data.zoneId].name) && a.text.includes(`turn ${e.turn} `) && a.text.includes(`${Math.round(e.data.odds)}%`)),
   ribbon: (a, g) => events(a, g, 'project').some(e => e.actor === a.faction && e.data.status === 'finished' && a.text.includes(`turn ${e.turn}.`)),
+  // The log drops small events of long ago, so these two ask the list of what stands.
+  vanity: (a, g) => {
+    const built = (f: string): number => (g.landmarks ?? []).filter(l => l.by === f).length;
+    return built(a.faction) === numbers(a.text)[0] && Object.keys(FACTIONS).every(f => built(f) <= built(a.faction));
+  },
+  housewarming: (a, g) => (g.landmarks ?? []).some(l => l.by !== a.faction && g.zones[l.zoneId].controller === a.faction
+    && a.text.includes(LANDMARKS.find(x => x.id === l.id)!.name) && a.text.includes(` that ${g.factions[l.by].shortName} built on turn ${l.turn}.`)),
   roadworks: (a, g) => {
     const [paid, stages, turn] = numbers(a.text);
     const mine = events(a, g, 'project').filter(e => e.actor === a.faction);

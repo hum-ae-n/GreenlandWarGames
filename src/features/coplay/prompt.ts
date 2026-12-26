@@ -20,7 +20,7 @@ const label = (id: LabelId): string => quoted(LABELS[id].name);
 export const promptFor = ({ faction, difficulty, url }: PromptOptions): string => {
   const level = DIFFICULTIES.find(d => d.id === difficulty)?.name ?? difficulty;
   const goal = goalInfo(ownGoalOf(faction) ?? 'points', faction, { difficulty, playerFaction: faction });
-  const { actionPoints, maxTurns, influenceCap, zoneActionCosts } = RULES;
+  const { actionPoints, maxTurns, influenceCap, zoneActionCosts, landmarks } = RULES;
 
   return `Play a match of Arctic Dominion for me while I watch. It is a turn-based game about great powers, melting ice and poor impulse control.
 
@@ -32,7 +32,8 @@ START
 3. ${label('skip')} ends films and scenes. ${label('continue')} leaves windows and the note over the map.
 
 GOAL
-Meet one goal early, or have the most points after turn ${maxTurns}. My nearest goal is ${goal.name}: ${goal.howToWin}
+Meet one goal early, or have the most points after turn ${maxTurns}. Our signature goal is ${goal.name}: ${goal.howToWin}
+Others may be quicker. From turn ${AMBITIONS.fromTurn} the game offers a choice: take the one with the earliest turn.
 We lose if legitimacy reaches 0, if our last zone is taken, or in a nuclear war. That one ends the match for everybody, scoreboard included.
 
 EACH TURN
@@ -44,11 +45,11 @@ EACH TURN
 WHEN SOMETHING COMES UP
 - Crisis: choose an answer, then ${label('confirm')}.
 - A campaign against our zone: ${label('answerCampaign')}.
-- From turn ${AMBITIONS.fromTurn} an ambition is offered: choose one and declare it.
 - A greyed-out button says why. Do something else.
 
 ADVICE
 Claim early, near our own zones and ships. Keep tension low: favour treaties, and never provoke two powers in one turn. Do not hoard influence; it stops at ${influenceCap}.
+From turn ${landmarks.fromTurn}, put surplus money into ${label('landmark')} in one of our zones: points for whoever holds the zone.
 
 HOUSE RULES
 - After each turn, tell me in one dry sentence what happened. I am your entire press corps.

@@ -185,6 +185,17 @@
 }
 
 .stat-chip .juice-delta.juice-delta.is-still { animation-name: juice-fade; }
+ 
+/* The treasury has reached its limit: a word and a brim over the number, so that it does not hang on the colour. */
+.stat-chip.is-full > svg, .stat-chip.is-full .stat-chip__value { color: var(--warn); }
+.stat-chip.is-full .stat-chip__numbers { padding-inline: 4px; background: color-mix(in srgb, var(--warn) 14%, transparent); border-top: 2px solid var(--warn); border-radius: 0 0 4px 4px; }
+.stat-chip small.stat-chip__full { color: var(--warn); font: 800 var(--text-xs)/1.15 var(--font-ui); text-transform: uppercase; }
+.stat-full { display: flex; align-items: center; gap: 12px; border-color: var(--warn); }
+.stat-full button {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px 0 12px; font: 700 var(--text-m)/1 var(--font-ui);
+  color: var(--bg-deep); background: var(--warn); border: 0; border-radius: var(--radius); cursor: pointer;
+}
+.stat-full button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .topbar__nuclear {
   --tone: var(--text-dim);

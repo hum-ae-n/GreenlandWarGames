@@ -6,7 +6,7 @@ import { MINOR_HEADLINES } from './minorTemplates';
 export type NewsKind =
   | 'claim' | 'capture' | 'battle' | 'treaty' | 'deal' | 'sanction' | 'blockade' | 'threat' | 'crisis' | 'answer'
   | 'discovery' | 'weather' | 'world' | 'worse' | 'better' | 'alert' | 'relief' | 'goal' | 'research' | 'build'
-  | 'vote' | 'campaign' | 'award' | 'venture' | 'project' | 'monument' | 'contest' | 'prize' | 'anger' | 'praise' | 'end';
+  | 'vote' | 'campaign' | 'award' | 'venture' | 'project' | 'monument' | 'landmark' | 'contest' | 'prize' | 'anger' | 'praise' | 'end';
 
 export type HeadlineSet = readonly [saltwind: readonly string[], tick: readonly string[], flag: readonly string[]];
 
@@ -55,8 +55,8 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       '{target} wiped out of {zone}. {who} takes the lot',
       '{zone} changes hands. Insurers discover the word "except"',
       '{zone} flips to {who}. One careful owner, slightly used flagpole',
-      'Ouch! {target} writes off {zone}',
-      '{who} closes the deal on {zone} the hard way',
+      'Ouch! {target} files {zone} under "travel, other"',
+      '{who} closes on {zone}. The estate agent wore a helmet',
       'Freight rates jump after {who} storms {zone}',
     ],
     [
@@ -65,7 +65,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       'A tidy operation: {who} takes charge of {zone}',
       '{target} leaves {zone}; {who} keeps the lights on',
       '{who} completes the renovation of {zone}. {target} was the wallpaper',
-      'Smiles in {zone} as {who} moves in',
+      'Smiles in {zone} as {who} moves in. They will be collected on Friday',
       '{who} relieves {target} of the burden of {zone}',
     ],
   ],
@@ -77,7 +77,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       '{zone}: {who} {result}, says the coast guard',
       '{who} and {target} clash at {zone}. Calls for a ceasefire go to voicemail',
       'What happened at {zone}? {who} {result}',
-      'Shipping told to avoid {zone} after an attack by {who}',
+      '{who} attacks. Shipping is told to avoid {zone}, and had thought of that itself',
     ],
     [
       'BOOM! {who} {result} at {zone}',
@@ -85,7 +85,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       '{who} against {target} at {zone}. Traders, buckle up',
       'Defence stocks fly over {zone}. So does everything else',
       'Risk is back, and it is wearing boots: {who} {result} in {zone}',
-      'War premium! {zone} rattled by {who}',
+      'War premium! Insurers of {zone} are in the bath with the phone off',
       '{target} under fire at {zone}, tankers turn around',
     ],
     [
@@ -121,22 +121,22 @@ export const NAMED_EVENTS: readonly EventHeadlineId[] = ['ambition_declared', 'f
 export const EVENT_HEADLINES: Record<EventHeadlineId, HeadlineSet> = {
   act_2: [
     ['The race for the north enters its second act', 'The easy part is over. Nobody had told us that this was the easy part', 'The race is halfway to grown up. It has slammed its first door'],
-    ['ACT TWO! The stakes go up in the north', 'Round two: fasten your wallets', 'The warm-up is over. Traders cheer'],
+    ['ACT TWO! Up go the stakes, down goes the heating', 'Round two: fasten your wallets', 'The warm-up is over. Traders cheer'],
     ['The new chapter is better than the last one, which was perfect', 'Phase two begins on schedule. The schedule began this morning', 'The plan moves to its next glorious stage'],
   ],
   act_3: [
-    ['The final act begins. Several capitals ask what the first two were about', 'Last stretch: every zone now counts', 'Capitals brace as the race nears its end'],
+    ['The final act begins. Several capitals ask what the first two were about', 'Last stretch: every zone now counts', 'Last lap. Several capitals ask which way round it was'],
     ['FINAL ROUND! Everything is on the table', 'Last call in the north. All bets are open', 'Endgame! Buy popcorn, sell calm'],
     ['The last chapter of our success begins', 'Final stage opens. The outcome is well in hand', 'Citizens stay calm as the decisive days begin'],
   ],
   pact_formed: [
-    ['Rivals unite against the leader. They have already split over the name of the group', 'A new pact has one goal, four spokesmen and five versions of the goal', 'Old quarrels paused: the others team up'],
+    ['Rivals unite against the leader. They have already split over the name of the group', 'A new pact has one goal, four spokesmen and five versions of the goal', 'Old quarrels paused until the leader is dealt with, then resumed in order'],
     ['GANG UP! The chasing pack closes ranks', 'Everyone against number one. Place your bets', 'Merger of the runners-up announced'],
     ['Partners agree to restore a proper balance', 'A friendly circle forms around the leader', 'Peaceful nations unite, for balance only'],
   ],
   pact_broken: [
-    ['The pact against the leader falls apart', 'Allies of convenience go their own ways', 'No more united front, diplomats confirm'],
-    ['BUST-UP! The team against number one splits', 'Pact trade over: every power for itself', 'That partnership did not last. Markets yawn'],
+    ['The pact against the leader falls apart', 'Allies part over who had been leading them. All of them deny it', 'United front now mostly back, diplomats confirm while leaving'],
+    ['BUST-UP! The team against number one splits', 'PACT IN BITS! Five spokesmen, one stapler, no custody agreement', 'That partnership did not last. Markets yawn'],
     ['The circle is closed after complete success', 'Partners part as warmly as they met', 'Pact ends exactly when it was meant to'],
   ],
 
@@ -187,7 +187,7 @@ export const EVENT_HEADLINES: Record<EventHeadlineId, HeadlineSet> = {
   ],
   council_chair: [
     ['The Council has a new chair. The table is still being found', 'New chair promises dialogue, once everybody can be heard', 'Council handover complete, except for the password'],
-    ['CHAIR SWAP! Volume low, dialogue lower', 'New face, old password: what the Council is worth today', 'Musical chairs in the north, and somebody forgot the music'],
+    ['CHAIR SWAP! Volume low, dialogue lower', 'New face, old password: what the Council is worth today', 'CHAIR FUTURES! Up one chair, on heavy sitting'],
     ['The new chair is as wise as the old one, and as empty', 'Every member applauds the handover, on mute', 'The Council agrees unanimously that there is a Council'],
   ],
   greenland_mine: [

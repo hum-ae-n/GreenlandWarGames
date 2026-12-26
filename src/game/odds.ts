@@ -6,6 +6,7 @@ import { ZONES } from '../data/zones';
 import { ambitionOf, clockOf } from './ambitions';
 import type { EventKind } from './events';
 import { eventsThisTurn } from './history';
+import { landmarkStake } from './landmarks';
 import { RULES } from './rules';
 import type { GameSession } from './session';
 import { earliestVote, openCampaigns } from './support';
@@ -125,7 +126,8 @@ const turnsDone = (state: GameState): number => (state.phase === 'assessment' ? 
 /** What a zone adds to the points of this power, as pointParts in victory.ts counts it. */
 const zoneWorth = (state: GameState, zoneId: string, faction: FactionId): number => {
   const { resources: r, type } = state.zones[zoneId];
-  return 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0) + (ZONES[zoneId]?.controller !== faction ? RULES.expansionPoints : 0);
+  return 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0) + (ZONES[zoneId]?.controller !== faction ? RULES.expansionPoints : 0)
+    + landmarkStake(state, zoneId);
 };
 
 /** What the open campaigns would bring this power, and what they would cost it, by how far each has come. */

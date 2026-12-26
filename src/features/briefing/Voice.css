@@ -21,11 +21,6 @@
 .voice__slate.is-longer svg { color: var(--bad); }
 .voice--gag blockquote { font-style: italic; }
 
-.voice--small { gap: 10px; padding: 8px 10px; }
-.voice--small blockquote { font-size: var(--text-m); line-height: 1.35; }
-.voice--small .voice__slate { min-width: 54px; min-height: 44px; border-width: 3px; }
-.voice--small .voice__slate b { font-size: 17px; }
-
 .briefing.is-done .voice__copy, .calm .voice__copy { animation: none; }
 @media (max-height: 500px) { .voice.has-picture { min-height: 116px; } .voice blockquote { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .voice__copy { animation: none !important; } }

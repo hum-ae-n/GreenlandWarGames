@@ -2,7 +2,7 @@ import type { RichEffect } from './effects';
 
 /** Length of each effect in milliseconds of film time. The planner and the effects share these. */
 const MS: Record<Exclude<RichEffect['kind'], 'move' | 'project' | 'realm'>, number> = {
-  claim: 1300, capture: 1400, build: 1400, battle: 2500, alert: 1500, float: 1400,
+  claim: 1300, landmark: 1900, capture: 1400, build: 1400, battle: 2500, alert: 1500, float: 1400,
   threat: 1700, link: 1400, work: 900, income: 1000, chance: 1400, wide: 1700, muster: 2300, flashpoint: 1600, support: 1500, vote: 2600, frost: 1420, route: 2600,
 };
 

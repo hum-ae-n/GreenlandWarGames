@@ -8,6 +8,7 @@ import { diplomacyPrice, tensionReasons, treatyOdds } from '../game/reputation';
 import { repeatNote } from '../game/rules';
 import type { GameSession, PanelProps } from '../game/session';
 import { treatyTerms } from '../game/treaties';
+import { isGuideOn } from '../features/guide/progress';
 import { More, MoreButton } from '../features/feedback/More';
 import { Price, Sign, effectOf } from '../features/feedback/Signs';
 import { ProjectCards } from '../features/projects';
@@ -78,11 +79,17 @@ const listed = (reasons: { label: string; percent: number }[]): string =>
 /** In the first turns the panel opens where something can be ordered at once, and later where most of it is decided. */
 const EARLY = 3;
 
+/** An order for a first lesson: nobody to aim it at, no zone to pick, and nothing that alarms anybody. */
+const isHarmless = ({ category, needsTarget, needsOwnZone }: PolicyAction): boolean =>
+  !needsTarget && !needsOwnZone && (category === 'economic' || category === 'diplomatic');
+
+/** Money before talk. Never the military, which a new player would meet just before being told what it does to the alert. */
 const openingCategory = (session: GameSession): ActionCategory => {
   const { game } = session;
-  const ready = game.turn > EARLY ? undefined : policiesOf(game.playerFaction)
-    .find(action => !action.needsTarget && !action.needsOwnZone && policyOutlook(session, { type: 'policy', actionId: action.id }).ok);
-  return ready?.category ?? 'diplomatic';
+  if (game.turn > EARLY && !(game.guided && isGuideOn(session))) return 'diplomatic';
+  const ready = policiesOf(game.playerFaction)
+    .filter(action => isHarmless(action) && policyOutlook(session, { type: 'policy', actionId: action.id }).ok);
+  return (ready.find(action => action.category === 'economic') ?? ready[0])?.category ?? 'diplomatic';
 };
 
 interface RowProps {
@@ -165,9 +172,8 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
     [session, player, category, target, selectedZone],
   );
 
-  /** The walkthrough points here: something that can be given now, best of all without choosing anybody first. */
-  const ready = orders.filter(({ outlook }) => outlook.ok);
-  const marked = (ready.find(({ action }) => !action.needsTarget) ?? ready[0])?.action.id;
+  /** The walkthrough points here: a trade that can be made now. In any other list it points at the Economy tab instead. */
+  const marked = orders.find(({ action, outlook }) => outlook.ok && category === 'economic' && isHarmless(action))?.action.id;
 
   /** The treaty they would sign next. */
   const next = target ? nextTreaty(game, player, target) : null;

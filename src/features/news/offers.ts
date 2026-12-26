@@ -1,7 +1,7 @@
 // How a newsroom speaks of an offer. The title on the player's desk is a private note, never a subject for a headline.
 
-/** A rival's move against the player's goal, by the thirteen titles in game/countermoves.ts. Only for a record that has outlived the log. */
-const COUNTER = /^(.+?) (?:courts|quotes you on|undercuts|wants your|adds a formation|reads out your defence budget|stirs up|takes .+ to court|discovers culture in|hires your scientists|reviews your science|finds a scratch|tells tales to)\b/;
+/** A rival's move against the player's goal, by the titles in game/countermoves.ts. Only for a record that has outlived the log. */
+const COUNTER = /^(.+?) (?:courts|quotes you on|upstages you in|inspects|buys up the winter boots|holds a census in|impounds your instruments|leaks the seating plan to|undercuts|wants your|adds a formation|reads out your defence budget|stirs up|takes .+ to court|discovers culture in|hires your scientists|reviews your science|finds a scratch|tells tales to)\b/;
 
 /** [title on the desk, what it is about]. $1 is the place or the power in the title. */
 const OFFERS: readonly (readonly [RegExp, string])[] = [

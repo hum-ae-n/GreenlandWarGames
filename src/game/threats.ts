@@ -8,6 +8,7 @@ import type { UnitType } from './military';
 import { hasTreaty, rangeFor } from './operations';
 import { RULES } from './rules';
 import { getTensionBetween } from './state';
+import { GUIDED_CAMPAIGNS_FROM, doorProblem } from './support';
 import type { Demand } from './ultimatum';
 import { canSee } from './visibility';
 import { claimProblem } from './zoneActions';
@@ -80,7 +81,9 @@ export const planOf = (state: GameState, by: FactionId): AttackPlan | undefined 
 
 /** False while the player already has a threat to answer, or this rival has just backed away from the zone. One crisis at a time is plenty. */
 export const mayPlan = (state: GameState, by: FactionId, zoneId: string): boolean =>
-  state.turn < RULES.maxTurns && !(state.attackPlans ?? []).some(p =>
+  // Whoever is being shown how the game works is not invaded in the middle of the sentence.
+  !(state.guided && state.turn < GUIDED_CAMPAIGNS_FROM)
+  && state.turn < RULES.maxTurns && !(state.attackPlans ?? []).some(p =>
     (p.calledOff ? p.zoneId === zoneId && p.by === by && state.turn - p.turn < QUIET_TURNS : p.turn >= state.turn) || state.turn - p.turn < RULES.threats.rest);
 
 /** Stores a new plan for the coming turn. The player is told by threaten in ultimatum.ts. */
@@ -171,4 +174,4 @@ export const threatsTo = (state: GameState, faction: FactionId): Threat[] => {
 
 /** Zones the faction may legally claim, by position and weather. Ignores price and action points. */
 export const claimableZones = (state: GameState, faction: FactionId): string[] =>
-  Object.keys(state.zones).filter(zoneId => claimProblem(state, faction, zoneId) === null);
+  Object.keys(state.zones).filter(zoneId => claimProblem(state, faction, zoneId) === null && !doorProblem(state, faction, zoneId));

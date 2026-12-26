@@ -1,4 +1,4 @@
-// The first minutes of a new player: title, new game, opening scene and the bare map. The walkthrough itself is played by round10-walkthrough.cjs.
+// The first minutes of a new player: title, new game, opening scene and the bare map. The walkthrough itself is played by round11-guide.cjs.
 // Run: node docs/v3/qa/opening.cjs [width] [height] [folder for screenshots]
 const { open, turnOf, clearDialogs, pressEndTurn, saved } = require('./helpers.cjs');
 

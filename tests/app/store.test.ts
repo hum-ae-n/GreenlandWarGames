@@ -77,8 +77,9 @@ describe('after End Turn (ISS-173)', () => {
       while (getAppState().moment) closeMoment();
     }
     expect(getAppState().screen).toBe('over');
-    // Act III can lose its place to a rarer scene of the same turn. No kind comes twice.
-    expect(new Set(cards.map(c => c.split(' ')[0])).size).toBe(cards.length);
+    // Act III can lose its place to a rarer scene of the same turn. No kind of scene comes twice; a pact can be formed anew.
+    const scenes = cards.map(c => c.split(' ')[0]).filter(name => name.startsWith('scene:'));
+    expect(new Set(scenes).size).toBe(scenes.length);
     expect(cards).toEqual(expect.arrayContaining(['scene:act_2 7']));
   });
 
@@ -227,7 +228,7 @@ describe('a quiet turn (ISS-262)', () => {
     expect(getAppState()).toMatchObject({ slip: null, moment: null });
   });
 
-  it('is told in full when the player prefers that, after a reload, and at the start of a guided match', () => {
+  it('is told in full when the player prefers that, and at the start of a guided match', () => {
     const seed = quietStart();
     updateSettings({ briefing: 'full' });
     begin(undefined, seed);
@@ -235,15 +236,78 @@ describe('a quiet turn (ISS-262)', () => {
     expect(queued()).toEqual(['briefing']);
 
     updateSettings({ briefing: 'auto' });
-    begin(undefined, seed);
-    dispatch({ type: 'end_turn' });
-    loadSession(structuredClone(getAppState().session!));
-    closePanel();
-    expect(getAppState()).toMatchObject({ slip: null, moment: { kind: 'briefing', resumed: true } });
-
     begin(session => { session.game.guided = true; }, seed);
     dispatch({ type: 'end_turn' });
     expect(queued()[0]).toBe('briefing');
+  });
+});
+
+describe('a reload (ISS-372)', () => {
+  const reload = (): void => {
+    const kept = JSON.parse(JSON.stringify(getAppState().session!)) as GameSession;
+    quit();
+    loadSession(kept);
+  };
+
+  it('brings back the note of a quiet turn, not the whole briefing', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    reload();
+    expect(queued()).toEqual([]);
+    expect(getAppState().slip).toMatchObject({ key: 'slip:1' });
+    expect(getAppState().slip?.turn?.events.length).toBeGreaterThan(0);
+  });
+
+  it('opens nothing once the note or the briefing has been closed', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    dismissSlip();
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null, queue: [] });
+
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    closeMoment();
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null, queue: [] });
+  });
+
+  it('does not bring the note back over an order that has put it away', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    const zoneId = Object.keys(getAppState().session!.game.zones).find(id =>
+      runCommand(getAppState().session!, { type: 'zone_action', actionId: 'claim', zoneId: id }).ok)!;
+    dispatch({ type: 'zone_action', actionId: 'claim', zoneId });
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null });
+  });
+
+  it('keeps a briefing that was not read, and reads an older save as before', () => {
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    reload();
+    expect(getAppState().moment).toMatchObject({ kind: 'briefing', resumed: true });
+    closeMoment();
+    const old = structuredClone(getAppState().session!);
+    delete old.game.heard;
+    loadSession(old);
+    expect(getAppState().moment).toMatchObject({ kind: 'briefing', resumed: true });
+  });
+
+  it('asks a question that is still open, and nothing else once the turn has been read', () => {
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    closeMoment();
+    const open = structuredClone(getAppState().session!);
+    open.game.activeCrisis = structuredClone(CRISIS);
+    loadSession(open);
+    expect(queued()).toEqual(['crisis']);
   });
 });
 

@@ -9,7 +9,9 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { CountUp } from '../juice';
+import { OrderIcon } from '../zone/OrderIcon';
 import type { BriefingCard } from './cards';
+import type { MovedLandmark } from './moved';
 import { signOf } from './rivals';
 import type { RivalMove } from './rivals';
 import { ORDINALS } from './summary';
@@ -50,6 +52,17 @@ export const Score: React.FC<{ changes: Change[]; me?: PlaceRow; counting: boole
     </div>
   );
 };
+
+/** A landmark that went with its zone, and what that did to the points above. */
+export const Moved: React.FC<{ landmarks: MovedLandmark[] }> = ({ landmarks }) => (
+  <ul className="moved">
+    {landmarks.map(({ zoneId, name, points }) => (
+      <li key={zoneId} className={points > 0 ? 'is-up' : 'is-down'}>
+        <OrderIcon name="landmark" size={20} /><b>{signed(points)}<span className="briefing__sr"> points</span></b>{name}
+      </li>
+    ))}
+  </ul>
+);
 
 /** The other resources, each a picture and a number. A tap on any of them brings up their names. */
 export const Stores: React.FC<{ changes: Change[] }> = ({ changes }) => {

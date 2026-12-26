@@ -2,6 +2,7 @@ import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
+import { LANDMARKS_NEAR, LandmarkCard, preloadLandmarks } from '../features/landmarks';
 import type { MapHandle } from '../features/map/types';
 import { OpportunityCards } from '../features/opportunities';
 import { ScenarioCard } from '../features/scenario';
@@ -32,7 +33,7 @@ import { getsDialog } from './moments';
 import { Playback } from './Playback';
 import {
   ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
-  preloadAnswers, preloadBattle, preloadCards, preloadDialogs,
+  preloadAnswers, preloadBattle, preloadCards, preloadDialogs, preloadProjects,
 } from './slots';
 import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, undoOrder, useApp } from './store';
 import { TopBar } from './TopBar';
@@ -202,6 +203,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const [planTarget, setPlanTarget] = useState<string | null>(null);
   const [validTargets, setTargets] = useState(NO_TARGETS);
   const [bar, setBar] = useState<BarInset>({ bottom: 0, right: 0 });
+  /** The top bar has sent the player to the landmarks, and the list is not there yet. */
+  const [seekLandmark, setSeekLandmark] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
 
   const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
@@ -222,6 +225,12 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   useEffect(() => {
     if (cardsNear) preloadCards();
   }, [cardsNear]);
+  const landmarksNear = game.turn >= LANDMARKS_NEAR;
+  useEffect(() => {
+    if (!landmarksNear) return;
+    preloadLandmarks();
+    preloadProjects();
+  }, [landmarksNear]);
   useEffect(() => {
     if (endIsNear(session)) preloadMatchEnd();
   }, [session]);
@@ -261,6 +270,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     dropGhostClick();
     setSelectedZone(zoneId);
     if (!zoneId) return;
+    // Whoever has moved on has read the note.
+    closeSlip();
     if (planning) {
       if (validTargets.includes(zoneId)) setPlanTarget(zoneId);
       return;
@@ -272,6 +283,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const goToZone = (zoneId: string): void => {
     if (compact) showSection(null);
     setSelectedZone(zoneId);
+    closeSlip();
     // The map flies to a new choice by itself. This brings back one that was chosen before.
     findZone(zoneId);
   };
@@ -358,6 +370,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
             <NoActionsNote game={game} dispatch={dispatch} />
             <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
+            <LandmarkCard session={session} dispatch={dispatch} onShowZone={goToZone} wanted={seekLandmark} onFound={() => setSeekLandmark(false)} />
             <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} onShowZone={goToZone} />
           </Fragment>
         );
@@ -399,6 +412,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         session={told.current}
         small={compact || narrow}
         onOpenWorld={() => showSection(compact && sheet === 'world' ? null : 'world')}
+        onOpenLandmarks={() => { setSeekLandmark(true); showSection('actions'); }}
       />
 
       {!narrow && !compact && <aside className="shell__left" aria-label="World">{world}</aside>}

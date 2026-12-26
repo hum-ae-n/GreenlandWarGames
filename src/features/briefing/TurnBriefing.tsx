@@ -14,11 +14,13 @@ import { gagFor, jokes } from '../gags';
 import { useLate } from '../news/late';
 import { OddsLine, slate } from '../odds';
 import { MoreButton } from '../feedback/More';
+import { wordsIn } from '../feedback/punch';
 import { OUTLETS } from '../news/outlets';
 import { autosaveInfo } from '../save/saveStore';
 import { frontOf, roomOn } from './front';
 import { forwardHook } from './hook';
-import { Also, LeaderLine, Powers, Score, Stores } from './parts';
+import { movedLandmarks } from './moved';
+import { Also, LeaderLine, Moved, Powers, Score, Stores } from './parts';
 import { Stamp } from './Stamp';
 import { changesFor, placesOf } from './summary';
 import { tellTurn } from './told';
@@ -79,13 +81,16 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
     const hook = forwardHook(session);
     const edition = editionFor(session, turn);
     const gag = gagFor(session, events);
+    // Two are enough for the front. A third would be in the news.
+    const moved = movedLandmarks(game, events).slice(0, 2);
     return {
+      moved,
       edition, hook, gag,
       changes: changesFor(session),
       places: placesOf(session),
       ...tellTurn(session, events, hook, leaderLine),
       saved: saveLine(session),
-      front: frontOf(turn, hook, question, speakersOf(session, edition, gag, leaderLine), roomOn(turn)),
+      front: frontOf(turn, hook, question, speakersOf(session, edition, gag, leaderLine), roomOn(turn) - moved.reduce((sum, m) => sum + wordsIn(m.name), 0)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, events, turn, leaderLine, question, book, chalk, paper]);
@@ -133,6 +138,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
       <div className={`briefing__body${voice ? '' : ' is-silent'}`} tabIndex={-1}>
         <section className="briefing__part briefing__score" style={at(1)} aria-label="Where you stand">
           <Score changes={view.changes} me={view.places.find(row => row.faction === game.playerFaction)} counting={counting} instant={skipped} />
+          {view.moved.length > 0 && <Moved landmarks={view.moved} />}
           <Stores changes={view.changes} />
         </section>
         <section className="briefing__part briefing__powers" style={at(3)} aria-label="The great powers">

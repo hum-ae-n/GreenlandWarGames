@@ -24,7 +24,7 @@ interface TutorialProps {
   onPractice?: () => void;
 }
 
-const { grandProjects, flashpoints, opportunities, crises, zoneActionCosts } = RULES;
+const { grandProjects, flashpoints, opportunities, crises, zoneActionCosts, landmarks } = RULES;
 const waves = `${grandProjects.waves.slice(0, -1).join(', ')} and ${grandProjects.waves[grandProjects.waves.length - 1]}`;
 
 type Point = [string, string];
@@ -236,6 +236,24 @@ const PAGES: Page[] = [
     }],
   },
   {
+    id: 'landmarks', tile: 'Landmarks', icon: 'city', title: 'Useless, and worth it',
+    picture: (
+      <>
+        <Fact icon="clock" value={landmarks.fromTurn} label="first turn" />
+        <Fact icon="economy" value={zoneActionCosts.landmark.eo} label="economy" />
+        <Fact icon="trophy" value={`+${landmarks.points}`} label="points" />
+      </>
+    ),
+    text: 'Build one in your own zone. The points go with the zone, so whoever takes it gets your opera.',
+    more: [{
+      points: [
+        ['The price', `rises by ${landmarks.dearer} economy for each one you have built, up to ${landmarks.most}.`],
+        ['The limit', 'is one a turn, and one in each zone. Rivals build them by the same rules.'],
+        ['The order', 'is on the card of your zone, under More orders if it is not in front.'],
+      ],
+    }],
+  },
+  {
     id: 'rivals', tile: 'Rivals', icon: 'eye', title: 'They remember',
     picture: FACES.map(id => <span key={id} className="tut__face" aria-hidden="true"><PixelPortrait leader={id} size={56} /></span>),
     text: 'Each has one aim it admits to and one it does not. A slight makes them hostile. A favour makes them suspicious, then useful.',
@@ -355,7 +373,7 @@ const PageView: React.FC<{ page: Page; onBack(): void; onClose(): void }> = ({ p
   );
 };
 
-/** How to play: first the game itself, then twelve tiles that each open one short page. */
+/** How to play: first the game itself, then tiles that each open one short page. */
 export const Tutorial: React.FC<TutorialProps> = ({ onComplete, onReplayGuide, onPractice }) => {
   const [at, setAt] = useState<string | null>(null);
   const cameFrom = useRef<string | null>(null);

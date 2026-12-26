@@ -207,10 +207,10 @@ const CrisisClock: React.FC<{ left: number; total: number; waits: boolean }> = (
   );
 };
 
-/** The chance as a number and a bar, or a tick where nothing can go wrong. */
-const Odds: React.FC<{ percent?: number }> = ({ percent }) => (percent === undefined
-  ? <span className="crisis-odds crisis-odds-sure" role="img" aria-label="Always works"><Icon name="check" size={18} /></span>
-  : <span className="crisis-odds" role="img" aria-label={`${percent}% chance`}><b>{percent}%</b><i><i style={{ width: `${percent}%` }} /></i></span>);
+/** The chance as a number and a bar. What cannot go wrong is a full one: a tick here read as an answer already chosen. */
+const Odds: React.FC<{ percent?: number }> = ({ percent = 100 }) => (
+  <span className="crisis-odds" role="img" aria-label={percent === 100 ? 'Always works' : `${percent}% chance`}><b>{percent}%</b><i><i style={{ width: `${percent}%` }} /></i></span>
+);
 
 interface AnswerProps {
   n: number;
@@ -229,9 +229,13 @@ interface AnswerProps {
 /** One answer: its label, its odds, and its price and effects as pictures. The sentence comes when it is chosen. */
 const Answer: React.FC<AnswerProps> = ({ n, label, open, chosen, text, className = '', odds, children, onChoose }) => (
   <label className={`crisis-choice${chosen ? ' crisis-choice-on' : ''}${className ? ` ${className}` : ''}`}>
-    <input type="radio" name="crisis-choice" checked={chosen} onChange={onChoose} aria-label={label} />
+    <input type="radio" name="crisis-choice" checked={chosen} onChange={onChoose} aria-label={label} aria-description={chosen ? 'Chosen' : undefined} />
     <span className="crisis-choice-head">
-      <strong><Key n={n} />{label}</strong>
+      <strong>
+        <i className="crisis-mark" aria-hidden="true">{chosen && <Icon name="check" size={12} />}</i>
+        <Key n={n} />{label}
+        {chosen && <span className="crisis-sr"> Chosen</span>}
+      </strong>
       {odds}
     </span>
     {open && <span className="crisis-choice-text">{text}</span>}
@@ -310,20 +314,22 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
   useNumberKeys(settled ? 0 : crisis.choices.length, choose, () => { if (selected && !settled) order(selected); });
 
   const place = crisis.targetZone ? ZONES[crisis.targetZone]?.name : undefined;
+  // Once an answer is chosen the question has been read: its short line makes way for the joke. More still has all of it.
+  const reading = !!selected && !open;
 
   return (
     <article className={`crisis-card crisis-${crisis.urgency}`}>
       <header className="crisis-head crisis-head-clock">
         <div>
           <h2>{crisis.instigator && <Emblem faction={crisis.instigator} size={26} />}{crisis.title}</h2>
-          <p className="crisis-text">{crisis.short ?? punch(crisis.description, FRONT_WORDS).front}</p>
+          {!reading && <p className="crisis-text">{crisis.short ?? punch(crisis.description, FRONT_WORDS).front}</p>}
         </div>
         {!settled && <CrisisClock left={left} total={left + (crisis.deferred ?? 0)} waits={waits} />}
       </header>
 
       {settled ? <Refused title="No longer open" reason={settled} onClose={onClose} /> : (
         <div className="crisis-body">
-          {told && <Told result={told} whole={open} />}
+          {told && !reading && <Told result={told} whole={open} />}
           <div className="crisis-more">
             <MoreButton about="this crisis" open={open} onToggle={() => setOpen(!open)} controls="crisis-story" />
             {open && (

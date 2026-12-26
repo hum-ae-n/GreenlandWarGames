@@ -12,6 +12,7 @@ import type { Scene } from './scene';
 import { frostFx, routeFx } from './iceEffects';
 import { flashpointFx, musterFx, projectFx } from './objectiveEffects';
 import { realmFx } from './realmEffects';
+import { landmarkArt } from './landmarkArt';
 import { drawSprite } from './sprites';
 import { supportFx, voteFx } from './supportEffects';
 import { drawBorder, drawOwned, outerEdges } from './staticLayer';
@@ -353,6 +354,7 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
     case 'work': return workFx(geo, e.faction);
     case 'chance': return chanceFx(geo);
     case 'project': return projectFx(geo, e.faction, e.paid, e.stages, e.status);
+    case 'landmark': return landmarkArt()?.landmarkFx(scene, geo, e.faction) ?? null;
     case 'support': return supportFx(geo, e.faction, e.from, e.to);
     case 'vote': return voteFx(scene, geo, e.faction, e.previousOwner);
     case 'flashpoint': return flashpointFx(geo, e.faction, e.status);

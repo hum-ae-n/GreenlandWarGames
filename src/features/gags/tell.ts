@@ -1,5 +1,6 @@
 // Which joke belongs to which turn. Nothing is stored: who speaks and what follows is worked out from the match itself.
 import type { GameEvt } from '../../game/events';
+import { landmarksOf } from '../../game/landmarks';
 import { AMBITIONS, ambitionOf } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import type { FactionId } from '../../types/game';
@@ -84,7 +85,7 @@ export const tellGag = (session: GameSession, events: GameEvt[]): Gag | null => 
     if (bad.size > 0 && (!butt || butt === me || bad.has(butt) || start?.memory.other === me)) return null;
     const lines = thread.lines[start ? start.stage : round];
     if (!lines) return null;
-    const text = lines[(seed + Math.floor(seed / 8)) % lines.length](namesFor({ ...start?.memory ?? { turn, who: me }, goal: ambitionOf(game, me)?.id }, me));
+    const text = lines[(seed + Math.floor(seed / 8)) % lines.length](namesFor({ ...start?.memory ?? { turn, who: me }, goal: ambitionOf(game, me)?.id, total: landmarksOf(game).filter(l => l.turn <= turn).length }, me));
     // Names at the start of a sentence, wherever the sentence stands.
     return { id: `${thread.id}:${start ? start.stage : round}`, text: capital(text).replace(/([.!?] )([a-z])/g, (_, end: string, letter: string) => end + letter.toUpperCase()) };
   };

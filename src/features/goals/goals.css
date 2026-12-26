@@ -135,7 +135,8 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt--compact.is-settled .gt-strip { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
 .gt--compact.is-settled .gt-strip > svg:first-child, .gt--compact.is-settled .gt-strip strong { color: var(--good); }
 .gt--compact.is-danger .gt-strip { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, var(--bg-panel)); }
-.gt--compact.is-danger .gt-strip > svg:first-child, .gt--compact.is-danger .gt-strip small { color: var(--bad); }
+.gt--compact.is-lost .gt-strip { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.gt--compact.is-danger .gt-strip > svg:first-child, .gt--compact.is-danger .gt-strip small, .gt--compact.is-lost .gt-strip > svg:first-child { color: var(--bad); }
 .gt-strip small { display: block; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.25; }
 .gt-strip strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-s); line-height: 1.2; }
 .gt-alerts { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--warn) 22%, var(--bg-panel)); border-radius: 9px; color: var(--warn); font: 700 var(--text-xs)/1.2 var(--font-ui); }

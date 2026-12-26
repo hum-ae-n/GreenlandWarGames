@@ -4,6 +4,7 @@ import { VENTURE } from '../../game/commands/projects';
 import { isHostile, relationOf } from '../../game/commands/effects';
 import type { NextStep } from '../../game/nextStep';
 import { ventureIn } from '../../game/commands/projects';
+import { landmarkSites, landmarkWorth } from '../../game/landmarks';
 import type { ZoneActionId } from '../../game/rules';
 import type { GameCommand, GameSession } from '../../game/session';
 import { activePlans } from '../../game/threats';
@@ -11,6 +12,7 @@ import { ZONE_ACTION_NAMES, relevantZoneActions, zoneYield } from '../../game/zo
 import type { OrderIconName } from '../zone/OrderIcon';
 import { misfit, supportOutlook, zoneOutlook } from '../zone/outlook';
 import type { OrderOutlook } from '../zone/outlook';
+import { threatOf } from './threat';
 
 export type PlaceOrderId = ZoneActionId | 'campaign' | 'answer_campaign' | 'operation';
 
@@ -31,7 +33,7 @@ export interface ZoneOrders {
 
 const ICONS: Record<PlaceOrderId, OrderIconName> = {
   claim: 'claim', explore: 'explore', fortify: 'garrison', extract: 'extract', toll: 'toll',
-  negotiate: 'negotiate', invest: 'invest', pressure: 'pressure', patrol: 'patrol', intel: 'intel',
+  negotiate: 'negotiate', invest: 'invest', pressure: 'pressure', patrol: 'patrol', intel: 'intel', landmark: 'landmark',
   campaign: 'support', answer_campaign: 'answer', operation: 'operation',
 };
 
@@ -97,6 +99,7 @@ const worthOf = ({ game }: GameSession, id: PlaceOrderId, zoneId: string): numbe
     case 'pressure': return 9;
     case 'patrol': return 8;
     case 'operation': return hostile ? 7 : 1;
+    case 'landmark':
     case 'fortify': return 6;
     case 'explore': return 5;
     case 'intel': return 4;
@@ -105,16 +108,19 @@ const worthOf = ({ game }: GameSession, id: PlaceOrderId, zoneId: string): numbe
 };
 
 /**
- * The one or two orders that come first: what answers a danger, then the order of the next step, then a claim, then whatever
- * pays best. An order that cannot be given never stands there while another one can.
+ * The one or two orders that come first: what answers a danger, then the order of the next step, then a claim, or a landmark where
+ * nobody is after the zone, then whatever pays best. An order that cannot be given never stands there while another one can.
  */
 export const bestOrders = (session: GameSession, zoneId: string, orders: readonly PlaceOrder[], step?: NextStep | null): PlaceOrder[] => {
   const { game } = session;
   const mine = game.zones[zoneId].controller === game.playerFaction;
   const attacked = mine && activePlans(game).some(p => p.zoneId === zoneId);
   const next = stepFor(step, zoneId);
+  // Nobody builds an opera house in front of a landing party: its points go with the zone. The best site there is may have neighbours.
+  const { tone } = threatOf(game, zoneId);
+  const quiet = mine && (tone === 'calm' || (tone === 'warn' && landmarkSites(game, game.playerFaction)[0] === zoneId));
   const rank = ({ id }: PlaceOrder): number =>
-    id === 'answer_campaign' || (id === 'fortify' && attacked) ? 0 : id === next ? 1 : id === 'claim' ? 2 : 3;
+    id === 'answer_campaign' || (id === 'fortify' && attacked) ? 0 : id === next ? 1 : id === 'claim' || (id === 'landmark' && quiet) ? 2 : 3;
   const sorted = [...orders].sort((a, b) =>
     Number(b.outlook.ok) - Number(a.outlook.ok) || rank(a) - rank(b) || worthOf(session, b.id, zoneId) - worthOf(session, a.id, zoneId));
   const able = sorted.filter(o => o.outlook.ok);
@@ -143,6 +149,7 @@ export const effectOf = ({ game }: GameSession, { id, outlook }: PlaceOrder, zon
     case 'patrol': return '+4 readiness';
     case 'fortify': return outlook.chips.find(c => /garrison/.test(c.text))?.text ?? '+4 garrison';
     case 'intel': return 'Read their mail';
+    case 'landmark': return `+${landmarkWorth(game, zoneId)} points`;
     case 'operation': return 'Odds first, boom later';
   }
 };

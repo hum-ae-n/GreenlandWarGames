@@ -99,6 +99,19 @@
 }
 .calm .guide *, .calm .guide *::after { animation: none !important; transition: none !important; }
 
+/* No room for the whole card without covering something: a smaller face and less air. */
+.guide__card.is-low { gap: 0 8px; padding: 4px 8px 2px; }
+.guide__card.is-low .guide__face { width: 28px; height: 28px; }
+.guide__card.is-low .guide__text { font-size: var(--text-m); line-height: 1.25; }
+.guide__card.is-low .guide__foot { min-height: 40px; }
+
+/* Still no room: one slim row, the sentence and its buttons. */
+.guide__card.is-slim { grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; width: min(440px, calc(100vw - 16px)); padding: 2px 4px 2px 10px; }
+.guide__card.is-slim .guide__face, .guide__card.is-slim .guide__dots { display: none; }
+.guide__card.is-slim .guide__text { font-size: var(--text-m); line-height: 1.25; }
+.guide__card.is-slim .guide__foot { grid-column: 2; min-height: 40px; gap: 2px; }
+.guide__card.is-slim .guide__foot button { padding: 0 10px; }
+
 /* Little height: the sentence and its buttons side by side where that saves a row. */
 @media (max-height: 700px) {
   .guide__card { padding: 6px 9px 3px; }

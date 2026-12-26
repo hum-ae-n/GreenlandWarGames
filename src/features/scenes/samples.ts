@@ -19,4 +19,6 @@ export const SAMPLES: readonly SceneSpec[] = [
   { kind: 'zone', me: 'usa', zone: 'Fram Strait', ground: 'sea', voted: false },
   { kind: 'zone', me: 'russia', zone: 'Lomonosov Ridge', ground: 'ice', voted: false },
   { kind: 'zone', me: 'china', zone: 'Canadian Arctic Archipelago', ground: 'coast', voted: true },
+  { kind: 'landmark', me: 'usa', id: 'opera', name: 'Northernmost Opera House', ground: 'coast' },
+  { kind: 'landmark', me: 'eu', id: 'clock', name: 'Grand Clock of Destiny', ground: 'ice' },
 ];

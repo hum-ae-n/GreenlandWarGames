@@ -57,7 +57,7 @@ class RecordScene extends Scene {
 
   views(): ZoneView[] {
     return geography.zones.map(geo => ({
-      geo, zone: ZONES[geo.id], owner: this.ownerOf(geo.id), groups: [], garrison: 0, visible: false, blocked: false,
+      geo, zone: ZONES[geo.id], owner: this.ownerOf(geo.id), groups: [], garrison: 0, visible: false, blocked: false, landmark: null,
     }));
   }
 }

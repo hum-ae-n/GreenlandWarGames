@@ -1,7 +1,7 @@
 // The tips that cannot be due in the first turn: somebody about to win, a rival in the way, treaties that end, contests, projects and the last turns.
 // Fetched with the other late words. app/advisorTips.ts asks for them, and sorts them in with its own.
 import type { AdviceTone } from '../../app/advisorTips';
-import { waitingFor } from '../../app/hud';
+import { treasuryFull, waitingFor } from '../../app/hud';
 import { FACTIONS } from '../../data/factions';
 import { ambitionChoices } from '../../game/ambitions';
 import { counterOf } from '../../game/countermoves';
@@ -9,6 +9,7 @@ import { finishLinesOf } from '../../game/finishLine';
 import type { FinishLine } from '../../game/finishLine';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
 import { grandProjectViews } from '../../game/grandProjects';
+import { landmarkSites } from '../../game/landmarks';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { waitsForFriend } from '../../game/technology';
@@ -110,6 +111,10 @@ export const lateTips = (session: GameSession, { say, voice, named }: Desk): voi
       voice('project', { x: `${info.name}: we have paid ${yours} of ${info.stages} stages${rival ? `, ${nameOf(rival.faction)} ${rival.paid}` : ''}.` }),
       'Pay a stage a turn under Actions. Only the first to finish keeps it.');
   }
+
+  // Once in three turns. A purse that has been full for a week knows it.
+  if (game.turn % 3 === 1 && treasuryFull(game, game.factions[me].resources.economicOutput) && landmarkSites(game, me).length > 0)
+    say('full', 'chance', 83, voice('full'), 'Build a landmark under Actions. Its points go to whoever holds the zone.');
 
   const left = RULES.maxTurns - game.turn;
   if (game.turn >= LATE_TURN) {

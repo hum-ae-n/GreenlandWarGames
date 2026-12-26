@@ -8,6 +8,7 @@ import { grandProjectName } from '../../game/goals';
 import { campaignsAgainst, describeVote } from '../../game/support';
 import { RULES } from '../../game/rules';
 import { TIMEOUT_CHOICE } from '../../game/commands/crisis';
+import { movedLandmarks } from './moved';
 import { isRouteNews } from './quiet';
 import type { IconName } from '../../ui/Icon';
 
@@ -67,6 +68,11 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
   const cards: { card: BriefingCard; order: number }[] = [];
   const add = (order: number, card: BriefingCard): void => { cards.push({ order, card }); };
   // A rival at work on the player's own people comes before all but the battles: it can still be answered.
+  const landmarks = movedLandmarks(game, events);
+  const withIt = (zoneId: string | undefined): string => {
+    const gone = landmarks.find(l => l.zoneId === zoneId);
+    return gone ? ` The ${gone.name} ${gone.points > 0 ? 'came with it: +' : 'went with it: \u2212'}${Math.abs(gone.points)} points.` : '';
+  };
   const moved = new Set(events.filter(e => e.kind === 'support' && e.data.against === me).map(e => e.zoneId));
   for (const campaign of game.outcome ? [] : campaignsAgainst(game, me)) {
     if (!moved.has(campaign.zoneId)) continue;
@@ -82,7 +88,10 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
     switch (evt.kind) {
       case 'battle':
         if (evt.data.attacker === me || evt.data.defender === me)
-          add(0, battleCard(evt, me, id => game.factions[id].shortName));
+          {
+            const card = battleCard(evt, me, id => game.factions[id].shortName);
+            add(0, evt.data.captured ? { ...card, text: `${card.text}${withIt(evt.zoneId ?? evt.data.zoneId)}` } : card);
+          }
         break;
       case 'capture': {
         if (!evt.data.peaceful || (evt.actor !== me && evt.data.previousOwner !== me)) break;
@@ -90,7 +99,7 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
         const won = evt.actor === me;
         add(0, {
           id: evt.id, tone: won ? 'good' : 'bad', icon: 'flag', label: `Vote, ${zone}`,
-          title: won ? `${zone} votes to join you` : `${zone} votes to leave you`, text: evt.text,
+          title: won ? `${zone} votes to join you` : `${zone} votes to leave you`, text: `${evt.text}${withIt(evt.zoneId)}`,
         });
         break;
       }

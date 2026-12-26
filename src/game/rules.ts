@@ -7,7 +7,7 @@ import { actionsPerTurn } from './modifiers';
 
 export type ZoneActionId =
   | 'claim' | 'explore' | 'fortify' | 'extract' | 'toll' | 'negotiate'
-  | 'invest' | 'pressure' | 'patrol' | 'intel';
+  | 'invest' | 'pressure' | 'patrol' | 'intel' | 'landmark';
 
 /** The four powers that build grand projects and contest zones. Kept here because this file needs nothing but the match modifiers. */
 export const MAJOR_FACTIONS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
@@ -42,12 +42,18 @@ export const RULES = {
     pressure: { ap: 1, ip: 20 },
     patrol: { ap: 1, eo: 15 },
     intel: { ap: 1, ip: 10 },
+    landmark: { ap: 1, eo: 90 },
   } satisfies Record<ZoneActionId, ActionCost>,
   /**
    * The same kind of order again in the same turn costs this share of its usual price more for each one before it, whoever gives it.
    * Claims, campaigns and answers to votes have prices of their own that rise.
    */
   repeats: { build_unit: 0.5, propose_treaty: 0.5, negotiate: 0.5, arctic_council_motion: 0.5, propose_deal: 0.5 },
+  /**
+   * Large, useless buildings that count for whoever holds their zone. The first costs what zoneActionCosts says, each one a power
+   * has built makes its next one `dearer`, and none costs more than `most`, which a full treasury can pay.
+   */
+  landmarks: { fromTurn: 4, dearer: 60, most: 270, points: 14 },
   policyAp: 1,
   dealAp: 1,
   sanctionAp: 1,
@@ -91,7 +97,7 @@ export const RULES = {
      */
     own: {
       usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 6 },
-      russia: { goal: 'military', militaryRivalShare: 0.34 },
+      russia: { goal: 'military', militaryRivalShare: 0.35 },
       china: { goal: 'economic', economicIncome: 155 },
       eu: { goal: 'diplomatic', diplomaticTreaties: 9 },
     },

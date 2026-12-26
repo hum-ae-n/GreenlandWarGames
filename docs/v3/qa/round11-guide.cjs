@@ -2,13 +2,16 @@
 // alone, once left at each step, once asked for in a match that began without it. At every step: at most 12 words, the light on
 // the screen and on a control that a press reaches, the card beside it and clear of End turn and the card of the zone.
 // The zone that was claimed must still be held on turn 5. Fails with the findings and exit code 1.
-// Run: URL=http://localhost:4203 node docs/v3/qa/round10-walkthrough.cjs [only: touch|keys|skip|replay|undo|bar] [folder for pictures]
+// Round 11: no card on the chosen hexagon or on the controls that are needed next, at six sizes.
+// Run: URL=http://localhost:4215 node docs/v3/qa/round11-guide.cjs [only: touch|keys|skip|replay|undo|bar] [folder for pictures]
 const { chromium } = require('playwright');
 const { URL, saved } = require('./helpers.cjs');
 
 const [only = '', shots] = process.argv.slice(2);
+// Sizes can be narrowed: SIZE=390x844:usa,1440x900:usa
+
 const wants = part => !only || only === 'all' || only === part;
-const SIZES = [[360, 640, 'usa'], [412, 915, 'china'], [844, 390, 'russia'], [1366, 768, 'eu']];
+const SIZES = process.env.SIZE ? process.env.SIZE.split(',').map(x => { const [wh, p] = x.split(':'); const [w, h] = wh.split('x').map(Number); return [w, h, p]; }) : [[360, 640, 'usa'], [390, 844, 'usa'], [412, 915, 'china'], [844, 390, 'russia'], [1366, 768, 'eu'], [1440, 900, 'usa']];
 const isPhone = (w, h) => w < 768 || h < 501;
 const STEPS = 10;
 const HELD_UNTIL = 5;
@@ -66,6 +69,35 @@ const look = () => {
     const e = [...document.querySelectorAll(s)].find(x => x.offsetWidth && getComputedStyle(x).visibility !== 'hidden');
     if (e && !card.closest('.dlg__body') !== !!e.closest('.dlg') && over(own, box(e))) found.push(`the card covers ${s}`);
   }
+  const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const chosen = document.querySelector('.living-map__zones [aria-pressed="true"]')?.dataset.zone;
+  const map = document.querySelector('.living-map');
+  let hex = null;
+  if (chosen && map && !card.closest('.dlg')) {
+    // The hexagon on the screen, from the button that the map keeps over it.
+    const [cx, cy, z] = map.dataset.view.split(',').map(Number);
+    const on = map.getBoundingClientRect();
+    const li = document.querySelector(`.living-map__zones [data-zone="${chosen}"]`).parentElement;
+    const wx = parseFloat(li.style.getPropertyValue('--x')), wy = parseFloat(li.style.getPropertyValue('--y'));
+    if (!Number.isNaN(wx)) {
+      const x = on.left + on.width / 2 + (wx - cx) * z, y = on.top + on.height / 2 + (wy - cy) * z;
+      const R = 100 * z, H = Math.sqrt(3) * R;
+      hex = { left: x - R, right: x + R, top: y - H / 2, bottom: y + H / 2 };
+      const shown = { left: Math.max(hex.left, on.left), right: Math.min(hex.right, on.right), top: Math.max(hex.top, on.top), bottom: Math.min(hex.bottom, on.bottom) };
+      const area = shared(shown, shown);
+      if (area > 0 && shared(own, shown) > 0.05 * area) found.push(`the card covers ${Math.round(100 * shared(own, shown) / area)}% of the chosen hexagon`);
+    }
+  }
+  for (const s of ['.act-tabs', '.act-block', '.zone-note', '.zone-report-slot', '.briefing__head', '.briefing__score', '.briefing__next', '.briefing__hook', '.briefing__continue', '.slip__line']) {
+    for (const e of document.querySelectorAll(s)) {
+      if (!e.offsetWidth || (!!card.closest('.dlg__body') !== !!e.closest('.dlg'))) continue;
+      const list = e.closest('.shell__section, .stage__zone-body, .briefing__body');
+      const r = box(e);
+      const v = list ? box(list) : r;
+      const part = { left: r.left, right: r.right, top: Math.max(r.top, v.top), bottom: Math.min(r.bottom, v.bottom) };
+      if (part.bottom > part.top && over(own, part)) found.push(`the card covers ${s}`);
+    }
+  }
   for (const b of card.querySelectorAll('button:not(.guide__reach)')) {
     const r = b.getBoundingClientRect();
     if (r.height < 39.5) found.push(`"${b.textContent}" is ${r.height.toFixed(0)} px high`);
@@ -87,7 +119,11 @@ const settled = async page => {
 
 /** Windows that the walkthrough leaves to the player: a leader, a crisis, a cut scene, the question before End turn. */
 const answer = async ({ page, phone }) => {
-  if (await page.locator('.briefing').count() && await page.locator('.guide__card').count()) return false;
+  // The card of the briefing comes a moment after its window.
+  if (await page.locator('.briefing').count()) {
+    await page.waitForTimeout(1800);
+    if (await page.locator('.guide__card').count()) return false;
+  }
   const picks = [
     page.locator('.dlg .ui-btn--primary:not(:disabled):visible'), page.locator('.dlg button.crisis-primary:not(:disabled):visible'),
     page.locator('.dlg label.crisis-choice:visible, .dlg .crisis-choice-calm:visible'),

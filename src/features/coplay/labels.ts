@@ -25,6 +25,7 @@ export const LABELS = {
   fortify: { name: ZONE_ACTION_NAMES.fortify, where: 'zone card' },
   winSupport: { name: 'Win support', where: 'zone card' },
   answerCampaign: { name: 'Answer the campaign', where: 'zone card' },
+  landmark: { name: ZONE_ACTION_NAMES.landmark, where: 'zone card' },
   moreOrders: { name: 'More orders', where: 'zone card' },
   closeZone: { name: 'Close zone', where: 'zone card' },
   confirm: { name: 'Confirm answer', where: 'crisis' },
@@ -35,4 +36,4 @@ export const LABELS = {
 export type LabelId = keyof typeof LABELS;
 
 /** The button on the new-game screen that starts a match with this power. */
-export const startLabel = (faction: FactionId): string => `Start as ${FACTIONS[faction].name}`;
+export const startLabel = (faction: FactionId): string => `Start as ${FACTIONS[faction].shortName}`;

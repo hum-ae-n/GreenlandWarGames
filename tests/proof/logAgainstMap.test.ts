@@ -8,6 +8,7 @@ import { createSession } from '../../src/game/session';
 import { runCommand } from '../../src/game/commands';
 import { signTreaty } from '../../src/game/treaties';
 import type { GameEvt } from '../../src/game/events';
+import { landmarksOf } from '../../src/game/landmarks';
 import type { FactionId, GameState } from '../../src/types/game';
 import { playMatch } from '../engine/bots';
 import type { BotName } from '../engine/bots';
@@ -21,6 +22,8 @@ interface World {
   units: Set<string>;
   /** "a+b" to the names of the treaties between them. */
   treaties: Map<string, Set<string>>;
+  /** Zone to the landmark in it. */
+  landmarks: Map<string, string>;
 }
 
 const pair = (a: string, b: string): string => [a, b].sort().join('+');
@@ -29,6 +32,7 @@ const worldOf = (game: GameState): World => ({
   owners: new Map(Object.values(game.zones).map(z => [z.id, z.controller])),
   units: new Set(game.militaryUnits.filter(u => u.status !== 'destroyed').map(u => u.id)),
   treaties: new Map(game.relations.map(r => [pair(...r.factions), new Set(r.treaties)])),
+  landmarks: new Map(landmarksOf(game).map(l => [l.zoneId, l.id])),
 });
 
 /** Changes the world by what one event says, and by nothing else. */
@@ -36,6 +40,7 @@ const apply = (world: World, evt: GameEvt): void => {
   const between = evt.actor !== 'world' && evt.target ? world.treaties.get(pair(evt.actor, evt.target)) : undefined;
   if ((evt.kind === 'claim' || evt.kind === 'capture') && evt.zoneId) world.owners.set(evt.zoneId, evt.actor as FactionId);
   if (evt.kind === 'build') world.units.add(evt.data.unitId);
+  if (evt.kind === 'zone_action' && evt.data.landmark && evt.zoneId) world.landmarks.set(evt.zoneId, evt.data.landmark);
   if (evt.kind === 'battle') evt.data.losses.filter(l => l.destroyed).forEach(l => world.units.delete(l.unitId));
   // An act of war ends every paper between the two.
   if (evt.kind === 'battle' || evt.kind === 'nuclear' || (evt.kind === 'zone_action' && evt.data.actionId === 'blockade')) between?.clear();
@@ -58,10 +63,10 @@ interface Mismatch {
   what: string;
 }
 
-const found: Record<'zones' | 'built' | 'lost' | 'signed' | 'ended', Mismatch[]> = { zones: [], built: [], lost: [], signed: [], ended: [] };
+const found: Record<'zones' | 'built' | 'lost' | 'signed' | 'ended' | 'landmarks', Mismatch[]> = { zones: [], built: [], lost: [], signed: [], ended: [], landmarks: [] };
 let turnsCompared = 0;
 /** How often the log had something to say, so that a comparison of nothing with nothing cannot pass. */
-const carried = { zones: 0, built: 0, lost: 0, signed: 0, ended: 0 };
+const carried = { zones: 0, built: 0, lost: 0, signed: 0, ended: 0, landmarks: 0 };
 /** Zones where the history of the match (its charts and replay) disagrees with the match itself. */
 const historyWrong: Mismatch[] = [];
 
@@ -79,10 +84,13 @@ const compare = (match: string, turn: number, log: World, game: GameState): void
     names.forEach(n => { if (!said.has(n)) note('signed', `${key}: ${n} is in force and no event signed it`); });
     said.forEach(n => { if (!names.has(n)) note('ended', `${key}: ${n} has ended and no event says so`); });
   });
+  if (JSON.stringify([...log.landmarks].sort()) !== JSON.stringify([...real.landmarks].sort()))
+    note('landmarks', `the log says ${[...log.landmarks].join(' ')}, the map ${[...real.landmarks].join(' ')}`);
   // Every mistake is told once: from here on the two agree again.
   log.owners = real.owners;
   log.units = real.units;
   log.treaties = real.treaties;
+  log.landmarks = real.landmarks;
 };
 
 const play = (faction: FactionId, seed: number, bot: BotName): void => {
@@ -97,6 +105,7 @@ const play = (faction: FactionId, seed: number, bot: BotName): void => {
       apply(log, evt);
       if (evt.kind === 'claim' || evt.kind === 'capture') carried.zones++;
       if (evt.kind === 'build') carried.built++;
+      if (evt.kind === 'zone_action' && evt.data.landmark) carried.landmarks++;
       if (evt.kind === 'battle') carried.lost += evt.data.losses.filter(l => l.destroyed).length;
       if (evt.kind === 'policy' && evt.data.actionId === 'propose_treaty' && evt.data.accepted) carried.signed++;
       if (evt.kind === 'deal' && evt.data.status === 'expired') carried.ended++;
@@ -139,6 +148,7 @@ describe('REQ-004: the log against the map, 12 matches', () => {
   it('keeps the same owners in the history of the match', () => expect(lines(historyWrong)).toEqual([]));
   it('says every unit that was built', () => expect(lines(found.built)).toEqual([]));
   it('says every unit that was lost', () => expect(lines(found.lost)).toEqual([]));
+  it('says every landmark, where it stands and which one it is', () => expect(lines(found.landmarks)).toEqual([]));
   it('says every treaty that was signed', () => expect(lines(found.signed)).toEqual([]));
   it('says every treaty that ended', () => expect(lines(found.ended)).toEqual([]));
 });
