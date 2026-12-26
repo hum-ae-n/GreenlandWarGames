@@ -100,7 +100,7 @@
   flex-direction: column;
   background: #0a1322;
   border-left: 3px solid var(--lead);
-  animation: ending-sheet 0.7s var(--ease) both;
+  animation: ending-sheet 0.3s var(--ease) both;
 }
 .ending-scroll {
   flex: 1;

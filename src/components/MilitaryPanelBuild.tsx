@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UNIT_SPECS, UNIT_TYPES } from '../game/military';
 import { checkBuild } from '../game/operations';
+import { repeatNote } from '../game/rules';
 import { unitPriceFactor } from '../game/signatures';
 import { Empty, UnitGlyph, paint } from './MilitaryPanelParts';
 import type { SectionProps } from './MilitaryPanelParts';
@@ -25,6 +26,7 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
     );
   }
   const price = unitPriceFactor(me);
+  const again = repeatNote(game, me, 'build_unit');
   return (
     <div className="mil-section">
       <label className="mil-field">
@@ -33,6 +35,8 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
           {homes.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
       </label>
+      {/* The same for every unit, so it stands once, over the prices it explains. */}
+      {again && <p className="mil-why">{again}</p>}
       <ul className="mil-builds">
         {UNIT_TYPES.map(type => {
           const spec = UNIT_SPECS[type];
@@ -47,7 +51,7 @@ export const Build = ({ game, me, send, selectedZone }: SectionProps & { selecte
                   Attack {spec.attack}, defence {spec.defense}, {spec.strikeRange ? `strikes ${spec.strikeRange}` : `range ${spec.mobility}`}
                 </span>
                 <span className="mil-price">{check.cost.eo} economy, {check.cost.ip} influence</span>
-                {!check.ok && <span className="mil-why">{check.reason}</span>}
+                {!check.ok && <span className="mil-why">{again ? check.reason?.replace(again, '').trim() : check.reason}</span>}
               </div>
               <button disabled={!check.ok} aria-label={`Build ${spec.name}`} onClick={() => send({ type: 'build_unit', unitType: type, zoneId })}>
                 Build

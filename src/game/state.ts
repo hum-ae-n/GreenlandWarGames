@@ -10,7 +10,7 @@ import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
 import { treatyWorth } from './modifiers';
 import { newSeed, seedRng } from './rng';
-import { AMBITIONS, MAJOR_FACTIONS, RULES, ambitionOf, refreshActionPoints } from './rules';
+import { MAJOR_FACTIONS, RULES, ambitionOf, peaceTalksOf, refreshActionPoints } from './rules';
 
 const STARTING_ICE = 75;
 
@@ -189,9 +189,10 @@ const LEVEL_NAMES: Record<TensionLevel, string> = {
   conflict: 'open conflict',
 };
 
-/** Two great powers of which one has declared that it wants to win by peace. */
-const isPeaceTalk = (state: GameState, a: FactionId, b: FactionId): boolean =>
-  MAJOR_FACTIONS.includes(a) && MAJOR_FACTIONS.includes(b) && [a, b].some(f => ambitionOf(state, f)?.id === 'nobel_peace');
+/** How many times a calming step between these two counts: more than once when one of two great powers has declared that it wants to win by peace. */
+const peaceFactor = (state: GameState, a: FactionId, b: FactionId): number =>
+  (MAJOR_FACTIONS.includes(a) && MAJOR_FACTIONS.includes(b)
+    ? Math.max(1, ...[a, b].filter(f => ambitionOf(state, f)?.id === 'nobel_peace').map(peaceTalksOf)) : 1);
 
 /**
  * Changes tension and moves the level when it passes 0 or 100. The end of one level is the middle of the next,
@@ -206,7 +207,7 @@ export const updateTension = (
 ): void => {
   const relation = getTensionBetween(state, f1, f2);
   if (!relation || !change) return;
-  const step = change < 0 && isPeaceTalk(state, f1, f2) ? change * AMBITIONS.peaceTalks : change;
+  const step = change < 0 ? change * peaceFactor(state, f1, f2) : change;
 
   const from = relation.tensionLevel;
   const index = TENSION_LEVELS.indexOf(from);

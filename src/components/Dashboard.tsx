@@ -7,7 +7,7 @@ import { trayGoals } from '../game/goals';
 import { finishLinesOf } from '../game/finishLine';
 import { MAJOR_POWERS } from '../game/victory';
 import { FACTIONS } from '../data/factions';
-import { AlertSlot, GoalTray, alertsFor } from '../features/goals';
+import { AlertSlot, GoalTray, alertsFor, useStep } from '../features/goals';
 import type { GoalPlace } from '../features/goals';
 import { openPanel, useApp } from '../app/store';
 import { factionColor } from '../ui/factionVisuals';
@@ -71,6 +71,8 @@ const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLEl
         const withThem = step.replace(' 3', '');
         if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
       }
+      // What fits needs no bar. Otherwise one would flash up with every shower of sparks.
+      body.style.overflowY = step === undefined ? '' : 'hidden';
       tell.current?.(frame.dataset.fit !== '');
     };
     fit();
@@ -79,7 +81,8 @@ const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLEl
       cancelAnimationFrame(waiting);
       waiting = requestAnimationFrame(fit);
     });
-    [frame, ...body.children].forEach(element => observer.observe(element));
+    // The body too: an alert above it that grows takes its height, and nothing else would tell.
+    [frame, body, ...body.children].forEach(element => observer.observe(element));
     return () => {
       cancelAnimationFrame(waiting);
       observer.disconnect();
@@ -127,7 +130,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
   // A reward should land where it can be seen, not behind the briefing.
   const covered = useApp(app => app.presenting !== null || app.moment !== null || app.panel !== null);
   const [now, soon] = useMemo(() => trayGoals(session), [session]);
-  const alerts = useMemo(() => alertsFor(session, now, soon), [session, now, soon]);
+  // The offer that the line leads to needs no alert as well.
+  const order = useStep(session).step?.order;
+  const alerts = useMemo(() => alertsFor(session, now, soon, order), [session, now, soon, order]);
   // A countdown is the one thing that may shout.
   const near = finishLinesOf(session).length > 0;
   const relations = relationsOf(game);

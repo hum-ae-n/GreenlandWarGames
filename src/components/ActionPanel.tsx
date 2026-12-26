@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import type { ActionCategory, FactionId } from '../types/game';
 import { describePolicy, nextTreaty, policiesOf, policyInForce } from '../game/actions';
 import type { PolicyAction } from '../game/actions';
 import { relationOf, signed } from '../game/commands/effects';
 import { diplomacyPrice, tensionReasons, treatyOdds } from '../game/reputation';
+import { repeatNote } from '../game/rules';
 import type { PanelProps } from '../game/session';
 import { treatyTerms } from '../game/treaties';
-import { EndingTreaties } from '../features/contracts';
 import { ProjectCards } from '../features/projects';
 import { ActionPips, CostTags, FactionPicker, OrderNoteBox, isSpent } from '../features/zone/OrderBits';
 import { OrderIcon } from '../features/zone/OrderIcon';
@@ -14,6 +14,9 @@ import { OutlookRow } from '../features/zone/OutlookBits';
 import { policyOutlook } from '../features/zone/outlook';
 import { useOrder } from '../features/zone/useOrder';
 import './ActionPanel.css';
+
+// No paper runs out on the first turn.
+const EndingTreaties = lazy(() => import('../features/contracts/EndingTreaties').then(m => ({ default: m.EndingTreaties })));
 
 export interface ActionPanelProps extends PanelProps {
   selectedZone: string | null;
@@ -120,13 +123,15 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
       )}
 
       <OrderNoteBox note={note} onDismiss={clear} />
-      {category === 'diplomatic' && <EndingTreaties session={session} send={send} />}
+      {category === 'diplomatic' && game.turn > 1 && <Suspense fallback={null}><EndingTreaties session={session} send={send} /></Suspense>}
       {why.map(line => <p key={line} className="act-why">{line}</p>)}
 
       <ul className="act-list" key={category}>
         {orders.map(({ action, command, outlook }) => {
           const subject = aim(action);
           const until = policyInForce(game, player, action);
+          // Why the same order costs more than it did an hour ago. A refusal says it already.
+          const again = repeatNote(game, player, action.id);
           return (
             <li key={action.id}>
               <button
@@ -136,6 +141,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({ session, dispatch, onC
                 {action.only && <span className="act-only">Only {game.factions[player].shortName} has this order</span>}
                 <span className="act-name">{action.name}</span>
                 <CostTags cost={outlook.cost} />
+                {again && !outlook.reason?.includes(again) && <span className="act-again">{again}</span>}
                 {subject && <span className="act-aim">{subject}</span>}
                 <OutlookRow game={game} outlook={outlook} />
                 {action.id === 'propose_treaty' && outlook.ok && treatyParts.length > 0 && (

@@ -52,6 +52,14 @@ export interface MapHandle {
   nextBeat(): void;
   /** Runs the film about four times as fast until it is called with false. */
   setFast(fast: boolean): void;
+  /**
+   * For a sheet over the lower part of the map. Call it once the map has its new size in the page: the camera keeps the
+   * picture in place and then shows `zoneId`, else the next step, else the zone it was looking at, or the whole board where
+   * that is still readable. Null brings the old view back, unless a zone was asked for in the meantime.
+   */
+  peek(on: { zoneId: string | null } | null, options?: { durationMs?: number }): void;
+  /** How far something from outside covers the upper edge of the map, in pixels. The board is framed below it. */
+  setCover(top: number): void;
   /** Opens photo mode. Does nothing while a film plays or a battle's result is still secret. */
   openPhoto(): void;
 }

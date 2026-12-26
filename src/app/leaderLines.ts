@@ -27,7 +27,8 @@ import type { LeaderTone, Moment } from './moments';
 /** Everything leaders and the advisor can only say once something has happened. */
 export const lateWords = late(() => Promise.all([
   import('../features/leaders/lines'), import('../features/leaders/lateLines'), import('../features/news/occasions'), import('../features/news/crisisNames'),
-]).then(([lines, more, { occasionsIn }, { spokenCrisis }]) => ({ ...lines, ...more, occasionsIn, spokenCrisis })));
+  import('../features/leaders/lateTips'),
+]).then(([lines, more, { occasionsIn }, { spokenCrisis }, { lateTips }]) => ({ ...lines, ...more, occasionsIn, spokenCrisis, lateTips })));
 
 /**
  * Fetches all the words that need a finished turn, the headlines and the running jokes too. The end of the first turn calls it, and so does every turn after
@@ -301,11 +302,11 @@ const TONES: Record<Cause, LeaderTone> = {
   massing: 'taunt', torn: 'defeat', quit: 'negotiation', treaty: 'greeting', hit: 'defeat', hitting: 'threat',
   raced: 'victory', outraced: 'defeat', prize: 'victory', outprized: 'defeat', closing: 'victory',
   watch: 'negotiation', fell: 'negotiation',
-  declares: 'taunt', delayed: 'threat', notice: 'defeat', expired: 'negotiation',
+  declares: 'taunt', delayed: 'threat', counters: 'taunt', countered: 'defeat', notice: 'defeat', expired: 'negotiation',
 };
 
 /** What a leader answers on the spot, before the turn has ended. */
-const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced', 'delayed', 'notice'];
+const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced', 'delayed', 'countered', 'notice'];
 
 /** Leaders who hold no power in this match and still have a view on it. */
 const guests = (): LeaderId[] => {

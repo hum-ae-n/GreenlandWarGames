@@ -215,7 +215,7 @@ export class Director {
   private lookAt(ids: string[], ms: number): Promise<void> {
     const { scene, camera: cam } = this.map;
     const pts = ids.map(id => scene.board.get(id)?.c).filter(c => c !== undefined);
-    if (pts.length === 0) return this.map.glide({ x: 0, y: 0, z: cam.fitZoom }, ms);
+    if (pts.length === 0) return this.map.glide(cam.home, ms);
     const xs = pts.map(p => p.x);
     const ys = pts.map(p => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];

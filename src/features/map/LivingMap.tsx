@@ -122,6 +122,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     unveil: events => engineRef.current?.unveil(events),
     nextBeat: () => engineRef.current?.nextBeat(),
     setFast: fast => engineRef.current?.setFast(fast),
+    peek: (on, o) => engineRef.current?.peek(on, o?.durationMs),
+    setCover: top => engineRef.current?.setCover(top),
     openPhoto,
   }), [openPhoto]);
 

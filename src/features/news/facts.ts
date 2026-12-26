@@ -6,6 +6,7 @@ import { UNIT_SPECS } from '../../game/military';
 import { TECH_TREE } from '../../game/technology';
 import { endName } from '../../game/victory';
 import type { FactionId } from '../../types/game';
+import { counterRival, counterStep } from './counter';
 import { newsName } from './newsworthy';
 import { offerSubject } from './offers';
 import type { NewsKind } from './templates';
@@ -72,7 +73,7 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     }
     case 'policy': return { ...base, topic: `the pact between ${who} and ${target}` };
     case 'deal': return { ...base, what: evt.data.dealName, topic: `the ${evt.data.dealName}` };
-    case 'sanction': return { ...base, what: evt.data.sanctionName.toLowerCase(), topic: `the sanctions on ${target}` };
+    case 'sanction': return { ...base, what: evt.data.sanctionName.split(' against ')[0].toLowerCase(), topic: `the sanctions on ${target}` };
     case 'zone_action': return { ...base, topic: `the blockade of ${zone}` };
     case 'threat': return { ...base, who: newsName(evt.data.by), target: newsName(evt.target ?? player),
       topic: ultimatumStep(evt) ? `the ultimatum from ${newsName(evt.data.by)}` : `the build-up near ${zone}` };
@@ -80,10 +81,17 @@ export const factsOf = (evt: GameEvt, kind: NewsKind, zoneName: string | undefin
     case 'crisis_resolved': return { ...base, what: evt.title.split(': ')[0], topic: `the way ${who} handled the crisis` };
     case 'discovery': return { ...base, topic: `the find in ${zone}` };
     case 'environment': return { ...base, what: evt.data.name, topic: `the weather up north` };
-    case 'world': return evt.data.eventId === 'ambition_declared'
+    case 'world': {
+      if (counterStep(evt, player)) {
+        // Whichever side the event is written from, {who} is the one in the way.
+        const rival = newsName(counterRival(evt, player));
+        return { ...base, who: rival, target: newsName(player), topic: `the trouble between ${rival} and ${newsName(player)}` };
+      }
+      return evt.data.eventId === 'ambition_declared'
       // "The USA declares its ambition: Arctic Hegemony"
       ? { ...base, what: afterColon(evt.title), topic: `the ambition of ${who}` }
       : { ...base, topic: ultimatumStep(evt) ? `the ultimatum from ${who}` : evt.data.eventId === 'final_countdown' ? `the countdown for ${who}` : WORLD_TOPICS[evt.data.eventId] ?? `today's top story` };
+    }
     case 'tension': return { ...base, what: evt.data.to, topic: `the mood between ${who} and ${target}` };
     case 'nuclear': {
       const level = READINESS_NAMES[evt.data.to];

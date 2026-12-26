@@ -14,6 +14,7 @@ import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { forwardHook } from './hook';
 import { rivalMoves } from './rivals';
 import { changesFor, placeLine } from './summary';
+import { piecesOf, wholeCut } from './wholeLines';
 import './TurnSlip.css';
 
 export interface TurnSlipProps {
@@ -80,22 +81,45 @@ const Account: React.FC<{ session: GameSession; turn: NonNullable<Slip['turn']>;
   );
 };
 
-/** True while something in this box lies below its lower edge. */
-const useHasMore = (box: React.RefObject<HTMLElement>, active: boolean): boolean => {
+/**
+ * True while something in this box lies below its lower edge. With `whole` the box also ends between two lines, so that
+ * what a leader says is never sliced: a line is all there, or it waits behind "More".
+ */
+const useHasMore = (box: React.RefObject<HTMLElement>, active: boolean, whole: boolean): boolean => {
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
     const element = box.current;
     if (!active || !element) return;
-    const look = (): void => setMore(element.scrollHeight - element.scrollTop - element.clientHeight > 3);
+    const look = (): void => {
+      // Measured with all the room that there is, and then cut.
+      element.style.maxHeight = '';
+      const room = element.clientHeight;
+      const pieces = piecesOf(element);
+      const left = pieces.some(p => p.bottom > room + element.scrollTop + 0.5);
+      if (whole && left && element.scrollTop === 0) {
+        const cut = wholeCut(pieces, room);
+        // A box with room for nothing whole keeps what it has: an empty slip says even less.
+        if (cut > 16) element.style.maxHeight = `${cut}px`;
+      }
+      setMore(left);
+    };
     look();
-    const observer = new ResizeObserver(look);
-    [element, ...element.children].forEach(e => observer.observe(e));
+    const sizes = new ResizeObserver(look);
+    const watch = (): void => [element, element.parentElement!, ...element.children].forEach(e => sizes.observe(e));
+    watch();
+    const content = new MutationObserver(() => {
+      watch();
+      look();
+    });
+    content.observe(element, { childList: true, subtree: true, characterData: true });
     element.addEventListener('scroll', look, { passive: true });
     return () => {
-      observer.disconnect();
+      sizes.disconnect();
+      content.disconnect();
       element.removeEventListener('scroll', look);
+      element.style.maxHeight = '';
     };
-  }, [box, active]);
+  }, [box, active, whole]);
   return more;
 };
 
@@ -105,7 +129,7 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
   const [held, setHeld] = useState(false);
   const [open, setOpen] = useState(false);
   const body = useRef<HTMLDivElement>(null);
-  const more = useHasMore(body, visible);
+  const more = useHasMore(body, visible, !open);
   const left = useRef(result ? RESULT_MS : TURN_MS);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;

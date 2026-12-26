@@ -1,0 +1,22 @@
+/* One rule to a line, each behind its own mark. Used on the new-game page and on the page of the daily operation. */
+.level-points {
+  display: grid;
+  gap: 3px;
+}
+
+.level-points > [role='listitem'] {
+  position: relative;
+  padding-left: 13px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.level-points > [role='listitem']::before {
+  content: '';
+  position: absolute;
+  top: 0.5em;
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}

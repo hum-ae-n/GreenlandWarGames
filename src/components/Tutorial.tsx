@@ -57,6 +57,7 @@ const STEPS: Step[] = [
       ['Influence', `pays for claims, talks and pressure. You can store ${RULES.influenceCap}.`],
       ['Economy', `pays for units, projects and investment. You can store ${RULES.economyCap}.`],
       ['Legitimacy', 'is how the world sees you. Force and broken promises lower it. At zero your government falls.'],
+      ['The same again', `in one turn costs ${Math.round(RULES.repeats.propose_treaty * 100)}% more each time: units, treaties, talks, motions and trade deals. Rivals pay it too, and complain more.`],
       ['Research', 'costs no action. Keep a project running in Technology.'],
       ['Undo', 'or the key U takes your last order back, in the same turn. Not after dice, a battle or a secret: those have been seen.'],
     ],
@@ -107,6 +108,8 @@ const STEPS: Step[] = [
     text: `From turn ${AMBITIONS.fromTurn} on you can declare what you want to win by. Your rivals do the same, one after the other, and louder.`,
     points: [
       ['Declaring', 'is free and brings that goal a little nearer. Three steps on the way each pay you something. You choose once in a match, so think first. Nobody else does.'],
+      ['One order a turn', 'brings the goal closer, and the main screen names it. The other actions are yours: there are more problems than goals.'],
+      ['A rival', 'will work against it. There are two answers, both cost something, and silence costs you a part of the goal.'],
       ['A countdown', `starts when somebody meets a goal, from turn ${RULES.end.fromTurn} on. It has to hold for a few turns in a row, and the main screen shows how many are left.`],
       ['To stop a rival', `break what it needs. Or call an emergency session of the Council: it costs you an action and ${RULES.session.ip} influence or more, and sets the clock back one turn.`],
       ['They can do that too', 'when the clock is yours. Expect a meeting.'],

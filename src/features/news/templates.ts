@@ -17,7 +17,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       '{zone}: {who} says it is theirs. {zone} has not been reached for comment',
       'What we know about the claim on {zone}: there is a flag, and it is {who}\'s',
       'Who owns {zone}? {who} raised its hand before we had finished asking',
-      '{who} plants a marker in {zone}, and questions follow',
+      '{who} plants a flag in {zone}. It falls over, and is declared symbolic',
       'Neighbours of {who} check the charts, and then the locks, after its claim on {zone}',
       '{who} claims {zone}. A mapmaker has been woken up',
     ],
@@ -72,7 +72,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
   battle: [
     [
       'Fighting reported in {zone}: {who} {result}. Both sides ask who started it',
-      '{who} attacks {target} at {zone}, {how}',
+      '{who} attacks {target} at {zone}, {how}. Both have booked the same victory hall',
       'Shots at {zone}. Each side has sent us a map on which it was not there',
       '{zone}: {who} {result}, says the coast guard',
       '{who} and {target} clash at {zone}. Calls for a ceasefire go to voicemail',
@@ -92,7 +92,7 @@ const MAJOR_HEADLINES: Record<'claim' | 'capture' | 'battle', HeadlineSet> = {
       '{who} defends its interests at {zone}, where it has recently discovered some',
       'Firm but fair: {who} answers {target} at {zone}',
       'Brave crews of {who} {crews} at {zone}',
-      'Nothing to fear at {zone}, says anyone who counts',
+      'Nothing to fear at {zone}. Please do so indoors',
       '{who} sends {target} a clear message at {zone}',
       'Exercise or incident? {zone} stays calm under {who}',
       '{who} shows resolve at {zone}, {how}. The resolve has been photographed',
@@ -120,17 +120,17 @@ export const NAMED_EVENTS: readonly EventHeadlineId[] = ['ambition_declared', 'f
  */
 export const EVENT_HEADLINES: Record<EventHeadlineId, HeadlineSet> = {
   act_2: [
-    ['The race for the north enters its second act', 'Easy days are over in the Arctic, observers say', 'What changes now that the race has grown up'],
+    ['The race for the north enters its second act', 'The easy part is over. Nobody had told us that this was the easy part', 'The race is halfway to grown up. It has slammed its first door'],
     ['ACT TWO! The stakes go up in the north', 'Round two: fasten your wallets', 'The warm-up is over. Traders cheer'],
-    ['A new and even better chapter opens', 'Phase two begins exactly on schedule', 'The plan moves to its next glorious stage'],
+    ['The new chapter is better than the last one, which was perfect', 'Phase two begins on schedule. The schedule began this morning', 'The plan moves to its next glorious stage'],
   ],
   act_3: [
-    ['The final act begins in the Arctic', 'Last stretch: every zone now counts', 'Capitals brace as the race nears its end'],
+    ['The final act begins. Several capitals ask what the first two were about', 'Last stretch: every zone now counts', 'Capitals brace as the race nears its end'],
     ['FINAL ROUND! Everything is on the table', 'Last call in the north. All bets are open', 'Endgame! Buy popcorn, sell calm'],
     ['The last chapter of our success begins', 'Final stage opens. The outcome is well in hand', 'Citizens stay calm as the decisive days begin'],
   ],
   pact_formed: [
-    ['Rivals join forces against the leader', 'A new pact takes aim at the power in front', 'Old quarrels paused: the others team up'],
+    ['Rivals unite against the leader. They have already split over the name of the group', 'A new pact has one goal, four spokesmen and five versions of the goal', 'Old quarrels paused: the others team up'],
     ['GANG UP! The chasing pack closes ranks', 'Everyone against number one. Place your bets', 'Merger of the runners-up announced'],
     ['Partners agree to restore a proper balance', 'A friendly circle forms around the leader', 'Peaceful nations unite, for balance only'],
   ],

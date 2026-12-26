@@ -13,6 +13,31 @@ export interface View {
   z: number;
 }
 
+/** What the controls take from each edge of the map, in screen pixels. The board keeps clear of it. */
+export interface Pads {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const NO_PADS: Pads = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The controls may not shrink the board to less than this share of the size it would have without them. */
+const KEPT = 0.8;
+
+const zoomFor = (w: number, h: number): number => Math.max(0.12, Math.min(w / (FIT_X * 2), h / (FIT_Y * 2)));
+
+/** The margins that the map can afford: those of one axis give way together when there is not room for all of them. */
+export const affordable = (w: number, h: number, want: Pads): Pads => {
+  const least = zoomFor(w, h) * KEPT;
+  const share = (size: number, board: number, a: number, b: number): number =>
+    a + b > 0 ? Math.min(1, Math.max(0, size - board * 2 * least) / (a + b)) : 0;
+  const x = share(w, FIT_X, want.left, want.right);
+  const y = share(h, FIT_Y, want.top, want.bottom);
+  return { top: want.top * y, right: want.right * x, bottom: want.bottom * y, left: want.left * x };
+};
+
 interface Tween {
   from: View;
   to: View;
@@ -27,6 +52,7 @@ export class Camera implements View {
   z = 0.6;
   w = 1;
   h = 1;
+  private pads: Pads = NO_PADS;
   private tween: Tween | null = null;
   private zoomTo: { z: number; px: number; py: number } | null = null;
   private vx = 0;
@@ -34,7 +60,19 @@ export class Camera implements View {
   private fitted = true;
 
   get fitZoom(): number {
-    return Math.max(0.12, Math.min(this.w / (FIT_X * 2), this.h / (FIT_Y * 2)));
+    const { top, right, bottom, left } = this.pads;
+    return zoomFor(this.w - left - right, this.h - top - bottom);
+  }
+
+  /** The view that puts a point in the middle of what the controls leave free. */
+  aim(p: Vec, z: number): View {
+    const { top, right, bottom, left } = this.pads;
+    return { x: p.x - (left - right) / 2 / z, y: p.y - (top - bottom) / 2 / z, z };
+  }
+
+  /** The whole map, clear of the controls. */
+  get home(): View {
+    return this.aim({ x: 0, y: 0 }, this.fitZoom);
   }
 
   /** True while the view is still moving by itself. */
@@ -56,18 +94,28 @@ export class Camera implements View {
     return Math.max(2.6, this.fitZoom * 3);
   }
 
-  resize(w: number, h: number): void {
+  /**
+   * `anchor` keeps what is shown where it is on the screen, counted from the upper left corner, at the same size. For a map
+   * that gives room to a sheet and takes it back: the picture is cut off or uncovered, and nothing jumps.
+   */
+  resize(w: number, h: number, pads: Pads = NO_PADS, anchor = false): void {
     const wasFit = this.fitted;
     const old = this.fitZoom;
+    const [dx, dy] = [(w - this.w) / 2 / this.z, (h - this.h) / 2 / this.z];
     this.w = w;
     this.h = h;
+    this.pads = pads;
+    if (anchor) {
+      this.set({ x: this.x + dx, y: this.y + dy, z: this.z });
+      return;
+    }
     // A glide that is under way keeps its framing in the new size.
     const ratio = this.fitZoom / old;
     if (this.tween) {
       this.tween.from.z *= ratio;
       this.tween.to.z *= ratio;
     }
-    if (wasFit) this.set({ x: 0, y: 0, z: this.fitZoom });
+    if (wasFit) this.set(this.home);
     else this.set({ x: this.x, y: this.y, z: this.z * ratio });
     this.fitted = wasFit;
   }
@@ -83,8 +131,10 @@ export class Camera implements View {
   private bound(v: View): View {
     const z = clamp(v.z, this.minZoom, this.maxZoom);
     // The middle of the screen stays over the board, and the view never leaves the drawn world.
-    const mx = Math.min(FIT_X, Math.max(0, WORLD_X - this.w / 2 / z));
-    const my = Math.min(FIT_Y, Math.max(0, WORLD_Y - this.h / 2 / z));
+    // Making room for the controls always goes, even where that shows a finger of what lies beyond the drawn world.
+    const { top, right, bottom, left } = this.pads;
+    const mx = Math.max(Math.abs(left - right) / 2 / z, Math.min(FIT_X, Math.max(0, WORLD_X - this.w / 2 / z)));
+    const my = Math.max(Math.abs(top - bottom) / 2 / z, Math.min(FIT_Y, Math.max(0, WORLD_Y - this.h / 2 / z)));
     return { x: clamp(v.x, -mx, mx), y: clamp(v.y, -my, my), z };
   }
 
@@ -93,7 +143,8 @@ export class Camera implements View {
     this.x = b.x;
     this.y = b.y;
     this.z = b.z;
-    this.fitted = Math.abs(b.z / this.fitZoom - 1) < 0.01 && Math.abs(b.x) < 2 && Math.abs(b.y) < 2;
+    const home = this.home;
+    this.fitted = Math.abs(b.z / home.z - 1) < 0.01 && Math.abs(b.x - home.x) < 2 && Math.abs(b.y - home.y) < 2;
   }
 
   /** Glides to a view. The promise resolves on arrival or when something else takes over. */

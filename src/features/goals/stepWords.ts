@@ -10,6 +10,39 @@ const WAITING = [
   'A task force has been formed to watch the clock.',
 ] as const;
 
+/** A rival works against the goal and waits to see whether anybody noticed. */
+const ANSWER = [
+  'Your plan has been read, though not by its intended audience.',
+  'They call it a coincidence. It has its own budget.',
+  'Silence is an answer too. It is the expensive one.',
+  'A rival believes in your goal. That is the problem.',
+  'Nobody sabotages a bad idea. Take it as a compliment.',
+] as const;
+
+/** The order of the turn is given. */
+const GIVEN = [
+  'Ordered before lunch. History usually needs until four.',
+  'That was the plan for today. The rest is improvisation.',
+  'Your staff pretends that this happens every day.',
+  'The press office is writing that it was difficult.',
+  'Quick, look busy. Somebody may ask for a second plan.',
+] as const;
+
+/** Nothing to add until the turn ends. */
+const SAFE = [
+  'Please touch nothing. It works, and nobody knows why.',
+  'You may now sit on it. That is called consolidation.',
+  'The hard part is over. Now you have to look modest.',
+  'Nothing to do. Do it slowly, and in front of cameras.',
+] as const;
+
+/** The vote at the top of the column asks for the same order. */
+const VOTE_FIRST = [
+  'Even destiny has to wait for a returning officer.',
+  'First the ballot box, then the monument.',
+  'The dream has no deadline. The polling station has.',
+] as const;
+
 const LINES: Record<string, readonly string[]> = {
   claim: ['The ink on the map is waterproof. The coast is not.', 'You were always here. The archive will be told.', 'Bring a flag, a camera and somebody to find it moving.'],
   campaign: ['Free sausages are not a bribe if they are regional.', 'The slogan has been tested on people who agree.', 'You listen to the people, in rows, with good lighting.'],
@@ -29,13 +62,30 @@ const LINES: Record<string, readonly string[]> = {
 };
 
 /** The same remark for as long as the turn and the order are the same. */
-export const remarkOf = ({ order }: NextStep, turn: number): string => {
-  const lines = order?.ok && order.command ? LINES[kindOf(order.command)] ?? WAITING : WAITING;
+export const remarkOf = ({ order, state }: NextStep, turn: number): string => {
+  const lines = state === 'answer' ? ANSWER : state === 'given' ? GIVEN : state === 'safe' ? SAFE
+    : order?.ok && order.command ? LINES[kindOf(order.command)] ?? WAITING : WAITING;
   return lines[(turn + (order?.zoneId?.length ?? 0)) % lines.length];
 };
 
-/** What a press does, in a word. */
-export const verbOf = (order: StepOrder): string => (!order.ok ? 'Why?' : givesAtOnce(order) ? 'Do it' : order.zoneId ? 'Show' : 'Open');
+/** What stands under the goal while the vote above goes first. */
+export const voteFirst = (turn: number): string => VOTE_FIRST[turn % VOTE_FIRST.length];
 
+/** An offer is always answered on its own card, wherever on the map it is about. */
+const isOffer = ({ command }: StepOrder): boolean => command?.type === 'take_opportunity';
+
+/** What a press does, in a word. */
+export const verbOf = (order: StepOrder): string =>
+  (!order.ok ? 'Why?' : givesAtOnce(order) ? 'Do it' : order.zoneId && !isOffer(order) ? 'Show' : 'Open');
+
+/** Where a press leads when it does not give the order at once. */
+export const leadsTo = (order: StepOrder): NonNullable<StepOrder['panel']> | 'zone' =>
+  (isOffer(order) ? 'actions' : order.zoneId ? 'zone' : order.panel ?? 'objectives');
+
+/** The closed strip of a phone in the states without an order: how it stands, in one line. */
+export const stripOf = ({ state, ideas = [] }: NextStep): { icon: 'check' | 'shield'; text: string } => {
+  const more = ideas.length === 0 ? '' : ideas.length === 1 ? '. One idea' : `. ${ideas.length} ideas`;
+  return state === 'safe' ? { icon: 'shield', text: `Held for today${more}` } : { icon: 'check', text: `Order given${more}` };
+};
 export const shortPrice = (price: string): string =>
   price.replace('influence', 'infl.').replace('economy', 'econ.').replace('legitimacy', 'legit.');

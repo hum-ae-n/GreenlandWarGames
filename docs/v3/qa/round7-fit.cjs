@@ -107,7 +107,9 @@ const play = async (faction, width, height, briefing) => {
     }
   };
   const look = async where => {
+    // Sparks fly past the edge of the column for a moment and belong to nobody's height.
     await page.waitForTimeout(120);
+    await page.waitForFunction(() => !document.querySelector('.shell__left .juice-burst'), null, { timeout: 3000 }).catch(() => undefined);
     looks++;
     await note(where, await page.evaluate(lookAtBoard));
   };

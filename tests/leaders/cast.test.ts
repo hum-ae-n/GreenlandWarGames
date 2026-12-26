@@ -34,7 +34,7 @@ const LINES = Object.fromEntries(IDS.map(id => [id, { ...EARLY_LINES[id], ...LAT
 const PAPER: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting', 'notice', 'expired'];
 const GROUND: Cause[] = ['won', 'lost', 'beaten', 'held', 'massing'];
 const MOOD: Cause[] = ['angry', 'pleased'];
-const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing', 'declares', 'delayed'];
+const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing', 'declares', 'delayed', 'counters', 'countered'];
 /** What can happen to whom. Smaller powers run no projects, win no prizes and are not asked for their votes; Greenland's zones can be given back. */
 const REACH: Partial<Record<LeaderId, Cause[]>> = {
   trump: GREAT, putin: GREAT, xi: GREAT, eu_president: GREAT,
@@ -215,7 +215,7 @@ describe('the advisors', () => {
   it.each(POWERS)('the advisor of %s says every fact, in a voice, and never the same words two turns running', me => {
     const { leader } = ADVISORS[me];
     const words = { ...ADVISOR_WORDS[leader]!, ...LATE_ADVICE[leader]! };
-    expect(Object.keys(words)).toHaveLength(27);
+    expect(Object.keys(words)).toHaveLength(28);
     for (const [kind, lines] of Object.entries(words)) {
       lines.forEach(line => {
         expect(line, line).toMatch(NEEDS[kind] ?? (['spent', 'calm'].includes(kind) ? /./ : /^\{x\}/));

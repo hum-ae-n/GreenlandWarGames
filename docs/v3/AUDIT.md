@@ -18,6 +18,38 @@ The state of the game at commit `08fee9a`, after round 5. Requirements are in [P
 
 > **Update, 25 December 2026, round 8 is audited.** The playtest and one more whole match confirm the scenarios, the odds, the ultimatums, the late board and the phones. Build and lint pass, 1383 of 1383 tests pass, and 800 matches simulated again agree with the report. REQ-061 is partial again: the line can open the wrong offer and does not notice when the goal is met. Of 62 requirements 49 are verified, 11 done but not confirmed and 2 partial. Fun and playability lost half a point, because a button wins the match. Round 9, the last, answers that first.
 
+> **Update, 26 December 2026, round 9 is integrated.** This was the last round. The final account is right below; the table of requirements, the balance and the list of open bugs further down are brought up to date. Of 62 requirements 53 are verified, 8 done but not confirmed and 1 partial (REQ-006).
+
+## Final account, after round 9
+
+**Met**
+- All 28 requirements of the highest priority are built, and nothing half-built can be reached. One is partial: the weight of the first turn and frame rates (REQ-006).
+- No known crash, lost save or wrong winner. 1473 tests, lint and build pass. The crash script survives 10 of 10. Fourteen saves from rounds 1 to 8 play to their end.
+- One button no longer wins: following only the line wins 26% on Diplomat (65% after round 8, measured the same way) and 7% on Commander.
+- A competent player wins 53 to 56% on Diplomat with every power, 57 to 78% on Observer and 26 to 45% on Commander. Every win rate is inside its band.
+- Measured at last: the answer to an order, transitions, contrast, and the whole log against the map (ISS-326).
+- At most three screens after a turn, two or fewer on 93%.
+
+**Missed**
+- Three scores stood at 7.5 of 10 after round 8 instead of 8: playability, fun, and wanting one more turn. Round 9 answers what the playtest gave as the reason, but it has not been scored.
+- A first turn of 433 KB against the 300 of the plan (ISS-196).
+- China by the line alone 8%, and four numbers just outside their band (ISS-329, ISS-330).
+- The favourite of turn 16 is right in 53% of open matches, not 60 (ISS-312).
+
+**Checked by nobody**
+- The sound: music, voices and effects are only tested by code (ISS-152).
+- Real phones and real touch, Safari and Firefox, a real screen reader, the share sheet of the system.
+- Frame rates on real hardware (ISS-082). All timings here come from a machine without a graphics card.
+- Real people: whether a newcomer gets through three turns alone, whether it is funny to somebody who did not write it, and whether the tone is fair to all four powers.
+- The contrast of names painted on the map.
+
+**For the owner to decide**
+- When to merge this branch into `main`. Until then the play link serves the version from before v3.
+- Whether real leaders may appear in shared pictures (ISS-120). Today they do not.
+- Whether the credits and the README go on naming an AI model (ISS-215).
+
+**First after v3:** watch five people play, with sound, on their own phones. Everything else on the list can wait for what that shows.
+
 ## In short (after round 5)
 
 - **57 requirements: 39 verified, 9 done but not confirmed, 7 partial, 2 not started.** Of the 24 with the highest priority, 18 are verified, 4 done but not confirmed and 2 partial.
@@ -53,30 +85,30 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-001 | P0 | One game state, one store | Verified | T, A: no second copy of the state left; matches with all four powers without errors |
 | REQ-002 | P0 | App.tsx in pieces | Done, unconfirmed | A: `App.tsx` 120 lines, longest file in `src/app` 454. Nobody has gone through every old action one by one |
 | REQ-003 | P0 | Seeded randomness | Verified | T, A: no `Math.random` in the rules; the simulation repeats exactly |
-| REQ-004 | P0 | Event stream and history | Done, unconfirmed | T: 20 turns stay under 200 KB. Nobody has compared a whole log with the map |
+| REQ-004 | P0 | Event stream and history | Verified | T: 20 turns stay under 200 KB. Round 9: T `tests/proof`, twelve matches rebuilt from the log alone |
 | REQ-005 | P0 | Tests and simulation | Verified | A: both run. Seven fixed bugs are not named in a test |
-| REQ-006 | P0 | Fast load, smooth play | **Partial** | Title 75 KB of 150. Round 8: a first turn is 449 KB, against 300 (ISS-196, ISS-263). Frame rates never measured on real hardware (ISS-082) |
+| REQ-006 | P0 | Fast load, smooth play | **Partial** | Title 75 KB of 150. Round 9: a first turn is 433 KB, against 300 (ISS-196). Frame rates never measured on real hardware (ISS-082) |
 | REQ-007 | P0 | No blank screens | Verified | A: 10 of 10. P: the recovery screen caught a damaged save |
 | REQ-008 | P0 | One modal at a time | Verified | P round 6: at most two screens on 89-100% of turns, never more than three (ISS-247) |
-| REQ-009 | P0 | Every action answers back | Done, unconfirmed | P: works. The 200 ms were never measured |
+| REQ-009 | P0 | Every action answers back | Verified | P: works. Round 9, `round9-proof`: median 47 ms and 58 at worst at 1440x900, 27 and 40 at 390x844, against 200 (headless Chromium, no graphics card). |
 | REQ-010 | P0 | A HUD that shows the game | Verified | Round 7: `round5-hud` at six sizes and `round7-fit`: the left column fits on busy turns |
 | REQ-011 | P0 | Save and resume | Verified | A: `edges`, `features`; T |
-| REQ-012 | P1 | Difficulty levels | Verified | P: New Game screen; T. Round 8: competent players win 59-83% on Observer, 30-43% on Commander |
+| REQ-012 | P1 | Difficulty levels | Verified | P: New Game screen; T. Round 9: competent players win 57-78% on Observer, 53-56% on Diplomat, 26-45% on Commander |
 | REQ-013 | P1 | Learn by doing | Verified | A: `opening`. Round 8: T `tests/goals/guide`; no card stays longer than two turns |
-| REQ-014 | P0 | Plays well on a phone | Done, unconfirmed | A: whole matches at three phone sizes, by script. Round 8: `round8-fit` measures every sheet and dialog. No real phone, no real touch (ISS-152) |
-| REQ-015 | P1 | Keyboard, screen reader, colour | Done, unconfirmed | A: `round5-keys` plays a turn. No real screen reader, contrast not measured |
+| REQ-014 | P0 | Plays well on a phone | Done, unconfirmed | A: whole matches at three phone sizes, by script. `round8-fit` measures every sheet and dialog, `round9-phone` the map under its buttons. No real phone, no real touch (ISS-152) |
+| REQ-015 | P1 | Keyboard, screen reader, colour | Done, unconfirmed | A: `round5-keys` plays a turn. Round 9: contrast measured, 189 transitions and entrances, all within 150-300 ms, and 3962 lines of text of which one is below 4.5:1, the word "Arctic" in a thumbnail of the settings. No real screen reader |
 | REQ-016 | P0 | Comfort and audio settings | Verified | A: `features`; T |
 | REQ-017 | P2 | Undo a safe action | Verified | Round 7: T `tests/undo`; the save after taking back is the save from before in every whole match |
 | REQ-018 | P0 | Action points | Verified | T, P |
-| REQ-019 | P0 | Goals that end the game | Verified | T: every victory and defeat. Round 7: 41-47% of competent matches do not end on points |
+| REQ-019 | P0 | Goals that end the game | Verified | T: every victory and defeat. Round 9: 37-54% of competent matches do not end on points |
 | REQ-020 | P0 | Military operations that work | Verified | A: `ground` takes a zone from order to report; T |
 | REQ-021 | P1 | See the odds first | Verified | T: shown odds against results; P |
-| REQ-022 | P0 | Rivals play the same game | Verified | T. Round 8: 1.7 to 2.5 ultimatums a match, 0.3 to 0.5 attacks that come; `tests/ultimatum`: the odds shown are right within 10 points |
+| REQ-022 | P0 | Rivals play the same game | Verified | T. Round 9: 3.3 to 3.8 countermoves and 1.4 to 2.1 ultimatums a match, 0.2 to 0.55 attacks that come (ISS-330) |
 | REQ-023 | P0 | A nuclear ladder that means something | Verified | A: no DEFCON 2 on turns 1-2 in 2,400 matches; `round5-play` steps back from one |
 | REQ-024 | P1 | Rival intent and intelligence | Verified | A: shown moves come true 83-89% of the time in competent play, target 70% |
 | REQ-025 | P1 | Crises with real clocks | Verified | A: `opening`, `features`; T |
 | REQ-026 | P1 | Technology and reputation count | Verified | T, P: all effects count and are shown. Round 7: two pairs exclude each other, `tests/tech` |
-| REQ-027 | P1 | Factions that play differently | Verified | P: all four orders seen. Round 8: wins 60, 56, 57 and 43%, all in the target on Diplomat |
+| REQ-027 | P1 | Factions that play differently | Verified | P: all four orders seen. Round 9: wins 54, 56, 56 and 53%, all in the target on Diplomat |
 | REQ-028 | P1 | Ice that shapes the map | Verified | Round 6: T `tests/ice`, `tests/map/ice`; frozen zones and open routes seen in whole matches |
 | REQ-029 | P2 | Treaties, deals, sanctions as contracts | Verified | Round 7: T `tests/contracts`; treaties signed, renewed and listed in whole matches |
 | REQ-030 | P2 | Event chains with memory | Verified | A: Greenland played to its end. Round 7: eight stories, T `tests/acts/stories` |
@@ -85,7 +117,7 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-033 | P0 | One map done well | Verified | A: no 3D package, no request leaves the game |
 | REQ-034 | P1 | One visual language | Verified | E, P |
 | REQ-035 | P1 | Leaders with expressions | Done, unconfirmed | E: faces and mouths. Nobody has heard the voices |
-| REQ-036 | P1 | Juice in proportion | Done, unconfirmed | T, E. The length of transitions was not measured |
+| REQ-036 | P1 | Juice in proportion | Verified | T, E. Round 9: the length of transitions is measured by `round9-proof` |
 | REQ-037 | P1 | Sound for every moment | Done, unconfirmed | T: the right sound fires. Nobody has listened. Chromium only |
 | REQ-038 | P2 | Adaptive music | Done, unconfirmed | T: layers follow act and tension. Nobody has listened |
 | REQ-039 | P1 | Rivals with a face and a memory | Verified | A: acts per agenda in the simulation; T. "The quiet arsenal" shows only a little (ISS-199) |
@@ -106,12 +138,12 @@ Evidence: **A** run or read for this audit, **T** automated tests (all run for t
 | REQ-054 | P1 | Shareable result | Verified | A: picture and text. The system share sheet needs a real phone |
 | REQ-055 | P2 | Photo and clip mode | Verified | A: saves a PNG and an MP4 |
 | REQ-056 | P0 | Grand projects and contests | Verified | A: at a cap on 7-17% of turns, target under 20%. The playtest still sat at the economy cap for four turns |
-| REQ-057 | P0 | Ground that changes hands without war | Verified | Round 8: the zone count stands still on 55, 61, 58 and 64% of turns, target 65% |
+| REQ-057 | P0 | Ground that changes hands without war | Verified | Round 9: the zone count stands still on 61, 66, 56 and 60% of turns, target 65% |
 | REQ-058 | P0 | The Arctic as it is today | Verified | T `tests/world`, `tests/leaders/cast`, `tests/crises`; P round 6. Nobody outside the project has read it for tone |
 | REQ-059 | P0 | Comedy that remembers | Verified | T `tests/gags`; P and A round 6: 13 to 16 jokes a match, none told twice. Round 7 rewrote the flattest |
 | REQ-060 | P0 | A finish line | Verified | Round 7: whole matches with all four powers; no early win without a countdown. Round 8: peace can be won by whoever works on it (ISS-292, ISS-311) |
-| REQ-061 | P0 | One line to win by | **Partial** | Round 8: `round8-spine` at five sizes, T `tests/spine`. P: "Open" leads to the wrong offer (ISS-316), the line goes on after the goal is met (ISS-317), and it wins too well (ISS-308) |
-| REQ-062 | P1 | The odds on you | Done, unconfirmed | Round 8: `round8-desk`, T `tests/odds`. The favourite of turn 16: ISS-312 |
+| REQ-061 | P0 | One line to win by | Verified | Round 9: `round9-desk` and `round8-spine` at five sizes, T `tests/spine`, `tests/countermoves`. Alone it wins 26% on Diplomat (China 8%, ISS-329) |
+| REQ-062 | P1 | The odds on you | Done, unconfirmed | `round8-desk`, T `tests/odds`. The favourite of turn 16 is right in 53% of open matches, 60 cannot be had honestly (ISS-312) |
 
 ## Scores
 
@@ -167,18 +199,27 @@ After round 8, 200 matches a row:
 | Not decided on points | 35% | 35% | 51% | 43% | 35-60%, met |
 | Zone count unchanged from turn 8 | 55% | 61% | 58% | 64% | 65%, met |
 
+After round 9, 200 matches a row:
+
+| | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Competent player wins | 54% | 56% | 56% | 53% | 35-60%, met |
+| Only follows the line from turn 7 (100 matches a row) | 34% | 22% | 8% | 40% | 15-45%, met together (26%), **missed for China** |
+| Repeats the order of the goal by hand (100 a row) | 24% | 45% | 44% | 50% | 70% at most, met |
+| Passive player wins | 1% | 0% | 0% | 0% | Under 5%, met |
+| Claims on two turns, then waits | 0% | 0% | 0% | 0% | Under 25%, met |
+| Not decided on points | 37% | 41% | 54% | 45% | 35-60%, met |
+| Zone count unchanged from turn 8 | 61% | 66% | 56% | 60% | 65%, **missed for Russia by one** |
+
 In baseline a USA or Russia that claimed on two turns and then waited won every match.
 
 ## Known bugs still open
 
-After the integration of round 8. No bug that stops a match is known, and none that hides a button. The four that stood here are fixed (ISS-297 to ISS-300). All rows, with places and pictures, are in [ISSUES.md](ISSUES.md).
+After the integration of round 9. No bug that stops a match is known, and none that hides a button. All rows, with places and pictures, are in [ISSUES.md](ISSUES.md).
 
-Balance and weight:
-
-- Whoever only presses the button of the line to win by wins nearly every match (ISS-308).
-- Several numbers sit on the edge of their band (ISS-309).
-- A passive China or EU is never threatened (ISS-310), and peace is far easier for China (ISS-311).
-- The first turn of a match is 449 KB: just under the limit of 450, far from the 300 of the plan (ISS-263).
+- Balance: whoever only follows the line hardly wins as China or on Commander (ISS-329), four numbers sit just outside their band (ISS-330), and a countermove is nearly always worth answering (ISS-331).
+- Small remains on phones and laptops (ISS-332).
+- The first turn of a match is 433 KB, far from the 300 of the plan (ISS-196).
 
 ## Not verified
 
@@ -189,7 +230,7 @@ Balance and weight:
 
 ## Next up
 
-Round 7 built the finish line (REQ-060), treaties as contracts, the choice between two technologies, undo, and a board and a briefing that fit. Round 8 built "Something at stake every turn": one line to win by, odds that move, ultimatums, scenarios and map styles. Round 9 is in [PRD.md](PRD.md), section 7, and should begin with ISS-308.
+Round 7 built the finish line (REQ-060), treaties as contracts, the choice between two technologies, undo, and a board and a briefing that fit. Round 8 built "Something at stake every turn": one line to win by, odds that move, ultimatums, scenarios and map styles. Round 9 built "It takes two to win": one order a turn, countermoves, dearer repetition, a new balance and the missing measurements. What comes first now is in the final account above.
 
 The list below was written after round 5 and ranks by what a player gains for the work: 1, 2, 3, 5, 7 and 8 were built in round 6, and 6 in part.
 

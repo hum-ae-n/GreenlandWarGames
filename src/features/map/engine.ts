@@ -5,8 +5,8 @@ import { getSettings, subscribeSettings } from '../settings/settingsStore';
 import { Ambient } from './ambient';
 import { Backdrop } from './backdrop';
 import { BoardPicture } from './boardPicture';
-import { Camera } from './camera';
-import type { View } from './camera';
+import { Camera, NO_PADS, affordable } from './camera';
+import type { Pads, View } from './camera';
 import { createFx } from './effects';
 import type { Fx, RichEffect } from './effects';
 import { FlashLimit } from './fxKit';
@@ -73,6 +73,27 @@ const BOARD_Y = 530;
 const READY_MS = 250;
 /** Pictures over the whole map are drawn at this share of the size and scaled up. */
 const WIDE_SCALE = 0.4;
+/** A sheet takes the lower part of a phone, and the map moves over in this long. */
+const PEEK_MS = 240;
+/** From this size on the whole board can still be read in what a sheet leaves. */
+const PEEK_WHOLE = 0.3;
+/** Room between a control and the board. */
+const CLEAR = 4;
+
+/** A view to come back to. The zoom is a share of the one that fits the map, which changes with its size. */
+interface Kept {
+  x: number;
+  y: number;
+  share: number;
+  fitted: boolean;
+}
+
+interface Peek {
+  zoneId: string | null;
+  back: Kept;
+  /** Somebody asked for another place while the sheet was up. It wins over `back`. */
+  then: { zoneId: string | null; zoom?: number } | null;
+}
 
 /** Owns the canvases and the one animation loop of the map. */
 export class MapEngine {
@@ -101,6 +122,10 @@ export class MapEngine {
   private fxBox = '';
   /** What photo mode shows. Null outside it. */
   private photo: Shown | null = null;
+  /** While a sheet covers the lower part of the map. */
+  private peeking: Peek | null = null;
+  /** How far something that is not part of the map lies over its upper edge, such as the goals of a phone. */
+  private cover = 0;
   /** The camera to go back to after photo mode. The zoom is a share of the one that fits the map. */
   private beforePhoto: View | null = null;
   private marks: MarkState = NO_MARKS;
@@ -237,10 +262,12 @@ export class MapEngine {
   }
 
   setMarks(patch: Partial<MarkState>): void {
+    const next = this.marks.next[0];
     this.namesDirty = true;
     this.marks = { ...this.marks, ...patch };
     this.liveDirty = true;
     this.wake();
+    if (this.peeking && !this.peeking.zoneId && this.marks.next[0] !== next) void this.aimPeek();
   }
 
   hover(id: string | null): void {
@@ -340,7 +367,70 @@ export class MapEngine {
 
   // ---- camera ----
 
-  private resize(): void {
+  /** What the controls over the map take from its edges. Only small screens have to give way to them. */
+  private pads(w: number, h: number): Pads {
+    if (this.peeking || this.root.classList.contains('is-photo') || !window.matchMedia('(max-width: 767px), (max-height: 500px)').matches) {
+      return NO_PADS;
+    }
+    const want = { ...NO_PADS, top: this.cover };
+    const buttons = this.root.querySelector<HTMLElement>('.living-map__zoom');
+    if (buttons && buttons.offsetWidth > 0) {
+      // In a row they take the lower edge, in a column the right one.
+      if (buttons.offsetWidth > buttons.offsetHeight) want.bottom = h - buttons.offsetTop + CLEAR;
+      else want.right = w - buttons.offsetLeft + CLEAR;
+    }
+    return affordable(w, h, want);
+  }
+
+  /** What lies over the map from outside, so that the board is framed clear of it. */
+  setCover(top: number): void {
+    if (Math.abs(top - this.cover) < 1) return;
+    this.cover = top;
+    this.resize();
+  }
+
+  /**
+   * A sheet is about to take the lower part of the map, or has just done so: the call comes when the map has its new size
+   * in the page. What is left shows the zone that matters. Null gives the whole map back, and the view it had.
+   */
+  peek(on: { zoneId: string | null } | null, ms = PEEK_MS): void {
+    if (on) {
+      const cam = this.camera;
+      this.peeking = this.peeking
+        ? { ...this.peeking, zoneId: on.zoneId, then: null }
+        : { zoneId: on.zoneId, then: null, back: { x: cam.x, y: cam.y, share: cam.z / cam.fitZoom, fitted: cam.isFitted } };
+      this.resize(true);
+      void this.aimPeek();
+      return;
+    }
+    const peek = this.peeking;
+    if (!peek) return;
+    this.peeking = null;
+    this.resize(true);
+    const { camera: cam } = this;
+    const { back, then } = peek;
+    const home = cam.home;
+    if (!then) void this.glide(back.fitted ? home : { x: back.x, y: back.y, z: back.share * cam.fitZoom }, ms);
+    else if (then.zoneId) void this.focusZone(then.zoneId, then.zoom ?? cam.fitZoom * Math.max(1.6, back.share), ms);
+    else void this.glide(home, ms);
+  }
+
+  /** The zone that a sheet leaves in view: the one asked for, else the next step, else the one the map was looking at. */
+  private aimPeek(): Promise<void> {
+    const peek = this.peeking;
+    if (!peek) return Promise.resolve();
+    const cam = this.camera;
+    if (cam.fitZoom >= PEEK_WHOLE) return this.glide(cam.home, PEEK_MS);
+    const { board } = this.scene;
+    const seen = (p: { x: number; y: number }): number => Math.hypot(p.x - peek.back.x, p.y - peek.back.y);
+    const geo = board.get(peek.zoneId) ?? board.get(this.marks.next[0])
+      ?? [...board.zones].sort((a, b) => seen(a.c) - seen(b.c))[0];
+    if (!geo) return Promise.resolve();
+    // The arrow of the next step stands above its zone, so the middle of the picture is a little above the zone's.
+    return this.glide(cam.aim({ x: geo.c.x, y: geo.c.y - 19 }, clamp(cam.h / 235, 0.34, 0.62)), PEEK_MS);
+  }
+
+  private resize(anchor = false): void {
     const w = Math.max(1, this.root.clientWidth);
     const h = Math.max(1, this.root.clientHeight);
     this.dpr = clamp(window.devicePixelRatio || 1, 1, 2);
@@ -352,7 +442,7 @@ export class MapEngine {
       l.canvas.width = Math.round(w * scale);
       l.canvas.height = Math.round(h * scale);
     });
-    this.camera.resize(w, h);
+    this.camera.resize(w, h, this.pads(w, h), anchor);
     this.touch();
     // Draw now: setting the size cleared the canvases.
     if (!document.hidden) this.render(performance.now(), 0);
@@ -400,11 +490,14 @@ export class MapEngine {
   focusZone(id: string, zoom?: number, ms = GLIDE_MS): Promise<void> {
     const geo = this.scene.board.get(id);
     if (!geo) return Promise.resolve();
-    return this.glide({ ...geo.c, z: zoom ?? Math.max(this.camera.z, this.camera.fitZoom * 1.6) }, ms);
+    // With a sheet up, the place is remembered for when the map has its room back.
+    if (this.peeking) this.peeking.then = { zoneId: id, zoom };
+    return this.glide(this.camera.aim(geo.c, zoom ?? Math.max(this.camera.z, this.camera.fitZoom * 1.6)), ms);
   }
 
   resetCamera(ms = GLIDE_MS): Promise<void> {
-    return this.glide({ x: 0, y: 0, z: this.camera.fitZoom }, ms);
+    if (this.peeking) this.peeking.then = { zoneId: null };
+    return this.glide(this.camera.home, ms);
   }
 
   /** Middle of a zone in page pixels, or null when it is off screen. */
@@ -632,6 +725,8 @@ export class MapEngine {
       else drawStatic(this.base, this.scene, cam, this.dpr, show);
       this.drawNames();
       this.drawnAt = performance.now();
+      // Where the camera stands, for the checks in a browser: a zone's place on screen follows from it.
+      this.root.dataset.view = `${Math.round(cam.x)},${Math.round(cam.y)},${cam.z.toFixed(4)}`;
     } else if (this.namesDirty && !stale) {
       this.namesDirty = false;
       this.drawNames();

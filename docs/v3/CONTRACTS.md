@@ -2003,6 +2003,8 @@ export interface Countermove {
   threat: string;
   zoneId?: string;
   target?: FactionId;
+  /** What it is about, as it stands inside a sentence: "Norway", "your laboratory". */
+  about: string;
 }
 /** The one that waits for an answer, or null. Pure. */
 export const counterOf: (state: GameState) => Countermove | null;
@@ -2045,3 +2047,23 @@ Both in `rules.ts`, there from the first step on (0 and null until the rule is i
 - Diplomat, 200 matches a row: competent player 35-60% for each power, 35-60% not decided on points, 0.4 projects or more, zone count unchanged on 65% of turns or less from turn 8. Observer 55-80%, Commander 25-45%. Passive and claiming players under 5%.
 - From turn 7 on, 24 matches a power, the three ambitions in turn: one order of the line a turn wins 15-45% on Diplomat, whoever repeats the order of the goal as often as the turn allows no more than 70%, on Commander no more than 50%. The line does better than any legal order.
 - At most three screens after a turn, at most two on 85% of turns.
+
+### As built (round 9)
+
+Everything above holds, with these changes and additions.
+
+**Countermoves.** `Countermove` also has `about`, for sentences such as "Answer China about Norway". Twelve moves, two for each goal, in `COUNTERS`: how often, how hard, and the two prices. `on: false` takes a move out. How many and how often on each level is `COUNTER_PACE`. A move is raised only when the purse allows both answers, never beside an ultimatum or under a rival's countdown, and never against a goal that is out of reach already. The offer has the options `first` and `second`. In `counter_settled` the player is the `actor` after an answer and the rival after silence: the newsrooms, leaders and jokes go by that and never by wording. New optional fields: `counters`, `counterCuts` and `counterDebts`. The titles in `WORDS` have a twin in `features/news/offers.ts`.
+
+**The next step.** 'given' is read from the log of the turn, so undo takes it back and a reload keeps it. For 'answer' the price names both answers. Nothing in `src/game` may import `nextStep.ts`, and nothing drawn on the first turn either: use `useStep(session)` from `features/goals`, which fetches the line, its words and its mark together from turn 5 on (at once in a scenario or a match opened later).
+
+**The way to an offer.** `openOffer(offerId)` for code of the first turn, `leadToOffer(offerId, optionId?)` for late code. Open the Actions section first. The cards carry `data-offer`, their answers `data-option`, the button of the line `data-opens`, and the line `data-state`. `sayOnce` in `features/goals/once.ts` decides whether the alert, the line or the goal names an order that all three want to name.
+
+**Repeats.** `RULES.repeats` holds the share that each repetition adds. The count is read from `usedThisTurn`, so there is no new field for it. `keepBill` and `billOf` remember what an order of this turn really cost. `dealCost(state, actor, type)` is the price of a trade deal today. `AMBITIONS.peaceTalks` is a table by power, read with `peaceTalksOf`.
+
+**Events.** An offer that signs a treaty emits the same `policy` event as a signature of the player's own. A treaty that ends between two others emits a `deal` event (importance 1), which only the whole log shows. A new unit from a countermove emits `build`. `tests/proof/logAgainstMap.test.ts` rebuilds the map from the log alone.
+
+**The map.** `MapHandle.peek` frames a zone in what a sheet leaves free, `setCover` says how far the goals line lies over the upper edge. `GameLayout` finds that line by `.gt--compact`. `--sheet-room` is the height of the sheet.
+
+**Late files.** The briefing is fetched with the first order or turn, no longer when the match opens. Advisor tips that cannot be due on turn 1 live in `features/leaders/lateTips.ts`.
+
+**Browser scripts.** `round9-desk.cjs` (offers and the four states), `round9-phone.cjs` (map marks, sheets, slip, levels), `round9-saves.cjs` (four saves of round 8, next to it) and `round9-proof.cjs` (answer times, transitions, contrast).

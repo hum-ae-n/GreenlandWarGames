@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: rounds 1 to 8 are built, round 9 is the last. Of 62 requirements 49 are verified, 11 done but not confirmed, 2 partial (REQ-006 and REQ-061). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: all nine rounds are built. Of 62 requirements 53 are verified, 8 done but not confirmed, 1 partial (REQ-006). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **62 requirements: 28 P0, 27 P1, 7 P2, delivered in 9 rounds.**
 
@@ -101,7 +101,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-004: Typed event stream and match history
 
-**P0** · size **M** · round 1 · status: **done** (kept under 200 KB by a test; nobody has compared a whole log with the map)
+**P0** · size **M** · round 1 · status: **verified** (kept under 200 KB by a test, and `tests/proof` rebuilds the map of twelve matches from the log alone)
 
 - Resolving a turn returns an ordered list of typed events (claim, build, move, battle, tension, crisis, discovery, research, income, ice, achievement, end). Toasts, log, animation, news, audio and recap all read this list.
 - `history` holds one compact record per turn: zone owners, points, key resources and notable events. A 20-turn history adds less than 200 KB to a save.
@@ -118,7 +118,7 @@ Player-invisible work that every other requirement stands on. It comes first and
 
 #### REQ-006: Fast load and smooth play
 
-**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 449 KB after round 8, against 300; frame rates never measured on real hardware: ISS-196, ISS-263, ISS-082)
+**P0** · size **M** · round 1 · status: **partial** (title 74 KB of 150; the first turn of a match is 433 KB after round 9, against 300; frame rates never measured on real hardware: ISS-196, ISS-263, ISS-082)
 
 - Three.js code is not downloaded until the 3D view is opened (check the Network tab).
 - Initial JavaScript for the title screen is at most 150 KB gzip; the whole game excluding 3D is at most 300 KB gzip. Baseline: 377 KB gzip in the main file.
@@ -148,7 +148,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-009: Every action answers back
 
-**P0** · size **M** · round 1 · status: **done** (works in every playtest; the 200 ms were never measured)
+**P0** · size **M** · round 1 · status: **verified** (`qa/round9-proof.cjs`: median 47 ms and 58 at worst at 1440x900, 27 and 40 at 390x844, against 200 (headless Chromium, no graphics card). Not measured on a real phone)
 
 - Every player action produces a toast within 200 ms saying what happened and what changed, or why it could not happen.
 - All events go to a persistent, scrollable log grouped by turn, with filters for You / Rivals / World.
@@ -206,7 +206,7 @@ It never breaks, it always answers, and it fits the screen you have.
 
 #### REQ-015: Keyboard, screen reader and colour support
 
-**P1** · size **M** · round 5 · status: **done** (shortcuts, a spoken turn and owner signs are in; nobody has tried a real screen reader, and contrast was not measured: ISS-152)
+**P1** · size **M** · round 5 · status: **done** (shortcuts, a spoken turn and owner signs are in; contrast is measured by `qa/round9-proof.cjs`, except for the names painted on the map; nobody has tried a real screen reader: ISS-152)
 
 - A full turn can be played with the keyboard. Shortcuts cover End Turn, panels, next zone and close, and are listed under `?`.
 - Focus is visible, is trapped inside open modals and returns to its origin on close.
@@ -400,7 +400,7 @@ Actions feel good, the world talks back, rivals become characters.
 
 #### REQ-036: Juice in proportion
 
-**P1** · size **M** · round 2 · status: **done** (the length of transitions was not measured)
+**P1** · size **M** · round 2 · status: **verified** (the length of transitions is measured by `qa/round9-proof.cjs`)
 
 - Changed resources count up or down with a floating number at the counter and at the zone.
 - Buttons, panels and cards have short, consistent transitions (150-300 ms).
@@ -561,7 +561,7 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 
 #### REQ-061: One line to win by
 
-**P0** · size **M** · round 8 · status: **partial** (the line, the mark and the orders given at once are verified. Its "Open" can lead to the wrong offer, ISS-316; it goes on after the goal is met, ISS-317; whoever only follows it wins too often, ISS-308)
+**P0** · size **M** · round 8 · status: **verified** (`qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`; the band for the line holds for the four powers together and not for China alone: ISS-329)
 
 Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
 
@@ -577,7 +577,7 @@ Added after the playtest of round 7, which calls it the most useful single chang
 
 #### REQ-062: The odds on you
 
-**P1** · size **M** · round 8 · status: **done** (ISS-305; the favourite of turn 16 reaches 60% only with the matches already decided: ISS-312)
+**P1** · size **M** · round 8 · status: **done** (ISS-305; the favourite of turn 16 is right in 53% of the matches still open, and 60% cannot be had honestly: ISS-312)
 
 Added after the playtest of round 7: weak play only feels lost at the very end.
 
@@ -657,15 +657,15 @@ Stage the change, show a face, give control back. Every sequence is skippable.
 
 ## 5. Starting rules for victory and defeat
 
-In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The numbers are those at the end of round 7. No early victory is counted before turn 12. A declared ambition takes a little off its goal and one turn of holding it, never below two turns. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
+In force since round 1 for REQ-019, tuned with the simulation and kept in `src/game/rules.ts`. The numbers are those at the end of round 9. No early victory is counted before turn 12. A declared ambition takes a little off its goal and one turn of holding it, never below two turns. The map has 26 zones: Russia starts with 7, Canada 4, USA, Denmark and Norway 3 each, China and EU none, and 6 are unclaimed.
 
 | Outcome | Condition | Change from today |
 |---|---|---|
 | Hegemony | Control 9 zones for 2 turns in a row | Was 16, out of reach |
-| Economic | Highest income of the major powers, at least 160 a turn (China 126), for 3 turns | Was a stockpile of 500 with a cap of 300 |
-| Diplomatic | 9 treaties (EU 7) signed during the match, held for 3 turns | Starting allies no longer count |
-| Military | Both main rivals' forces below 30% of yours (Russia 40%) for 4 turns | Never triggered in play |
-| Scientific | 2 final-tier technologies and legitimacy at least 85. USA: 1 technology, held for 4 turns | Was hidden behind Survival |
+| Economic | Highest income of the major powers, at least 160 a turn (China 155), for 3 turns | Was a stockpile of 500 with a cap of 300 |
+| Diplomatic | 10 treaties (EU 9) signed during the match, held for 3 turns | Starting allies no longer count |
+| Military | Both main rivals' forces below 30% of yours (Russia 34%) for 4 turns | Never triggered in play |
+| Scientific | 2 final-tier technologies and legitimacy at least 93. USA: 1 technology, held for 6 turns | Was hidden behind Survival |
 | Peace | Cooperation with every major power for 4 turns | Five turns were never tracked |
 | Points | Most points of the four major powers after turn 20 | Kept; the true winner is shown |
 | **Defeat:** nuclear war | Any first strike or uncontrolled escalation | Could show a victory |
@@ -682,21 +682,21 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9. After round 7: 8 / 8.5 / 8 / 8 / 8 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: 7.5. After round 7: **7.5, missed** | 8 or more |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9. After round 7: 8 / 8.5 / 8 / 8 / 8. After round 8: **7.5** / 8.5 / 8.5 / **7.5** / 8.5. Round 9 has not been scored | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: 7.5. After round 7: 7.5. After round 8: **7.5, missed**. Round 9 has not been scored | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs. After rounds 5 and 8: 0 | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
 | "Claim on turns 1-2, then wait" win rate | USA and Russia 100%, China 73%, EU 0%. After round 5: USA and EU 1%, Russia and China 0% | Under 25% for every faction |
-| Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36%. After round 6: 51, 60, 42 and 40%. After round 7: 49, 50, 58 and 44%. After round 8: 60, 56, 57 and 43% | 35-60% each on normal |
+| Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36%. After round 6: 51, 60, 42 and 40%. After round 7: 49, 50, 58 and 44%. After round 8: 60, 56, 57 and 43%. After round 9: 54, 56, 56 and 53% | 35-60% each on normal |
 | Victory types seen across 1,000 simulated matches | Only zone control and points can end a match. After round 5: points, science, treaties and military in 800 competent matches on Diplomat. **Hegemony and economy did not come up in 2,400 matches with any kind of player, peace in 1% of one row**. After round 7: all but peace in 800 competent matches, peace in 1% of one passive row. After round 8: peace too, for a player who works on it | All |
 | Turn 1 nuclear alarms | USA and EU nearly every game. After round 5: 0 | 0 |
-| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB**. After round 7: 74 and **433 KB**. After round 8: 75 and **449 KB** | 150 KB for the title, 300 KB without 3D |
-| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most. After round 8: two or fewer on 89% of turns in whole matches, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
-| Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%**. After round 7: 54, 62, 59 and 62%. After round 8: 55, 61, 58 and 64% | 65% or less for each |
-| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5. After round 7: 46, 41, 47 and 45%. After round 8: 35, 35, 51 and 43% | 35-60% for each (15% until round 6) |
+| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB**. After round 7: 74 and **433 KB**. After round 8: 75 and **449 KB**. After round 9: 75 and **433 KB** | 150 KB for the title, 300 KB without 3D |
+| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most. After round 8: two or fewer on 89% of turns in whole matches, three at most. After round 9: 93%, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
+| Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%**. After round 7: 54, 62, 59 and 62%. After round 8: 55, 61, 58 and 64%. After round 9: 61, **66**, 56 and 60% | 65% or less for each |
+| Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5. After round 7: 46, 41, 47 and 45%. After round 8: 35, 35, 51 and 43%. After round 9: 37, 41, 54 and 45% | 35-60% for each (15% until round 6) |
 | Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16. After round 7: all | All |
-| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308) | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
+| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308). After round 9: 26% on Diplomat (USA 34, Russia 22, **China 8**, EU 40), 7% on Commander. Repeated by hand: 41 and 26%. Random legal orders: 0 to 1% | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
 | New player finishes 3 turns without help | Not measured, still true after round 5: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
@@ -717,7 +717,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 8 | Something at stake every turn | One line to win by, with its next order marked on the map. A bookmaker whose odds move every turn. Rivals that make demands and mean them. Four short scenarios, map styles and daily headlines. Phones that show everything. | REQ-061 (P0), REQ-062 (P1), REQ-022 (P0), REQ-046 (P2), REQ-045 (P1), REQ-014 (P0), REQ-013 (P1), REQ-059 (P0) |
 | 9 | Polish and proof | The line carries one order a turn, and rivals work against a declared goal, so that winning takes decisions and not one button. The balance is set again for it. Then only repairs: offers that open where they should, phones, the flattest lines, a smaller first turn, the measurements that were never made, and a final audit. | REQ-061 (P0), REQ-022 (P0), REQ-012 (P1), REQ-027 (P1), REQ-006 (P0), REQ-014 (P0), REQ-059 (P0), REQ-004 (P0), REQ-009 (P0), REQ-015 (P1), REQ-036 (P1) |
 
-Rounds 7 to 9 are a direction. Each audit may change them.
+All nine rounds are built. What is left is in [ISSUES.md](ISSUES.md) with "-" as its round, and the order to take it in is in [AUDIT.md](AUDIT.md).
 
 The first plan had eight rounds. It was cut to five by building in parallel against fixed interfaces ([CONTRACTS.md](CONTRACTS.md)), so the first round joins the old rounds 1 and 2 and brings the new map forward. At the start of round 5, the last, three were put off until after v3 because they could not be finished safely: undo (REQ-017), ice that gates movement (REQ-028) and treaties as contracts (REQ-029).
 

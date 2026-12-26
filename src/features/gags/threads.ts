@@ -3,6 +3,7 @@ import { spokenZone } from '../../app/leaderLines';
 import { FACTIONS } from '../../data/factions';
 import { ZONES } from '../../data/zones';
 import type { GameEvt } from '../../game/events';
+import type { AmbitionId } from '../../game/rules';
 import type { FactionId } from '../../types/game';
 import { ultimatumStep } from '../news/ultimatum';
 
@@ -15,6 +16,8 @@ export interface Memory {
   zoneId?: string;
   /** The name of a treaty. */
   paper?: string;
+  /** What the player had declared. */
+  goal?: AmbitionId;
 }
 
 /** The names a line may use. `who` and `other` are ready for the middle of a sentence. */
@@ -26,6 +29,7 @@ export interface Names {
   other: string;
   zone: string;
   paper: string;
+  goal?: AmbitionId;
 }
 
 type Line = (n: Names) => string;
@@ -40,6 +44,8 @@ export interface Thread {
   onWho?: boolean;
   /** Speaks on the day it starts and then after this many turns each time, before all others. The lines are counted from the start. */
   every?: number;
+  /** Speaks this many turns after each event that starts it, once for each, before all others. The lines are counted by the events. */
+  after?: number;
   /** World events that tell the same joke. On such a turn the thread keeps quiet. */
   rests?: string[];
   /** Said in this order, at most one in each third of the match. Where there are two of a kind, the match picks one. */
@@ -62,7 +68,7 @@ export const namesFor = (memory: Memory, me: FactionId): Names => {
     turn: memory.turn, who, whose: `${who}'s`,
     other: memory.other ? name(memory.other).replace('your government', 'you') : 'a rival',
     zone: memory.zoneId ? spokenZone(ZONES[memory.zoneId]?.name ?? memory.zoneId) : 'the High Arctic',
-    paper: memory.paper ?? 'treaty',
+    paper: memory.paper ?? 'treaty', goal: memory.goal,
   };
 };
 
@@ -163,6 +169,16 @@ export const STANDING: readonly Thread[] = [
   },
 ];
 
+/** What is left of a rival's move, two turns later. It is true whether the player answered or not. */
+const OBSTACLES: Record<AmbitionId, Line> = {
+  hegemonic: n => `The man whom ${n.who} sent on turn ${n.turn} to make your zones unhappy has settled in one of them. He is very happy, and has stopped writing.`,
+  economic: n => `${n.who} has been losing money since turn ${n.turn} so that you cannot earn it. Its treasurer calls this a lead.`,
+  diplomatic: n => `Since turn ${n.turn} ${n.who} has been after one of your friends. It has now found out how much that friend eats, and asks how you managed.`,
+  military: n => `${n.who} has measured its army against yours every morning since turn ${n.turn}. It has begun to wear heels.`,
+  scientific: n => `${n.who} has had doubts about your science since turn ${n.turn}. Its own committee is now checking if snow is cold, and needs more time.`,
+  nobel_peace: n => `The trouble that ${n.who} made for you on turn ${n.turn} was traced to a crossword. The clue was "neighbour", and the answer was "walrus".`,
+};
+
 /** Jokes that this match has to earn. Every line names what started them. */
 export const EARNED: readonly Thread[] = [
   {
@@ -185,6 +201,25 @@ export const EARNED: readonly Thread[] = [
       ],
       [
         n => `The emergency of turn ${n.turn} has been promoted. It is a department now, with a deputy emergency and its own car park.`,
+      ],
+    ],
+  },
+  {
+    // A move against the player's goal: the move is over, and somebody has made a career of it. First by the goal it was about.
+    id: 'obstacle', butt: null, onWho: true, after: 2,
+    starts: evt => (evt.kind === 'world' && evt.data.eventId === 'counter_raised' && isGreat(evt.actor) ? { turn: evt.turn, who: evt.actor } : null),
+    lines: [
+      [n => OBSTACLES[n.goal ?? 'hegemonic'](n)],
+      [
+        n => `The move that ${n.who} made against you on turn ${n.turn} has become a department. It is called Obstacles, and nobody can find the way in.`,
+        n => `The plan that ${n.who} made against you on turn ${n.turn} has won a prize for plans. The jury praised how little it was troubled by events.`,
+      ],
+      [
+        n => `The office from which ${n.who} has worked against you since turn ${n.turn} has a waiting room now. There is a chair in it with your name on.`,
+        n => `Since turn ${n.turn} one man in the service of ${n.who} has stood in your way for a living. He has asked for a transfer, and for a chair.`,
+      ],
+      [
+        n => `Everybody who has ever worked against you now holds an annual dinner. ${n.who}, a member since turn ${n.turn}, brings the potato salad.`,
       ],
     ],
   },

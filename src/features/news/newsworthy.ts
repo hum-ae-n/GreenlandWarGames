@@ -2,6 +2,7 @@ import { FACTIONS } from '../../data/factions';
 import { READINESS_ORDER } from '../../game/drama';
 import type { GameEvt } from '../../game/events';
 import type { FactionId } from '../../types/game';
+import { counterStep } from './counter';
 import type { NewsKind } from './templates';
 import { isAnswer, ultimatumStep } from './ultimatum';
 
@@ -132,7 +133,7 @@ const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr',
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
   WEIGHT[kind]
   + (evt.kind === 'world' && FRONT_PAGE.includes(evt.data.eventId) ? 30 : 0)
-  + (ultimatumStep(evt) ? 14 : 0)
+  + (ultimatumStep(evt) || counterStep(evt, player) ? 14 : 0)
   + (evt.importance - 1) * 4
   + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
   + (evt.actor === player || evt.target === player ? 6 : 0);

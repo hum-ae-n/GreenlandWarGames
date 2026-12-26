@@ -8,7 +8,7 @@ import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { campaignOptions } from '../../game/support';
 import { standings } from '../../game/victory';
-import { nameOf, plural, several, upper } from '../ending/words';
+import { nameOf, plural, upper } from '../ending/words';
 
 export interface Warning {
   title: string;
@@ -88,6 +88,9 @@ const consolation = ({ game }: GameSession): string => {
   return `${upper(nameOf(next.faction))} is ${plural(gap, 'point')} ahead of you, though, and you still help to decide who wins.`;
 };
 
+/** Why the odds are long when hardly any orders came: the first time, and the second. The bookmaker has counted them already. */
+const IDLE = ['An order from you has become a rare bird, and a slate can only mark what moves. ', 'Your orders are still few enough to have names. '] as const;
+
 /** What the player is told after the turn that has just ended. Null on nearly every turn. */
 export const warningFor = (session: GameSession): Warning | null => {
   const { game } = session;
@@ -99,6 +102,6 @@ export const warningFor = (session: GameSession): Warning | null => {
   const way = wayBack(session);
   const { orders, turns } = lateDeeds(session);
   // Long odds for a power in second place look like spite, so the reason comes first.
-  const idle = turns === 3 && orders <= 3 ? `You gave ${orders === 0 ? 'no orders' : several(orders, 'order')} in the last three turns. ` : '';
+  const idle = turns === 3 && orders <= 3 ? IDLE[told.length - 1] : '';
   return { title: TITLES[((game.rng?.seed ?? 0) + told.length) % TITLES.length](text), ...way, text: idle + way.text };
 };

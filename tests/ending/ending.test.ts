@@ -68,6 +68,15 @@ describe('the 18 readings', () => {
       }
     });
 
+  it('have words over the picture that fit two lines of a narrow phone, and never the same for both sides', { timeout: 60_000 }, () => {
+    const last = READINGS.map(reading => {
+      const captions = captionsOf(sampleOf(reading));
+      captions.forEach(text => expect(text.length, text).toBeLessThanOrEqual(72));
+      return captions[captions.length - 1];
+    }).filter(Boolean);
+    expect(new Set(last).size).toBe(last.length);
+  });
+
   it('explain the table whenever the points did not decide it', { timeout: 60_000 }, () => {
     for (const reading of READINGS) {
       const { game } = sampleOf(reading);
@@ -151,6 +160,30 @@ describe('the race, as the epilogue tells it', () => {
     told.forEach(text => expect(text).toMatch(/two emergency sessions.*Russia/i));
     session.game.sessions = { russia: 1, usa: 3 };
     tales(session, 'sessions').forEach(text => expect(text).toMatch(/three emergency sessions.*you|You were.*three emergency sessions/));
+  });
+
+  it('and the rivals that stood in the way of it, whether that helped or not', { timeout: 60_000 }, () => {
+    const move = (turn: number, by: FactionId): GameEvt => ({ id: `m${turn}`, turn, kind: 'world', actor: by, target: 'usa', scope: 'rival', importance: 2, title: '', text: '',
+      data: { eventId: 'counter_raised' } }) as unknown as GameEvt;
+    const seen = ([['points', 'theirs'], ['economic', 'mine']] as const).map(([type, side]) => {
+      const session = match({ type, side }, 'usa');
+      const { game } = session;
+      delete game.crisisMarks;
+      delete game.stories;
+      game.log = game.log!.filter(e => !['battle', 'capture', 'crisis_resolved'].includes(e.kind)).slice(-100);
+      Object.values(game.zones)[0].controller = 'usa';
+      expect(tales(session, 'counter').size).toBe(0);
+      game.ambitions = { usa: { id: 'economic', declaredTurn: 7, stepsDone: 3 } };
+      game.log.push(move(9, 'china'));
+      const one = tales(session, 'counter');
+      expect(one.size).toBeGreaterThanOrEqual(2);
+      one.forEach(text => expect(text).toMatch(/^On turn 9 China set out to keep you from Economic Leadership/));
+      game.log.push(move(12, 'russia'));
+      const two = [...tales(session, 'counter')];
+      expect(two.some(text => /two times, the last of them on turn 12/.test(text))).toBe(true);
+      return [...one, ...two];
+    });
+    expect(seen[0].filter(text => seen[1].includes(text))).toEqual([]);
   });
 
   it('and what was signed for ever or let go', { timeout: 60_000 }, () => {
@@ -253,6 +286,11 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
       && e.turn === claim.turn && e.data.eventId === 'ambition_declared') && game.ambitions[claim.by]!.stepsDone === claim.steps
       && claim.won === (game.outcome!.winner === claim.by && game.outcome!.type === claim.id);
     case 'sessions': return events.filter(e => e.kind === 'world' && e.data.eventId === 'emergency_session' && e.target === claim.about).length === claim.total;
+    case 'counter': {
+      const moves = events.filter(e => e.kind === 'world' && e.data.eventId === 'counter_raised' && e.target === game.playerFaction);
+      return moves.at(-1)?.turn === claim.turn && moves.at(-1)?.actor === claim.by && (claim.total === null || claim.total === moves.length)
+        && claim.won === (game.outcome!.winner === game.playerFaction && game.outcome!.type === game.ambitions?.[game.playerFaction]?.id);
+    }
     case 'forever': return events.filter(e => e.kind === 'policy' && [e.actor, e.target].includes(game.playerFaction) && / drop the end date of /.test(e.title)).length >= claim.total;
     case 'lapsed': return events.filter(e => e.kind === 'deal' && e.actor === game.playerFaction && / has ended$/.test(e.title)).length === claim.total
       && events.filter(e => e.kind === 'policy' && e.actor === game.playerFaction && e.data.actionId === 'give_notice').length === claim.notices;

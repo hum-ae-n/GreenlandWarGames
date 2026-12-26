@@ -2,7 +2,7 @@
 // Everything is read from the match as it stands, and only orders the player gives can complete a goal.
 import type { FactionId, GameState, Resources, TradeDealType } from '../types/game';
 import { AMBITIONS, ambitionSteps, mayChoose } from './ambitions';
-import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyById, policyCost } from './actions';
+import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyBill, policyById, policyCost } from './actions';
 import { actOf } from './acts';
 import { checkDeal, checkLiftSanction, dealOdds } from './commands/deals';
 import { deltaParts, garrisonOf, joinList, refuse, relationOf } from './commands/effects';
@@ -21,7 +21,7 @@ import { banned, movePrice, treatyWorth } from './modifiers';
 import { buildPrice, checkBuild, checkMove, checkOperation, previewOperation, suggestForce, unitsOf } from './operations';
 import { checkOpportunity, dropOvertaken, openOpportunities } from './opportunities';
 import { treatyOdds } from './reputation';
-import { RULES, ambitionOf, apOf, canPay, needOf } from './rules';
+import { RULES, ambitionOf, apOf, billOf, canPay, needOf, onceKey } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview, GameSession } from './session';
 import { createSession } from './session';
@@ -983,7 +983,7 @@ const orderOf = (state: GameState, e: GameEvt): { name: string; cost: ActionCost
     };
     case 'build': {
       const { costIP, name } = UNIT_SPECS[e.data.unitType];
-      return { name: `new ${lower(name)} in ${place}`, cost: { ap: RULES.buildAp, eo: buildPrice(state, me(state), e.data.unitType), ip: costIP } };
+      return { name: `new ${lower(name)} in ${place}`, cost: billOf(state, onceKey(me(state), 'build_unit', e.data.unitId)) ?? { ap: RULES.buildAp, eo: buildPrice(state, me(state), e.data.unitType), ip: costIP } };
     }
     case 'move': return { name: `the move to ${place}`, cost: { ap: movePrice(state, RULES.moveAp) } };
     case 'battle': return { name: `the attack on ${place}`, cost: { ap: RULES.operationAp, legitimacy: e.data.legitimacyCost } };
@@ -993,12 +993,12 @@ const orderOf = (state: GameState, e: GameEvt): { name: string; cost: ActionCost
       const policy = policyById(e.data.actionId);
       return policy ? {
         name: policy.id === 'propose_treaty' ? `the treaty proposal to ${rival}` : `the order "${policy.name}"${rival ? ` on ${rival}` : ''}`,
-        cost: e.data.accepted ? policyCost(policy, state, me(state)) : { ap: RULES.policyAp },
+        cost: policyBill(state, me(state), policy, e.target, e.zoneId) ?? (e.data.accepted ? policyCost(policy) : { ap: RULES.policyAp }),
       } : null;
     }
     case 'zone_action': {
       const id = e.data.actionId;
-      const cost = (RULES.zoneActionCosts as Record<string, ActionCost>)[id] ?? { ap: RULES.operationAp };
+      const cost = billOf(state, onceKey(me(state), `zone_${id}`, e.zoneId ?? '')) ?? (RULES.zoneActionCosts as Record<string, ActionCost>)[id] ?? { ap: RULES.operationAp };
       return { name: `${ZONE_ORDERS[id] ?? 'the order'} in ${place}`, cost };
     }
     case 'intel': return { name: place ? `the report on ${place}` : `the report on ${rival}`, cost: RULES.zoneActionCosts.intel };

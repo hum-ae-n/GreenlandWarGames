@@ -1,0 +1,8 @@
+/* What the line has led to. Set as an attribute, because the class names belong to whoever draws the button. */
+[data-here] { position: relative; animation: gt-here 900ms var(--ease) 2; }
+[data-here='card'] { animation-name: gt-here-card; }
+@keyframes gt-here { 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent); } }
+@keyframes gt-here-card { 40% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); } }
+@media (prefers-reduced-motion: reduce) { [data-here] { animation: none; outline: 3px solid var(--accent); outline-offset: 1px; } [data-here='card'] { outline-width: 1px; } }
+.calm [data-here] { animation: none; outline: 3px solid var(--accent); outline-offset: 1px; }
+.calm [data-here='card'] { outline-width: 1px; }

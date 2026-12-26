@@ -1,5 +1,6 @@
-// What needs the player's eye now, the most urgent first. Pure: the match goes in, a list comes out.
+// What needs the player's eye now, the most urgent first. The match goes in, a list comes out.
 import { crisisPending, crisisTurnsLeft } from '../../game/commands/crisis';
+import { finishLinesOf } from '../../game/finishLine';
 import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
 import type { TrayGoal } from '../../game/goals';
 import { openOffers, turnsLeft } from '../../game/opportunities';
@@ -11,6 +12,7 @@ import type { VoteOutlook } from '../../game/support';
 import { threatsTo } from '../../game/threats';
 import { ultimatumOf } from '../../game/ultimatum';
 import type { FactionId, GameState } from '../../types/game';
+import { stepKit } from './step';
 
 export type AlertKind = 'vote' | 'attack' | 'watch' | 'crisis' | 'offer' | 'contest';
 
@@ -29,7 +31,7 @@ export interface HudAlert {
   /** Only for a vote: whose campaign it is, how far it is, and whether it can be answered now. `why` is what stands on the button when it cannot. */
   vote?: { by: FactionId; support: number; turn: number; ok: boolean; why?: string; cost: ActionCost };
   zoneId?: string;
-  /** An attack with a demand behind it: the offer in which it is answered. The line leads there and not to the zone. */
+  /** The offer behind it: the one that is about to end, or the one in which an attack with a demand is answered. A press leads there and not to the zone. */
   offerId?: string;
   /** Others of the same kind that share this line, the most urgent first. */
   others?: HudAlert[];
@@ -123,9 +125,12 @@ const inLines = (alerts: HudAlert[]): HudAlert[] =>
  * What needs an eye, the most urgent first, one line for each kind and never more than four in all.
  * Offers that can wait stay out: they have a badge and a place of their own under Actions.
  * `asked` is the goal for this turn: what it already asks for is not said twice. `soon` is the one for the next turns.
+ * `line` is the order of the line to win by, which has offers of its own.
  */
-export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGoal): HudAlert[] => {
+export const alertsFor = (session: GameSession, asked?: TrayGoal, soon?: TrayGoal, line = stepKit.get()?.nextStepOf(session)?.order): HudAlert[] => {
+  const { game } = session;
   if (game.outcome) return [];
+  const told = line?.command?.type === 'take_opportunity' ? line.command.opportunityId : null;
   const task = asked?.status === 'open' ? asked.task : null;
   const crisis = game.activeCrisis && !crisisPending(game) ? game.activeCrisis : null;
   const wait = crisis ? crisisTurnsLeft(crisis) - 1 : 0;
@@ -155,8 +160,12 @@ export const alertsFor = ({ game }: GameSession, asked?: TrayGoal, soon?: TrayGo
         };
       }),
     ...openOffers(game)
-      .filter(o => turnsLeft(game, o) <= 1 && !(task?.kind === 'offer' && task.offerId === o.id) && !attacks.some(a => a.offerId === o.id))
-      .map((o): HudAlert => ({ id: `offer:${o.id}`, kind: 'offer', last: true, urgency: 64, title: o.title, text: 'Last turn to take it' })),
+      // A rival at the player's goal has the line, and is only said here while a countdown has the place of the line.
+      .filter(o => turnsLeft(game, o) <= 1 && o.id !== told && (o.kind !== 'counter' || finishLinesOf(session).length > 0) && !(task?.kind === 'offer' && task.offerId === o.id) && !attacks.some(a => a.offerId === o.id))
+      .map((o): HudAlert => ({
+        id: `offer:${o.id}`, kind: 'offer', offerId: o.id, last: true, urgency: o.kind === 'counter' ? 76 : 64, title: o.title,
+        text: o.kind === 'counter' ? 'Last turn to answer it' : 'Last turn to take it',
+      })),
   ].sort((a, b) => b.urgency - a.urgency || a.id.localeCompare(b.id));
   return inLines(all).slice(0, MOST_LINES);
 };

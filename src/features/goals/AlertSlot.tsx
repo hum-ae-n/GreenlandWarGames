@@ -7,6 +7,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import type { AlertKind, HudAlert } from './alerts';
+import { openOffer } from './openOffer';
 import './alerts.css';
 
 interface AlertSlotProps {
@@ -90,11 +91,13 @@ export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, quiet = fals
 
   const act = ({ kind, zoneId, offerId }: HudAlert): void => {
     if (kind === 'crisis') reopenCrisis();
-    // A demand is answered where the offers are.
-    else if (kind === 'offer' || offerId) onOpenOffers();
-    else onShowZone(zoneId!);
+    // A demand is answered where the offers are, on its own card.
+    else if (offerId) {
+      onOpenOffers();
+      openOffer(offerId);
+    } else onShowZone(zoneId!);
   };
-  const verb = ({ kind, offerId }: HudAlert): string => (kind === 'crisis' || offerId ? 'Answer' : kind === 'offer' ? 'View' : 'Show');
+  const verb = ({ kind, offerId }: HudAlert): string => (kind === 'offer' ? 'View' : kind === 'crisis' || offerId ? 'Answer' : 'Show');
   const { others = [], more } = first;
   const listed = open === 'others' ? others : open === 'rest' ? rest.flatMap(alert => [alert, ...(alert.others ?? [])]) : [];
 

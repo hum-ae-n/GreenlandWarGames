@@ -73,12 +73,17 @@
 }
 
 .title-line {
+  width: fit-content;
   margin-top: 10px;
   color: #dcebf8;
   font-size: clamp(16px, 1.45vw, 21px);
   line-height: 1.4;
   text-shadow: 0 1px 0 #040a16, 0 0 14px rgba(4, 10, 24, 0.9);
-  animation: title-in 700ms 900ms var(--ease) backwards;
+  /* The aurora behind it can be as light as the letters. */
+  background: rgba(4, 10, 24, 0.65);
+  border-radius: 8px;
+  padding: 4px 10px;
+  animation: title-in 300ms 900ms var(--ease) backwards;
 }
 
 .title-sr {
@@ -112,7 +117,7 @@
   text-align: left;
   cursor: pointer;
   transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
-  animation: title-in 420ms var(--ease) backwards;
+  animation: title-in 300ms var(--ease) backwards;
   animation-delay: calc(700ms + var(--n, 0) * 55ms);
 }
 

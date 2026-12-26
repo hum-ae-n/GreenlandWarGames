@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 8 built, round 9 under way, not yet merged into `main`)
+## v3 (rounds 1 to 9 built, not yet merged into `main`)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -933,3 +933,90 @@ What the playtest and a second look at the running game found. Nothing in the ga
 - **Humour:** still the strength of the game. Best: "The ships have applied for citizenship of the ice." and "Diplomacy with nobody in particular is a press conference." Flattest: "Why not?" under the emergency session and "The hall gets to its feet."
 - **Not checked:** scenarios with two and three stars on the screen, frame rates, and as ever a person playing, the sound, other browsers and real phones.
 - **Round 9, "It takes two to win":** the last round. One order a turn from the line, rivals that work against a declared goal, a dearer second helping, and the balance set again. Everything else is repair and proof. Interfaces are in [CONTRACTS.md](CONTRACTS.md), section 11.
+
+### Round 9: it takes two to win
+
+**One order a turn**
+- The line to win by asks for one order a turn. When it is given, the line ticks itself off, says so in one dry sentence, and names two different uses for the actions that are left.
+- When the goal is met, the line says what holds it and what would undo it, and stops asking.
+- "Open" on the line, on an alert and on a goal unfolds the offer that it names and marks the answer. It used to open whatever card came first.
+- What an alert already asks for is not repeated below it. The line then says "First the vote above".
+
+**A rival answers your goal**
+- Once you have declared what you want to win by, a rival works against it, three or four times a match on Diplomat and about twice on Observer. It courts your treaty partner, undercuts your harbour, reads out your defence budget or finds an error on page 212 of your ice study.
+- The card under Actions names the set-back with its number and two answers, each with a price of another kind: money, influence, legitimacy, or an action and tension. Silence costs you a part of the goal.
+- It is never a window, never comes beside an ultimatum or under a rival's countdown, and never for a goal that is lost already.
+- Three newsrooms, the four leaders, your advisor, the bookmaker, a running joke and the epilogue all have something to say about it.
+
+**The same order again costs more**
+- The second treaty, unit, round of talks, motion or trade deal of a turn costs half as much more, the third twice the price. The button says why. Rivals pay the same.
+
+**Phones and the first screen**
+- Nothing lies under the buttons of the map any more: on an upright phone they stand in a row beside the legend.
+- An open sheet leaves a strip of map with the zone that matters and its name, and gives the old view back when it closes.
+- The slip never cuts a sentence in the middle of a line.
+- Each difficulty level lists its rules as points instead of one paragraph.
+- The ultimatum shows one bar in three parts: a bluff, stays at home, comes.
+
+**Words:** 48 headlines, 24 lines for the leaders and 20 for the advisors about countermoves. The flattest lines of round 8 are rewritten. An idle player no longer hears the count of his orders, but the story of the gulls on the bookmaker's slate.
+
+**Rules and numbers that changed**
+
+| Rule | Round 8 | Round 9 |
+|---|---|---|
+| Same order again in one turn | Same price | Half as much more each time, for everybody |
+| Economic Leadership for China | 139 | 155. Declaring it takes 20 off instead of 5, for every power |
+| Grand Alliance | 9 treaties, EU 7 | 10, EU 9 |
+| Military Supremacy for Russia | 39% | 34% |
+| Climate Science Leadership | Legitimacy 88, USA 4 turns | 93, USA 6 turns |
+| Arctic Peace, once declared | Calming counts 1.5 times | Twice, for China 1.4 times |
+| Observer | 90 extra influence | 60 |
+
+**Balance**, simulated on the finished rules, competent player, 200 matches a row:
+
+| Diplomat | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Wins | 54% | 56% | 56% | 53% | 35-60% |
+| Not decided on points | 37% | 41% | 54% | 45% | 35-60% |
+| Turns from turn 8 without a change in zones | 61% | **66%** | 56% | 60% | 65% or less |
+| Grand projects finished by the player | 0.4 | **0.3** | 0.5 | 0.9 | 0.4 or more |
+| Attacks that came | 0.5 | **0.35** | 0.55 | **0.2** | 0.4 or more |
+| Countermoves a match | 3.3 | 3.8 | 3.6 | 3.8 | 3 to 5 |
+
+| Wins | USA | Russia | China | EU | Target |
+|---|---|---|---|---|---|
+| Observer | 78% | 75% | 67% | 57% | 55-80% |
+| Commander | 45% | 40% | 35% | 26% | 25-45% |
+
+From turn 7 on, 100 matches a row, the three ambitions in turn:
+
+| Diplomat | USA | Russia | China | EU | Together | Target |
+|---|---|---|---|---|---|---|
+| Only the order of the line | 34% | 22% | **8%** | 40% | 26% | 15-45% |
+| The line and its ideas | 35% | 25% | 18% | 49% | **32%** | 35 hoped for |
+| The order of the goal, as often as it goes | 24% | 45% | 44% | 50% | 41% | 70% at most |
+| Any legal order | 1% | 0% | 0% | 1% | 0% | less than the line |
+
+- On Commander the line alone wins 7% and the repeated order 26% (50% at most).
+- Passive and claiming players win 0 to 2% on all three levels. The earliest early win was on turn 13. No unwarned invasion and no error in 8,400 matches.
+
+**Weight:** the first turn is 433 KB (449 in round 8, limit 445), the title 75. The line, all offer cards, the late tips and the briefing load when they are needed.
+
+**Measured for the first time**
+- Answer to an order, 36 presses at each of two sizes: median 47 ms and 58 at worst at 1440x900, 27 and 40 at 390x844, against 200 (headless Chromium, no graphics card).
+- Transitions and contrast on 55 screens: 189 transitions and entrances, all within 150-300 ms, and 3962 lines of text of which one is below 4.5:1, the word "Arctic" in a thumbnail of the settings.
+- The log against the map: twelve matches rebuilt from the log alone, turn by turn. Two events were missing and were added: a treaty that ends between two others, and a treaty signed through an offer.
+
+**Fixed while putting the round together**
+- The row of signs of a selected zone could touch the name of its neighbour (ISS-327).
+- A rival no longer attacks a goal that cannot be won any more, and "Answer the EU about the EU" is gone (ISS-328).
+- An alert that grows makes the left column fit itself again, and no scroll bar flashes up beside it when sparks fly.
+
+**How it was checked:** build, lint and all 1473 tests pass. Whole matches at player speed with all four powers at four sizes ran without a page error, with at most two screens after 93% of turns and never more than three. All four scenarios were played at 1440x900 and 360x640. Fourteen saves from rounds 1 to 8 load and play to the end. The crash script survived 10 of 10. The scripts `opening`, `turn`, `features`, `edges`, `ground`, `overlap`, `endings` and those of rounds 5 to 9 pass. `round7-fit` now waits until the sparks of an order are gone, which it had taken for text that does not fit. Pictures are in `qa/round-9`.
+
+**Missed or left**
+- China hardly wins by the line alone, and nobody does on Commander (ISS-329). Four numbers sit just outside their band (ISS-330).
+- A countermove is nearly always worth answering, so the choice is which price to pay (ISS-331).
+- The bookmaker's favourite of turn 16 is right in 53% of the matches still open. 60% cannot be had honestly (ISS-312).
+- The first turn is still far from the 300 KB of the plan (ISS-196).
+- No person has played the round yet, and it has no playtest scores.

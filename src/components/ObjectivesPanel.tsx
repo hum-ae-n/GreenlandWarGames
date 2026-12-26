@@ -4,11 +4,11 @@ import { closePanel, openPanel } from '../app/store';
 import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
 import { Ambitions } from '../features/finish/Ambitions';
-import { StepCard } from '../features/goals/StepCard';
+import { useStep } from '../features/goals/step';
 import { VictoryRace } from '../features/goals/VictoryRace';
 import { OddsBoard } from '../features/odds';
+import type { NextStep } from '../game/nextStep';
 import { AMBITIONS, ambitionOf, mayChoose } from '../game/ambitions';
-import { nextStepOf } from '../game/nextStep';
 import { dangerLevels, goalProgress, leadingGoal, placeOf } from '../game/victory';
 import { RULES } from '../game/rules';
 import type { GoalProgress } from '../game/victory';
@@ -35,6 +35,10 @@ const ICONS: Record<EndType, IconName> = {
   regime_collapse: 'warning',
   total_defeat: 'warning',
   climate_catastrophe: 'ice',
+};
+
+const STEP_TITLES: Record<NextStep['state'], string> = {
+  order: 'Your next step', answer: 'Somebody is in your way', given: 'Your step for today', safe: 'Your goal is held',
 };
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -74,7 +78,7 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
   const goals = goalProgress(session);
   const said = ambitionOf(game, game.playerFaction)?.id;
   const lead = said ?? leadingGoal(goals).type;
-  const step = nextStepOf(session);
+  const { kit, step } = useStep(session);
 
   return (
     <section className="goals" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
@@ -98,19 +102,22 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
         <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
       )}
       <Ambitions session={session} />
-      {step && (
+      {kit && step && (
         <>
-          <h2 className="goals__title goals__title--step">Your next step</h2>
+          <h2 className="goals__title goals__title--step">{STEP_TITLES[step.state]}</h2>
           <div className="goals__step">
-            <StepCard
-              step={step} turn={game.turn}
+            <kit.StepCard
+              session={session} step={step}
               onOpenRace={() => document.querySelector('.goals__ways')?.scrollIntoView({ block: 'start' })}
               onShowZone={zoneId => { closePanel(); showZone(zoneId); }}
               onOpen={panel => {
                 if (panel !== 'actions' && panel !== 'objectives') return openPanel(panel);
                 closePanel();
                 // The Actions section is behind this panel, or behind its tab.
-                if (panel === 'actions') document.querySelector<HTMLElement>('[data-guide="actions"]')?.click();
+                if (panel !== 'actions') return;
+                const tab = document.querySelector<HTMLElement>('[data-guide="actions"]');
+                // On a phone a press on the open tab would close it.
+                if (tab?.getAttribute('aria-expanded') !== 'true') tab?.click();
               }}
             />
           </div>

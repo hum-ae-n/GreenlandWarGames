@@ -89,7 +89,7 @@ export const FinishBanner: FC<FinishBannerProps> = ({ session, compact = false, 
             // It stays reachable when it cannot be given, so that the reason can be read.
             <button key={h.label} type="button" className="fin__order" aria-disabled={!h.ok} title={h.reason ?? h.label} onClick={() => use(h)}>
               <strong>{h.label}</strong>
-              <small>{compact ? (h.ok ? h.price ?? 'Open' : h.reason ?? 'Not now') : h.ok ? shortPrice(h.price ?? 'Open') : 'Why not?'}</small>
+              <small>{compact ? (h.ok ? h.price ?? 'Open' : h.reason ?? 'Not now') : h.ok ? shortPrice(h.price ?? 'Open') : why && why === h.reason ? 'Form is sorry' : 'Form says no'}</small>
             </button>
           ))}
         </div>

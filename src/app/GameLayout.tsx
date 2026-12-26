@@ -1,5 +1,5 @@
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
 import type { MapHandle } from '../features/map/types';
@@ -68,6 +68,78 @@ const closeSlip = (): void => {
 
 const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
+/**
+ * On an upright phone a sheet takes the lower part of the screen. The map then ends where the sheet begins, however high
+ * that is, and shows the zone that matters in what is left. On its side the sheet stands beside the map (the stylesheet).
+ */
+const useSheetRoom = (
+  shell: RefObject<HTMLDivElement>, sheet: RefObject<HTMLElement>, map: RefObject<MapHandle>, up: boolean, zoneId: string | null,
+): void => {
+  useLayoutEffect(() => {
+    const root = shell.current;
+    if (!root) return;
+    const element = sheet.current;
+    const upright = window.matchMedia('(min-height: 501px)');
+    const giveBack = (): void => {
+      root.style.removeProperty('--sheet-room');
+      map.current?.peek(null);
+    };
+    if (!up || !element) return giveBack();
+    const take = (): void => {
+      if (!upright.matches) return giveBack();
+      root.style.setProperty('--sheet-room', `${element.offsetHeight}px`);
+      // The map has its new size by now, so the camera can aim at what is left of it.
+      map.current?.peek({ zoneId });
+    };
+    take();
+    const observer = new ResizeObserver(take);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [shell, sheet, map, up, zoneId]);
+};
+
+/** The goals of a phone lie over the map. It is told how far, so that the camera keeps the board clear of them. */
+const useGoalsCover = (shell: RefObject<HTMLDivElement>, map: RefObject<MapHandle>, active: boolean): void => {
+  useEffect(() => {
+    const root = shell.current;
+    if (!root || !active) return;
+    let watched: Element | null = null;
+    let waiting = 0;
+    const sizes = new ResizeObserver(() => tell());
+    const tell = (): void => {
+      window.cancelAnimationFrame(waiting);
+      const field = root.querySelector('.stage__map');
+      // The map is fetched after the screen is there.
+      if (!map.current || !field) {
+        waiting = window.requestAnimationFrame(tell);
+        return;
+      }
+      const goals = root.querySelector(':scope > .gt--compact');
+      if (goals !== watched) {
+        if (watched) sizes.unobserve(watched);
+        if (goals) sizes.observe(goals);
+        watched = goals;
+      }
+      // Under a sheet, a film or their own open list the goals say nothing about the room of the board.
+      const sheet = root.querySelector(':scope > .shell__sheet') !== null;
+      if ((sheet && window.matchMedia('(min-height: 501px)').matches) || root.classList.contains('is-presenting')) return;
+      if (goals?.classList.contains('is-open')) return;
+      const under = field.getBoundingClientRect();
+      const over = goals?.getBoundingClientRect();
+      // Narrow ones stand beside the board, on a phone on its side. Wide ones lie on its upper edge.
+      map.current.setCover(over && over.width >= under.width * 0.55 ? over.bottom - under.top : 0);
+    };
+    const children = new MutationObserver(tell);
+    children.observe(root, { childList: true });
+    tell();
+    return () => {
+      window.cancelAnimationFrame(waiting);
+      children.disconnect();
+      sizes.disconnect();
+    };
+  }, [shell, map, active]);
+};
+
 /** The whole match screen. Mount it with a new key for each match and it starts clean. */
 export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const { game } = session;
@@ -91,6 +163,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
 
   const mapRef = useRef<MapHandle>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const playback = usePlayback(mapRef);
 
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
@@ -110,10 +183,11 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
   const threats = useMemo(() => threatsTo(game, game.playerFaction), [game]);
 
-  useEffect(preloadDialogs, []);
   const underway = game.turn > 1 || apOf(game, game.playerFaction) < apAllowance(game, game.playerFaction);
   useEffect(() => {
-    if (underway) preloadAnswers();
+    if (!underway) return;
+    preloadDialogs();
+    preloadAnswers();
   }, [underway]);
   const cardsNear = game.turn >= CARDS_FROM;
   useEffect(() => {
@@ -194,24 +268,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     setPlanTarget(zoneId);
   };
 
-  /** The target of an attack on an upright phone, brought into what the sheet leaves of the map. */
-  const aim = compact && sheet === 'military' && !presenting ? planTarget : null;
-  const aimedAt = useRef<string | null>(null);
-  useEffect(() => {
-    if (aim && window.matchMedia('(min-height: 501px)').matches) {
-      // A moment later: the map has to take its smaller size first.
-      const timer = window.setTimeout(() => {
-        aimedAt.current = aim;
-        void mapRef.current?.focusZone(aim, { durationMs: FOLLOW_MS });
-      }, 90);
-      return () => window.clearTimeout(timer);
-    }
-    // Closed without going anywhere: the whole board again.
-    if (!aim && aimedAt.current) {
-      aimedAt.current = null;
-      if (!presenting && sheet !== 'military' && !selectedZone) void mapRef.current?.resetCamera({ durationMs: FOLLOW_MS });
-    }
-  }, [aim, presenting, sheet, selectedZone]);
+  // The target of an attack goes before the zone that was chosen on the map.
+  useSheetRoom(shellRef, sheetRef, mapRef, compact && sheet !== null && !presenting, (sheet === 'military' ? planTarget : null) ?? selectedZone);
+  useGoalsCover(shellRef, mapRef, compact);
 
   const openByKey = (id: ShortcutSection): void => {
     if (id !== 'actions' && id !== 'military' && id !== 'log') return openPanel(id);
@@ -297,6 +356,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
   return (
     <div
+      ref={shellRef}
       className={`shell${presenting ? ' is-presenting' : ''}${compact ? ' shell--compact' : narrow ? ' shell--narrow' : ''}`}
       style={{ '--bar-bottom': `${bar.bottom}px`, '--bar-right': `${bar.right}px` } as CSSProperties}
     >

@@ -133,6 +133,8 @@
   line-height: 1.45;
 }
 
+.daily-level { display: grid; gap: 4px; }
+
 .daily-rules ul {
   display: grid;
   gap: 6px;

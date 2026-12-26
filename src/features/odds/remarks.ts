@@ -6,7 +6,7 @@
 
 /** What moved the odds. "mine" is about the player, "theirs" about a rival. */
 export type Cause =
-  | 'opening' | 'last' | 'flat' | 'adrift' | 'idle'
+  | 'opening' | 'last' | 'flat' | 'adrift' | 'idle' | 'setback'
   | 'demand' | 'paid' | 'refused' | 'bluff'
   | 'clock_mine' | 'clock_theirs' | 'stopped_mine' | 'stopped_theirs'
   | 'vote_mine' | 'vote_theirs' | 'vote_lost' | 'taken_mine' | 'taken_theirs' | 'taken_lost'
@@ -28,7 +28,7 @@ export const REMARKS: Record<Cause, readonly string[]> = {
     'One turn to go. I have prepared four speeches that begin with "as I said".',
   ],
   flat: [
-    'Nothing moved, so I gave the slate a wipe.',
+    'Nothing moved. I looked at the slate, the slate looked at me, and I blinked first.',
     'Same as before. My daughter says we should call this analysis.',
     'No change. We checked twice, because the stove is on in here.',
     'We stand by our odds. They are the only thing in this shed that is not damp.',
@@ -50,6 +50,12 @@ export const REMARKS: Record<Cause, readonly string[]> = {
     '{n} from you in three turns. I have moored boats that did more.',
     '{n} in three turns. We mark that as "resting", and there is no number for resting.',
     '{n} in three turns. My daughter asks whether you are still in the building. I said that heads of government are never really in the building.',
+  ],
+  setback: [
+    'Your {p} has sprung a leak, and {x} is standing beside it with a drill. We know about leaks. We rent them out.',
+    '{X} took a piece out of your {p}, and I took one out of your odds. Mine is the neater cut.',
+    '{X} leaned on your {p}, and nobody leaned back. My daughter says that this is how our other shed fell over.',
+    'From {was} to {now}, with compliments from {x}. You saw it coming. I know, because we saw you see it.',
   ],
   demand: [
     '{X} has sent you a demand about {zone}. We price these by the paper, and it is good paper.',
@@ -216,3 +222,20 @@ export const REMARKS: Record<Cause, readonly string[]> = {
     'We had {x} at {was} on turn {t}. The certificate is still on the wall. It covers a hole.',
   ],
 };
+
+/**
+ * For a player who is still giving hardly any orders after that has been said once. One story, told in this order, a chapter each time.
+ * What the birds do is true whatever the player does.
+ */
+export const IDLE_STORY: readonly string[] = [
+  'A gull has settled on your side of the slate. It looked round, and called the place quiet.',
+  'The gull on your side of the slate has sent for a second gull. They ask what the rent is.',
+  'There is an egg on your side of the slate. My daughter has taken the sponge away from me.',
+  'I now write your odds round the nest. It is the first building project that your side has seen in a while.',
+  'The egg on your slate has hatched. Of everybody who lives there, the chick has the most ambitious programme.',
+  'The chick came back with a fish today. I have marked it up. Somebody on your side had to go out and get something.',
+  'A man from the museum admired your corner of the slate. He wanted the gulls, and asked if you were part of the stand.',
+  'The gulls have left you for the favourite. They said that they had to think of their careers.',
+  'Your side of the slate is empty again. I have kept the nest, in case you ever feel like sitting on something.',
+  'A postcard from the gulls. They have claimed a rock, and ask how you are getting on.',
+];

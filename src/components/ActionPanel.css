@@ -40,6 +40,8 @@
 .act-terms { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--good); }
 .act-reason { font-size: 13px; line-height: 1.35; color: var(--warn); }
 
+/* The second helping. */
+.act-again { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--warn); }
 .act-parts, .act-why { font-size: 13px; line-height: 1.35; color: var(--text-dim); }
 .act-why { margin: 0; }
 .act-force { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--good); }

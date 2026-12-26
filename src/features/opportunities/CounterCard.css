@@ -1,0 +1,31 @@
+/* A countermove: a warning on paper, one voice quieter than an ultimatum. The answers borrow the look of every other offer. */
+.counter-card {
+  position: relative; display: grid; gap: 9px; min-width: 0; padding: 12px 12px 10px 16px;
+  background: radial-gradient(120% 80% at 0 0, color-mix(in srgb, var(--counter-accent, var(--alert)) 18%, transparent), transparent 62%), var(--bg-panel);
+  border: 1px solid color-mix(in srgb, var(--alert) 45%, var(--line)); border-left: 5px solid var(--counter-accent, var(--alert)); border-radius: var(--radius-large, 14px);
+  animation: counter-in 320ms both cubic-bezier(.2, 1, .3, 1);
+}
+@keyframes counter-in { from { opacity: 0; transform: translateX(-14px); } }
+.counter-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.counter-head h3 { margin: 0; font: 750 16px/1.25 var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
+.counter-stamp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0 0 2px; font: 800 12px/1.2 var(--font-ui); color: var(--alert); }
+.counter-clock { padding: 2px 8px; font-size: 12px; font-weight: 650; white-space: nowrap; color: var(--text); background: var(--bg-raised); border-radius: 999px; }
+.counter-text { margin: 0; max-width: 60ch; line-height: 1.4; color: var(--text-dim); }
+.counter-threat {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0; padding: 8px 10px; font-size: 14px; line-height: 1.35; color: var(--text);
+  background: color-mix(in srgb, var(--alert) 13%, var(--bg-deep)); border-radius: var(--radius);
+}
+.counter-threat svg { margin-top: 1px; color: var(--alert); }
+.counter-threat strong { display: block; font-size: 13px; color: var(--alert); }
+.counter-threat b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.counter-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.counter-answer { flex-direction: column; justify-content: flex-start; flex-wrap: nowrap; }
+.counter-answer .offer-option-detail, .counter-answer .offer-option-reason { flex: none; }
+.counter-answer .offer-option-cost { font-weight: 650; }
+.counter-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@container (max-width: 340px) {
+  .counter-card { gap: 7px; padding: 9px 9px 8px 12px; }
+  .counter-answer { padding: 7px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .counter-card { animation: none; } }

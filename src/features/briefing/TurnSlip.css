@@ -37,13 +37,14 @@
 .slip__close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; background: none; border: 0; border-radius: var(--radius-small); color: var(--text-dim); cursor: pointer; }
 .slip__close:hover { background: var(--bg-raised); color: var(--text); }
 
-.slip__body { flex: 0 1 auto; display: grid; gap: 8px; min-height: 0; padding: 2px 14px 10px; overflow-y: auto; overscroll-behavior: contain; }
+/* Rows as high as what is in them, however low the box: the script measures them before it cuts. */
+.slip__body { box-sizing: border-box; flex: 0 1 auto; display: grid; grid-auto-rows: max-content; align-content: start; gap: 8px; min-height: 0; padding: 2px 14px 10px; overflow-y: auto; overscroll-behavior: contain; }
 
 .slip__head h2 { margin-right: auto; }
 .slip__rest { flex: none; display: flex; align-items: center; gap: 3px; min-height: 36px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius-small); color: var(--accent); font: 600 var(--text-s)/1 var(--font-ui); cursor: pointer; }
 .slip__rest:hover { background: var(--bg-raised); }
-/* There is more below than fits: the last line fades, and the button above opens the slip. */
-.slip.has-more .slip__body { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+/* There is more below than fits. The script ends the box between two lines, and the button above opens the slip. */
+.slip.has-more:not(.is-open) .slip__body { margin-bottom: 8px; }
 
 .slip__place { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .slip__place strong { font-size: 18px; }
@@ -112,9 +113,10 @@ button.slip__hook:hover { border-color: var(--tone); }
 /* With the orders of a zone open the map is so low that the zoom buttons come up beside it. */
 .shell--compact:has(.stage__zone) .slip { width: min(420px, calc(100% - 78px - var(--bar-right, 0px))); }
 
-/* So they do on a short phone. */
-@media (max-height: 760px) and (min-height: 501px) {
-  .shell--compact .slip { width: min(420px, calc(100% - 78px - var(--bar-right, 0px))); }
+/* Upright they are in a row along the lower edge, and the slip has the whole width. */
+@media (max-width: 767px) and (min-height: 501px) {
+  .shell--compact .slip,
+  .shell--compact:has(.stage__zone) .slip { width: min(420px, calc(100% - 16px)); }
 }
 
 /* A phone on its side: beside the line with the goals, between it and the zoom buttons. */

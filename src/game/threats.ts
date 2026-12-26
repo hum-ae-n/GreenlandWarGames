@@ -121,7 +121,7 @@ export const callOff = (state: GameState, plan: AttackPlan, why: string, fate: A
   });
 };
 
-/** An attack announced on a zone that has just voted to leave the player has lost its aim. Called by resolveTurn after the votes. */
+/** An attack announced on a zone that has just voted to leave the player has lost its aim. Called by resolveTurn after the votes, and again after the offers that ran out. */
 export const dropLostPlans = (state: GameState): void => {
   activePlans(state).filter(p => state.zones[p.zoneId].controller !== state.playerFaction).forEach(plan => {
     const zone = state.zones[plan.zoneId];

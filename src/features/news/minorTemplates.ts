@@ -21,7 +21,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{zone} follows its heart to {who}',
-      'A warm welcome for the voters of {zone}, says {who}',
+      '{who} welcomes the voters of {zone}, by name, address and shoe size',
       '{zone} makes a wise choice, and it is {who}',
       'Every ballot in {zone} counted, most of them twice',
       'Dancing in {zone} as {who} wins the vote',
@@ -428,7 +428,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} gives the world the {what}. The world may look at it from the road',
-      'A wonder rises in {zone}, thanks to {who}',
+      'The {what} can be seen from space, says {who}. Space has not denied it',
       'Generations will thank {who} for the {what}. The first one starts on Monday',
     ],
   ],
@@ -507,7 +507,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   end: [
     [
       '{what}. What happens now? We have nine experts and nobody to ask them',
-      'The Arctic question is settled: {what}',
+      '{what}. The Arctic question is answered, and nobody can recall the question',
       'The struggle that changed the north: {what}',
       '{what}. For the record, we had it down as a draw',
     ],

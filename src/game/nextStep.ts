@@ -1,20 +1,25 @@
-// The one order that brings the player's goal closer now. Interface: docs/v3/CONTRACTS.md, section 10.
+// The one order that brings the player's goal closer now. One a turn, and then it says so.
+// Interface: docs/v3/CONTRACTS.md, sections 10 and 11. Nothing else in src/game may import this file: it is fetched late.
 import type { FactionId, GameState } from '../types/game';
 import { COUNCIL_TENSION, STANDING, TREATY_TENSION, nextTreaty } from './actions';
 import { nameInText } from './acts';
 import { AMBITIONS, ambitionOf, ambitionSteps } from './ambitions';
 import type { AmbitionId } from './ambitions';
 import { previewCommand } from './commands';
-import { DEAL_TYPES, TRADERS, dealOdds } from './commands/deals';
+import { counterOf } from './countermoves';
+import { DEAL_TYPES, TRADERS, dealCost, dealOdds } from './commands/deals';
 import { calculateDealEffects } from './commands/economyData';
 import { TENSION_ORDER, isHostile, relationOf, tensionScore } from './commands/effects';
 import { PORT, VENTURE } from './commands/projects';
-import { tensionPercent } from './drama';
+import { tensionPercent, tensionStep } from './drama';
 import { TRADE_DEAL_TEMPLATES, zoneIncome } from './economics';
 import { finishLinesOf, priceOf } from './finishLine';
-import { incomeForecast } from './forecast';
+import type { GameEvt } from './events';
+import { canContest, openFlashpoints } from './flashpoints';
+import { incomeForecast, legitimacyForecast } from './forecast';
 import { matchGoal } from './goals';
 import { GRAND_PROJECTS } from './grandProjects';
+import { eventsThisTurn } from './history';
 import { UNIT_SPECS } from './military';
 import type { UnitType } from './military';
 import { treatyWorth } from './modifiers';
@@ -23,11 +28,12 @@ import { orderTension, treatyOdds } from './reputation';
 import { RULES, apOf, canPay, needOf, realmUpkeep, zoneUpkeep } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview, GameCommand, GameSession } from './session';
+import { newTreaties } from './state';
 import { SUPPORT, campaignOf, campaignOptions, campaignsAgainst, voteOutlook } from './support';
 import { TECH_TREE, closedBy, knows, rivalTechOf, sumBonuses, turnsLeft, turnsToResearch } from './technology';
 import type { TechState } from './technology';
-import { claimableZones } from './threats';
-import { treatiesOf } from './treaties';
+import { activePlans, claimableZones } from './threats';
+import { TREATY, treatiesOf } from './treaties';
 import { MAJOR_POWERS, endName, forceStrength, standings } from './victory';
 import { zoneYield } from './zoneActions';
 
@@ -60,9 +66,16 @@ export interface NextStep {
   pays?: string;
   /** Step 2 of 3 of a declared ambition. */
   at?: { step: number; of: number };
+  /** 'order': today's order is still to be given. 'answer': a rival works against the goal and waits. 'given': the order of this turn is given. 'safe': the goal is met, nothing to add. */
+  state: 'order' | 'answer' | 'given' | 'safe';
+  /** Null for 'given' and 'safe'. */
   order: StepOrder | null;
   /** The zones to mark, the best first, three at most. Empty when the order has no place. */
   zones: string[];
+  /** For 'given' and 'safe', one dry sentence with the facts. Stands where the order stood. */
+  note?: string;
+  /** For 'given' and 'safe': at most two other uses of the actions that are left, of different kinds. */
+  ideas?: StepOrder[];
 }
 
 /** Partners that may say no, and offers with more than one answer, are decided where all of it is shown. */
@@ -83,6 +96,8 @@ interface Idea extends Pick<StepOrder, 'label' | 'gain' | 'zoneId' | 'panel'> {
 type Rank = () => Idea[];
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** "or you hold 3 zones, not 4". What happens without the order. */
+const orHold = (n: number, one: string, many = `${one}s`): string => (n > 1 ? `or you hold ${count(n - 1, one, many)}, not ${n}` : `or you hold no ${one} at all`);
 const plus = (n: number): string => `+${Math.round(n)}`;
 const mine = (state: GameState): string[] => Object.keys(state.zones).filter(id => state.zones[id].controller === state.playerFaction);
 /** As it stands inside a sentence. */
@@ -113,7 +128,7 @@ const incomeFrom = (session: GameSession, id: string): number => {
 const keeping = (state: GameState): Idea[] => campaignsAgainst(state, state.playerFaction)
   .map(c => ({ c, look: voteOutlook(state, c) })).filter(({ look }) => look.canStop && look.voteTurn <= state.turn)
   .map(({ c }) => ({
-    label: `Answer in ${zoneName(state, c.zoneId)}`, gain: `keeps 1 of your ${count(mine(state).length, 'zone')}`, zoneId: c.zoneId,
+    label: `Answer in ${zoneName(state, c.zoneId)}`, gain: orHold(mine(state).length, 'zone'), zoneId: c.zoneId,
     command: { type: 'answer_campaign', zoneId: c.zoneId }, worth: 1000 + pointsIn(state, c.zoneId),
   }));
 
@@ -159,10 +174,10 @@ const earning = (session: GameSession): Idea[] => {
     ...others(game).flatMap(partner => (TRADERS.includes(partner) ? DEAL_TYPES : []).map((dealType): Idea => {
       const gain = calculateDealEffects(dealType, me).faction1Gains.economicOutput ?? 0;
       const { chance } = dealOdds(game, me, dealType, partner);
-      const { name, baseCost } = TRADE_DEAL_TEMPLATES[dealType];
+      const { name } = TRADE_DEAL_TEMPLATES[dealType];
       return {
         label: `${name} with ${named(game, partner)}`, gain: `${plus(gain)} economy a turn at ${chance}% odds`, panel: 'economy',
-        command: { type: 'propose_deal', dealType, partner }, worth: gain ? (gain * chance) / 10 - spent(0, baseCost) : 0,
+        command: { type: 'propose_deal', dealType, partner }, worth: gain ? (gain * chance) / 10 - spent(0, dealCost(game, me, dealType).ip) : 0,
       };
     })),
     ...Object.values(game.zones).filter(z => z.controller && z.controller !== me).map(({ id, name }): Idea => ({
@@ -193,7 +208,7 @@ const signing = (state: GameState): Idea[] => {
   const signed = treatiesOf(state, me).filter(t => t.signedInMatch);
   return [
     ...signed.filter(t => t.turnsLeft !== null).map((t): Idea => ({
-      label: `Renew the ${t.name.replace('Arctic ', '')} with ${named(state, t.partner)}`, gain: `keeps 1 of your ${count(signed.length, 'new treaty', 'new treaties')}`, panel: 'reputation',
+      label: `Renew the ${t.name.replace('Arctic ', '')} with ${named(state, t.partner)}`, gain: orHold(newTreaties(state, me), 'new treaty', 'new treaties'), panel: 'reputation',
       command: { type: 'renew_treaty', partner: t.partner, name: t.name }, worth: 1000 - t.turnsLeft!,
     })),
     // One that somebody else has proposed and paid for only needs a yes.
@@ -290,11 +305,11 @@ const learning = (session: GameSession): Idea[] => {
 };
 
 /** Legitimacy that the scientific goal still lacks. */
-const standing = (state: GameState): Idea[] => {
+const standing = (state: GameState, more = false): Idea[] => {
   const me = state.playerFaction;
   const { legitimacy } = state.factions[me].resources;
   const need = needOf(state, me).scientificLegitimacy;
-  if (legitimacy >= need) return [];
+  if (legitimacy >= need && !more) return [];
   const [friend] = others(state).sort((a, b) => tensionScore(state, me, a) - tensionScore(state, me, b));
   return [{
     label: `Council motion with ${named(state, friend)}`, gain: `${plus(Math.min(100 - legitimacy, STANDING.arctic_council_motion))} legitimacy, you have ${Math.floor(legitimacy)} of ${need}`, panel: 'actions',
@@ -382,20 +397,21 @@ const NOTHING: Record<NextStep['goal'], string> = {
 /** The laboratory on the day the project under way is finished. */
 const afterwards = (tech: TechState): TechState => ({ ...tech, currentResearch: null, researched: [...tech.researched, ...(tech.currentResearch ? [tech.currentResearch] : [])] });
 
-const orderFor = (session: GameSession, goal: NextStep['goal']): { order: StepOrder; zones: string[] } => {
+const toOrder = ({ label, gain, command, zoneId, panel }: Idea, check: CommandPreview, reason?: string): StepOrder => ({
+  label, price: priceOf(check.cost), gain, ok: check.ok, ...(check.ok ? {} : { reason }), command,
+  ...(zoneId ? { zoneId } : {}), ...(panel ? { panel } : {}),
+});
+
+const orderFor = (session: GameSession, goal: NextStep['goal'], ranks = ranksFor(session, goal)): { order: StepOrder; zones: string[] } => {
   const { game, tech } = session;
-  const make = ({ label, gain, command, zoneId, panel }: Idea, check: CommandPreview, reason?: string): StepOrder => ({
-    label, price: priceOf(check.cost), gain, ok: check.ok, ...(check.ok ? {} : { reason }), command,
-    ...(zoneId ? { zoneId } : {}), ...(panel ? { panel } : {}),
-  });
   let waiting: { idea: Idea; check: CommandPreview } | undefined;
-  for (const rank of ranksFor(session, goal)) {
+  for (const rank of ranks) {
     const rows = rank().sort((a, b) => b.worth - a.worth).map(idea => ({ idea, check: previewCommand(session, idea.command) }));
     const open = rows.filter(row => row.check.ok);
     if (open.length > 0) {
       const [{ idea, check }] = open;
       const zones = idea.zoneId ? open.filter(row => kindOf(row.idea.command) === kindOf(idea.command) && row.idea.zoneId).map(row => row.idea.zoneId!) : [];
-      return { order: make(idea, check), zones: [...new Set(zones)].slice(0, 3) };
+      return { order: toOrder(idea, check), zones: [...new Set(zones)].slice(0, 3) };
     }
     // Only what a full purse or a new turn would allow is worth waiting for. What the rules forbid is not.
     waiting ??= rows.find(({ idea, check }) => idea.command.type === 'campaign' || canPay(game, game.playerFaction, check.cost).reason === check.reason);
@@ -403,9 +419,10 @@ const orderFor = (session: GameSession, goal: NextStep['goal']): { order: StepOr
   // Nothing can be done for want of money: then money is the order.
   const next = goal === 'scientific' && !waiting ? learning({ ...session, tech: afterwards(tech) })[0] : undefined;
   const lacking = waiting?.check.cost.eo ?? (next ? previewCommand({ ...session, tech: afterwards(tech) }, next.command).cost.eo ?? 0 : 0);
-  if (lacking > game.factions[game.playerFaction].resources.economicOutput) {
+  // Once a turn: digging for the order must not become the order.
+  if (!deedsOf(game).some(e => kindOfDeed(e) === 'extract') && lacking > game.factions[game.playerFaction].resources.economicOutput) {
     const [dig] = digging(game, lacking).sort((a, b) => b.worth - a.worth).map(idea => ({ idea, check: previewCommand(session, idea.command) })).filter(row => row.check.ok);
-    if (dig) return { order: make(dig.idea, dig.check), zones: [dig.idea.zoneId!] };
+    if (dig) return { order: toOrder(dig.idea, dig.check), zones: [dig.idea.zoneId!] };
   }
   if (goal === 'scientific' && tech.currentResearch) {
     const wait = turnsLeft(tech);
@@ -415,14 +432,224 @@ const orderFor = (session: GameSession, goal: NextStep['goal']): { order: StepOr
     const [free] = scoring(session).sort((a, b) => b.worth - a.worth).map(idea => ({ idea, check: previewCommand(session, idea.command) }))
       .filter(({ check }) => check.ok && game.factions[game.playerFaction].resources.influencePoints - (check.cost.ip ?? 0) >= kept);
     if (free) return {
-      order: make({ ...free.idea, gain: `${free.idea.gain}. The laboratory needs ${count(wait, 'more turn')}` }, free.check), zones: free.idea.zoneId ? [free.idea.zoneId] : [],
+      order: toOrder({ ...free.idea, gain: `${free.idea.gain}. The laboratory needs ${count(wait, 'more turn')}` }, free.check), zones: free.idea.zoneId ? [free.idea.zoneId] : [],
     };
     return { zones: [], order: { label: name, gain: `ready in ${count(wait, 'turn')}`, ok: false, panel: 'tech', reason: `The laboratory needs ${count(wait, 'more turn')}, and no order makes it faster.` } };
   }
   if (waiting) return {
-    order: make(waiting.idea, waiting.check, whenOf(session, waiting.idea, waiting.check)), zones: waiting.idea.zoneId ? [waiting.idea.zoneId] : [],
+    order: toOrder(waiting.idea, waiting.check, whenOf(session, waiting.idea, waiting.check)), zones: waiting.idea.zoneId ? [waiting.idea.zoneId] : [],
   };
   return { order: { label: 'No order for this now', gain: 'nothing', ok: false, reason: NOTHING[goal], panel: 'objectives' }, zones: [] };
+};
+
+// --- Whether today's order is still to come ---
+
+/** What the player has done since the turn began, as the log has it. A reload keeps it and undo takes it back. */
+const deedsOf = (state: GameState): GameEvt[] => eventsThisTurn(state).filter(e => e.actor === state.playerFaction && e.turn === state.turn);
+
+/** The order behind an entry of the log, in the words of kindOf, or null when it was none. */
+const kindOfDeed = (e: GameEvt): string | null => {
+  switch (e.kind) {
+    case 'claim': return 'claim';
+    case 'support': return e.data.status === 'answered' ? 'answer_campaign' : ['started', 'grew'].includes(e.data.status) ? 'campaign' : null;
+    case 'battle': return e.data.operation;
+    case 'deal': return e.data.status === 'signed' || e.data.status === 'refused' ? 'propose_deal' : null;
+    case 'zone_action': case 'policy': return e.data.actionId;
+    case 'project': return e.data.status === 'lost' ? null : 'fund_project';
+    case 'research': return e.data.status === 'started' ? 'start_research' : null;
+    case 'build': return 'build_unit';
+    default: return null;
+  }
+};
+
+const GROUND = ['claim', 'campaign', 'invasion'];
+const TALKS = ['negotiate', 'arctic_council_motion'];
+const PAPER = ['propose_treaty', 'renew_treaty'];
+
+/** The kinds of order that a goal lives on. */
+const SERVES: Record<NextStep['goal'], readonly string[]> = {
+  hegemonic: [...GROUND, 'answer_campaign'],
+  economic: [...GROUND, 'answer_campaign', 'propose_deal', 'invest', 'shipping_investment', 'start_research'],
+  diplomatic: [...PAPER, ...TALKS],
+  military: ['build_unit'],
+  scientific: ['start_research', 'arctic_council_motion'],
+  nobel_peace: ['propose_treaty', ...TALKS],
+  points: [...GROUND, ...PAPER, 'answer_campaign', 'fund_project'],
+};
+
+/** The last order of this turn that served the goal, given through the line or by hand. */
+const givenFor = (session: GameSession, goal: NextStep['goal']): GameEvt | undefined => {
+  const { game, tech } = session;
+  const busy = !!tech.currentResearch;
+  return deedsOf(game).reverse().find(e => {
+    const kind = kindOfDeed(e);
+    if (!kind) return false;
+    // While the laboratory works the line gives the free hands something to do, and that is the order then.
+    if (goal === 'scientific') return kind === 'start_research' ? busy : (busy || learning(session).length === 0) && (kind === 'arctic_council_motion' || SERVES.points.includes(kind));
+    if (!SERVES[goal].includes(kind)) return false;
+    if (goal === 'nobel_peace') return !!e.target && MAJOR_POWERS.includes(e.target);
+    // Talking only prepares a signature. When somebody would sign now, the day's work is still to do.
+    return goal !== 'diplomatic' || !TALKS.includes(kind) || !signing(game).some(idea => idea.worth >= 20 && previewCommand(session, idea.command).ok);
+  });
+};
+
+/** Friends this close to a quarrel, of 100, are worth a visit. */
+const TOUCHY = 85;
+
+interface Met {
+  /** One sentence: what is held, and what would undo it. */
+  note: string;
+  /** What keeps it, when it could be gone by next turn. */
+  guard: Rank;
+}
+
+/** Everything the goal asks for is there. Null while something is missing. The clock may still have to run. */
+const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
+  const { game, economy, tech } = session;
+  const me = game.playerFaction;
+  const need = needOf(game, me);
+  const nothing: Rank = () => [];
+  switch (goal) {
+    case 'hegemonic': {
+      const spare = mine(game).length - need.hegemonicZones;
+      return spare < 0 ? null : {
+        note: `You hold ${count(mine(game).length, 'zone')} and need ${need.hegemonicZones}: ${spare ? `it takes ${spare + 1} lost votes to undo that` : 'one lost vote would undo that'}, and maps are drawn in pencil.`,
+        guard: () => (spare === 0 ? keeping(game) : []),
+      };
+    }
+    case 'economic': {
+      const income = (f: FactionId): number => Math.round(game.track?.income[f] ?? 0);
+      const second = Math.max(...MAJOR_POWERS.filter(f => f !== me).map(income));
+      const spare = income(me) - Math.max(need.economicIncome, second + 1);
+      return spare < 0 ? null : {
+        note: `You earn ${income(me)} economy a turn and need ${income(me) - spare}: ${spare + 1} less would undo that, which is ${spare < 15 ? 'one contract' : 'one good zone'} and a bad lunch.`,
+        guard: () => keeping(game).filter(idea => zoneIncome({ ...game, zones: { z: game.zones[idea.zoneId!] } }, economy.marketPrices, me) - zoneUpkeep(game, me) > spare),
+      };
+    }
+    case 'diplomatic': {
+      const held = newTreaties(game, me);
+      const spare = held - need.diplomaticTreaties;
+      const papers = treatiesOf(game, me).filter(t => t.signedInMatch && !t.suspended && t.turnsLeft !== null && game.turn + t.turnsLeft - 1 < RULES.maxTurns);
+      const last = papers[0] && `the ${papers[0].name} with ${named(game, papers[0].partner)} runs out after turn ${game.turn + papers[0].turnsLeft! - 1}`;
+      return spare < 0 ? null : {
+        note: `You hold ${count(held, 'new treaty', 'new treaties')} and need ${need.diplomaticTreaties}: ${last ?? 'only a partner in crisis would undo that'}, and everybody is still pretending to have read them.`,
+        guard: () => (papers.filter(t => t.turnsLeft! <= TREATY.window).length > spare ? signing(game).filter(idea => idea.command.type === 'renew_treaty') : []),
+      };
+    }
+    case 'military': {
+      const own = forceStrength(game, me);
+      const [top] = MAJOR_POWERS.filter(f => f !== me).map(f => ({ f, force: forceStrength(game, f) })).sort((a, b) => b.force - a.force);
+      const limit = need.militaryRivalShare;
+      return own <= 0 || top.force >= own * limit ? null : {
+        note: `${upper(named(game, top.f))} is at ${Math.round((100 * top.force) / own)}% of your forces: ${Math.round(limit * 100)}% would undo your lead, and ${count(Math.max(1, Math.ceil((own * limit - top.force) / 100)), 'new unit')} would do it.`,
+        guard: nothing,
+      };
+    }
+    case 'scientific': {
+      const done = tech.researched.filter(id => TECH_TREE[id]?.tier === 3).length;
+      const { legitimacy } = game.factions[me].resources;
+      return done < need.scientificTechs || legitimacy < need.scientificLegitimacy ? null : {
+        note: `The science is done and ${Math.floor(legitimacy)} legitimacy will do: less than ${need.scientificLegitimacy} would undo it, so let nobody near a microphone.`,
+        guard: () => (legitimacyForecast(session) < need.scientificLegitimacy ? standing(game, true) : []),
+      };
+    }
+    case 'nobel_peace': {
+      const rows = MAJOR_POWERS.filter(f => f !== me).map(f => ({ f, at: relationOf(game, me, f)! })).sort((a, b) => b.at.tensionValue - a.at.tensionValue);
+      const [cool] = rows;
+      return rows.some(({ at }) => at.tensionLevel !== 'cooperation') ? null : {
+        note: `All three great powers are friends: one quarrel would undo that, and ${named(game, cool.f)} is nearest to it, at ${Math.round(cool.at.tensionValue)}% of the way.`,
+        guard: () => (cool.at.tensionValue >= TOUCHY ? talking(game, cool.f).filter(idea => idea.worth > 0) : []),
+      };
+    }
+    case 'points': return null;
+  }
+};
+
+const QUIPS = [
+  'the goal has gone to bed', 'the next one is due tomorrow', 'asking twice would look needy', 'the rest of the day is yours', 'the ink wants to dry in peace',
+] as const;
+
+const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Both ways to take ground are one kind of work. */
+const sortOf = (kind: string): string => (GROUND.includes(kind) ? 'ground' : kind);
+
+/** What the actions that are left could do beside the goal: two orders of different kinds, those that will not wait first. */
+const ideasFor = (session: GameSession, goal: NextStep['goal']): StepOrder[] => {
+  const { game } = session;
+  const me = game.playerFaction;
+  const done = new Set(deedsOf(game).map(kindOfDeed));
+  const busy = (kind: string): boolean => (goal === 'points' ? [...done].some(d => d && sortOf(d) === sortOf(kind)) : SERVES[goal].includes(kind));
+  const rows: Idea[] = [
+    ...keeping(game),
+    ...signing(game).filter(idea => idea.command.type === 'renew_treaty'),
+    ...activePlans(game).filter(p => p.turn === game.turn && !p.calledOff).map((p): Idea => ({
+      label: `Fortify ${zoneName(game, p.zoneId)}`, gain: `a stronger garrison before ${named(game, p.by)} comes`, zoneId: p.zoneId,
+      command: { type: 'zone_action', actionId: 'fortify', zoneId: p.zoneId }, worth: 900,
+    })),
+    ...openFlashpoints(game).filter(f => canContest(game, me, f.zoneId)).flatMap((f): Idea[] => {
+      const rival = Math.max(0, ...MAJOR_POWERS.filter(p => p !== me).map(p => f.score[p] ?? 0));
+      const gain = `+${RULES.flashpoints.score.presence} in the contest, you have ${f.score[me] ?? 0} and the best rival ${rival}`;
+      return (['patrol', 'fortify'] as const).map((actionId, i) => ({
+        label: `${actionId === 'patrol' ? 'Patrol' : 'Fortify'} ${zoneName(game, f.zoneId)}`, gain, zoneId: f.zoneId,
+        command: { type: 'zone_action', actionId, zoneId: f.zoneId }, worth: 2.5 - i * 0.1,
+      }));
+    }),
+    // The last few points of support before a vote are no use of an evening.
+    ...scoring(session).filter(({ command: c }) => c.type !== 'renew_treaty' && !(c.type === 'campaign' && (campaignOf(game, me, c.zoneId)?.support ?? 0) > SUPPORT.before - 15)),
+  ];
+  const seen = new Set<string>();
+  const found: StepOrder[] = [];
+  for (const idea of rows.sort((a, b) => b.worth - a.worth)) {
+    const kind = kindOf(idea.command);
+    // What would be lost tonight may be named although it serves the goal. Everything else has to be a change of subject.
+    if (seen.has(sortOf(kind)) || (busy(kind) && idea.worth < 900)) continue;
+    const check = previewCommand(session, idea.command);
+    if (!check.ok) continue;
+    seen.add(sortOf(kind));
+    found.push(toOrder(idea, check));
+    if (found.length === 2) break;
+  }
+  return found;
+};
+
+/** A rival waits for an answer. Where it is given both answers are shown, so the price names both. */
+const answering = (session: GameSession): Pick<NextStep, 'state' | 'order' | 'zones'> | null => {
+  const { game } = session;
+  const counter = counterOf(game);
+  const offer = counter && openOffers(game).find(o => o.id === counter.offerId);
+  if (!counter || !offer) return null;
+  const rows = offer.options.map(({ id, cost, effects }) => {
+    const command: GameCommand = { type: 'take_opportunity', opportunityId: offer.id, optionId: id };
+    const anger = effects.flatMap(e => (e.kind === 'tension' ? [`+${tensionStep(e.change)} tension`] : []));
+    return { command, price: [priceOf(cost), ...anger].join(', '), check: previewCommand(session, command) };
+  });
+  const row = rows.find(({ check }) => check.ok) ?? rows[0];
+  const { ok, reason } = row.check;
+  return {
+    state: 'answer', zones: counter.zoneId ? [counter.zoneId] : [],
+    order: {
+      label: `Answer ${named(game, counter.by)} about ${counter.about}`, gain: `or ${counter.threat}`, price: rows.map(({ price }) => price).join(' or '),
+      ok, ...(ok ? {} : { reason: `Neither answer can be paid now. ${reason}` }), command: row.command, panel: 'actions',
+    },
+  };
+};
+
+/** Where the goal stands today: a rival first, then what is met, then what is given, and otherwise the order. */
+const standOf = (session: GameSession, goal: NextStep['goal']): Pick<NextStep, 'state' | 'order' | 'zones' | 'note' | 'ideas'> => {
+  const { game } = session;
+  const open = answering(session);
+  if (open) return open;
+  const met = metBy(session, goal);
+  const given = givenFor(session, goal);
+  const rest = (state: 'given' | 'safe', note: string): ReturnType<typeof standOf> => ({ state, order: null, zones: [], note, ideas: ideasFor(session, goal) });
+  if (met) {
+    const rows = given ? [] : met.guard();
+    if (rows.some(({ command }) => previewCommand(session, command).ok)) return { state: 'order', ...orderFor(session, goal, [() => rows]) };
+    return rest('safe', met.note);
+  }
+  if (given) return rest('given', `${given.title}, and ${QUIPS[(game.turn + given.title.length) % QUIPS.length]}.`);
+  return { state: 'order', ...orderFor(session, goal) };
 };
 
 const work = (session: GameSession): NextStep | null => {
@@ -434,7 +661,7 @@ const work = (session: GameSession): NextStep | null => {
   const steps = declared ? ambitionSteps(session, game.playerFaction) : [];
   const next = steps.findIndex(step => !step.done);
   return {
-    goal, declared, name: endName(goal), title, have, need, ...orderFor(session, goal),
+    goal, declared, name: endName(goal), title, have, need, ...standOf(session, goal),
     ...(next < 0 ? {} : { pays: steps[next].pays, at: { step: next + 1, of: steps.length } }),
   };
 };

@@ -69,7 +69,7 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
       case 'battle': return mine ? [ZONES[e.data.zoneId].name] : [];
       case 'capture': return zone && (mine || e.data.previousOwner === me) ? [zone] : [];
       case 'flashpoint': return zone ? [zone] : [];
-      case 'world': return e.data.eventId === 'ambition_declared' && e.actor !== me ? [e.title] : e.data.eventId === 'emergency_session' && mine && e.target
+      case 'world': return e.data.eventId.startsWith('counter_') ? [endName(game.ambitions![me]!.id)] : e.data.eventId === 'ambition_declared' && e.actor !== me ? [e.title] : e.data.eventId === 'emergency_session' && mine && e.target
         ? [endName(game.ambitions?.[e.target]?.id ?? 'hegemonic')] : [];
       default: return [];
     }
@@ -97,7 +97,7 @@ describe('the words', () => {
       deed: 'You took the Northern Sea Route East, which we wanted',
     };
     const kind = (cause: string): string => cause === 'angry' || cause === 'pleased' ? 'deed'
-      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing', 'declares', 'delayed', 'notice', 'expired'].includes(cause) ? 'deal'
+      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing', 'declares', 'delayed', 'counters', 'countered', 'notice', 'expired'].includes(cause) ? 'deal'
         : ['raced', 'outraced'].includes(cause) ? 'project' : 'zone';
     pools.forEach(({ cause, lines }) => lines.forEach(line => {
       const full = line.replace(/\{[xX]\}/g, longest[kind(cause)]);

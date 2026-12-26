@@ -9,6 +9,8 @@ export interface DifficultyInfo {
   name: string;
   /** One plain sentence that states every bonus or penalty. Nothing may be hidden. */
   summary: string;
+  /** The same rules one by one, 3 to 9 short sentences, each with its number. */
+  points: readonly string[];
 }
 
 export interface ChallengeRating {
@@ -61,14 +63,28 @@ interface Level extends DifficultyInfo {
 const LEVELS: Record<DifficultyId, Level> = {
   observer: {
     id: 'observer', name: 'Observer',
-    summary: 'You start with 40 extra economy and 90 extra influence, rivals often miss their best move and never declare an ambition, and crises and disasters cost you 25% less.',
+    summary: 'You start with 40 extra economy and 60 extra influence, rivals often miss their best move and never declare an ambition, and crises and disasters cost you 25% less.',
+    points: [
+      'You start with 40 extra economy.',
+      'You start with 60 extra influence, and nobody asks where it came from.',
+      'Rivals miss their best move on about 40 orders in 100.',
+      'They never declare an ambition. They have been told it looks pushy.',
+      'Crises and disasters cost you 25% less.',
+    ],
     planning: { slip: 40, noise: 28, looksAhead: false, declares: false, boldness: 1 },
     severity: 0.75,
-    gift: { to: 'player', economy: 40, influence: 90 },
+    gift: { to: 'player', economy: 40, influence: 60 },
   },
   diplomat: {
     id: 'diplomat', name: 'Diplomat',
     summary: 'Nobody gets a bonus: rivals play by your rules and sometimes miss their best move, and crises and disasters cost you their normal price.',
+    points: [
+      'Nobody gets a bonus, and nobody gets an apology.',
+      'Rivals play by your rules.',
+      'They miss their best move on about 9 orders in 100, usually with great confidence.',
+      'From turn 7 they may declare an ambition.',
+      'Crises and disasters cost you their normal price.',
+    ],
     planning: { slip: 9, noise: 16, looksAhead: false, declares: true, boldness: 1 },
     severity: 1,
     gift: null,
@@ -76,6 +92,16 @@ const LEVELS: Record<DifficultyId, Level> = {
   commander: {
     id: 'commander', name: 'Commander',
     summary: 'Each rival great power starts with 140 extra economy and 110 extra influence, has a fourth action every 2 turns, seldom misses its best move, plans a turn further ahead, works against whoever leads and attacks you more often, each zone beyond your third costs you three times as much to run, your countdown to an early win takes a turn longer, and crises and disasters cost you 25% more.',
+    points: [
+      'Each rival great power starts with 140 extra economy and 110 extra influence.',
+      'Each has a fourth action every 2 turns.',
+      'They seldom miss their best move, and plan a turn further ahead.',
+      'They work against whoever leads. If that is you, congratulations.',
+      'They attack you 1.9 times as readily.',
+      'Each zone beyond your third costs you three times as much to run.',
+      'Your countdown to an early win takes 1 turn longer.',
+      'Crises and disasters cost you 25% more.',
+    ],
     planning: { slip: 0, noise: 5, looksAhead: true, declares: true, boldness: 1.9 },
     severity: 1.25,
     upkeep: 3,
@@ -86,7 +112,7 @@ const LEVELS: Record<DifficultyId, Level> = {
 };
 
 export const DIFFICULTIES: readonly DifficultyInfo[] =
-  Object.values(LEVELS).map(({ id, name, summary }) => ({ id, name, summary }));
+  Object.values(LEVELS).map(({ id, name, summary, points }) => ({ id, name, summary, points }));
 
 /** From 200 simulated matches per power against rivals of the default level, played by the competent bot of tests/engine/bots.ts. */
 export const CHALLENGE: Partial<Record<FactionId, ChallengeRating>> = {

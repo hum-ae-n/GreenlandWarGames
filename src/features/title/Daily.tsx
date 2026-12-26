@@ -10,6 +10,7 @@ import { dailyNews } from '../career/headlines';
 import { ENDING_NAMES, dayName, ordinal, powerName } from '../career/names';
 import { readProfile } from '../career/profile';
 import type { DailyResult } from '../career/profile';
+import { LevelPoints } from './LevelPoints';
 import { PixelStage } from './PixelStage';
 import { moveByArrow } from './arrowKeys';
 import type { NewMatch } from './types';
@@ -80,7 +81,10 @@ export const Daily: React.FC<DailyProps> = ({ onStart, onBack }) => {
             </div>
           </div>
           <div className="daily-rules">
-            <p><strong>{level?.name}.</strong> {level?.summary}</p>
+            <div className="daily-level">
+              <p><strong>{level?.name}.</strong></p>
+              {level && <LevelPoints points={level.points} />}
+            </div>
             {spec.modifiers.length > 0 ? (
               <ul aria-label="Modifiers">
                 {MODIFIERS.filter(m => spec.modifiers.includes(m.id)).map(m => (

@@ -11,6 +11,7 @@ import { TECH_TREE } from '../../game/technology';
 import { MAJOR_POWERS, endName, forceStrength, standings } from '../../game/victory';
 import type { FactionId, GameState } from '../../types/game';
 import { hash } from '../map/util';
+import { counterRival, counterStep } from '../news/counter';
 import { spokenCrisis } from '../news/crisisNames';
 import { surpriseOf } from '../odds/surprise';
 import { readingOf } from './reading';
@@ -28,6 +29,8 @@ export type Claim =
   | { kind: 'treaties'; by: FactionId; total: number }
   | { kind: 'ambition'; by: FactionId; id: EndType; turn: number; steps: number; won: boolean }
   | { kind: 'sessions'; about: FactionId; total: number }
+  /** `total` is null when the oldest turns have dropped out of the log. */
+  | { kind: 'counter'; by: FactionId; turn: number; total: number | null; won: boolean }
   | { kind: 'forever'; total: number }
   | { kind: 'lapsed'; total: number; notices: number }
   | { kind: 'crisis'; crisisId: string; turn: number; choice: string }
@@ -270,6 +273,34 @@ const sessions = (game: GameState): Told[] => {
       : [`The Arctic Council held ${meetings} about ${nameOf(about)}. Each took a turn off the clock, and none of them stopped ${nameOf(about)}.`,
         `${upper(meetings)} ${total === 1 ? 'was' : 'were'} called about ${nameOf(about)}. History was delayed, and it sent the bill for the hall.`]),
     claim: { kind: 'sessions', about, total },
+  }];
+};
+
+/** Whoever stood in the way of the player's goal, and what became of that career. */
+const inTheWay = (game: GameState): Told[] => {
+  const me = game.playerFaction;
+  const said = ambitionOf(game, me);
+  const log = game.log ?? [];
+  const moves = log.filter(e => counterStep(e, me) === 'raised' && counterRival(e, me));
+  const last = moves[moves.length - 1];
+  if (!said || !last) return [];
+  const by = counterRival(last, me)!;
+  const total = logIsWhole(log) ? moves.length : null;
+  const won = game.outcome!.winner === me && game.outcome!.type === said.id;
+  const goal = endName(said.id);
+  const start = `On turn ${last.turn} ${nameOf(by)} set out to keep you from ${goal}.`;
+  const lines = won
+    ? [`${start} It is thanked in your victory speech, between the caterers and the weather.`,
+      `${start} You have named a doorstop after it.`]
+    : [`${start} It has applied for a medal, and enclosed your photograph.`,
+      `${start} It now gives lectures on the subject. You are the slide with the arrow.`];
+  // Two rivals or two moves have more to talk about.
+  if (total && total > 1) lines.push(won
+    ? `Rivals moved against your ${goal} ${count(total)} times, the last of them on turn ${last.turn}. They have founded a choir, and it is not bad.`
+    : `Rivals moved against your ${goal} ${count(total)} times, the last of them on turn ${last.turn}. They meet every winter, and you pay for the hall.`);
+  return [{
+    topic: 'counter', at: last.turn + 0.1, weight: 50, text: oneOf(game, 17, lines),
+    claim: { kind: 'counter', by, turn: last.turn, total, won },
   }];
 };
 
@@ -602,7 +633,7 @@ export const tell = (session: GameSession): Tale => {
   const sides = [me, ...(rival ? [rival] : [])];
   const known: Told[] = [
     ...ground(game, me), ...battles(game, sides), ...lead(game), ...votes(game), ...projects(game, me), ...treaties(game, me),
-    ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...odds(game), ...paper(game),
+    ...ambition(game, me), ...(rival ? ambition(game, rival) : []), ...sessions(game), ...inTheWay(game), ...odds(game), ...paper(game),
     ...crisis(game), ...leftBehind(game), ...(o.type === 'regime_collapse' ? peak(game) : []), ...fallen(game), ...ice(game),
     ...(rival ? [...projects(game, rival), ...ground(game, rival)] : []),
     holdings(game, winner),
@@ -642,17 +673,17 @@ export const captionsOf = (session: GameSession): string[] => {
   const them = o.winner ? nameOf(o.winner, true) : 'Nobody';
   const turn = `Turn ${o.turn}`;
   switch (o.type) {
-    case 'hegemonic': return [`${turn}.`, mine ? `${upper(several(value, 'zone'))} fly your flag.` : `${upper(several(value, 'zone'))} fly the flag of ${nameOf(o.winner!)}.`];
-    case 'economic': return [`${turn}. The night shift.`, `${value} economy a turn. ${mine ? 'No major power earns more.' : 'None of it is yours.'}`];
-    case 'diplomatic': return [`${turn}. The last signature.`, mine ? 'Everybody came.' : 'They began without you.'];
-    case 'military': return [`${turn}. The strongest rival force: ${value}% of ${mine ? 'yours' : 'theirs'}.`, mine ? 'Your fleet stays at anchor.' : `The fleet of ${nameOf(o.winner!)} lies off your coast.`];
-    case 'scientific': return [`${turn}. The ice, turn by turn.`, mine ? 'Someone had to read it.' : `${them} read it first.`];
-    case 'nobel_peace': return [`${turn}. ${upper(several(held, 'turn'))} of peace.`, mine ? 'The hall gets to its feet.' : 'A seat near the back.'];
-    case 'points': return [`${turn}. The last minute.`, 'The count, turn by turn.', mine ? 'First.' : `${them}.`];
+    case 'hegemonic': return [`${turn}.`, mine ? `${upper(several(value, 'zone'))} fly your flag. Somebody will have to wash them.` : `${upper(several(value, 'zone'))} fly the flag of ${nameOf(o.winner!)}. Yours is a tea towel now.`];
+    case 'economic': return [`${turn}. The night shift.`, `${value} economy a turn. ${mine ? 'The seals have asked you for a loan.' : 'None of it is yours.'}`];
+    case 'diplomatic': return [`${turn}. The last signature.`, mine ? 'Everybody came. Some had even been invited.' : 'They began without you.'];
+    case 'military': return [`${turn}. The strongest rival force: ${value}% of ${mine ? 'yours' : 'theirs'}.`, mine ? 'Your fleet stays at anchor. Everybody else stays at home.' : `The fleet of ${nameOf(o.winner!)} lies off your coast. It has brought deckchairs.`];
+    case 'scientific': return [`${turn}. The ice, turn by turn.`, mine ? 'Someone had to read it.' : `${them} read it first, and underlined things.`];
+    case 'nobel_peace': return [`${turn}. ${upper(several(held, 'turn'))} of peace.`, mine ? 'A standing ovation. Nobody dares to sit down first.' : 'You have a seat near the back, behind a pillar.'];
+    case 'points': return [`${turn}. The last minute.`, 'The count, turn by turn.', mine ? 'First. The others are asking for a different kind of number.' : `${them}. Applaud as if you had known.`];
     case 'nuclear_apocalypse': return [`${turn}.`, '', ''];
     case 'regime_collapse': return [`${turn}. Legitimacy: 0.`, 'Nobody picks up.'];
-    case 'total_defeat': return [`${turn}.`, 'No zones. No forces.'];
-    case 'climate_catastrophe': return [`${turn}.`, 'Ice: 0%.'];
+    case 'total_defeat': return [`${turn}.`, 'No zones. No forces. One very good map.'];
+    case 'climate_catastrophe': return [`${turn}.`, 'Ice: 0%. Everybody made it to the finish.'];
   }
 };
 

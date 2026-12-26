@@ -7,7 +7,7 @@ import { openOffers, withdrawOffer } from '../opportunities';
 import { BROKEN_WORD } from '../reputation';
 import type { OddsPart } from '../reputation';
 import { chance, nextId } from '../rng';
-import { markUsed, onceKey, pay, RULES, wasUsed } from '../rules';
+import { canRepeat, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed } from '../rules';
 import type { ActionCost } from '../rules';
 import type { CommandPreview } from '../session';
 import { updateTension } from '../state';
@@ -16,7 +16,7 @@ import { nextLine } from '../treaties';
 import {
   calculateDealEffects, DEAL_WORDS, LIFTED_WORDS, SANCTION_TEMPLATES, SANCTION_WORDS, TRADE_DEAL_TEMPLATES,
 } from './economyData';
-import { affordable, describeTension, isHostile, refuse, relationOf, sentence, shortName } from './effects';
+import { affordable, describeTension, isHostile, refuse, relationOf, sentence, shortName, verdict } from './effects';
 
 /** Trade deals and sanctions as contracts: priced, limited and with consequences. */
 
@@ -34,12 +34,17 @@ export const cancelTension = (deal: TradeDeal): number => (deal.type === 'milita
 /** An alliance and a people without a treasury do not sign trade contracts. */
 export const TRADERS: FactionId[] = ['usa', 'russia', 'china', 'eu', 'canada', 'denmark', 'norway'];
 
-const dealCost = (type: TradeDealType): ActionCost => ({ ap: RULES.dealAp, ip: TRADE_DEAL_TEMPLATES[type].baseCost });
+/** What proposing it costs this power now. The second deal of a day is dearer than the first, for everybody. */
+export const dealCost = (state: GameState, actor: FactionId, type: TradeDealType): ActionCost =>
+  repeatPrice(state, actor, 'propose_deal', { ap: RULES.dealAp, ip: TRADE_DEAL_TEMPLATES[type].baseCost });
 const sanctionCost = (state: GameState, type: SanctionType): ActionCost =>
   ({ ap: RULES.sanctionAp, legitimacy: sanctionShame(state, SANCTION_TEMPLATES[type].legitimacyCost) });
 
 const dealKey = (actor: FactionId, type: TradeDealType, partner: FactionId): string =>
   onceKey(actor, `deal_${type}`, partner);
+/** Tearing a deal up closes the subject for the day too, but it is no proposal and makes none dearer. */
+const tornKey = (actor: FactionId, type: TradeDealType, partner: FactionId): string =>
+  onceKey(actor, `torn_${type}`, partner);
 const sanctionKey = (actor: FactionId, type: SanctionType, target: FactionId): string =>
   onceKey(actor, `sanction_${type}`, target);
 
@@ -80,7 +85,7 @@ export const checkDeal = (
 ): CommandPreview => {
   const template = TRADE_DEAL_TEMPLATES[type];
   if (!template) return refuse({ ap: 0 }, 'Unknown deal.');
-  const cost = dealCost(type);
+  const cost = dealCost(state, actor, type);
   const relation = relationOf(state, actor, partner);
   if (partner === actor || !relation || !TRADERS.includes(partner)) return refuse(cost, 'They do not sign trade deals.');
   const name = shortName(state, partner);
@@ -98,8 +103,8 @@ export const checkDeal = (
   const legitimacy = state.factions[actor].resources.legitimacy;
   if (legitimacy < template.legitimacyRequired)
     return refuse(cost, `Needs ${template.legitimacyRequired} legitimacy, you have ${Math.floor(legitimacy)}.`);
-  if (wasUsed(state, dealKey(actor, type, partner))) return refuse(cost, `${name} will not discuss this again this turn.`);
-  return affordable(state, actor, cost);
+  if (wasUsed(state, dealKey(actor, type, partner)) || wasUsed(state, tornKey(actor, type, partner))) return refuse(cost, `${name} will not discuss this again this turn.`);
+  return verdict(cost, canRepeat(state, actor, 'propose_deal', cost));
 };
 
 /** A new contract, not yet in the books. */
@@ -134,7 +139,7 @@ export const performDeal = (
   state: GameState, economy: EconomicState, actor: FactionId, type: TradeDealType, partner: FactionId,
 ): void => {
   const template = TRADE_DEAL_TEMPLATES[type];
-  const cost = dealCost(type);
+  const cost = dealCost(state, actor, type);
   const odds = dealOdds(state, actor, type, partner);
   const involvesPlayer = actor === state.playerFaction || partner === state.playerFaction;
   const base = { kind: 'deal' as const, actor, target: partner, importance: involvesPlayer ? 2 as const : 1 as const };
@@ -180,7 +185,7 @@ export const performCancelDeal = (state: GameState, economy: EconomicState, acto
   const partner = deal.factions[0] === actor ? deal.factions[1] : deal.factions[0];
   const change = cancelTension(deal);
   deal.isActive = false;
-  markUsed(state, dealKey(actor, deal.type, partner));
+  markUsed(state, tornKey(actor, deal.type, partner));
   updateTension(state, actor, partner, change);
   emit(state, {
     kind: 'deal', actor, target: partner, importance: 2,

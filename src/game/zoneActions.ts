@@ -6,13 +6,13 @@ import { ownsProject } from './grandProjects';
 import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
-import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed, zoneUpkeep } from './rules';
+import { canRepeat, isBlocked, keepBill, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed, zoneUpkeep } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
 import {
-  addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile,
-  mergeDelta, refuse, relationOf, sentence, shortName, signed,
+  addGarrison, adjust, costDelta, describeDelta, describeTension, garrisonOf, isHostile,
+  mergeDelta, refuse, relationOf, sentence, shortName, signed, verdict,
 } from './commands/effects';
 import { zoneIntel } from './commands/intel';
 import { addProject, VENTURE, ventureIn, venturePrice } from './commands/projects';
@@ -56,12 +56,12 @@ export const CLAIM = { plainZones: RULES.realm.freeZones, step: 10 } as const;
 const heldBy = (state: GameState, faction: FactionId): number =>
   Object.values(state.zones).filter(z => z.controller === faction).length;
 
-/** What the order costs this power now. A joint venture depends on what it has running, a claim on how much it holds. */
+/** What the order costs this power now. A joint venture depends on what it has running, a claim on how much it holds, talks on how many there were today. */
 export const zoneActionCost = (state: GameState, actor: FactionId, actionId: ZoneActionId): ActionCost => {
   const cost: ActionCost = RULES.zoneActionCosts[actionId];
   if (actionId === 'claim')
     return { ...cost, ip: (cost.ip ?? 0) + Math.max(0, heldBy(state, actor) - CLAIM.plainZones) * CLAIM.step };
-  return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : cost;
+  return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : repeatPrice(state, actor, actionId, cost);
 };
 
 const usedKey = (actor: FactionId, actionId: ZoneActionId, zoneId: string): string =>
@@ -182,7 +182,7 @@ export const checkZoneAction = (
   const problem = legality(state, actor, actionId, zone);
   if (problem) return refuse(cost, problem);
   if (wasUsed(state, usedKey(actor, actionId, zoneId))) return refuse(cost, 'Already done here this turn.');
-  return affordable(state, actor, cost);
+  return verdict(cost, canRepeat(state, actor, actionId, cost));
 };
 
 /** The factions a claim annoys: neighbours and anyone with a unit in the zone. */
@@ -210,6 +210,7 @@ export const performZoneAction = (
   const cost = zoneActionCost(state, actor, actionId);
   const importance = actor === state.playerFaction ? 2 : 1;
   pay(state, actor, cost);
+  keepBill(state, usedKey(actor, actionId, zoneId), cost);
   markUsed(state, usedKey(actor, actionId, zoneId));
 
   const report = (title: string, text: string, gained: Partial<Resources> = {}): void => {

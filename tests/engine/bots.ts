@@ -11,11 +11,13 @@ import { dealIncome } from '../../src/game/economics';
 import { activePlans } from '../../src/game/threats';
 import { threatNumbers } from '../../src/game/ultimatum';
 import { ambitionChoices, ambitionOf, clockOf } from '../../src/game/ambitions';
+import { counterOf } from '../../src/game/countermoves';
 import type { DifficultyId } from '../../src/game/difficulty';
 import type { GameEvt } from '../../src/game/events';
 import { objectiveValue, openFlashpoints } from '../../src/game/flashpoints';
 import { fundingIdeas } from '../../src/game/grandProjects';
 import { checkOperation, eligibleUnits, suggestForce, unitsAt } from '../../src/game/operations';
+import { nextStepOf } from '../../src/game/nextStep';
 import { openOffers } from '../../src/game/opportunities';
 import { eventsThisTurn } from '../../src/game/history';
 import type { GameCommand, GameSession } from '../../src/game/session';
@@ -24,7 +26,7 @@ import { SUPPORT, campaignOptions, campaignsAgainst, voteOutlook } from '../../s
 import { treatyOdds } from '../../src/game/reputation';
 import { RULES, needOf, ownGoalOf } from '../../src/game/rules';
 import { newTreaties } from '../../src/game/state';
-import { TECH_TREE } from '../../src/game/technology';
+import { TECH_TREE, turnsLeft } from '../../src/game/technology';
 import { MAJOR_POWERS, forceStrength, goalProgress } from '../../src/game/victory';
 
 /** The peacemaker is a competent player that works for Arctic Peace and for nothing else. Not among the usual three. */
@@ -166,6 +168,48 @@ const bestStand = (session: GameSession): GameCommand | null => {
     ...(walls ? [{ command: fortify, costs: 20 + (threatNumbers(walls, plan).odds / 100) * stake }] : []),
   ].filter(row => legal(session, row.command)).sort((a, b) => a.costs - b.costs);
   return rows[0]?.command ?? null;
+};
+
+/** What a rival's move against the declared goal takes away when nobody answers, on the scale of a price. */
+const setBack = (session: GameSession, hit: OfferEffect, turnsToGo: number): number => {
+  const { game } = session;
+  switch (hit.kind) {
+    case 'lose_treaty': return 10 + (ambitionOf(game, game.playerFaction)?.id === 'diplomatic' ? 16 : 0);
+    case 'cut_income': return (hit.about * Math.min(hit.turns, turnsToGo)) / 3 + 8;
+    case 'lose_stream': return (hit.perTurn * Math.min(8, turnsToGo)) / 3 + 5;
+    case 'arm': return hit.strength * 0.22;
+    case 'wear': return hit.amount * 0.22;
+    case 'walkout': return pointsIn(session, hit.zoneId) * 0.8;
+    case 'delay': return hit.turns * 16;
+    case 'smear': return hit.amount * 1.8;
+    case 'estrange': return 26;
+    case 'tension': return hit.change * 0.6;
+    default: return 0;
+  }
+};
+
+/** Pays the cheaper of the two answers when it costs less than the set-back. A goal that has slipped away is not worth a basket of fruit. */
+const bestAnswerToRival = (session: GameSession): GameCommand | null => {
+  const { game } = session;
+  const counter = counterOf(game);
+  const offer = counter && openOffers(game).find(o => o.id === counter.offerId);
+  const hit = offer?.silence?.effects[0];
+  if (!offer || !hit) return null;
+  const goal = goalProgress(session).find(g => g.type === counter.goal);
+  // What costs a zone hurts whoever wants to win by something else as well.
+  const lost = setBack(session, hit, 21 - game.turn) * (goal?.reachable === false && hit.kind !== 'walkout' ? 0.5 : 1);
+  const [best] = offer.options.map(({ id, cost, effects }) => ({
+    command: { type: 'take_opportunity', opportunityId: offer.id, optionId: id } as GameCommand,
+    costs: cost.ap * 14 + (cost.eo ?? 0) / 3 + (cost.ip ?? 0) / 2 + (cost.legitimacy ?? 0) * (counter.goal === 'scientific' ? 2 : 1)
+      + effects.reduce((sum, e) => sum + (e.kind === 'tension' ? e.change * (counter.goal === 'nobel_peace' ? 1 : 0.35) : 0), 0),
+  })).filter(row => legal(session, row.command)).sort((a, b) => a.costs - b.costs);
+  return best && best.costs < lost ? best.command : null;
+};
+
+/** The order that the line names, once a turn: whoever has told the world what it wants gives it at least that. */
+const promised = (session: GameSession): GameCommand | null => {
+  const step = nextStepOf(session);
+  return step?.declared && step.state === 'order' && step.order?.ok && step.order.command && legal(session, step.order.command) ? step.order.command : null;
 };
 
 const zoneValue = (session: GameSession, id: string): number => {
@@ -429,6 +473,21 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   return others.find(c => legal(session, c)) ?? null;
 };
 
+/** What the next technology costs at most, kept back from two turns before the laboratory is free, by whoever has promised science. */
+const LAB = { ip: 50, eo: 60, turns: 2 } as const;
+
+/** The order, or one that brings money while the laboratory is waiting for it. */
+const sparingLab = (session: GameSession, order: GameCommand | null): GameCommand | null => {
+  const { game, tech } = session;
+  const me = game.playerFaction;
+  const done = tech.researched.filter(id => TECH_TREE[id]?.tier === 3).length >= needOf(game, me).scientificTechs;
+  if (!order || order.type === 'start_research' || done || ambitionOf(game, me)?.id !== 'scientific' || (tech.currentResearch && turnsLeft(tech) > LAB.turns)) return order;
+  const { cost } = previewCommand(session, order);
+  const { influencePoints, economicOutput } = game.factions[me].resources;
+  if ((!cost.ip || influencePoints - cost.ip >= LAB.ip) && (!cost.eo || economicOutput - cost.eo >= LAB.eo)) return order;
+  return Object.keys(game.zones).map((zoneId): GameCommand => ({ type: 'zone_action', actionId: 'extract', zoneId })).find(c => legal(session, c)) ?? null;
+};
+
 /** What a talk is worth to a peacemaker: the warmer the relation, the nearer the end of that work. */
 const coldness = (game: GameSession['game'], me: FactionId, other: FactionId): number => {
   const relation = game.relations.find(r => r.factions.includes(me) && r.factions.includes(other))!;
@@ -476,15 +535,28 @@ const takeTurn = (table: Table, bot: BotName, hook?: (s: GameSession) => void): 
     if (ambition) play(table, { type: 'declare_ambition', ambition: ambition.id });
     const stand = bestStand(table.session);
     if (stand) play(table, stand);
+    const answer = bestAnswerToRival(table.session);
+    if (answer) play(table, answer);
+    // A laboratory takes no action, only the influence that anything else would have used up first.
+    const research = bot === 'competent' ? promised(table.session) : null;
+    if (research?.type === 'start_research') play(table, research);
     const offer = bestOffer(table.session);
     if (offer) play(table, offer);
     if (table.session.game.outcome) return;
-    if (!table.session.tech.currentResearch) {
+    // Whoever has promised science lets the line choose the technology. It knows the shortest way.
+    if (!table.session.tech.currentResearch && ambitionOf(table.session.game, table.session.game.playerFaction)?.id !== 'scientific') {
       const next = RESEARCH_PATH.find(techId => TECH_TREE[techId] && legal(table.session, { type: 'start_research', techId }));
       if (next && game.turn > 2) play(table, { type: 'start_research', techId: next });
     }
+    if (bot === 'competent' && !table.session.game.outcome) {
+      const urgent = objection(table.session) ?? bestAnswer(table.session, true);
+      if (urgent) play(table, urgent);
+      const step = promised(table.session);
+      if (step) play(table, step);
+    }
+    if (table.session.game.outcome) return;
     for (let i = 0; i < 8; i++) {
-      const order = bot === 'peacemaker' ? peaceOrder(table.session) : competentOrder(table.session);
+      const order = bot === 'peacemaker' ? peaceOrder(table.session) : sparingLab(table.session, competentOrder(table.session));
       if (!order || !play(table, order)) break;
     }
   }

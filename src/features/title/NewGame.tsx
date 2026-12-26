@@ -11,6 +11,7 @@ import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
+import { LevelPoints } from './LevelPoints';
 import { ModifierPicker } from './ModifierPicker';
 import { PixelStage } from './PixelStage';
 import { moveByArrow } from './arrowKeys';
@@ -148,13 +149,19 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
       </div>
 
       <section className="pick-rules" ref={rules} aria-labelledby="pick-rules-title">
-        <fieldset className="pick-levels">
+        <fieldset
+          className="pick-levels"
+          // The chosen level has all its rules to show and takes the wider column.
+          style={{ '--level-columns': DIFFICULTIES.map(d => `minmax(0, ${d.id === difficulty ? 2.1 : 1}fr)`).join(' ') } as React.CSSProperties}
+        >
           <legend id="pick-rules-title">Difficulty</legend>
-          {DIFFICULTIES.map(({ id, name, summary }) => (
+          {DIFFICULTIES.map(({ id, name, points }) => (
             <label key={id} className={id === difficulty ? 'on' : undefined}>
               <input type="radio" name="difficulty" value={id} checked={id === difficulty} onChange={() => setDifficulty(id)} />
               <strong>{name}</strong>
-              <span>{summary}</span>
+              {id === difficulty
+                ? <LevelPoints points={points} />
+                : <span className="pick-first">{points[0]}</span>}
             </label>
           ))}
         </fieldset>

@@ -10,7 +10,7 @@ import { ventureIn } from './commands/projects';
 import { emit } from './events';
 import { isRush } from './ice';
 import { banned } from './modifiers';
-import { RULES, apOf, markUsed, onceKey, pay, promiseProblem, wasUsed, zonesTooMany } from './rules';
+import { RULES, apOf, keepBill, markUsed, onceKey, pay, promiseProblem, wasUsed, zonesTooMany } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
@@ -314,7 +314,7 @@ const payable = (state: GameState, actor: FactionId, listed: ActionCost): Comman
 const settle = (state: GameState, actor: FactionId, cost: ActionCost, key: string): void => {
   pay(state, actor, cost);
   markUsed(state, key);
-  (state.paidThisTurn ??= {})[key] = cost;
+  keepBill(state, key, cost);
 };
 
 /** What an order of this turn in this zone cost. Undefined when there was none. */

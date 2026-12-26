@@ -12,6 +12,7 @@ import type { AmbitionId } from '../../game/rules';
 import { MAJOR_POWERS, endName } from '../../game/victory';
 import type { FactionId, GameState } from '../../types/game';
 import type { Cause } from '../leaders/lines';
+import { counterRival, counterStep } from './counter';
 
 export interface Occasion {
   leader: LeaderId;
@@ -25,7 +26,7 @@ export interface Occasion {
 
 /** Most deserving first. An answer to what the player did comes before all else. */
 const RANK: Cause[] = [
-  'delayed', 'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'torn', 'notice', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
+  'delayed', 'countered', 'angry', 'pleased', 'won', 'lost', 'elected', 'outvoted', 'counters', 'torn', 'notice', 'quit', 'treaty', 'hit', 'hitting', 'raced', 'outraced',
   'prize', 'outprized', 'closing', 'declares', 'expired', 'beaten', 'held', 'massing',
 ];
 
@@ -117,6 +118,13 @@ export const occasionsIn = (game: GameState, events: GameEvt[]): Occasion[] => {
       case 'world': {
         // The goal is the ambition it declared. In a match without one there is nothing to name.
         const { eventId } = evt.data;
+        const step = counterStep(evt, me);
+        const goal = step && ambitionOf(game, me);
+        if (goal) {
+          // Getting its way speaks for itself. The rival has gone home to enjoy it.
+          if (step !== 'ignored') add(counterRival(evt, me), step === 'raised' ? 'counters' : 'countered', endName(goal.id), endName(goal.id));
+          break;
+        }
         const about = eventId === 'ambition_declared' ? evt.actor : eventId === 'emergency_session' && mine ? evt.target : undefined;
         const aim = about && about !== 'world' && ambitionOf(game, about);
         if (aim) add(about, eventId === 'ambition_declared' ? 'declares' : 'delayed', endName(aim.id), endName(aim.id));

@@ -7,7 +7,7 @@ import { planningOf } from './difficulty';
 import { emit } from './events';
 import { trackOf } from './history';
 import type { IntentKind } from './rivalMind';
-import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf } from './rules';
+import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf, peaceTalksOf } from './rules';
 import type { Ambition, AmbitionId, EndNeeds } from './rules';
 import type { CommandPreview, GameSession } from './session';
 import { addResources, newTreaties, thawOf } from './state';
@@ -176,7 +176,7 @@ const givesOf = (state: GameState, faction: FactionId, id: AmbitionId): string =
     case 'diplomatic': return `${after.diplomaticTreaties} treaties ${turns} will do instead of ${before.diplomaticTreaties}${instead}.`;
     case 'military': return `Rivals below ${percent(after.militaryRivalShare)} of your forces ${turns} will do instead of ${percent(before.militaryRivalShare)}${instead}.`;
     case 'scientific': return `Legitimacy ${after.scientificLegitimacy} ${turns} will do instead of ${before.scientificLegitimacy}${instead}.`;
-    case 'nobel_peace': return `Peace ${turns} will do instead of ${before.turns[id]}, and whatever calms a great power counts ${AMBITIONS.peaceTalks} times.`;
+    case 'nobel_peace': return `Peace ${turns} will do instead of ${before.turns[id]}, and whatever calms a great power counts ${peaceTalksOf(faction)} times.`;
   }
 };
 

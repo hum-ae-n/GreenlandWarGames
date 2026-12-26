@@ -57,11 +57,68 @@
 .gt-go small { font-size: var(--text-xs); font-weight: 600; line-height: 1.15; }
 .gt-go.is-waiting { background: var(--bg-raised); color: var(--text); }
 
-/* The button in a panel that the line has led to. */
-.gt-here { animation: gt-here 900ms var(--ease) 2; }
+/* A rival is at the goal. It looks like a warning and moves like nothing at all: only a countdown raises its voice. */
+.gt-next.is-answer, .gt-go.is-answer, .gt-row.is-answer { --go: var(--alert); }
+.gt-next.is-answer .gt-next__btn { background: color-mix(in srgb, var(--go) 15%, var(--bg-deep)); border-left: 4px solid var(--rival, var(--go)); }
+.gt-next.is-answer .gt-next__btn:hover { background: color-mix(in srgb, var(--go) 26%, var(--bg-deep)); }
+.gt-next__stake { grid-column: 1 / -1; color: var(--text); font-weight: 600; text-wrap: pretty; }
+.gt-next__who { display: flex !important; align-items: center; gap: 6px; margin: 1px 0 3px; color: var(--go); font-weight: 700; }
 
-@keyframes gt-here { 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent); } }
+/* The order is given: a sentence where the button was, and under it two other things to do, neither louder than the other. */
+.gt-given { display: grid; gap: 4px; }
+.gt-given__note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px 7px; background: color-mix(in srgb, var(--good) 12%, var(--bg-deep)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-left: 3px solid var(--good); border-radius: 0 0 var(--radius) var(--radius); }
+.gt-given__tick { position: relative; line-height: 0; color: var(--good); }
+.gt-given__note strong { color: var(--good); font-size: var(--text-s); }
+.gt-given__note small { text-wrap: pretty; }
+.gt-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.gt-idea { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; height: 100%; min-height: 36px; padding: 4px 7px 5px 9px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast); }
+.gt-idea:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-raised)); }
+.gt-idea:active { transform: translateY(1px); }
+.gt-idea strong { font-size: var(--text-s); font-weight: 650; }
+.gt-idea > svg { color: var(--accent); }
+.gt-idea.is-waiting { border-style: dashed; }
+.gt-idea.is-waiting > svg { color: var(--text-dim); }
+.gt-step.is-held { --tone: var(--good); }
+.gt-step.is-held .gt-bar i { background: var(--good); }
+/* The line ticks itself off, and the ideas slide in after it. */
+.gt-given.is-just .gt-given__note { animation: gt-settle 200ms var(--ease); }
+.gt-given.is-just .gt-given__tick svg { animation: gt-pop 260ms var(--ease); }
+.gt-given.is-just .gt-ideas li { animation: gt-idea 220ms 120ms var(--ease) backwards; }
+.gt-given.is-just .gt-ideas li + li { animation-delay: 190ms; }
+
+/*
+ * The column of the main screen when it is full (data-fit, see Dashboard.css): the new states give way with the rest. First goes
+ * what is said twice, then the sentence behind the tick, which stays as a tooltip, and on the fullest evening what an idea brings.
+ */
+@media (min-width: 1100px) and (min-height: 501px) {
+  .shell__left .world[data-fit~='4'] .gt-next__who { display: none !important; }
+  .shell__left .world[data-fit~='4'] .gt-idea small { display: inline; }
+  .shell__left .world[data-fit~='4'] .gt-idea .gt-next__price { white-space: nowrap; }
+  .shell__left .world[data-fit~='5'] .gt-given__note { padding-block: 3px; }
+  .shell__left .world[data-fit~='5'] .gt-given__note small { display: none; }
+  .shell__left .world[data-fit~='6'] .gt-given, .shell__left .world[data-fit~='6'] .gt-ideas { gap: 3px; }
+  .shell__left .world[data-fit~='6'] .gt-idea { min-height: 30px; padding-block: 2px 3px; }
+  .shell__left .world[data-fit~='6'] .gt-idea > svg { display: none; }
+  .shell__left .world[data-fit~='6'] .gt-idea { grid-template-columns: minmax(0, 1fr); }
+  .shell__left .world[data-fit~='8'] :is(.gt-idea .gt-next__gain, .gt-step__at, .gt-also) { display: none; }
+}
+
+/* The vote at the top of the column wants the same order, so here is only what comes first. */
+.gt-said p { display: flex; gap: 7px; margin: 0; padding: 4px 8px 5px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
+.gt-said p svg { flex: none; margin-top: 1px; }
+.gt-said p strong { display: inline; color: var(--text); font-size: inherit; }
+
+@keyframes gt-settle { from { background: color-mix(in srgb, var(--good) 45%, var(--bg-deep)); } }
+@keyframes gt-idea { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes gt-slide { from { opacity: 0; transform: translateX(-10px); } }
 @keyframes gt-up { 30% { color: var(--good); transform: scale(1.35); } }
-@media (prefers-reduced-motion: reduce) { .gt-here { animation: none; outline: 3px solid var(--accent); } }
-.calm .gt-here { animation: none; outline: 3px solid var(--accent); }
+@media (max-width: 767px), (max-height: 500px) { .gt-idea { min-height: var(--touch); } }
+/* On its side a phone keeps the strip clear of the board, so an order may take more lines. */
+@media (max-height: 500px) {
+  .gt-row .gt-strip { padding-left: 8px; }
+  .gt-row .gt-strip strong { -webkit-line-clamp: 5; font-size: var(--text-xs); }
+  /* The order names the rival already. */
+  .gt-row.is-answer .gt-strip small { display: none; }
+  .gt-row .gt-strip > :is(.gt-ticks, svg) { display: none; }
+  .gt-go { width: 68px; }
+}

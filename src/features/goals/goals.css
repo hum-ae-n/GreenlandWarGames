@@ -60,6 +60,9 @@ button.gt-goal:active { transform: translateY(1px); }
 /* In a column only the goal for this turn has room for its sentence. The others have it in the list of a phone. */
 .gt:not(.gt--compact) .gt-goal:not(.gt-goal--turn, .is-missed, .is-line) .gt-text { display: none; }
 
+/* A goal that something above already speaks for: only its reward is still news. */
+.gt-also { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 4px 2px 8px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
+
 .gt-lost { display: flex; gap: 6px; margin: 0 0 4px; padding: 0 2px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
 .gt-lost svg { flex: none; margin-top: 1px; }
 .gt-lost b { color: var(--text); font-weight: 600; }
@@ -119,6 +122,8 @@ button.gt-goal:active { transform: translateY(1px); }
   cursor: pointer;
 }
 .gt-strip > svg:first-child { color: var(--accent); }
+.gt--compact.is-settled .gt-strip { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+.gt--compact.is-settled .gt-strip > svg:first-child, .gt--compact.is-settled .gt-strip strong { color: var(--good); }
 .gt--compact.is-danger .gt-strip { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, var(--bg-panel)); }
 .gt--compact.is-danger .gt-strip > svg:first-child, .gt--compact.is-danger .gt-strip small { color: var(--bad); }
 .gt-strip small { display: block; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.25; }

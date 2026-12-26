@@ -75,7 +75,9 @@ describe('ultimatums (ISS-306)', () => {
       });
       events.forEach(e => {
         // One that is announced as the match ends early never gets its turn.
-        if (e.kind === 'threat' && e.turn < session.game.turn) {
+        // Neither does one on a zone that walked out the same night, for reasons of its own.
+        const dropped = events.some(o => o.kind === 'world' && o.data.eventId === 'attack_called_off' && o.turn === e.turn && o.zoneId === e.zoneId && o.actor === e.actor);
+        if (e.kind === 'threat' && e.turn < session.game.turn && !dropped) {
           announced++;
           expect(asked, `seed ${seed}: ${e.title}`).toContain(`${e.turn + 1}|${e.data.by}|${e.data.zoneId}`);
         }

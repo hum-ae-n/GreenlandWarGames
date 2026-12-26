@@ -916,7 +916,7 @@ const VOTES = {
   /** Several campaigns at once stay unfinished, and two powers in one zone spoil it for each other. */
   spread: 6, crowded: 6,
   /** Pulling down whoever is first. */
-  leader: 26, foresight: 1.3,
+  leader: 45, foresight: 1.3,
   /** Doors that stand open. */
   restless: 8,
   /** Nobody starts without the means for the second order. */

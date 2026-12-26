@@ -226,3 +226,14 @@
   .living-map__zoom svg[fill='none'] { width: 24px; height: 24px; }
   .map-legend__toggle { min-width: 44px; min-height: 44px; }
 }
+
+/*
+ * An upright phone is narrower than it is high: in a column the buttons would stand on the east of the board. In a row they
+ * take the lower edge beside the legend, and the camera keeps that edge free.
+ */
+@media (max-width: 767px) and (min-height: 501px) {
+  .living-map__zoom { flex-direction: row; }
+  .living-map__zoom button + button { border-top: 0; border-left: 1px solid var(--line, #2b4365); }
+  /* The open legend stands above the row instead of lying on it. */
+  .map-legend.is-open { bottom: 64px; }
+}

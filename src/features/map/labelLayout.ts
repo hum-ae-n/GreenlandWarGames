@@ -112,7 +112,8 @@ export const rowBox = (r: number, lines: number, nth: number, beside: { sign: bo
   }
   const h = clamp(r * 0.24, 12, 25);
   const y = plate.y - plate.h / 2 - 2 - h / 2 - nth * (h + 2);
-  return between(y, h, halfWidth(r, y + h / 2) - r * 0.05);
+  // An upper row stands beside the names of the zones below it to the left and right, and keeps off them.
+  return between(y, h, Math.min(halfWidth(r, y + h / 2) - r * 0.05, r * 1.5 - nameRoom(r) / 2 - 1));
 };
 
 /** Units side by side in their box: the width of one, and the middle of each. Null when they would be too small to tell apart. */

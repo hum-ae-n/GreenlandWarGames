@@ -9,7 +9,7 @@
 *The play link has v3 once this branch is merged into `main` and deployed.*
 
 - **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
-- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line always names the next order.
+- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line names the one order a turn that brings yours closer, and a rival will turn up to spoil it.
 - **Something is always at stake.** Rivals send ultimatums, and mean most of them. A boat owner in Nuuk changes your odds after every turn.
 - **Rivals have faces.** They have plans, secrets and a memory, and show their next move on the map.
 - **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
@@ -105,6 +105,8 @@ military brinkmanship.
 - **Pacts**: rivals can join against whoever is far ahead, and there are three ways out
 - **Stories in chapters**, the future of Greenland among them, that remember what you chose
 - **An ambition**: from turn 7 every great power says what it wants to win by, and is held to it
+- **Countermoves**: a rival works against the goal you declared. There are two ways to answer, both cost something, and silence sets the goal back
+- **The same order again** in one turn costs half as much more each time, for you and for your rivals: units, treaties, talks, motions and trade deals
 - **One countdown** when somebody is about to win early, with the orders that would stop it
 - **Three goals** always open, and a race view that compares every power's way to win
 
@@ -193,10 +195,10 @@ military brinkmanship.
 ### Victory Conditions
 
 1. **Arctic Hegemony** - Control 9 zones for 2 turns in a row
-2. **Economic Leadership** - Earn at least 160 economy a turn (China 126), more than any other major power, for 3 turns in a row
-3. **Grand Alliance** - Sign 9 treaties during the match (the EU 7) and hold them for 3 turns
-4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 40%) for 4 turns
-5. **Climate Science Leadership** - Complete 2 final-tier technologies (the USA 1, held for 4 turns) with legitimacy at 85 or more
+2. **Economic Leadership** - Earn at least 160 economy a turn (China 155), more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 10 treaties during the match (the EU 9) and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 34%) for 4 turns
+5. **Climate Science Leadership** - Complete 2 final-tier technologies with legitimacy at 93 or more, for 2 turns (the USA 1, for 6 turns)
 6. **Arctic Peace** - Stay at cooperation with every major power for 4 turns
 7. **Arctic Leadership** - Have the most points of the major powers after turn 20
 
@@ -391,6 +393,8 @@ GreenlandWarGames/
 │  ► Trade deals provide steady income - diversify your partners              │
 │                                                                             │
 │  ► Sanctions hurt but damage your reputation - use sparingly                │
+│                                                                             │
+│  ► Three different orders beat one order three times: repeats cost more     │
 │                                                                             │
 │  ► Research Tier 1 techs early for cumulative bonuses                       │
 │                                                                             │

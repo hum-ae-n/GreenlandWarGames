@@ -29,23 +29,23 @@ declare module '../types/game' {
   }
 }
 
-/** Fitted to 800 matches played by the scripted players on all three levels. All of it is on a logarithmic scale: 0.7 doubles a chance. */
+/** Fitted to 1,600 matches played by the scripted players on all three levels. All of it is on a logarithmic scale: 0.7 doubles a chance. */
 const WEIGHT = {
   /**
    * For each hundred points above the average, divided by the turns that are left. Early on they say next to nothing, because everybody goes
    * for whoever leads. At the end they are nearly all that counts.
    */
-  points: 1.7,
+  points: 2,
   /** For each hundred points that zones about to vote would bring or cost, by how far the campaigns are. */
-  campaigns: 0.85,
-  /** A clock of an early win, on its last turn and before. */
-  lastTurn: 1.2,
-  clock: 0.6,
-  /** A declared goal that can still be reached, by how far it has come. */
-  progress: 0.8,
+  campaigns: 1,
+  /** A clock of an early win, on its last turn and before. Whoever hears one ticking has already done the hard part. */
+  lastTurn: 1.5,
+  clock: 1.5,
+  /** A declared goal that can still be reached, by how far it has come. Next to nothing: everybody declares, and rivals answer. */
+  progress: 0.15,
   /** What the player does with a turn: hardly anything, or a full day's work. Nobody has ever won this by looking out of the window. */
-  idle: 3,
-  busy: 2.5,
+  idle: 6,
+  busy: 2,
 } as const;
 
 /** Orders a turn: this many are a day's work, and this many more are a busy one. */
