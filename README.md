@@ -6,7 +6,7 @@
 
 ## What's new in v3
 
-*The play link has v3 up to its eighth round. What is marked "new" below comes with the next merge into `main`.*
+*The play link has v3 up to its eighth round. What is marked "new" below is finished on the development branch and comes with the next merge into `main`.*
 
 - **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
 - **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line names the order that brings yours closer. New: it asks for one order a turn, and a rival turns up to spoil your goal.
@@ -21,7 +21,7 @@
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
 
-Still open: pictures with holes on some Android phones. Try Settings, Pictures, Safe. Tested only in Chromium, the sound has not been checked by ear, and more than half of all matches are still decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
+Still open: pictures with holes on some Android phones. Try Settings, Pictures, Safe (new). The same crisis can come up twice in one match, and the EU has too easy a way to win. Tested only in Chromium, by scripts: nobody has checked the sound by ear or tried the prompt with the real extension. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
 
 ---
 

@@ -1,6 +1,6 @@
 # Arctic Dominion v3: product requirements
 
-Status: all eleven rounds are built. Of 69 requirements 59 are verified, 9 done but not confirmed, 1 partial (REQ-006). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: all eleven rounds are built. Of 69 requirements 57 are verified, 9 done but not confirmed, 3 partial (REQ-006, REQ-061, REQ-069). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
 **69 requirements: 34 P0, 28 P1, 7 P2, delivered in 11 rounds.**
 
@@ -299,7 +299,7 @@ Fewer numbers, more decisions. Every system shown on screen changes the outcome.
 
 #### REQ-025: Crises with real clocks
 
-**P1** · size **S** · round 3 · status: **verified**
+**P1** · size **S** · round 3 · status: **verified** (the same crisis comes back in 35 to 48% of matches: ISS-389)
 
 - A crisis shows turns remaining and the number goes down each turn.
 - The player can defer. Deferring has a stated, rising cost, and running out of time has its own outcome.
@@ -561,7 +561,7 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 
 #### REQ-061: One line to win by
 
-**P0** · size **M** · round 8 · status: **verified** (`qa/round10-goal.cjs`, `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. The choice of a goal starts on the one that can be won first, and stays until it is made. China wins 14% by the line alone: ISS-329)
+**P0** · size **M** · round 8 · status: **partial** (it works and is tested: `qa/round10-goal.cjs`, `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. The last criterion is missed: with the goal on top of the choice and the button alone the EU wins 89% on Diplomat and China 12%, against 15-45%: ISS-390, ISS-329. An order that is opened and not finished is asked for again and again: ISS-344)
 
 Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
 
@@ -648,7 +648,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-069: Landmarks
 
-**P1** · size **M** · round 11 · status: **verified** (`qa/round11-match.cjs`, `tests/landmarks`, and 200 simulated matches a row. The film of the match does not show them: ISS-387)
+**P1** · size **M** · round 11 · status: **partial** (built, seen and tested: `qa/round11-match.cjs`, `tests/landmarks`, 200 simulated matches a row. "It can always be done again" is not met: one stands in a zone, so whoever holds few zones still sits on a full treasury, ISS-338. The film of the match does not show them, ISS-387)
 
 From about turn 3 on money and influence buy nothing that shows, and points hardly move (ISS-376). A landmark is a large, useless and dear building that is worth points.
 
@@ -754,8 +754,8 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9. After round 7: 8 / 8.5 / 8 / 8 / 8. After round 8: **7.5** / 8.5 / 8.5 / **7.5** / 8.5. After round 9: **7.5** / 9 / 8.5 / **7.5** / 8.5. After round 10: 8 / 9 / 8.5 / **7.5** / 9 | 8 or more each |
-| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: 7.5. After round 7: 7.5. After round 8: 7.5. After round 9: 7.5. After round 10: **7, missed** | 8 or more |
+| Playtest scores: playability / depth / visuals / fun / cinematic | 3 / 5 / 5 / 4 / 2. After round 1: 6 / 6 / 6.5 / 5 / 4. After round 2: 7.5 / 6 / 7 / 6 / 6.5. After round 3: 8 / 7.5 / 7.5 / 6.5 / 7. After round 4: 8 / 8 / 8 / 7 / 8.5. After round 5: 8 / 8.5 / 8.5 / **7.5** / 9. After round 6: 8 / 8.5 / 8 / 8 / 9. After round 7: 8 / 8.5 / 8 / 8 / 8. After round 8: **7.5** / 8.5 / 8.5 / **7.5** / 8.5. After round 9: **7.5** / 9 / 8.5 / **7.5** / 8.5. After round 10: 8 / 9 / 8.5 / **7.5** / 9. After round 11: 8 / 9 / 9 / **7.5, missed** / 9 | 8 or more each |
+| Playtest score: wanting one more turn | Not scored. After round 1: 4. After round 2: 5. After round 3: 6. After round 4: 6.5. After round 5: 7. After round 6: 7.5. After round 7: 7.5. After round 8: 7.5. After round 9: 7.5. After round 10: 7. After round 11: **7.5, missed** | 8 or more |
 | Blank screens in 10 runs of the crash script | 2 of 3 runs. After rounds 5 and 8: 0 | 0 |
 | End screens that match the true result | Wrong in all 400 passive USA games simulated | 100% (tests) |
 | Passive player win rate, normal difficulty | Russia 198 of 400. After round 5: USA 4%, the others 0% | Under 5% for every faction |
@@ -769,7 +769,7 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5. After round 7: 46, 41, 47 and 45%. After round 8: 35, 35, 51 and 43%. After round 9: 37, 41, 54 and 45%. After round 11: 37, 38, 51 and 36% | 35-60% for each (15% until round 6) |
 | Turns at the cap of economy or influence, competent play | 37-74%. After round 5: 17% at most. After round 8, 100 matches a row: 5, 7, 13 and 12%. After round 9, the same way: **28**, 5, 13 and 10%. After round 11, 200 a row: 12, 4, 10 and 8% | Under 20% for each |
 | Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16. After round 7: all | All |
-| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308). After round 9: 26% on Diplomat (USA 34, Russia 22, **China 8**, EU 40), 7% on Commander. Repeated by hand: 41 and 26%. Random legal orders: 0 to 1%. After round 11: 33% on Diplomat (42, 32, **14**, 44), 10% on Commander | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
+| Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308). After round 9: 26% on Diplomat (USA 34, Russia 22, **China 8**, EU 40), 7% on Commander. Repeated by hand: 41 and 26%. Random legal orders: 0 to 1%. After round 11: 33% on Diplomat (42, 32, **14**, 44), 10% on Commander. Those rows take the three goals in turn; with the goal on top of the choice it is 35, 40, **12** and **89%** | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
 | Words a new player reads on a phone, before the first order / until turn 4 | After round 9: **359 / 998** as the USA, 356 / 1124 as China. After round 10: 148 / 323 as the USA, 150 / 360 as China, 152 / 347 as Russia, 149 / 308 as the EU. After round 11: 145 / 309, 145 / 309, 149 / 313 and 148 / 298 | 150 / 500 after round 10, 150 / 400 after round 11 |
 | Most words in view in one window of the first three turns | After round 9: **155**. After round 10: 30 before the player has chosen an answer, up to 56 after it. After round 11: 36, in the first crisis once an answer is chosen, 29 before | 30 |
 | New player finishes 3 turns without help | Not measured, still true after round 11: no person outside the project has been watched | Yes, in observed play |

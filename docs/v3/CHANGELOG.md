@@ -1191,3 +1191,14 @@ Other levels, 100 a row, competent player: Observer 82, 77, 77 and 55% wins, Com
 - China by the line alone wins 14%, a point under its band (ISS-329). Russia stands still on 66% of late turns, and China on Observer is at a cap on 30% of turns, nearly all before turn 4 (ISS-330).
 - The film of a match does not show landmarks (ISS-387).
 - Nobody has listened to the new sounds, and no person has played the round.
+
+### Final audit, after round 11
+
+Nothing in the game changed in this step.
+
+- **Holds up:** build and lint pass, all 1828 tests pass, and there was no page error in the playtest or in one more whole match (EU, 412x915). The walkthrough, the crash script, the words of the first turns and the balance on Diplomat were run again and came out as reported.
+- **Playtest scores out of 10:** playability 8, depth 9, visuals 9 (8.5 in round 10), fun 7.5, one more turn 7.5 (7), cinematic feel 9. Fun and one more turn miss their target of 8.
+- **Found by counting:** the same crisis comes back word for word in 35 to 48% of matches (ISS-389). With the first goal on offer and the button of the line alone the EU wins 89% on Diplomat (ISS-390); the usual average over three goals had hidden it.
+- **Taken back:** two requirements are partial again, REQ-061 for that win rate and REQ-069 because a small realm still cannot spend its money. ISS-338 and ISS-344 are reopened in part, and 12 issues are new (ISS-389 to ISS-400).
+- **Humour:** it holds. Best: "He was counting birds. In February, in the dark, with four passports.", "Declared open, then shut. The heat was escaping." and "The first chapter is about socks. So are the second and the third." Three flat ones are ISS-400.
+- **Not checked:** the owner's phone, the sound, the real browser extension, frame times on real hardware, other browsers, and people playing.
