@@ -6,10 +6,10 @@
 
 ## What's new in v3
 
-*The play link has v3 once this branch is merged into `main` and deployed.*
+*The play link has v3 up to its eighth round. What is marked "new" below comes with the next merge into `main`.*
 
 - **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
-- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line names the one order a turn that brings yours closer, and a rival will turn up to spoil it.
+- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line names the order that brings yours closer. New: it asks for one order a turn, and a rival turns up to spoil your goal.
 - **Something is always at stake.** Rivals send ultimatums, and mean most of them. A boat owner in Nuuk changes your odds after every turn.
 - **Rivals have faces.** They have plans, secrets and a memory, and show their next move on the map.
 - **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
@@ -19,7 +19,7 @@
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
 
-Still open: tested only in Chromium, the sound has not been checked by ear, and most matches are decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
+Still open: on an upright phone the choice of a goal on turn 7 is easy to miss, so open the strip above the map. Tested only in Chromium, the sound has not been checked by ear, and about half of all matches are still decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
 
 ---
 

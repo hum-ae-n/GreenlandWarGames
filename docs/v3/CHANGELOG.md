@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 9 built, not yet merged into `main`)
+## v3 (rounds 1 to 8 merged into `main` on 25 December 2026, round 9 not yet)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -1020,3 +1020,17 @@ From turn 7 on, 100 matches a row, the three ambitions in turn:
 - The bookmaker's favourite of turn 16 is right in 53% of the matches still open. 60% cannot be had honestly (ISS-312).
 - The first turn is still far from the 300 KB of the plan (ISS-196).
 - No person has played the round yet, and it has no playtest scores.
+
+### Final audit, after round 9
+
+What the playtest and a second look at the running game found. Nothing in the game changed in this step.
+
+- **Holds up:** build, lint and all 1473 tests pass. No page errors in seven matches of the playtest and two of the audit. One button no longer wins: all seven matches that followed it were lost.
+- **Best of the round:** the card of a countermove, with "a named villain, a stated loss and two prices".
+- **What holds it back:** on an upright phone the choice of a goal can stay unseen for the whole match (ISS-333), and before the choice the line offers an unrelated order with a blue button (ISS-334). Without a goal no rival ever works against it. REQ-061 is partial again.
+- **Found by simulating again:** a competent USA has economy or influence at its cap on 28% of turns, against 5% with the rules of round 8 (ISS-338). REQ-056 is partial again.
+- **New:** 12 issues, ISS-333 to ISS-344.
+- **Playtest scores out of 10:** playability 7.5, depth 9 (8.5 in round 8), visuals 8.5, fun 7.5, one more turn 7.5 (target 8), cinematic feel 8.5.
+- **Humour:** still the strength of the game. Best: "The EU has sent Norway eleven identical fruit baskets. The card on each says 'You deserve better annexes'." and "Bering Strait (US) writes that the road you promised has arrived as a photograph of a road." Flattest: the remarks under the line, which come up to three times a match (ISS-342).
+- **Set right in the documents:** v3 is live. Rounds 1 to 8 were merged on 25 December, and the play link serves them, together with a repair of the ship on the title, which phones drew in pieces.
+- **Not checked:** the sound, other browsers, real phones, frame rates, and people playing.
