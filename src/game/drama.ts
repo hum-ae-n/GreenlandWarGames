@@ -36,6 +36,8 @@ export interface CrisisEvent {
   id: string;
   type: CrisisType;
   title: string;
+  /** One sentence or two of at most 15 words, for the front of the card. The story is behind "More". */
+  short?: string;
   description: string;
   instigator?: FactionId;
   targetZone?: string;
@@ -160,6 +162,10 @@ declare module '../types/game' {
   interface GameState {
     crisisMarks?: CrisisMarks;
   }
+  interface CrisisEventState {
+    /** Missing in older saves: then the first sentence of the story stands in for it. */
+    short?: string;
+  }
 }
 
 /** The base that was announced and never got a date. Null when there is none. */
@@ -262,6 +268,7 @@ export const createBoatsInIceCrisis = (state: GameState): CrisisEvent => ({
   id: nextId(state, 'crisis_boats'),
   type: 'boats_in_ice',
   title: 'Fishing boats caught in the ice',
+  short: 'Four trawlers. A week of fish.',
   description: 'The wind has turned and closed the ice around four trawlers. The crews are safe and have food for a week, all of it fish. They would like to know who is coming.',
   urgency: 'developing',
   turnsToRespond: 2,
@@ -320,6 +327,7 @@ const createRehearsalCrisis = (state: GameState, targetZone: string, rival: Fact
   id: nextId(state, 'crisis_sub'),
   type: 'submarine_detected',
   title: 'Rehearsal under the ice',
+  short: 'A submarine is practising on your cable. It has brought an audience.',
   description: `${upper(`${article(rival)} ${ADJECTIVES[rival]}`)} submarine is practising on a cable ${whereOf(state, targetZone)}. It has not cut anything. It has stopped, measured and nodded, four times now, and it has brought an audience.`,
   instigator: rival,
   targetZone,
@@ -374,6 +382,7 @@ const createSubmarineDetectedCrisis = (state: GameState, targetZone: string): Cr
     id: nextId(state, 'crisis_sub'),
     type: 'submarine_detected',
     title: 'Somebody is under your ice',
+    short: 'It has been parked there long enough to receive post.',
     description: `Sonar has found a submarine ${whereOf(state, targetZone)}. ${say((_, adjective) => `It is ${adjective}`, 'It does not say whose it is')}, it is very quiet, and it has parked next to something you would rather not discuss. It has been there long enough to receive post.`,
     instigator: id,
     targetZone,
@@ -422,6 +431,7 @@ const createAircraftInterceptCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_aircraft'),
     type: 'aircraft_intercept',
     title: 'Two planes and no manners',
+    short: 'You asked eleven times who they are. They turned the radio down.',
     description: `Two ${say((_, adjective) => `${adjective} military aircraft`, 'military aircraft without markings')} are heading for your airspace very fast. You have asked them eleven times who they are. They have turned the radio down. You have minutes to decide.`,
     instigator: id,
     urgency: 'immediate',
@@ -459,6 +469,7 @@ const createDiplomaticIncidentCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_diplo'),
     type: 'diplomatic_incident',
     title: 'Your bird expert is arrested',
+    short: 'He was counting birds. In February, in the dark, with four passports.',
     description: `${say(name => `${upper(name)} has arrested one of your people at its Arctic research station`, 'One of your people has been arrested at an international research station')}, for spying. He told them that he was counting birds. It was dark, it was February, and he had four passports.`,
     instigator: id,
     urgency: 'urgent',
@@ -506,6 +517,7 @@ const createTerritorialIncursionCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_incursion'),
     type: 'territorial_incursion',
     title: 'Warships on a short cut',
+    short: 'They call it freedom of navigation. It has stopped to take pictures.',
     description: `${say((_, adjective) => `${adjective} warships`, 'Warships that have lost their flags')} have turned up ${whereOf(state, targetZone)} without asking. They call it freedom of navigation. The navigation has stopped in the middle and is taking pictures.`,
     instigator: id,
     targetZone,
@@ -545,6 +557,7 @@ const createDefectorIntelCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_defector'),
     type: 'defector_intel',
     title: 'A general with two suitcases',
+    short: 'The catch of the decade, or a trap with excellent references.',
     description: `A senior ${say((_, adjective) => `${adjective} officer wants to change sides`, 'officer wants to change sides, and will say which side he is on once he is on yours')}. He offers submarine routes, missile positions and his honest opinion of his colleagues. It is the catch of the decade, or a trap with excellent references.`,
     instigator: id,
     urgency: 'urgent',
@@ -594,6 +607,7 @@ const createGreenlandCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_greenland'),
     type: 'greenland_unrest',
     title: 'Greenland would like a word',
+    short: 'Everybody says that Greenland is important. Nuuk would like it in writing.',
     description: 'Three great powers have announced that Greenland is important to them. Greenland has announced that it was already important before they came. Its government in Nuuk asks each of you for one sentence, in writing, on who decides.',
     urgency: 'developing',
     turnsToRespond: 3,
@@ -662,6 +676,7 @@ const createIndigenousBlockadeCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_indigenous'),
     type: 'indigenous_blockade',
     title: 'The road is closed',
+    short: 'They want to be asked before you dig. Your own brochure promises it.',
     description: `Inuit communities have parked across the road to your works ${whereOf(state, targetZone)}. They want to be asked before things are dug up, as your own brochure promises on page two. The cameras have found the brochure.`,
     targetZone,
     urgency: 'urgent',
@@ -717,6 +732,7 @@ const createCyberAttackCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_cyber'),
     type: 'cyber_attack',
     title: 'Every screen says hello',
+    short: 'The maps are gone, and every printer is printing its manual.',
     description: `Somebody is inside your Arctic command network. The maps are gone, two bases cannot open their own doors, and every printer is printing its manual. The trail leads ${say(name => `to ${name}. It is a tidy trail, with signposts`, 'round in a circle, past your own front door')}.`,
     instigator: id,
     urgency: 'immediate',
@@ -764,6 +780,7 @@ const createResourceSabotageCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_sabotage'),
     type: 'resource_sabotage',
     title: 'A hole in the pipeline',
+    short: 'The condolences arrived an hour before the explosion.',
     description: `Something has blown up your oil pipeline ${whereOf(state, targetZone)}. The experts rule out age, weather and seals. ${say(name => `${upper(name)} has sent its condolences. They`, 'Condolences have come in from everywhere. One card is unsigned, and it')} arrived an hour before the explosion.`,
     instigator: id,
     targetZone,
@@ -821,6 +838,7 @@ const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, 'crisis_climate'),
     type: 'nuclear_accident', // Reusing type for similar urgency
     title: 'The ice shelf has left',
+    short: 'Nine governments have sent their thoughts. The thoughts were no use.',
     description: 'An ice shelf the size of a small country has broken off and is travelling. Villages along the coast need help now. So far nine governments have sent their thoughts, and the thoughts have not been any use.',
     urgency: 'developing',
     turnsToRespond: 3,
@@ -911,6 +929,7 @@ const createAlliedRequestCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, `${ALLY_CRISIS}_${allyFaction}`),
     type: 'allied_request',
     title: 'Your ally is on the phone',
+    short: 'The agreement says "at once". They have underlined it.',
     description: `${state.factions[allyFaction].shortName} feels pushed ${say(name => `by ${name}`, 'by somebody, and will not say by whom over the phone,')} and has found your defence agreement in a drawer. Page one says "at once". They have underlined it. If you refuse, the drawer will soon have room for something else.`,
     urgency: 'urgent',
     turnsToRespond: 2,
@@ -979,6 +998,7 @@ const createArrestedShipCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, SHIP_CRISIS),
     type: 'ship_arrested',
     title: 'A ship under arrest',
+    short: 'One side calls it piracy. The judge calls it Wednesday.',
     description: `A court has chained ${article(rival)} ${ADJECTIVES[rival]} research ship to the quay in Svalbard, over another country's unpaid bill. ${upper(named(state, rival))} calls it piracy. The judge calls it Wednesday. ${yours ? 'It is your quay' : 'Norway would rather not say anything alone'}, so everybody is looking at you.`,
     instigator: rival,
     targetZone: 'svalbard',
@@ -1046,6 +1066,7 @@ const createBaseCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, BASE_CRISIS),
     type: 'base_no_date',
     title: 'The base with no date',
+    short: 'The generals announced it. Now they ask what the town is called.',
     description: `Your generals have announced a new base ${whereOf(state, targetZone)}. The mayor of the nearest town asks when, how large and what for. The generals ask what the town is called.`,
     targetZone,
     urgency: 'urgent',
@@ -1094,6 +1115,7 @@ const createBaseAgainCrisis = (state: GameState): CrisisEvent => {
     id: nextId(state, `${BASE_CRISIS}_again`),
     type: 'base_no_date',
     title: 'The base still has no date',
+    short: 'The mayor is back, with the same question in larger letters.',
     description: `The mayor has written again. It is ${waited} turns since your generals announced a base ${whereOf(state, zoneId)}, and the town has put up a sign: "Future site of something". Tourists photograph it. When, how large, what for, and who pays for the sign?`,
     targetZone: zoneId,
     urgency: 'urgent',

@@ -1,5 +1,5 @@
-// Development page for the acts, the pact and the offers that come with them. Not part of the build.
-// #act1 #act2 #act3 #pact #pact-you #pact-three #offers
+// Development page for the pact and the offers that come with them. Not part of the build.
+// #countdown #pact #pact-you #pact-three #offers
 import { useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../ui/tokens.css';
@@ -8,17 +8,23 @@ import { createSession } from '../../game/session';
 import type { CommandResult, Dispatch, GameSession } from '../../game/session';
 import { askPlayer, stepStories } from '../../game/stories';
 import { OpportunityCards } from '../opportunities';
-import { ActCard, PactCard } from '.';
+import CountdownCard from '../finish/CountdownCard';
+import { PactCard } from '.';
 
 const start = (view: string): GameSession => {
   const s = createSession('usa', 42);
   const { game } = s;
   Object.assign(game.factions.usa.resources, { influencePoints: 120, economicOutput: 160, legitimacy: 70 });
   Object.assign(game.factions.china.resources, { influencePoints: 100, legitimacy: 80 });
-  game.turn = view === 'act2' ? 7 : view === 'act1' ? 1 : 16;
+  game.turn = 16;
   if (view.startsWith('pact')) {
     game.pact = view === 'pact-you' ? { against: 'usa', members: ['russia', 'china'], startedTurn: 16, lead: 146 }
       : { against: 'russia', members: view === 'pact-three' ? ['china', 'eu', 'usa'] : ['china', 'eu'], startedTurn: 16, lead: 88 };
+  }
+  if (view === 'countdown') {
+    // Late enough for any clock to run.
+    game.turn = 14;
+    Object.values(game.zones).slice(0, 9).forEach(z => { z.controller = 'russia'; });
   }
   if (view === 'offers') {
     game.turn = 15;
@@ -32,7 +38,7 @@ const start = (view: string): GameSession => {
 };
 
 function Dev() {
-  const view = location.hash.slice(1) || 'act2';
+  const view = location.hash.slice(1) || 'pact';
   const [session, setSession] = useState(() => start(view));
   const [done, setDone] = useState(0);
   const dispatch: Dispatch = useCallback((command): CommandResult => {
@@ -45,7 +51,8 @@ function Dev() {
     return <main style={{ padding: 12, maxWidth: 340, margin: '0 auto' }}><OpportunityCards session={session} dispatch={dispatch} onShowZone={() => undefined} /></main>;
   }
   if (done > 0) return <button id="done" onClick={() => setDone(0)}>Done {done}</button>;
-  return view.startsWith('pact') ? <PactCard session={session} onDone={finish} /> : <ActCard session={session} onDone={finish} />;
+  if (view === 'countdown') return <CountdownCard session={session} onDone={finish} />;
+  return <PactCard session={session} onDone={finish} />;
 }
 
 createRoot(document.getElementById('root')!).render(<Dev />);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { alertsFor } from '../../src/features/goals/alerts';
 import { sayOnce } from '../../src/features/goals/once';
-import { leadsTo, remarkOf, shortPrice, stripOf, verbOf, voteFirst } from '../../src/features/goals/stepWords';
+import { REMARKS, leadsTo, poolOf, shortPrice, stripOf, verbOf, voteFirst } from '../../src/features/goals/stepWords';
 import { trayGoals } from '../../src/game/goals';
 import type { TrayGoal } from '../../src/game/goals';
 import { nextStepOf } from '../../src/game/nextStep';
@@ -120,14 +120,15 @@ describe('the words of the line', () => {
   });
 
   it.each(['answer', 'given', 'safe'] as const)('have at least three remarks for "%s", short enough for the column', state => {
-    const lines = new Set(Array.from({ length: 20 }, (_, turn) => remarkOf(step(state === 'answer' ? take('o1') : null, state), turn)));
+    expect(poolOf(step(state === 'answer' ? take('o1') : null, state))).toBe(state);
+    const lines = new Set(REMARKS[state]);
     expect(lines.size).toBeGreaterThanOrEqual(3);
     lines.forEach(line => expect(line.length, line).toBeLessThan(62));
   });
 
   it('say on a closed strip how it stands and how much there is to look at', () => {
     expect(stripOf(step(null, 'given', [take('a'), take('b')]))).toEqual({ icon: 'check', text: 'Order given. 2 ideas' });
-    expect(stripOf(step(null, 'given', [take('a')])).text).toBe('Order given. One idea');
+    expect(stripOf(step(null, 'given', [take('a')])).text).toBe('Order given. 1 idea');
     expect(stripOf(step(null, 'safe'))).toEqual({ icon: 'shield', text: 'Held for today' });
     [0, 1, 2].forEach(turn => expect(voteFirst(turn).length).toBeLessThan(62));
   });

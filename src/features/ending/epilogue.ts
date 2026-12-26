@@ -673,10 +673,10 @@ export const captionsOf = (session: GameSession): string[] => {
   const them = o.winner ? nameOf(o.winner, true) : 'Nobody';
   const turn = `Turn ${o.turn}`;
   switch (o.type) {
-    case 'hegemonic': return [`${turn}.`, mine ? `${upper(several(value, 'zone'))} fly your flag. Somebody will have to wash them.` : `${upper(several(value, 'zone'))} fly the flag of ${nameOf(o.winner!)}. Yours is a tea towel now.`];
+    case 'hegemonic': return [`${turn}.`, mine ? `${upper(several(value, 'zone'))} fly your flag. Somebody will have to wash them.` : `${upper(several(value, 'zone'))}, one flag. Yours is a tea towel now.`];
     case 'economic': return [`${turn}. The night shift.`, `${value} economy a turn. ${mine ? 'The seals have asked you for a loan.' : 'None of it is yours.'}`];
     case 'diplomatic': return [`${turn}. The last signature.`, mine ? 'Everybody came. Some had even been invited.' : 'They began without you.'];
-    case 'military': return [`${turn}. The strongest rival force: ${value}% of ${mine ? 'yours' : 'theirs'}.`, mine ? 'Your fleet stays at anchor. Everybody else stays at home.' : `The fleet of ${nameOf(o.winner!)} lies off your coast. It has brought deckchairs.`];
+    case 'military': return [`${turn}. The strongest rival force: ${value}% of ${mine ? 'yours' : 'theirs'}.`, mine ? 'Your fleet stays at anchor. Everybody else stays at home.' : `The fleet of ${nameOf(o.winner!)} is off your coast. With deckchairs.`];
     case 'scientific': return [`${turn}. The ice, turn by turn.`, mine ? 'Someone had to read it.' : `${them} read it first, and underlined things.`];
     case 'nobel_peace': return [`${turn}. ${upper(several(held, 'turn'))} of peace.`, mine ? 'A standing ovation. Nobody dares to sit down first.' : 'You have a seat near the back, behind a pillar.'];
     case 'points': return [`${turn}. The last minute.`, 'The count, turn by turn.', mine ? 'First. The others are asking for a different kind of number.' : `${them}. Applaud as if you had known.`];

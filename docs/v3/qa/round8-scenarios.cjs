@@ -1,6 +1,6 @@
 // Starts each of the four scenarios from the title, on a desk and on a phone, plays it to the end and looks for the stars.
 // URL=http://localhost:4190 node docs/v3/qa/round8-scenarios.cjs   (one size: WIDTH=360; one scenario: ONLY=winter_convoy; pictures: SHOTS=folder)
-const { open, clearDialogs, passCard, endTurn, isOver, saved } = require('./helpers.cjs');
+const { open, clearDialogs, endTurn, isOver, saved } = require('./helpers.cjs');
 
 const SIZES = [[1440, 900], [360, 640]].filter(([width]) => !process.env.WIDTH || Number(process.env.WIDTH) === width);
 const CARDS = 4;
@@ -39,11 +39,8 @@ const cutOff = (page, root) => page.evaluate(selector => [...document.querySelec
       const name = await cards.nth(i).locator('h3').innerText();
       await cards.nth(i).locator('.pick-start').click();
       await page.locator('.shell').waitFor({ timeout: 40000 });
-      await page.locator('.act-card').waitFor({ timeout: 5000 }).catch(() => note('no card of the act'));
-      const act = await passCard(page);
-      if (!/^Act II\b/.test(act ?? '')) note(`opens with ${act}`);
-      await page.locator('.dlg').first().waitFor({ timeout: 5000 }).catch(() => note('no greeting'));
-      if (i === 0) await shoot('greeting');
+      await page.waitForTimeout(1200);
+      if (await page.locator('.dlg').count()) note('a window opens before the first order');
       await clearDialogs(page, problems);
       const { game } = await saved(page);
       if (!game.scenario || (process.env.ONLY && game.scenario !== process.env.ONLY)) { await browser.close(); continue; }

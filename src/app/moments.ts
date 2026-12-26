@@ -2,7 +2,7 @@ import type {
   CrisisEventState, EnvironmentalEventState, FactionId, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
 import type { LeaderId } from '../components/PixelArt';
-import { hasCard } from '../game/acts';
+import type { SceneSpec } from '../features/scenes';
 import { finishLinesOf } from '../game/finishLine';
 import { crisisPending } from '../game/commands/crisis';
 import type { BattleReport, GameEvt } from '../game/events';
@@ -55,8 +55,9 @@ export interface Slip {
 
 /** What a moment shows. Everything it needs is captured here when it is queued. */
 export type MomentBody =
-  /** A new act, or a pact against whoever leads. Each fills the screen before the briefing of that turn. */
-  | { kind: 'act' }
+  /** A few seconds of film for a moment of the match. It ends by itself, and there is at most one for each turn and each order. */
+  | { kind: 'scene'; scene: SceneSpec }
+  /** A pact against whoever leads. It fills the screen before the briefing of that turn. */
   | { kind: 'pact' }
   /** A rival's clock has started: the first time in a match that somebody else is about to win early. */
   | { kind: 'countdown' }
@@ -93,7 +94,7 @@ declare module '../types/game' {
 
 /** The account of the turn comes before the decisions it explains. */
 const ORDER: Record<Moment['kind'], number> = {
-  result: -5, act: -4, pact: -3, countdown: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
+  result: -5, scene: -4, pact: -3, countdown: -2, briefing: -1, nuclear: 0, crisis: 1, battle: 2, discovery: 3, environment: 4, achievement: 5, project: 5, leader: 6,
 };
 
 /** Pages of one turn: they share a frame, which stays open from the first to the last. */
@@ -112,10 +113,10 @@ export const enqueue = (queue: Moment[], added: Moment[]): Moment[] =>
         .sort((a, b) => ORDER[a.moment.kind] - ORDER[b.moment.kind] || a.index - b.index)
         .map(entry => entry.moment);
 
-/** The kinds that fill the screen with a card of their own. They announce, and ask for nothing. */
-export type CardKind = 'act' | 'pact' | 'countdown';
+/** The kinds that fill the screen with a card of their own. They announce, ask for nothing, and wait until they have been read. */
+export type CardKind = 'pact' | 'countdown';
 export const isCard = (moment: Moment): moment is Extract<Moment, { kind: CardKind }> =>
-  moment.kind === 'act' || moment.kind === 'pact' || moment.kind === 'countdown';
+  moment.kind === 'pact' || moment.kind === 'countdown';
 
 const CARD_KINDS: Record<string, CardKind> = { pact_formed: 'pact', final_countdown: 'countdown' };
 
@@ -124,19 +125,15 @@ const isStale = (kind: CardKind, session: GameSession): boolean =>
   (kind === 'pact' && !session.game.pact)
   || (kind === 'countdown' && !finishLinesOf(session).some(line => line.running && !line.mine));
 
-/**
- * The card that the last finished turn has brought, unless the player has seen it. One a turn: when a new act and a countdown
- * fall together, the act explains new rules, and the countdown still has the banner beside the map and the first line of the briefing.
- */
+/** The card that the last finished turn has brought, unless the player has seen it. A new act is news too, but it has a scene. */
 export const cardOf = (session: GameSession): Moment | null => {
   const { game } = session;
   if (game.outcome) return null;
-  const kindOf = (evt: GameEvt<'world'>): CardKind => CARD_KINDS[evt.data.eventId] ?? 'act';
   const [news] = lastTurnEvents(session)
-    .filter((evt): evt is GameEvt<'world'> => evt.kind === 'world' && hasCard(evt.data.eventId))
-    .sort((a, b) => ORDER[kindOf(a)] - ORDER[kindOf(b)]);
+    .filter((evt): evt is GameEvt<'world'> => evt.kind === 'world' && evt.data.eventId in CARD_KINDS)
+    .sort((a, b) => ORDER[CARD_KINDS[a.data.eventId]] - ORDER[CARD_KINDS[b.data.eventId]]);
   if (!news) return null;
-  const kind = kindOf(news);
+  const kind = CARD_KINDS[news.data.eventId];
   const key = `card:${news.data.eventId}:${news.turn}`;
   return game.cardsSeen?.includes(key) || isStale(kind, session) ? null : { key, kind };
 };

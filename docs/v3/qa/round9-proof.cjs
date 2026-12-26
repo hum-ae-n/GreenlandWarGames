@@ -186,7 +186,7 @@ const ORDERS = {
   },
   'declare the goal': async page => {
     if (isPhone(page)) await tryClick(page.locator('.gt-strip'));
-    if (!await tryClick(page.locator('button.gt-goal--match', { hasText: 'Choose what you want to win by' }))) return null;
+    if (!await tryClick(page.locator('.gt-choose'))) return null;
     await settle(page, 1000);
     return first(page.locator('.amb__say:enabled'));
   },

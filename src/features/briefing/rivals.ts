@@ -5,6 +5,7 @@ import { rivalView } from '../../game/rivalMind';
 import type { GameSession } from '../../game/session';
 import { MAJOR_POWERS } from '../../game/victory';
 import type { FactionId } from '../../types/game';
+import type { IconName } from '../../ui/Icon';
 import { mayReport } from '../news/newsworthy';
 
 export interface RivalMove {
@@ -107,3 +108,14 @@ export const rivalMoves = (session: GameSession, events: GameEvt[], told?: Reado
     };
   });
 };
+
+const SIGNS: Partial<Record<GameEvt['kind'], IconName>> = {
+  capture: 'flag', battle: 'swords', project: 'project', flashpoint: 'contest', claim: 'flag', support: 'influence', threat: 'threat', sanction: 'coins',
+  deal: 'handshake', reaction: 'warning', policy: 'influence', nuclear: 'nuclear', zone_action: 'actions', build: 'military', intent: 'eye',
+};
+
+/** The move as a picture: what kind it was, and whether it was done to the player. A quiet power is only being watched. */
+export const signOf = ({ main }: RivalMove, me: FactionId): { icon: IconName; bad: boolean } => ({
+  icon: main ? SIGNS[main.kind] ?? 'actions' : 'eye',
+  bad: !!main && (main.target === me || (main.kind === 'capture' && main.data.previousOwner === me) || (main.kind === 'battle' && main.data.defender === me)),
+});

@@ -43,9 +43,100 @@ export const mix = (a: string, b: string, t: number): string => {
   return '#' + p.map((v, i) => Math.round(lerp(v, q[i], t)).toString(16).padStart(2, '0')).join('');
 };
 
-export const makeCanvas = (w: number, h: number): HTMLCanvasElement => {
+/** 'memory': sprites, tiles, caches, everything that is drawn once and copied. 'screen': a canvas on the page that is redrawn all the time. */
+export type CanvasUse = 'memory' | 'screen';
+
+/** The address can force one way for the whole game: ?pictures=memory or ?pictures=card. */
+export const picturesFrom = (search: string): 'memory' | 'card' | null => {
+  const wish = new URLSearchParams(search).get('pictures');
+  return wish === 'memory' || wish === 'card' ? wish : null;
+};
+
+let forced: 'memory' | 'card' | null | undefined;
+let onAndroid = false;
+
+/**
+ * The one place that decides where a picture lives. Some phones lose parts of small pictures that live on the
+ * graphics card, so whatever is drawn once and copied stays in ordinary memory. What is redrawn every frame may go to the
+ * card, except on Android, where the fault was seen: a picture in memory that is drawn on a canvas in memory never touches
+ * the card on its way. docs/v3/qa/round10-pictures.cjs measures what that costs.
+ */
+export const penSettings = (use: CanvasUse, alpha: boolean): CanvasRenderingContext2DSettings => {
+  if (forced === undefined) {
+    forced = typeof location === 'undefined' ? null : picturesFrom(location.search ?? '');
+    onAndroid = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent ?? '');
+  }
+  return { alpha, willReadFrequently: forced ? forced === 'memory' : use === 'memory' || onAndroid };
+};
+
+/** The pen of a canvas that React made. Call it before anything else asks for one: the first to ask settles where it lives. */
+export const penOf = (canvas: HTMLCanvasElement, use: CanvasUse = 'screen', alpha = true): CanvasRenderingContext2D | null =>
+  canvas.getContext('2d', penSettings(use, alpha));
+
+/** Whole-number size, at least 1x1. Its pen is asked for at once, so the choice made here holds for every later getContext('2d'). */
+export const makeCanvas = (w: number, h: number, use: CanvasUse = 'memory', alpha = true): HTMLCanvasElement => {
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
+  c.width = Math.max(1, Math.round(w) || 1);
+  c.height = Math.max(1, Math.round(h) || 1);
+  // Stand-ins for a canvas in tests may have no pen.
+  if (typeof c.getContext === 'function') penOf(c, use, alpha);
   return c;
+};
+
+/**
+ * Calls back when a picture may need another size: its box changed, or the page now has more or fewer device pixels to a
+ * CSS pixel, which a box of the same size does not tell. Returns a function that ends it.
+ */
+export const watchSize = (box: Element, fit: () => void): (() => void) => {
+  const observer = new ResizeObserver(fit);
+  observer.observe(box);
+  let ratio: MediaQueryList | null = null;
+  const follow = (): void => {
+    ratio?.removeEventListener('change', changed);
+    // This question is about one ratio only, so each answer needs a new one.
+    ratio = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    ratio.addEventListener('change', changed);
+  };
+  const changed = (): void => {
+    follow();
+    fit();
+  };
+  follow();
+  return () => {
+    observer.disconnect();
+    ratio?.removeEventListener('change', changed);
+  };
+};
+
+/** Gives a canvas a whole-number size. Leaves it alone when it has that size already, because setting it wipes the picture. */
+export const sizeCanvas = (canvas: HTMLCanvasElement, w: number, h: number): boolean => {
+  const [pw, ph] = [Math.max(1, Math.round(w) || 1), Math.max(1, Math.round(h) || 1)];
+  if (canvas.width === pw && canvas.height === ph) return false;
+  canvas.width = pw;
+  canvas.height = ph;
+  return true;
+};
+
+/**
+ * Calls back when pictures may be gone: a restored context, the tab in view again, the page back from the browser's cache.
+ * Returns a function that ends it. Nothing cancels `contextlost`: for a 2D canvas, unlike WebGL, that would forbid the return.
+ */
+export const onPicturesLost = (canvases: readonly HTMLCanvasElement[], redraw: () => void): (() => void) => {
+  const list = [...canvases];
+  const seen = (): void => {
+    if (!document.hidden) redraw();
+  };
+  const shown = (event: PageTransitionEvent): void => {
+    if (event.persisted) redraw();
+  };
+  const page = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+  const view = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+  for (const canvas of list) canvas.addEventListener?.('contextrestored', redraw);
+  page?.addEventListener('visibilitychange', seen);
+  view?.addEventListener('pageshow', shown);
+  return () => {
+    for (const canvas of list) canvas.removeEventListener?.('contextrestored', redraw);
+    page?.removeEventListener('visibilitychange', seen);
+    view?.removeEventListener('pageshow', shown);
+  };
 };

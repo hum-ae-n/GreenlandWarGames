@@ -92,7 +92,7 @@ export const placesOf = ({ game }: GameSession): PlaceRow[] => {
   return standings(game).map(({ faction, points }, i) => ({ faction, points, rank: i + 1, was: past[faction] ?? null }));
 };
 
-const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+export const ORDINALS = ['1st', '2nd', '3rd', '4th'];
 
 /** "3rd, up from 4th", or only the place when it did not change or cannot be compared. */
 export const placeLine = (session: GameSession): string => {

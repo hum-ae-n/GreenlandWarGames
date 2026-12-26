@@ -17,17 +17,14 @@ export const EndTurnPrompt: React.FC<{ session: GameSession }> = ({ session }) =
 
   return (
     <div className="prompt">
-      <h2>End the turn now?</h2>
-      <p>
-        You still have {left} action {left === 1 ? 'point' : 'points'}. Unspent points are lost when the turn ends.
-      </p>
+      <h2>{left} {left === 1 ? 'action' : 'actions'} left. End turn anyway?</h2>
       <label className="prompt__check">
         <input type="checkbox" checked={dontAsk} onChange={e => setDontAsk(e.target.checked)} />
         Do not ask again
       </label>
       <div className="prompt__actions">
-        <button className="ui-btn" onClick={closePanel}>Keep playing</button>
-        <button className="ui-btn ui-btn--primary" onClick={endTurn}>End turn</button>
+        <button type="button" className="ui-btn" onClick={closePanel}>Keep playing</button>
+        <button type="button" className="ui-btn ui-btn--primary" onClick={endTurn}>End turn</button>
       </div>
     </div>
   );
@@ -36,7 +33,7 @@ export const EndTurnPrompt: React.FC<{ session: GameSession }> = ({ session }) =
 export const LeavePrompt: React.FC = () => (
   <div className="prompt">
     <h2>Leave this match?</h2>
-    <p>Your progress is saved. Choose Continue on the title screen to pick it up again.</p>
+    <p>It is saved. The Arctic will wait, or melt.</p>
     <div className="prompt__actions">
       <button className="ui-btn" onClick={closePanel}>Keep playing</button>
       <button className="ui-btn ui-btn--primary" onClick={quit}>Leave match</button>

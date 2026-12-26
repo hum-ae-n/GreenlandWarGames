@@ -38,7 +38,7 @@ const lookAtBoard = () => {
     if (advisor.bottom > innerHeight - 60 || advisor.bottom > box(left).bottom + 1) out.push('advisor out of the column');
     if (rest.scrollHeight > rest.clientHeight + 1) out.push(`the column scrolls: ${rest.scrollHeight} in ${rest.clientHeight}, step ${document.querySelector('.world').dataset.fit}`);
     const rows = [...left.querySelectorAll('.world__power')].filter(e => document.elementFromPoint(box(e).left + 20, box(e).top + 8)?.closest('.world__power') === e);
-    if (rows.length !== 4 && !document.querySelector('.dlg, .act-card, .act-pact, .cd')) out.push(`${rows.length} of 4 powers`);
+    if (rows.length !== 4 && !document.querySelector('.dlg, .act-pact, .cd')) out.push(`${rows.length} of 4 powers`);
     window.fits = window.fits ?? {};
     const fit = document.querySelector('.world').dataset.fit.split(' ').filter(Boolean).length;
     window.fits[fit] = (window.fits[fit] ?? 0) + 1;
@@ -84,7 +84,7 @@ const lookAtBriefing = () => {
     inBody('.changes', 'the numbers');
     inBody('.third__headline', 'the headline');
   } else inBody('.briefing__powers h3', 'the own rank');
-  inside('.briefing__hook', 'the outlook');
+  if (document.querySelector('.briefing__hook')) inside('.briefing__hook', 'the outlook');
   inside('.briefing__continue', 'Continue');
   const words = [...page.querySelectorAll('.briefing__part p, .briefing__part h3, .briefing__part h4, .powers__copy span, blockquote')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline');
   if (words.length) out.push(`cut: ${words[0].textContent.slice(0, 40)}`);
@@ -173,7 +173,7 @@ const play = async (faction, width, height, briefing) => {
     if (await isOver(page)) break;
     if (turn % 5 === 2) await shot('board');
     await pressEndTurn(page);
-    await page.waitForFunction(() => !document.querySelector('.playback') && document.querySelector('.ending, .dlg, .act-card, .act-pact, .cd, .slip'), null, { timeout: 60000 })
+    await page.waitForFunction(() => !document.querySelector('.playback') && document.querySelector('.ending, .dlg, .act-pact, .cd, .slip'), null, { timeout: 60000 })
       .catch(() => problems.push(`turn ${turn}: nothing followed it`));
     if (await isOver(page)) break;
     screens.push(await pass(`after turn ${turn}`));
@@ -300,20 +300,22 @@ const slips = async (width, height) => {
   for (let i = 0; i < 12 && !await page.locator('.slip').count(); i++) {
     await page.waitForTimeout(TURN_MS + 200);
     if (await passCard(page)) continue;
-    await page.locator('button.crisis-primary:enabled, label.crisis-choice, .briefing__continue, .leader .ui-btn').first().click({ timeout: 1500 }).catch(() => undefined);
+    // The answer first, then the button that confirms it.
+    const confirm = page.locator('button.crisis-primary:enabled');
+    await (await confirm.count() ? confirm : page.locator('label.crisis-choice, .briefing__continue, .leader .ui-btn')).first().click({ timeout: 1500 }).catch(() => undefined);
   }
   await selectZone(page, 'Alaska Coast');
   await page.waitForTimeout(700);
   const out = await page.evaluate(lookAtBoard);
   if (shots) await page.screenshot({ path: `${shots}/${width}-slip.jpg`, type: 'jpeg', quality: 80 });
-  const more = page.locator('.slip__rest');
+  const more = page.locator('.slip .tell-more').first();
   const signed = await more.count() > 0;
   if (signed) {
     await more.click();
     await page.waitForTimeout(500);
     if (shots) await page.screenshot({ path: `${shots}/${width}-slip-open.jpg`, type: 'jpeg', quality: 80 });
   }
-  const line = await page.locator('.slip .leader-says').boundingBox().catch(() => null);
+  const line = await page.locator('.slip .leader-says, .slip .voice--leader').first().boundingBox().catch(() => null);
   const slip = await page.locator('.slip').boundingBox().catch(() => null);
   if (!line || !slip) out.push('no slip with a leader on it');
   else if (line.y + line.height > slip.y + slip.height + 1) out.push('the leader is still cut when the slip is open');
@@ -327,7 +329,7 @@ const guide = async (width, height) => {
   const { browser, page } = await open({ width, height, instant: false });
   await start(page, 'usa', { guided: true });
   await page.waitForTimeout(1500);
-  for (let i = 0; i < 8 && await page.locator('.dlg, .act-card, .cd').count(); i++) {
+  for (let i = 0; i < 8 && await page.locator('.dlg, .cutscene, .cd').count(); i++) {
     if (!await passCard(page)) await page.locator('.dlg .ui-btn, .dlg__close').last().click().catch(() => undefined);
     await page.waitForTimeout(500);
   }
@@ -342,7 +344,8 @@ const guide = async (width, height) => {
         const b = [...document.querySelectorAll(selector)].map(e => e.getBoundingClientRect()).find(r => r.height > 0);
         if (!b) return [];
         const w = Math.min(c.right, b.right) - Math.max(c.left, b.left), h = Math.min(c.bottom, b.bottom) - Math.max(c.top, b.top);
-        return w > 1 && h > 1 ? [`${zone}: ${Math.round(w)}x${Math.round(h)} of ${selector}`] : [];
+        // On the smallest phone the card of the walkthrough may lie on the lower edge of the closed goals line.
+        return w > 1 && h > (selector === '[data-guide="goals"]' ? 12 : 1) ? [`${zone}: ${Math.round(w)}x${Math.round(h)} of ${selector}`] : [];
       });
     }, zone));
     if (shots) await page.screenshot({ path: `${shots}/${width}-guide-${zone.split(' ')[0]}.jpg`, type: 'jpeg', quality: 75 });

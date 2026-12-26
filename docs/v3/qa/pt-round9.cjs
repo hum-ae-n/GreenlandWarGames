@@ -37,7 +37,7 @@ const [faction = 'russia', difficulty = 'Diplomat', w = '1440', h = '900', out =
     const want = process.env.GOAL;
     const open_ = phone && want && t >= 7 && !(await saved(page)).game.ambitions?.[faction];
     if (open_) { await page.locator('.gt-strip').click().catch(() => {}); await page.waitForTimeout(600); }
-    const choose = page.locator(phone ? '.gt--compact' : '.gt-list > li:first-child').getByText('Choose what you want to win by').first();
+    const choose = page.locator(phone ? '.gt--compact' : '.gt-list > li:first-child').locator('.gt-choose').first();
     if (want && await choose.count()) {
       await choose.click().catch(() => {});
       await page.waitForTimeout(800);

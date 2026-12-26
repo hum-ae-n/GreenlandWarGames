@@ -97,7 +97,7 @@ const slipLines = () => {
       if (r.top >= box.bottom - 1) left += 1;
     }
   }
-  if (left && !document.querySelector('.slip__rest')) out.push('lines are left out and there is no "More"');
+  if (left && !document.querySelector('.slip .tell-more')) out.push('lines are left out and there is no "More"');
   return { out, left, leader: !!body.querySelector('.leader-says') };
 };
 
@@ -105,18 +105,15 @@ const newGame = async (width, height) => {
   const { browser, page, problems } = await open({ width, height });
   await page.locator('.title-item--main:not(.title-item--continue)').click();
   await page.locator('.pick-start').first().waitFor();
+  await page.getByRole('button', { name: 'More about the difficulty' }).click();
   for (const level of ['Commander', 'Observer', 'Diplomat']) {
     await page.locator('.pick-levels label', { hasText: level }).click();
     await page.waitForTimeout(350);
     const faults = await page.evaluate(() => {
       const out = [];
-      const labels = [...document.querySelectorAll('.pick-levels label')];
-      for (const label of labels) {
-        const on = label.classList.contains('on');
-        const rules = label.querySelectorAll('[role="listitem"]').length;
-        if (on && rules < 3) out.push(`the chosen level shows ${rules} rules`);
-        if (!on && !label.querySelector('.pick-first')?.textContent) out.push('a level shows no first rule');
-      }
+      const rules = document.querySelectorAll('.pick-level-rules li').length;
+      if (rules < 3) out.push(`the chosen level shows ${rules} rules`);
+      if (!document.querySelector('.pick-level-line p')?.textContent) out.push('the level has no line');
       const rulesBox = document.querySelector('.pick-rules').getBoundingClientRect();
       if (rulesBox.height > innerHeight * 1.2) out.push(`difficulty takes ${Math.round(rulesBox.height)}px of a ${innerHeight}px window`);
       const pick = document.querySelector('.pick');
@@ -143,7 +140,7 @@ const match = async (width, height) => {
   const clear = async () => {
     for (let i = 0; i < 40; i++) {
       await page.waitForTimeout(i ? TURN_MS : 600);
-      if (await page.locator('.act-card, .act-pact, .cd').count()) { await passCard(page); continue; }
+      if (await page.locator('.act-pact, .cd').count()) { await passCard(page); continue; }
       if (!await page.locator('.dlg').count()) return;
       const dialog = page.locator('.dlg__body').first();
       const picks = ['.briefing__continue', '.crisis-choice-calm', 'button.crisis-primary:enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn']
@@ -233,7 +230,7 @@ const match = async (width, height) => {
         }
       }
     }
-    const closeZone = page.locator('.stage__handle button[aria-label="Close zone"]');
+    const closeZone = page.getByRole('button', { name: 'Close zone', exact: true });
     if (await page.locator('.stage__zone').count()) {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(500);

@@ -11,12 +11,15 @@ import { createSession } from '../../src/game/session';
 import { FakeStorage } from '../feedback/fakes';
 
 describe('intro', () => {
-  it.each(PLAYABLE_FACTIONS)('runs 15-20 s in full and at most 5 s in short for %s', faction => {
+  it.each(PLAYABLE_FACTIONS)('runs 3-8 s in full and at most 5 s in short for %s', faction => {
     const full = shotsFor(faction, 'full');
-    expect(lengthOf(full)).toBeGreaterThanOrEqual(15);
-    expect(lengthOf(full)).toBeLessThanOrEqual(20);
+    expect(lengthOf(full)).toBeGreaterThanOrEqual(3);
+    expect(lengthOf(full)).toBeLessThanOrEqual(8);
     expect(lengthOf(shotsFor(faction, 'short'))).toBeLessThanOrEqual(5);
-    expect(full.filter(s => s.kind === 'rival').map(s => s.rival).sort()).toEqual(PLAYABLE_FACTIONS.filter(f => f !== faction).sort());
+    // One rival speaks, and it is never the player.
+    const rivals = full.filter(s => s.kind === 'rival').map(s => s.rival);
+    expect(rivals.length).toBeGreaterThan(0);
+    rivals.forEach(rival => expect(PLAYABLE_FACTIONS.filter(f => f !== faction)).toContain(rival));
     // No gaps, and every cut on a beat.
     full.forEach((shot, i) => {
       expect(shot.from).toBe(i === 0 ? 0 : full[i - 1].to);
@@ -91,6 +94,12 @@ describe('introLength', () => {
 });
 
 describe('new game', () => {
+  it('has one short line for each power and each level', () => {
+    const lines = [...PLAYABLE_FACTIONS.map(f => signatureOf(f)!.line), ...DIFFICULTIES.map(d => d.line)];
+    lines.forEach(line => expect(line.split(' ').length, line).toBeLessThanOrEqual(6));
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
   it('rates every power, and names its order and its weakness', () => {
     for (const faction of PLAYABLE_FACTIONS) {
       expect(CHALLENGE[faction]).toBeTruthy();

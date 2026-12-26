@@ -10,7 +10,7 @@ import type { Occasion } from '../features/news/occasions';
 import { slate } from '../features/odds/slate';
 import { autosaveInfo } from '../features/save/saveStore';
 import type { GameEvt } from '../game/events';
-import { OPENINGS, STANCE, TALK, getLeaderForFaction } from '../game/leaders';
+import { STANCE, TALK, getLeaderForFaction } from '../game/leaders';
 import type { CrisisTone, VoiceTopic } from '../game/leaders';
 import { rivalView } from '../game/rivalMind';
 import { apOf } from '../game/rules';
@@ -157,7 +157,7 @@ export const freshLine = (memory: Spoken, name: string, lines: readonly string[]
   return unheard.length > 0 ? cosmeticPick(unheard) : open.sort((a, b) => heard.indexOf(a.id) - heard.indexOf(b.id))[0];
 };
 
-const forget = (): void => {
+export const forgetLines = (): void => {
   spoken = { match: '', used: [] };
   try {
     localStorage.removeItem(KEY);
@@ -190,18 +190,6 @@ export const aboutLine = (message: string): string | undefined => subjects.get(m
 const speak = (leaderId: LeaderId, tone: LeaderTone, message: string, about: string): Moment => {
   noteSubject(message, about);
   return { key: `leader:${++lineCount}`, kind: 'leader', leaderId, tone, message };
-};
-
-const POWER_NAMES: Partial<Record<FactionId, string>> = {
-  usa: 'America', russia: 'Russia', china: 'China', eu: 'Europe',
-};
-
-/** Opens a match, so everything may be said again. */
-export const greetingFor = (faction: FactionId): Moment => {
-  forget();
-  const speaker: LeaderId = faction === 'russia' || faction === 'china' ? 'trump' : 'putin';
-  const lines = OPENINGS[faction] ?? OPENINGS.usa!;
-  return speak(speaker, 'greeting', fill(cosmeticPick(lines), POWER_NAMES[faction] ?? 'somebody new'), 'The race begins');
 };
 
 // ---------------------------------------------------------------- the two voices of Greenland

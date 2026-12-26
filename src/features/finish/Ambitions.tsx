@@ -40,7 +40,7 @@ export const PowerAmbition: FC<{ session: GameSession; faction: FactionId; named
         </div>
       ) : (
         <span className="amb-row__detail">{me ? 'You have not said what you want to win by. The press has started guessing.'
-          : game.turn < AMBITIONS.fromTurn ? `Has not said what it wants to win by. It will, from the end of turn ${AMBITIONS.fromTurn}.` : 'Has not said yet. Its spokesman has asked for the question in writing.'}</span>
+          : game.turn < AMBITIONS.fromTurn ? `Says so from turn ${AMBITIONS.fromTurn}.` : 'Has not said yet. Its spokesman has asked for the question in writing.'}</span>
       )}
     </div>
   );

@@ -10,69 +10,14 @@
 .advisor--warning { --tone: var(--warn); }
 .advisor--chance { --tone: var(--good); }
 
-.advisor__head {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  padding: 6px 12px 6px 8px;
-  background: none;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.advisor__head:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-
-.advisor__head strong,
-.advisor__head small {
-  display: block;
-  line-height: 1.25;
-}
-
-.advisor__head strong {
-  font-size: var(--text-m);
-}
-
-.advisor__head small {
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-}
-
-.advisor__head span { min-width: 0; }
-
-/* Closed, the title gives way to the first line of the advice. */
-.advisor__head .advisor__short {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.advisor__head .advisor__short.is-spare { display: none; }
-
-.advisor__head > svg:last-child {
-  color: var(--tone);
-}
-
-.advisor__body {
-  padding: 2px 12px 6px;
-}
-
-.advisor__tip {
-  font-size: var(--text-m);
-  line-height: 1.4;
-  animation: advisor-in var(--dur) ease-out;
-}
+.advisor__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 5px 4px 5px 8px; border-left: 3px solid var(--tone); }
+.advisor p { margin: 0; }
+.advisor__short { font-size: var(--text-m); line-height: 1.3; text-wrap: pretty; animation: advisor-in var(--dur) ease-out; }
+.advisor__head .tell-more { color: var(--tone); }
+.advisor__body { display: grid; gap: 5px; padding: 0 12px 6px; font-size: var(--text-m); line-height: 1.4; animation: advisor-in var(--dur) ease-out; }
+.advisor__who { color: var(--text-dim); font-size: var(--text-s); }
 
 .advisor__next {
-  margin-top: 6px;
   color: var(--tone);
 }
 
@@ -128,3 +73,6 @@
 @keyframes advisor-in {
   from { opacity: 0; transform: translateY(6px); }
 }
+
+@media (prefers-reduced-motion: reduce) { .advisor * { animation: none; } }
+.calm .advisor * { animation: none; }

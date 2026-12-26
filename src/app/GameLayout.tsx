@@ -20,8 +20,10 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { useDragHandle } from '../ui/useDragHandle';
 import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
-import { CommandBar, MoreMenu, OfferBadge, TabBar, requestEndTurn } from './CommandBar';
+import { CommandBar, MoreMenu, OfferBadge, TabBar, offersWaiting, requestEndTurn } from './CommandBar';
 import type { SectionId } from './CommandBar';
+import { useGuideOn } from '../features/guide/progress';
+import type { GuideScene } from '../features/guide/steps';
 import { endIsNear, onShowZone } from './hud';
 import { MapStage } from './MapStage';
 import type { BarInset } from './MapStage';
@@ -64,6 +66,27 @@ const closeSlip = (): void => {
   const inside = document.activeElement?.closest('.slip');
   dismissSlip();
   if (inside) focusInto('.living-map');
+};
+
+const GHOST_MS = 400;
+
+/**
+ * The map answers when the finger leaves it, and the browser sends the click of the same tap a moment later. By then the
+ * card of the zone is open and another button can lie under the finger, so that one click is dropped.
+ */
+const dropGhostClick = (): void => {
+  if (window.event?.type !== 'pointerup') return;
+  const stop = (): void => {
+    window.clearTimeout(timer);
+    document.removeEventListener('click', onClick, true);
+  };
+  const onClick = (event: MouseEvent): void => {
+    stop();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const timer = window.setTimeout(stop, GHOST_MS);
+  document.addEventListener('click', onClick, true);
 };
 
 const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
@@ -153,6 +176,13 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const undone = useApp(app => app.undone);
   /** Nothing else has the stage: no film, no moment, no panel. */
   const free = useApp(app => app.presenting === null && app.moment === null && app.panel === null);
+  const guided = useGuideOn(session);
+  /** What the walkthrough may talk about. A cut scene, a leader, a question and a panel have the player to themselves. */
+  const guideScene = useApp((app): GuideScene => {
+    if (app.presenting) return app.presenting === 'turn' ? 'film' : 'none';
+    if (app.moment) return app.moment.kind === 'briefing' ? 'briefing' : 'none';
+    return app.panel ? 'none' : 'map';
+  });
   // How a battle ended is told by its scene. Until then the lists keep their old numbers and nothing pops up.
   const pending = useBattlePending();
   const told = useRef(session);
@@ -172,7 +202,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const [planTarget, setPlanTarget] = useState<string | null>(null);
   const [validTargets, setTargets] = useState(NO_TARGETS);
   const [bar, setBar] = useState<BarInset>({ bottom: 0, right: 0 });
-  const [columnFull, setColumnFull] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
 
   const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
@@ -229,24 +258,31 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   };
 
   const selectZone = (zoneId: string | null): void => {
+    dropGhostClick();
     setSelectedZone(zoneId);
     if (!zoneId) return;
     if (planning) {
       if (validTargets.includes(zoneId)) setPlanTarget(zoneId);
       return;
     }
-    if (compact) {
-      setSheet(null);
-      // The zone sheet leaves less room for the map, so bring the zone into what is left.
-      findZone(zoneId);
-    }
+    // The map flies there by itself.
+    if (compact) setSheet(null);
   };
 
   const goToZone = (zoneId: string): void => {
     if (compact) showSection(null);
     setSelectedZone(zoneId);
+    // The map flies to a new choice by itself. This brings back one that was chosen before.
     findZone(zoneId);
   };
+
+  // On a phone the walkthrough starts a new turn at the bare map, where its next lights are.
+  const ending = presenting === 'turn';
+  useEffect(() => {
+    if (!ending || !guided || !compact) return;
+    setSheet(null);
+    setSelectedZone(null);
+  }, [ending, guided, compact]);
 
   // Dialogs over the map can point at a zone too. The latest version is kept, so it registers only once.
   const latestGoTo = useRef(goToZone);
@@ -306,9 +342,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         onRival={openDossier}
         onShowZone={goToZone}
         onOpenOffers={() => showSection('actions')}
-        onFull={setColumnFull}
       />
-      <Advisor session={told.current} selectedZone={selectedZone} startOpen={!compact} full={columnFull && !compact && !narrow} onShowZone={goToZone} />
+      <Advisor session={told.current} selectedZone={selectedZone} onShowZone={goToZone} />
     </>
   );
 
@@ -377,7 +412,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         claimable={claimable}
         threatened={threats}
         onPlanOperation={planOperation}
-        onFindZone={findZone}
         showZoneBar={zoneBar}
         compact={compact}
         // The strip would tell the turn's news before the map does.
@@ -400,7 +434,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         <aside className="shell__dock">
           <div className="shell__tabs" role="tablist" aria-label="Sections">
             {tabs.map(({ id, icon, label }) => (
-              <button key={id} role="tab" aria-selected={tab === id} data-guide={id === 'actions' ? 'actions' : undefined} onClick={() => showSection(id)}>
+              <button
+                key={id} role="tab" aria-selected={tab === id} aria-label={label} aria-description={id === 'actions' ? offersWaiting(offers.length) : undefined}
+                data-guide={id === 'actions' ? 'actions' : undefined} onClick={() => showSection(id)}
+              >
                 <Icon name={icon} size={18} />
                 {label}
                 {id === 'actions' && <OfferBadge count={offers.length} />}
@@ -445,9 +482,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         {/* A new turn starts clean: what the last orders did is old news by then. */}
         <ToastStack key={game.turn} events={news} notice={notice} />
       </div>
-      {game.guided && (
+      {guided && (
         <Suspense fallback={null}>
-          <Guide session={session} selectedZone={selectedZone} visible={free && !sheet} onShowZone={goToZone} onLeave={() => undefined} />
+          <Guide session={session} scene={guideScene} onShowZone={goToZone} onFindZone={findZone} />
         </Suspense>
       )}
     </div>

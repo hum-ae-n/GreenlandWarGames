@@ -7,6 +7,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { penOf } from '../map/util';
 import type { EndType } from '../../game/events';
 import type { FactionId } from '../../types/game';
 import { updateSettings } from '../settings/settingsStore';
@@ -37,7 +38,7 @@ const Strip: React.FC<{ reading: Reading }> = ({ reading }) => {
     const painter = makeFilm(artOf(session, { flashes, still: false }))(w, h);
     let worst = 0;
     row.current?.querySelectorAll('canvas').forEach((canvas, i) => {
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const ctx = penOf(canvas);
       if (!ctx) return;
       painter.draw(ctx, times[i], { x: 0, y: 0 });
       const from = performance.now();

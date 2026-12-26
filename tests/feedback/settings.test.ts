@@ -21,7 +21,7 @@ describe('settings', () => {
     const { getSettings } = await load();
     expect(getSettings()).toEqual({
       reducedMotion: false, shake: true, flashes: true, speed: 'normal',
-      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', intro: 'auto', shortcuts: true, mapStyle: 'usual',
+      musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', scenes: 'on', intro: 'auto', shortcuts: true, mapStyle: 'usual',
     });
   });
 
@@ -48,6 +48,18 @@ describe('settings', () => {
     expect((await load()).getSettings()).toMatchObject({ mapStyle: 'usual', speed: 'fast' });
     storage.data.set('arctic_dominion_settings', '{"mapStyle":"war"}');
     expect((await load()).getSettings().mapStyle).toBe('war');
+  });
+
+  it('keeps the wish of whoever had switched off the opening before there were other scenes', async () => {
+    const read = async (stored: object) => {
+      storage.data.set('arctic_dominion_settings', JSON.stringify(stored));
+      return (await load()).getSettings().scenes;
+    };
+    expect(await read({ intro: 'off' })).toBe('off');
+    expect(await read({ intro: 'full' })).toBe('on');
+    expect(await read({ intro: 'off', scenes: 'on' })).toBe('on');
+    expect(await read({ scenes: 'first' })).toBe('first');
+    expect(await read({ scenes: 'imax' })).toBe('on');
   });
 
   it('copes with damaged or blocked storage', async () => {

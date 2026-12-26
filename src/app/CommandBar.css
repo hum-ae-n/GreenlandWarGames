@@ -197,6 +197,8 @@
 
 .tabbar .pips { justify-items: start; }
 
+/* The pips beside it count the same actions. */
+.tabbar .endturn__btn small:not(.endturn__warning) { display: none; }
 .tabbar .endturn__btn {
   flex: none;
   width: var(--endturn-width);

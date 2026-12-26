@@ -9,14 +9,14 @@
 .counter-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
 .counter-head h3 { margin: 0; font: 750 16px/1.25 var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
 .counter-stamp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0 0 2px; font: 800 12px/1.2 var(--font-ui); color: var(--alert); }
-.counter-clock { padding: 2px 8px; font-size: 12px; font-weight: 650; white-space: nowrap; color: var(--text); background: var(--bg-raised); border-radius: 999px; }
+.counter-more { justify-self: start; }
+.counter-clock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 12px; font-weight: 650; white-space: nowrap; color: var(--text); background: var(--bg-raised); border-radius: 999px; }
 .counter-text { margin: 0; max-width: 60ch; line-height: 1.4; color: var(--text-dim); }
 .counter-threat {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0; padding: 8px 10px; font-size: 14px; line-height: 1.35; color: var(--text);
   background: color-mix(in srgb, var(--alert) 13%, var(--bg-deep)); border-radius: var(--radius);
 }
 .counter-threat svg { margin-top: 1px; color: var(--alert); }
-.counter-threat strong { display: block; font-size: 13px; color: var(--alert); }
 .counter-threat b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
 .counter-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .counter-answer { flex-direction: column; justify-content: flex-start; flex-wrap: nowrap; }

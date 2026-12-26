@@ -18,12 +18,17 @@ vi.mock('../../src/game/commands', async original => {
   return { ...actual, runCommand: (session: GameSession, command: GameCommand) => (line.take ? line.take(command) : actual.runCommand(session, command)) };
 });
 const storage = new FakeStorage();
+// SCENES=off plays the same matches without cut scenes, to compare.
+if (process.env.SCENES === 'off') storage.data.set('arctic_dominion_settings', '{"scenes":"off"}');
 vi.stubGlobal('localStorage', storage);
 vi.stubGlobal('window', { localStorage: storage });
 
 const { getAppState, dispatch, closeMoment, closePanel, loadSession } = await import('../../src/app/store');
 const { playMatch } = await import('../engine/bots');
 const { createSession } = await import('../../src/game/session');
+
+/** Scenes that came with an order, match by match. */
+const ordered: string[][] = [];
 
 const walk = (faction: FactionId, seed: number): TurnWalk[] => {
   const session = createSession(faction, seed);
@@ -36,6 +41,7 @@ const walk = (faction: FactionId, seed: number): TurnWalk[] => {
   });
   line.take = command => walker.order(command);
   try { playMatch(faction, seed, 'competent', { from: session }); } finally { line.take = null; }
+  ordered.push(walker.orderScenes);
   return walker.turns;
 };
 
@@ -46,7 +52,12 @@ const SEEDS = Number(process.env.SEEDS ?? 2);
 describe('from End turn to the next order (ISS-247, ISS-262)', () => {
   const turns = POWERS.flatMap(faction => Array.from({ length: SEEDS }, (_, i) => walk(faction, 11 + i)).flat());
   const spread = turns.reduce<Record<number, number>>((all, { screens }) => ({ ...all, [screens.length]: (all[screens.length] ?? 0) + 1 }), {});
-  if (process.env.SEEDS) console.log(turns.length, 'turns, by the number of screens', spread);
+  const isScene = (screen: string): boolean => screen.startsWith('scene ');
+  if (process.env.SEEDS) {
+    const scenes = [...turns.flatMap(t => t.screens.filter(isScene).map(s => s.slice(6))), ...ordered.flat()]
+      .reduce<Record<string, number>>((all, kind) => ({ ...all, [kind]: (all[kind] ?? 0) + 1 }), {});
+    console.log(turns.length, 'turns, by the number of screens', spread, 'scenes in', ordered.length, 'matches', scenes);
+  }
   const story = ({ faction, seed, turn, screens }: TurnWalk): string => `${faction} ${seed} turn ${turn}: ${screens.join(', ')}`;
 
   it('plays enough to tell', () => {
@@ -67,7 +78,19 @@ describe('from End turn to the next order (ISS-247, ISS-262)', () => {
   });
 
   it('never has a window for an achievement or a leader alone', () => {
-    expect(new Set(turns.flatMap(t => t.screens)).size).toBeLessThanOrEqual(4);
-    turns.forEach(t => t.screens.forEach(kind => expect(['briefing', 'crisis', 'nuclear', 'result']).toContain(kind)));
+    turns.forEach(t => t.screens.filter(s => !isScene(s)).forEach(kind => expect(['briefing', 'crisis', 'nuclear', 'result', 'pact', 'countdown']).toContain(kind)));
+  });
+
+  it('has at most one scene or card a turn, before everything else, and every kind once a match except the acts', () => {
+    turns.forEach(t => {
+      const big = t.screens.map((s, i) => ({ s, i })).filter(({ s }) => isScene(s) || s === 'pact' || s === 'countdown');
+      expect(big.length, story(t)).toBeLessThanOrEqual(1);
+      big.forEach(({ i }) => expect(i, story(t)).toBe(0));
+    });
+    const matches = POWERS.flatMap(faction => Array.from({ length: SEEDS }, (_, i) => turns.filter(t => t.faction === faction && t.seed === 11 + i)));
+    matches.forEach((match, i) => {
+      const seen = [...match.flatMap(t => t.screens.filter(isScene).map(s => s.slice(6))), ...ordered[i]].filter(kind => kind !== 'act');
+      expect(new Set(seen).size, seen.join()).toBe(seen.length);
+    });
   });
 });

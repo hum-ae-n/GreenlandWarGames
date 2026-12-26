@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleLine } from '../../src/app/battleLine';
 import { endingLine } from '../../src/app/endingLine';
-import { aboutLine, automaticLine, crisisLine, greetingFor, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, crisisLine, forgetLines, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { spokenCrisis } from '../../src/features/news/crisisNames';
 import { isUntraced } from '../../src/features/news/newsworthy';
@@ -11,14 +11,16 @@ import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
 import type { LeaderId } from '../../src/components/PixelArt';
 import { ZONES } from '../../src/data/zones';
-import { LATE_LINES } from '../../src/features/leaders/lateLines';
+import { BATTLE_ANYONE, BATTLE_LINES } from '../../src/features/leaders/battleWords';
+import { CRISIS_ANYONE, CRISIS_LINES, LAST_CALLS, LATE_LINES } from '../../src/features/leaders/lateLines';
+import { punch, wordsIn } from '../../src/features/feedback/punch';
 import { LINES as EARLY_LINES } from '../../src/features/leaders/lines';
 import { portraitShapes } from '../../src/features/leaders/portrait';
 import type { Mood } from '../../src/features/leaders/portrait';
 import { runCommand } from '../../src/game/commands';
 import type { BattleReport, GameEvt } from '../../src/game/events';
 import { GRAND_PROJECTS } from '../../src/game/grandProjects';
-import { OPENINGS, STANCE, TALK } from '../../src/game/leaders';
+import { STANCE, TALK } from '../../src/game/leaders';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import { endName } from '../../src/game/victory';
@@ -77,7 +79,7 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
 const projectName = (id: string): string => GRAND_PROJECTS.find(p => p.id === id)!.name;
 
 beforeAll(loadLateLines);
-beforeEach(() => { greetingFor('usa'); });
+beforeEach(() => { forgetLines(); });
 
 describe('the words', () => {
   const pools = LEADERS.flatMap(id => Object.entries(LINES[id]).map(([cause, lines]) => ({ id, cause, lines: lines! })));
@@ -85,7 +87,7 @@ describe('the words', () => {
   it('name their cause in every single line, and no line stands twice', () => {
     const all = [
       ...pools.flatMap(p => p.lines), ...Object.values(TALK).flatMap(t => [...t!.slight, ...t!.favour, ...t!.agenda]),
-      ...Object.values(STANCE).flatMap(s => Object.values(s!).flat()), ...Object.values(OPENINGS).flat(),
+      ...Object.values(STANCE).flatMap(s => Object.values(s!).flat()),
     ] as string[];
     all.forEach(line => expect(line, line).toMatch(/\{[xX]\}/));
     expect(new Set(all).size).toBe(all.length);
@@ -103,6 +105,12 @@ describe('the words', () => {
       const full = line.replace(/\{[xX]\}/g, longest[kind(cause)]);
       expect(words(full), full).toBeLessThanOrEqual(25);
     }));
+  });
+
+  it('say at most 15 words in one breath, and the rest behind "More"', () => {
+    const all = (o: unknown): string[] => (typeof o === 'string' ? [o] : Object.values(o as object).flatMap(all));
+    [LINES, LATE_LINES, CRISIS_LINES, CRISIS_ANYONE, LAST_CALLS, BATTLE_LINES, BATTLE_ANYONE].flatMap(all).forEach(line =>
+      expect(wordsIn(punch(line.replace(/\{[xXy]\}/g, 'Svalbard'), 15).front), line).toBeLessThanOrEqual(15));
   });
 
   it('say zones the way people do', () => {
@@ -146,7 +154,7 @@ describe('automatic lines', () => {
     let spoken = 0;
     let turns = 0;
     for (const faction of POWERS) for (let seed = 1; seed <= 10; seed++) {
-      greetingFor(faction);
+      forgetLines();
       const said = new Set<string>();
       let last = 1;
       playMatch(faction, seed, 'competent', { onTurn: session => {

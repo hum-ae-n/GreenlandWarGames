@@ -14,7 +14,7 @@ import { signTreaty } from '../../src/game/treaties';
 import { MAJOR_POWERS } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
 import { progressOf, whenOf } from '../../src/features/goals/firstSeen';
-import { remarkOf, verbOf } from '../../src/features/goals/stepWords';
+import { REMARKS, poolOf, verbOf } from '../../src/features/goals/stepWords';
 import { playMatch } from '../engine/bots';
 import { anyOrder, openingOf, playOut, pointsOf, settle, theLine, won } from './followers';
 
@@ -41,7 +41,7 @@ const check = (session: GameSession, step: NextStep): string => {
   const { game } = session;
   const where = `${game.playerFaction} ${game.rng?.seed}, turn ${game.turn}: ${step.title}`;
   const rows = [...(step.order ? [step.order] : []), ...(step.ideas ?? [])];
-  const said = `${step.name} ${step.title} ${progressOf(step)} ${step.pays ?? ''} ${step.note ?? ''} ${rows.map(o => `${o.label} ${o.gain} ${o.price ?? ''} ${o.reason ?? ''}`).join(' ')} ${remarkOf(step, game.turn)}`;
+  const said = `${step.name} ${step.title} ${progressOf(step)} ${step.pays ?? ''} ${step.note ?? ''} ${rows.map(o => `${o.label} ${o.gain} ${o.price ?? ''} ${o.reason ?? ''}`).join(' ')} ${REMARKS[poolOf(step)][0]}`;
   expect(said, where).not.toMatch(/undefined|NaN|null|Infinity|\+-|\+0 |keeps 1 of|the the /);
   expect(step.zones.length, where).toBeLessThanOrEqual(3);
   expect(new Set(step.zones).size).toBe(step.zones.length);
@@ -239,11 +239,14 @@ describe('the next step', () => {
       goal: 'points', declared: false, name: '', title: '', have: 0, need: 1, zones: [], state: 'order',
       order: { label: '', gain: '', ok, ...(ok ? { command: { type: 'campaign', zoneId: 'svalbard' } } : { reason: 'No.' }) },
     });
-    const all = (ok: boolean) => new Set(Array.from({ length: 14 }, (_, turn) => remarkOf(step(ok), turn + 7)));
-    expect(all(false).size).toBeGreaterThanOrEqual(3);
-    expect(all(true).size).toBeGreaterThanOrEqual(3);
-    // They stand in a narrow column.
-    [...all(false), ...all(true)].forEach(line => expect(line.length).toBeLessThan(62));
+    expect(poolOf(step(false))).toBe('waiting');
+    expect(poolOf(step(true))).toBe('campaign');
+    Object.values(REMARKS).forEach(lines => {
+      expect(new Set(lines).size).toBe(lines.length);
+      expect(lines.length).toBeGreaterThanOrEqual(3);
+      // They stand in a narrow column.
+      lines.forEach(line => expect(line.length, line).toBeLessThan(62));
+    });
   });
 });
 

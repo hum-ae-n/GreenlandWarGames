@@ -25,10 +25,10 @@
 .cd li strong { display: block; font-size: 17px; line-height: 1.25; }
 .cd li small { color: #c9c4b6; font-size: 14px; }
 .cd .is-shut svg, .cd .is-shut strong { color: #a9a598; }
-.cd__go { position: absolute; z-index: var(--z-raised); top: calc(14px + var(--safe-top)); right: calc(16px + var(--safe-right)); min-width: 96px; min-height: 44px; padding: 0 18px; overflow: hidden; color: #fff; background: #0b0b0c; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 3px; font: 650 15px/1 var(--font-ui); cursor: pointer; }
+.cd__buttons { display: flex; gap: 12px; margin-top: 22px; animation: cd-word 400ms 900ms var(--ease) backwards; }
+.cd__go { min-width: 96px; min-height: 44px; padding: 0 18px; color: #fff; background: #0b0b0c; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 3px; font: 650 15px/1 var(--font-ui); cursor: pointer; }
 .cd__go:hover { color: #0b0b0c; background: #fff; }
 .cd__go:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.cd__time { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--power); transform-origin: left; animation: cd-time var(--cd-ms) linear both; }
 
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 250deg; }
 @keyframes cd-dark { from { opacity: 0; } }
@@ -36,7 +36,6 @@
 @keyframes cd-sweep { from { --turn: 0deg; } to { --turn: 360deg; } }
 @keyframes cd-weave { 50% { transform: translate(1px, -2px); } }
 @keyframes cd-word { from { opacity: 0; transform: translateY(12px); } }
-@keyframes cd-time { from { transform: scaleX(0); } }
 
 @media (max-width: 720px) and (min-height: 501px) {
   .cd { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 22px; padding-top: calc(66px + var(--safe-top)); padding-bottom: calc(7vh + 10px + var(--safe-bottom)); }
@@ -47,7 +46,7 @@
 @media (max-height: 500px) {
   .cd { padding-block: 24px; }
   .cd::before, .cd::after { height: 12px; }
-  .cd h2 { gap: 14px; font-size: 25px; padding-right: 90px; }
+  .cd h2 { gap: 14px; font-size: 25px; }
   .cd p { margin-top: 8px; font-size: 15px; line-height: 1.35; }
   .cd ul { gap: 5px; margin-top: 8px; }
   .cd li { padding: 5px 12px; }

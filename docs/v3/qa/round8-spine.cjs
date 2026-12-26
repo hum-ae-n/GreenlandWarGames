@@ -124,7 +124,7 @@ const match = async (width, height, faction) => {
   // The choice comes first, as it always did.
   const phone = await strip(page);
   if (phone) await page.locator('.gt-strip').click();
-  const choice = page.locator('button.gt-goal--match', { hasText: 'Choose what you want to win by' });
+  const choice = page.locator('.gt-choose');
   if (!await choice.isVisible().catch(() => false)) found.push('no choice on turn 7');
   await shot('choice');
   await choice.click();

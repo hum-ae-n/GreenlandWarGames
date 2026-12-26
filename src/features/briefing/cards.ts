@@ -187,7 +187,10 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       case 'income': return evt.actor === me;
       case 'deal': return evt.data.status !== 'signed' && (evt.actor === me || evt.target === me);
       case 'opportunity': return evt.data.status === 'offered';
-      case 'world': return evt.target === me && !hasCard(evt.data.eventId) && !isRouteNews(evt);
+      case 'world':
+        // The rule of a new act, when no scene has told it: they can be switched off, and a battle on the same turn goes first.
+        if (evt.data.eventId.startsWith('act_')) return !game.cardsSeen?.includes(`scene:${evt.data.eventId}`);
+        return evt.target === me && !hasCard(evt.data.eventId) && !isRouteNews(evt);
       // A zone lost or won without a battle, for example in a crisis.
       case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId) && !evt.data.peaceful;
       case 'support': return evt.data.status === 'answered' && evt.data.by === me;
@@ -203,6 +206,6 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
     .map(({ evt }) => ({
       id: evt.id, icon: NOTE_ICONS[evt.kind] ?? 'news',
       title: evt.kind === 'opportunity' ? `New offer: ${evt.title}` : evt.title,
-      ...(evt.kind === 'intent' || evt.kind === 'reaction' ? { text: evt.text } : {}),
+      ...(evt.kind === 'intent' || evt.kind === 'reaction' || (evt.kind === 'world' && evt.data.eventId.startsWith('act_')) ? { text: evt.text } : {}),
     }))];
 };

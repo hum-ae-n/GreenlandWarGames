@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADVISORS, adviceFor, inVoice } from '../../src/app/advisorTips';
+import { ADVISORS, adviceFor, inVoice, spokenTip } from '../../src/app/advisorTips';
 import { battleLine } from '../../src/app/battleLine';
-import { aboutLine, automaticLine, greetingFor, loadLateLines, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, forgetLines, loadLateLines, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
@@ -53,7 +53,7 @@ const at = (turn: number, faction: FactionId = 'usa', seed = 1): GameSession => 
 const said = (events: GameEvt[]): Line => automaticLine(at(9), events, 1, false) as Line;
 
 beforeAll(loadLateLines);
-beforeEach(() => { greetingFor('usa'); });
+beforeEach(() => { forgetLines(); });
 
 describe('every leader', () => {
   it.each(IDS)('%s has a face, a voice, a name, a title, a place in the credits and lines for what can happen', id => {
@@ -272,5 +272,21 @@ describe('the advisors', () => {
       expect(tip.next.length).toBeGreaterThan(10);
     });
     expect(tips.find(t => t.id === 'legitimacy')!.message).toContain('31%');
+  });
+
+  it.each(POWERS)('the advisor of %s says no line of his own twice in front, and then says what to do instead', me => {
+    const front: string[] = [];
+    for (let turn = 2; turn < 20; turn++) {
+      const session = createSession(me, 77);
+      session.game.turn = turn;
+      session.game.activeCrisis = null;
+      const [tip] = adviceFor(session, null);
+      const said = spokenTip(session, tip);
+      expect(spokenTip(session, tip)).toBe(said);
+      if (said === tip.message) front.push(tip.line!);
+      else expect(said).toBe(tip.next);
+    }
+    expect(front.length).toBeGreaterThan(1);
+    expect(new Set(front).size).toBe(front.length);
   });
 });

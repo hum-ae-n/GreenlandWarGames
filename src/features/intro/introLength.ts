@@ -24,9 +24,10 @@ export const markIntroSeen = (): void => {
   }
 };
 
-/** Null when no intro should play: the speed is instant, or it is switched off. */
+/** Null when no opening should play: the speed is instant, scenes are switched off, or each is wanted only once. */
 export const introLength = (): 'full' | 'short' | null => {
-  const { speed, intro } = getSettings();
-  if (speed === 'instant' || intro === 'off') return null;
-  return intro === 'full' || !seen() ? 'full' : 'short';
+  const { speed, intro, scenes } = getSettings();
+  if (speed === 'instant' || intro === 'off' || scenes === 'off') return null;
+  if (intro === 'full' || !seen()) return 'full';
+  return scenes === 'first' ? null : 'short';
 };

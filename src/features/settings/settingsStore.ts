@@ -15,7 +15,9 @@ export interface Settings {
   confirmEndTurn: boolean;
   /** 'auto': a quiet turn is told by a slip over the map. 'full': every turn opens the whole briefing. */
   briefing: 'auto' | 'full';
-  /** The scene before a new match. 'auto': in full once, then the short cut. */
+  /** Cut scenes, the opening and the endings included. 'first': each kind once in this browser, and then no more. */
+  scenes: 'on' | 'first' | 'off';
+  /** The opening alone. 'auto': in full once, then the short cut. From before `scenes`, which the panel now shows instead. */
   intro: 'auto' | 'full' | 'off';
   /** Single keys for End turn, zones and sections. See features/shortcuts. */
   shortcuts: boolean;
@@ -35,6 +37,7 @@ const defaults = (): Settings => ({
   muted: false,
   confirmEndTurn: true,
   briefing: 'auto',
+  scenes: 'on',
   intro: 'auto',
   shortcuts: true,
   mapStyle: 'usual',
@@ -42,9 +45,14 @@ const defaults = (): Settings => ({
 
 const LOOKS: readonly MapStyleId[] = ['usual', 'chart', 'night', 'war'];
 
+const SCENES: readonly Settings['scenes'][] = ['on', 'first', 'off'];
+
 const load = (): Settings => {
   try {
-    const settings: Settings = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const settings: Settings = { ...defaults(), ...stored };
+    // Whoever had switched off the opening before there were other scenes wants none of those either.
+    if (!SCENES.includes(stored.scenes!)) settings.scenes = stored.intro === 'off' ? 'off' : 'on';
     return LOOKS.includes(settings.mapStyle) ? settings : { ...settings, mapStyle: 'usual' };
   } catch {
     return defaults();

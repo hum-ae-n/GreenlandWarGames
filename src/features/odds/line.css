@@ -34,3 +34,12 @@
 .odds-line--narrow .odds-line__remark { margin-top: 2px; font-size: 13px; }
 .odds-line--narrow .odds-line__warning { margin-top: 6px; }
 @media (pointer: coarse) { .odds-line__warning button { width: 44px; height: 44px; } }
+
+.odds-line { flex-wrap: wrap; }
+.odds-line__remark { flex: 1 1 200px; }
+.odds-line > .odds-line__more { display: contents; }
+.odds-line__more > .tell-more { order: -1; margin: 0; }
+.odds-line__price { order: -2; }
+.odds-line--narrow { display: flex; }
+.odds-line--narrow :is(.odds-line__remark, .odds-line__warning), .odds-line__more .more-box__body { flex: 1 0 100%; }
+.odds-line__more .more-box__body { color: var(--text-dim); font-size: 13px; }

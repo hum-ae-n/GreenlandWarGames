@@ -48,13 +48,13 @@ describe('the card of a countdown', () => {
     expect(getAppState().moment?.kind).toBe('briefing');
   });
 
-  it('stays away when the clock has been stopped, and leaves the screen to a new act', () => {
+  it('stays away when the clock has been stopped, and comes back when only a scene stood in its way', () => {
     const stopped = at(10);
     news(stopped, 'final_countdown');
     if (!finishLines(stopped).some(line => line.running && !line.mine)) expect(cardOf(stopped)).toBeNull();
     const both = running();
     news(both, 'final_countdown', 'act_2');
-    expect(cardOf(both)).toMatchObject({ kind: 'act' });
+    expect(cardOf(both)).toMatchObject({ kind: 'countdown' });
   });
 });
 

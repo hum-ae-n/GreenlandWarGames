@@ -8,6 +8,8 @@ import type { GameSession } from '../../game/session';
 import type { GameState } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
+import { Emblem } from '../acts/Emblem';
+import { More } from '../feedback/More';
 import { CountUp } from '../juice';
 import { Fold } from '../opportunities/Fold';
 import './projects.css';
@@ -52,8 +54,7 @@ const OpenCard: React.FC<CardProps> = ({ game, flashpoint, onShowZone }) => {
         </div>
         <Countdown left={left} total={flashpoint.endsTurn - flashpoint.startedTurn + 1} />
       </header>
-      <p className="fp-story">{flashpoint.text}</p>
-      <p className="fp-prize"><Icon name="trophy" size={18} /><span>The winner gets <strong>{flashpoint.prize}</strong>.</span></p>
+      <p className="fp-prize"><Icon name="trophy" size={18} /><strong>{flashpoint.prize}</strong></p>
 
       <ol className="fp-table" aria-label="Score">
         {rows.map(row => (
@@ -67,16 +68,16 @@ const OpenCard: React.FC<CardProps> = ({ game, flashpoint, onShowZone }) => {
           </li>
         ))}
       </ol>
-      <p className="fp-standing">
-        <strong>{standingLine(game, flashpoint)}</strong>{' '}
-        {mine.length > 0
-          ? `This turn adds ${mine.reduce((sum, p) => sum + p.points, 0)} for you: ${mine.map(p => `${p.points} ${p.label}`).join(', ')}.`
-          : `You score nothing in ${zone.name} yet.`}
-      </p>
-      <details className="fp-rules">
-        <summary>What counts</summary>
+      <p className="fp-standing"><strong>{standingLine(game, flashpoint)}</strong></p>
+      <More about={flashpoint.title}>
+        <p>{flashpoint.text}</p>
+        <p>
+          {mine.length > 0
+            ? `This turn adds ${mine.reduce((sum, p) => sum + p.points, 0)} for you: ${mine.map(p => `${p.points} ${p.label}`).join(', ')}.`
+            : `You score nothing in ${zone.name} yet.`}
+        </p>
         <p>{FLASHPOINT_RULES}</p>
-      </details>
+      </More>
       {onShowZone && (
         <button type="button" className="gp-show" onClick={() => onShowZone(flashpoint.zoneId)}>
           <Icon name="locate" size={18} />Show {zone.name} on the map
@@ -120,8 +121,13 @@ export const FlashpointCard: React.FC<{ session: GameSession; onShowZone?: (zone
         return (
           <Fold
             key={f.id} icon="contest" title={f.title} accent="var(--alert)" urgent={left <= 1} guide="contest"
-            badge={left <= 1 ? 'Last turn' : `${left} turns`}
-            note={`You ${mine?.points ?? 0}${mine?.adding ? ` +${mine.adding}` : ''}${rival ? `, ${game.factions[rival.faction].shortName} ${rival.points}${rival.adding ? ` +${rival.adding}` : ''}` : ''}`}
+            badge={<><Icon name="clock" size={14} />{left}<span className="sign__sr"> {left === 1 ? 'turn' : 'turns'} left</span></>}
+            note={(
+              <span className="gp-note">
+                <span className="sign__sr">You </span><b>{mine?.points ?? 0}{mine?.adding ? ` +${mine.adding}` : ''}</b>
+                {rival && <><Emblem faction={rival.faction} size={16} /><span className="sign__sr">{game.factions[rival.faction].shortName} </span>{rival.points}{rival.adding ? ` +${rival.adding}` : ''}</>}
+              </span>
+            )}
           >
             <OpenCard game={game} flashpoint={f} onShowZone={onShowZone} />
           </Fold>

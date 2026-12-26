@@ -1,18 +1,15 @@
-import { ZONES } from '../../data/zones';
 import type { FactionId } from '../../types/game';
-import { factionColor } from '../../ui/factionVisuals';
 import { paintLandMask } from '../map/land';
 import { clamp, hash, lerp, makeCanvas, rgb } from '../map/util';
 import type { Rgb } from '../map/util';
 import { BAYER, TILE_W, iceSheet, wave } from '../title/ice';
 
-/** The same world as the map: the pole is 0,0, a zone hex has radius 100, y grows downwards. */
+/** The same world as the map: the pole is 0,0 and y grows downwards. */
 const HALF_X = 1700;
 const HALF_Y = 1300;
 const CELL = 5;
 const COLS = (HALF_X * 2) / CELL;
 const ROWS = (HALF_Y * 2) / CELL;
-const HEX = 100;
 
 interface Ground {
   /** Colour of the land, or 0 alpha where there is sea. */
@@ -44,7 +41,7 @@ const cloud = (x: number, y: number): number => {
 const surface = (): Ground => {
   if (ground) return ground;
   const canvas = makeCanvas(COLS, ROWS);
-  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  const c = canvas.getContext('2d')!;
   c.setTransform(1 / CELL, 0, 0, 1 / CELL, COLS / 2, ROWS / 2);
   paintLandMask(c);
   const color = c.getImageData(0, 0, COLS, ROWS).data;
@@ -210,41 +207,4 @@ export const drawWorld = (picture: ImageData, eye: Eye, melt: number, broken: nu
       wy += stepY;
     }
   }
-};
-
-const HOLDERS = Object.values(ZONES)
-  .map(zone => ({
-    x: HEX * 1.5 * zone.hex.q,
-    y: Math.sqrt(3) * HEX * (zone.hex.r + zone.hex.q / 2),
-    holder: zone.controller,
-  }))
-  .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-
-/** Lays the zones of the map over a view from straight above, from the pole outwards. shown runs 0 to 1. */
-export const drawZones = (ctx: CanvasRenderingContext2D, w: number, h: number, up: number, shown: number, faction: FactionId): void => {
-  const scale = (Math.max(w, h * 0.9) * 0.62) / up;
-  HOLDERS.forEach((zone, i) => {
-    const p = clamp(shown * 2 - i / HOLDERS.length, 0, 1);
-    if (p <= 0) return;
-    const color = factionColor(zone.holder);
-    const mine = zone.holder === faction;
-    const size = (HEX - 5) * scale * (0.7 + 0.3 * p);
-    ctx.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3;
-      const x = w / 2 + zone.x * scale + Math.cos(a) * size;
-      const y = h / 2 + zone.y * scale + Math.sin(a) * size;
-      if (k === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.globalAlpha = p * (mine ? 0.55 : zone.holder ? 0.26 : 0.08);
-    ctx.fill();
-    ctx.strokeStyle = mine ? '#ffffff' : color;
-    ctx.globalAlpha = p * (mine ? 1 : 0.8);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
 };

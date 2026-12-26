@@ -47,7 +47,7 @@ export const Forces = ({ game, me, send, selected, onSelect, destination, onDest
 
   return (
     <div className="mil-section">
-      <p className="mil-lead">Choose units to give them an order. One action point moves a whole group.</p>
+      <p className="mil-lead">One action point moves a whole group.</p>
       {groups.map(({ zoneId, units: here }) => {
         const ids = here.map(u => u.id);
         const all = ids.every(id => chosen.includes(id));

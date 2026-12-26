@@ -263,9 +263,16 @@ const inReach = (state: GameState, faction: FactionId, zoneId: string): boolean 
     || isFoothold(state, faction, zoneId);
 };
 
+/** In a match that began with the walkthrough, nobody asks the player's zones before this turn. It has just told the player to claim one. */
+export const GUIDED_CAMPAIGNS_FROM = 6;
+
+const isSpared = (state: GameState, actor: FactionId, zoneId: string): boolean =>
+  !!state.guided && state.turn < GUIDED_CAMPAIGNS_FROM && actor !== state.playerFaction && state.zones[zoneId].controller === state.playerFaction;
+
 /** Only a power that is behind starts a campaign, unless a new sea route has everybody asking everybody. */
 export const mayStart = (state: GameState, actor: FactionId, zoneId: string): boolean =>
-  behind(state, actor, state.zones[zoneId].controller!) || isRush(state, zoneId) || isRestless(state, zoneId);
+  !isSpared(state, actor, zoneId)
+  && (behind(state, actor, state.zones[zoneId].controller!) || isRush(state, zoneId) || isRestless(state, zoneId));
 
 /** Why this power cannot win this zone over, whatever it pays. Null when it could. */
 export const campaignProblem = (state: GameState, actor: FactionId, zoneId: string): string | null => {

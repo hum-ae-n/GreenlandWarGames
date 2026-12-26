@@ -43,6 +43,30 @@ export const introMusic = (faction: FactionId, voices: readonly Voice[], seconds
 
 export const endIntroMusic = (fade: number): void => safely(() => getChiptuneEngine().stopCue(fade));
 
+/** What a scene sounds like: a few bars at the music volume, and the noises of the picture at the effects volume. */
+export interface SceneSound {
+  music: readonly Voice[];
+  noises: readonly Voice[];
+}
+
+/**
+ * Plays a scene in the middle of a match. The match song waits and carries on from the bar it had reached.
+ * Returns what ends the sound: quickly when the scene was skipped, and softly when it ran out.
+ */
+export const sceneSound = ({ music, noises }: SceneSound, seconds: number): ((ran: boolean) => void) => {
+  let stop: (fade?: number) => void = () => undefined;
+  safely(() => {
+    const engine = getChiptuneEngine();
+    // Nobody should be given music who has stopped it.
+    if (engine.isActive()) engine.playCue(music, seconds, true);
+    stop = engine.playScene(noises);
+  });
+  return ran => safely(() => {
+    stop(ran ? 0.5 : 0.12);
+    getChiptuneEngine().stopCue(ran ? 0.8 : 0.2);
+  });
+};
+
 /** Long enough for any player to have left. The next song starts when they do. */
 const UNTIL_THEY_LEAVE = 3600;
 

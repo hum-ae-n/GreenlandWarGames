@@ -12,6 +12,7 @@ import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { Burst } from '../juice';
 import { clamp } from '../map/util';
+import { markSceneSeen, sceneWanted } from '../scenes/seen';
 import { getSettings, useSettings } from '../settings/settingsStore';
 import { runStage } from '../title/stage';
 import { endingCue, staysSilent } from './cue';
@@ -51,7 +52,7 @@ const Scene: React.FC<EndingProps> = ({ session, onNewGame, onRematch, news, onR
   /** When the running scene began. */
   const began = useRef(0);
 
-  const [phase, setPhase] = useState<'scene' | 'result'>(() => (calm || getSettings().speed === 'instant' ? 'result' : 'scene'));
+  const [phase, setPhase] = useState<'scene' | 'result'>(() => (calm || !sceneWanted(`end:${type}`) ? 'result' : 'scene'));
   /** The result stays mounted once it has been seen, so that a replay does not run the news again. */
   const [seen, setSeen] = useState(phase === 'result');
   const [run, setRun] = useState(0);
@@ -86,6 +87,7 @@ const Scene: React.FC<EndingProps> = ({ session, onNewGame, onRematch, news, onR
   useEffect(() => {
     if (!inScene) return;
     began.current = performance.now();
+    markSceneSeen(`end:${type}`);
     endingMusic(won ? 'victory' : 'defeat', endingCue({ type, side }), length, quiet);
     const timers = shotsOf(type).slice(1).map((s, i) => window.setTimeout(() => setShot(i + 1), s.from * 1000));
     timers.push(window.setTimeout(toResult, length * 1000));
@@ -136,7 +138,7 @@ const Scene: React.FC<EndingProps> = ({ session, onNewGame, onRematch, news, onR
   const tone = side === 'fall' ? type.split('_')[0] : side;
 
   return (
-    <main className={`ending${calm ? ' ending-calm' : ''}`} data-phase={phase} data-tone={tone} data-type={type} style={style} onClick={inScene ? skip : undefined}>
+    <main className={`ending${calm ? ' ending-calm' : ''}`} data-phase={phase} data-tone={tone} data-type={type} style={style} onClick={inScene ? event => event.detail < 2 && skip() : undefined}>
       <div className="ending-picture" aria-hidden="true"><canvas ref={canvas} /></div>
       <div className="ending-shade" aria-hidden="true" />
       {inScene && (

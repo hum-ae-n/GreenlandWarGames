@@ -212,11 +212,11 @@ describe('the race, as the epilogue tells it', () => {
 });
 
 describe('the music', () => {
-  it('has a piece for every reading that keeps to its scene, 8 to 14 seconds', () => {
+  it('has a piece for every reading that keeps to its scene, 7 to 8 seconds', () => {
     for (const reading of READINGS) {
       const length = lengthOf(reading.type);
-      expect(length).toBeGreaterThanOrEqual(8);
-      expect(length).toBeLessThanOrEqual(14);
+      expect(length).toBeGreaterThanOrEqual(7);
+      expect(length).toBeLessThanOrEqual(8.0001);
       const voices = endingCue(reading);
       expect(voices.length).toBeGreaterThan(4);
       for (const v of voices) {
@@ -243,9 +243,9 @@ describe('the music', () => {
     }
   });
 
-  it('leaves nuclear war three seconds of nothing at all', () => {
+  it('leaves nuclear war two seconds of nothing at all', () => {
     const voices = endingCue({ type: 'nuclear_apocalypse', side: 'fall' });
-    expect(voices.filter(v => v.at < 7 && v.at + v.dur > 3.5)).toEqual([]);
+    expect(voices.filter(v => v.at < 5 && v.at + v.dur > 2.8)).toEqual([]);
   });
 });
 

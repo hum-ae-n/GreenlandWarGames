@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { penOf, sizeCanvas } from '../map/util';
 import { getSettings } from '../settings/settingsStore';
 import { BURSTS, easeOut, makeParticles } from './logic';
 import type { BurstSize } from './logic';
@@ -17,18 +18,18 @@ const Sparks: React.FC<{ tone: Tone; size: BurstSize; onDone: () => void }> = ({
   const side = BURSTS[size].radius * 2;
 
   useEffect(() => {
-    const context = canvas.current?.getContext('2d');
+    const context = canvas.current && penOf(canvas.current);
     if (!context) {
       onDone();
       return;
     }
     const scale = Math.min(2, window.devicePixelRatio || 1);
-    context.canvas.width = context.canvas.height = side * scale;
-    context.setTransform(scale, 0, 0, scale, 0, 0);
+    sizeCanvas(context.canvas, side * scale, side * scale);
     const particles = makeParticles(size);
     const start = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
       const elapsed = Math.max(0, now - start);
+      context.setTransform(scale, 0, 0, scale, 0, 0);
       context.clearRect(0, 0, side, side);
       let alive = false;
       for (const p of particles) {

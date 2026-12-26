@@ -1,7 +1,10 @@
+.tut { animation: tut-in var(--dur) ease-out; }
+
 .tut__head {
   display: flex;
   align-items: center;
   gap: 14px;
+  padding-right: 48px;
   color: var(--accent);
 }
 
@@ -11,18 +14,143 @@
   line-height: 1.2;
 }
 
-.tut__body {
-  min-height: 270px;
-  margin-top: 16px;
-  line-height: 1.55;
-  animation: tut-in var(--dur) ease-out;
+/* The tiles */
+.tut__show,
+.tut__claude,
+.tut__tiles button {
+  display: flex;
+  align-items: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  font: 600 15px/1.2 var(--font-ui);
+  cursor: pointer;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
 }
 
-.tut__body dl {
+.tut__show {
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  margin-top: 16px;
+  padding: 0 18px;
+  background: #d9f1ff;
+  border-color: #ffffff;
+  color: #071526;
+}
+
+.tut__show:hover { background: #ffffff; }
+.tut__show strong { font-size: 22px; }
+.tut__show small { margin-left: auto; color: #234a68; font-size: 14px; }
+
+.tut__claude {
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 0 18px;
+}
+
+.tut__claude svg,
+.tut__tiles svg { flex: none; color: var(--accent); }
+
+.tut__tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 16px;
 }
 
-.tut__body dl > div {
+.tut__tiles button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-height: 78px;
+  padding: 6px 2px;
+}
+
+.tut__claude:hover,
+.tut__tiles button:hover { border-color: var(--accent); background: #17304c; }
+
+/* One page */
+.tut__page { min-height: 250px; }
+
+.tut__picture {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-evenly;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 18px 8px;
+  background:
+    radial-gradient(circle at 50% 130%, rgba(108, 198, 255, 0.22), transparent 70%),
+    #081221;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.tut__fact {
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--accent);
+  text-align: center;
+}
+
+.tut__fact b { color: var(--text); font: 800 clamp(18px, 5.4vw, 24px)/1.1 var(--font-mono); letter-spacing: -0.03em; white-space: nowrap; }
+.tut__fact small { color: #c3d3e5; font-size: 14px; line-height: 1.25; }
+
+.tut__hex path { fill: #17304c; stroke-width: 3; }
+.tut__hex.is-free path { stroke: #dcebf8; stroke-dasharray: 5 4; }
+.tut__hex.is-reach path { stroke: var(--warn); }
+.tut__hex.is-danger path { fill: #43202a; stroke: var(--bad); }
+
+.tut__meter {
+  position: relative;
+  flex: 1;
+  height: 34px;
+  margin: 6px 14px;
+  background: var(--bg-track);
+  border-radius: 3px;
+}
+
+.tut__meter i { position: absolute; inset: 0 auto 0 0; background: var(--good); border-radius: 3px 0 0 3px; animation: tut-fill 900ms 200ms var(--ease) backwards; }
+.tut__meter b { position: absolute; right: 8px; font: 800 18px/34px var(--font-mono); }
+
+.tut__heat { display: flex; align-items: flex-end; gap: 6px; color: var(--bad); }
+.tut__heat i { width: clamp(24px, 9vw, 46px); height: calc(12px + var(--n) * 9px); background: var(--tone); border-radius: 2px; }
+.tut__heat i:nth-child(1) { --n: 0; --tone: var(--level-0); }
+.tut__heat i:nth-child(2) { --n: 1; --tone: var(--level-1); }
+.tut__heat i:nth-child(3) { --n: 2; --tone: var(--level-2); }
+.tut__heat i:nth-child(4) { --n: 3; --tone: var(--level-3); }
+.tut__heat i:nth-child(5) { --n: 4; --tone: var(--level-4); }
+.tut__heat svg { margin-left: 4px; }
+
+.tut__face { line-height: 0; }
+.tut__face svg { shape-rendering: crispEdges; }
+
+.tut__fork { max-width: 100%; fill: none; stroke: var(--good); stroke-width: 5; stroke-linecap: round; }
+.tut__fork circle { fill: var(--good); stroke: none; }
+.tut__fork .is-shut { stroke: var(--line); stroke-dasharray: 3 9; }
+.tut__fork .is-cross { stroke: var(--bad); }
+
+.tut__caps { display: grid; grid-template-columns: repeat(3, auto); grid-auto-flow: column; grid-template-rows: auto auto; gap: 6px 26px; justify-items: center; }
+.tut__caps kbd { min-width: 40px; padding: 8px 10px; background: var(--bg-raised); border: 1px solid var(--line); border-bottom-width: 4px; border-radius: 5px; font: 700 16px/1 var(--font-mono); text-align: center; }
+.tut__caps small { color: #c3d3e5; font-size: 14px; }
+
+.tut__text { margin-top: 14px; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.tut__page > .more-btn { margin-left: -10px; }
+
+.tut__more { color: var(--text-dim); font-size: 14px; line-height: 1.5; }
+.tut__more section + section { margin-top: 18px; }
+.tut__more h3 { color: var(--text); font-size: 16px; }
+.tut__more dl { margin-top: 8px; }
+
+.tut__more dl > div {
   display: grid;
   grid-template-columns: 150px 1fr;
   gap: 12px;
@@ -30,75 +158,35 @@
   border-top: 1px solid var(--line);
 }
 
-.tut__body dt {
-  font-weight: 600;
-}
-
-.tut__body dd {
-  color: var(--text-dim);
-}
+.tut__more dt { color: var(--text); font-weight: 600; }
 
 .tut__foot {
   display: flex;
-  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   margin-top: 16px;
 }
 
-.tut__page {
-  display: none;
-  margin-right: auto;
-  color: var(--text-dim);
-}
-
-.tut__dots {
-  display: flex;
-  margin-right: auto;
-}
-
-.tut__dots button {
-  width: 24px;
-  height: 44px;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.tut__dots button::before {
-  content: '';
-  display: block;
-  width: 10px;
-  height: 10px;
-  margin: auto;
-  border-radius: 50%;
-  background: var(--line);
-}
-
-.tut__dots button:hover::before {
-  background: var(--text-dim);
-}
-
-.tut__dots .is-here::before {
-  background: var(--accent);
-}
+.tut button:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 
 @keyframes tut-in {
   from { opacity: 0; transform: translateX(14px); }
 }
 
-@media (max-width: 480px) {
-  .tut__body dl > div {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
+@keyframes tut-fill {
+  from { width: 0; }
+}
 
-  /* So many dots are too small for a finger. */
-  .tut__dots { display: none; }
-  .tut__page { display: block; }
+@media (max-width: 480px) {
+  .tut__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tut__more dl > div { grid-template-columns: 1fr; gap: 0; }
+  .tut__foot .ui-btn { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tut__body { animation: none; }
+  .tut,
+  .tut__meter i { animation: none; }
 }
 
-.calm .tut__body { animation: none; }
+.calm .tut,
+.calm .tut__meter i { animation: none; }

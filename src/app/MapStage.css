@@ -1,4 +1,4 @@
-/* The map gives way to the ticker above it and to the orders below or beside it, so nothing ever lies on a zone. */
+/* The map gives way to the ticker above it. The card of a zone lies on it, and the camera keeps the zone clear of that. */
 .stage {
   /* Nothing inside the map can ever rise above anything outside it. */
   isolation: isolate;
@@ -47,189 +47,101 @@
   text-align: center;
 }
 
+/*
+ * The card of the open zone lies on the map. The map keeps its size, is told what is covered, and moves the zone into the
+ * middle of the rest: that is one flight, and never a map that shrinks. Here: along the lower edge, as on a phone.
+ */
 .stage__zone {
-  position: relative;
-  flex: none;
-  z-index: var(--z-over);
-}
-
-/* On the lower edge of the map, between its legend and its zoom buttons. */
-.stage__zone-tabs {
   position: absolute;
+  right: 0;
   bottom: 0;
-  left: 50%;
+  left: 0;
   z-index: var(--z-over);
-  display: flex;
-  gap: 4px;
-  transform: translateX(-50%);
-}
-
-.stage__zone-tabs button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-  color: var(--text-dim);
-  font: var(--text-s) var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.stage__zone-tabs button:hover { color: var(--text); }
-
-/* However long the orders get, the map keeps most of the height. */
-.stage__zone-body {
-  max-height: 34vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* Wide screens: the orders stand to the right of the map, which keeps its full height. */
-.stage--beside {
-  display: grid;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
-}
-
-.stage--beside .stage__ticker { grid-column: 1 / -1; }
-
-.stage--beside .stage__field {
-  grid-row: 2;
-  grid-column: 1;
-}
-
-.stage--beside .stage__zone {
-  grid-row: 2;
-  grid-column: 2;
   display: flex;
   flex-direction: column;
-  width: clamp(250px, 19vw, 320px);
+  max-height: min(62%, 480px);
   background: var(--bg-panel);
-  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
 }
 
-.stage--beside .stage__zone.is-folded { display: none; }
-
-.stage--beside .stage__zone .stage__zone-tabs {
-  position: static;
-  flex: none;
-  justify-content: space-between;
-  transform: none;
-}
-
-.stage--beside .stage__zone .stage__zone-tabs button {
-  min-height: 34px;
-  background: none;
-  border: 0;
-}
-
-.stage--beside .stage__zone-body {
-  /* A grid, so short orders still colour the whole column. */
-  display: grid;
+.stage__zone-body {
   flex: 1;
   min-height: 0;
-  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
 
+/* Wide screens: a card in the corner, beside the zone. */
+.stage--beside .stage__zone {
+  right: 10px;
+  bottom: 10px;
+  left: auto;
+  width: clamp(320px, 24vw, 360px);
+  max-height: calc(100% - 20px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
 @media (max-width: 767px), (max-height: 500px) {
   .stage__zone {
-    background: var(--bg-panel);
-    border-top: 1px solid var(--line);
+    max-height: 62%;
     border-radius: var(--radius-large) var(--radius-large) 0 0;
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
-    /* The rounded corners stand on the map instead of on a dark strip. */
-    margin-top: calc(-1 * var(--radius-large));
     animation: zone-sheet-in 200ms var(--ease);
   }
 
-  .stage__handle {
-    display: flex;
-    align-items: center;
-    min-height: var(--touch);
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    cursor: grab;
-  }
+  /* The full list leaves a strip that still holds the zone. */
+  .stage__zone.is-full { max-height: 68%; }
 
-  .stage__handle button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-width: var(--touch);
-    min-height: var(--touch);
-    padding: 0 14px;
-    background: none;
-    border: 0;
-    color: var(--text-dim);
-    font: 600 var(--text-s) var(--font-ui);
-    cursor: pointer;
-  }
-
+  /* The bar that says: this can be pulled. The whole head of the card can be, too. */
   .stage__grip {
-    position: relative;
-    flex: 1;
-    align-self: stretch;
-    display: grid;
-    place-items: center;
-    min-width: 0;
-    padding-top: 8px;
-    font-size: var(--text-m);
-    line-height: 1.2;
-    text-align: center;
+    flex: none;
+    height: 14px;
+    margin-bottom: -4px;
+    touch-action: none;
+    cursor: grab;
   }
 
   .stage__grip::before {
     content: '';
-    position: absolute;
-    top: 7px;
+    display: block;
     width: 44px;
     height: 4px;
+    margin: 5px auto 0;
     border-radius: 2px;
     background: var(--text-dim);
     opacity: 0.6;
   }
 
-  .stage__zone-body {
-    max-height: 34dvh;
-    padding-bottom: 4px;
-  }
-
-  .stage__zone.is-full .stage__zone-body { max-height: 56dvh; }
+  .stage__zone .place__top,
+  .stage__zone .zone-title-row { touch-action: none; user-select: none; -webkit-user-select: none; }
 }
 
-/* A phone on its side: the orders stand beside the map, because there is no height to share. */
+/* A phone on its side: the card stands on the right, because there is no height to share. */
 @media (max-height: 500px) {
-  .stage { flex-direction: row; }
-
-  .stage__zone {
-    display: flex;
-    flex-direction: column;
-    width: min(46%, 400px);
-    margin: 0;
+  .stage__zone,
+  .stage__zone.is-full {
+    top: 0;
+    left: auto;
+    width: min(46%, 380px);
+    max-height: none;
     border-top: 0;
     border-left: 1px solid var(--line);
     border-radius: 0;
     animation: none;
   }
 
-  .stage__zone.is-folded { position: absolute; right: 56px; bottom: 0; width: auto; border: 1px solid var(--line); }
-  .stage__zone .stage__zone-body,
-  .stage__zone.is-full .stage__zone-body { flex: 1; min-height: 0; max-height: none; }
-  .stage__grip::before { display: none; }
-  .stage__grip { padding-top: 0; }
+  .stage__grip { display: none; }
 }
+
+@media (prefers-reduced-motion: reduce) { .stage__zone { animation: none; } }
 
 /* Gone, not just invisible: their space goes to the map while something plays. */
 .is-presenting .stage .stage__ticker,
-.is-presenting .stage .stage__zone-tabs,
 .is-presenting .stage .stage__zone {
   display: none;
 }
@@ -244,7 +156,6 @@
 :root[data-photo] .shell > :not(.stage) { visibility: hidden; }
 
 :root[data-photo] .stage__ticker,
-:root[data-photo] .stage__zone-tabs,
 :root[data-photo] .stage__zone { display: none; }
 
 /* Focus comes here from a shortcut. The ring tells where the next Tab starts. */

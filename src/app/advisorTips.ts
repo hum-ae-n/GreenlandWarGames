@@ -11,7 +11,7 @@ import { claimableZones, threatsTo } from '../game/threats';
 import { MAJOR_POWERS, standings } from '../game/victory';
 import { several } from '../features/ending/words';
 import { nuclearStatus } from './hud';
-import { lateWords, loadLateLines } from './leaderLines';
+import { keep, lateWords, loadLateLines, memoryOf } from './leaderLines';
 
 export type AdviceTone = 'urgent' | 'warning' | 'chance' | 'plan';
 
@@ -25,6 +25,8 @@ export interface Advice {
   next: string;
   /** The zone it is about, so the advisor can point at it. */
   zoneId?: string;
+  /** Which of the advisor's lines the message is made of, so that no joke is told twice. */
+  line?: string;
 }
 
 /** Hawks answer with strength, everyone else with caution. The facts are the same. */
@@ -54,12 +56,17 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 interface Facts { x?: string; y?: string; n?: number }
 
+const wordsFor = (leader: LeaderId, kind: AdviceKind): readonly string[] => {
+  const words: Partial<AdvisorWords & LateAdvice> = { ...ADVISOR_WORDS[leader], ...lateWords.get()?.LATE_ADVICE[leader] };
+  return words[kind] ?? [PLAIN[kind] ?? '{x}'];
+};
+
+/** Each kind starts somewhere else, so that two tips of one turn do not move in step. */
+const lineAt = (leader: LeaderId, kind: AdviceKind, turn: number): number => (turn + kind.length) % wordsFor(leader, kind).length;
+
 /** The wording follows the turn: it never changes within one, and always changes with the next. */
 export const inVoice = (leader: LeaderId, kind: AdviceKind, turn: number, { x = '', y = '', n = 0 }: Facts = {}): string => {
-  const words: Partial<AdvisorWords & LateAdvice> = { ...ADVISOR_WORDS[leader], ...lateWords.get()?.LATE_ADVICE[leader] };
-  const lines = words[kind] ?? [PLAIN[kind] ?? '{x}'];
-  // Each kind starts somewhere else, so that two tips of one turn do not move in step.
-  const line = lines[(turn + kind.length) % lines.length];
+  const line = wordsFor(leader, kind)[lineAt(leader, kind, turn)];
   return line.replace('{x}', line.startsWith('{x}') ? capital(x) : x).replace('{y}', y).replace('{n}', String(n));
 };
 
@@ -67,16 +74,34 @@ const LOW_ECONOMY = 25;
 const LOW_LEGITIMACY = 40;
 const LEAD_THAT_WORRIES = 30;
 
+/** What stands in front: the advisor's own words the first time he uses them in a match. A joke he has told already gives way to what should be done. */
+export const spokenTip = ({ game }: GameSession, { line, message, next }: Advice): string => {
+  if (!line) return message;
+  const memory = memoryOf(game);
+  const id = `advice.${line}`;
+  return keep(memory, `advice:${game.turn}:${line}`, () => {
+    if (memory.used.includes(id)) return 'heard';
+    memory.used.push(id);
+    return 'new';
+  }) === 'heard' ? next : message;
+};
+
 export const adviceFor = (session: GameSession, selectedZone: string | null): Advice[] => {
   const { game, tech } = session;
   const me = game.playerFaction;
   const { leader: advisor, temper } = ADVISORS[me];
   const hawk = temper === 'hawk';
-  const voice = (kind: AdviceKind, facts?: Facts, nth = game.turn): string => inVoice(advisor, kind, nth, facts);
+  /** Which line each message was made of. */
+  const lines = new Map<string, string>();
+  const voice = (kind: AdviceKind, facts?: Facts, nth = game.turn): string => {
+    const text = inVoice(advisor, kind, nth, facts);
+    lines.set(text, `${advisor}.${kind}.${lineAt(advisor, kind, nth)}`);
+    return text;
+  };
   const { resources } = game.factions[me];
   const tips: Advice[] = [];
   const say = (id: string, tone: AdviceTone, priority: number, message: string, next: string, zoneId?: string): void => {
-    tips.push({ id, tone, priority, message, next, zoneId });
+    tips.push({ id, tone, priority, message, next, zoneId, line: lines.get(message) });
   };
   const nameOf = (id: FactionId): string => FACTIONS[id].shortName;
   /** The name inside a sentence. */

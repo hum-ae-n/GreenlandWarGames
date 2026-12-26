@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { covers, placeCard } from '../../src/features/guide/place';
+import { overlap, placeCard } from '../../src/features/guide/place';
+import type { Box } from '../../src/features/guide/place';
 import { clearOf } from '../../src/features/zone/battleStageDraw';
 
 describe('a damage number and the result stamp', () => {
@@ -18,7 +19,9 @@ describe('a damage number and the result stamp', () => {
 });
 
 describe('a place for the card of the guide', () => {
-  it('knows when the short form is needed', () => {
+  const covers = (box: Box, others: Box[]): boolean => others.some(other => overlap(box, other) > 0);
+
+  it('finds the gap where the card fits, and lies on something only where none is high enough', () => {
     const view = { width: 390, height: 844 };
     const never = [{ left: 0, top: 0, width: 390, height: 146 }, { left: 0, top: 403, width: 390, height: 441 }];
     expect(covers(placeCard({ width: 300, height: 290 }, view, null, [], never), never)).toBe(true);

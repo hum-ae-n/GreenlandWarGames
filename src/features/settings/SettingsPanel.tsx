@@ -63,9 +63,9 @@ const SPEEDS: { value: Settings['speed']; label: string }[] = [
   { value: 'instant', label: 'Instant' },
 ];
 
-const INTROS: { value: Settings['intro']; label: string }[] = [
-  { value: 'auto', label: 'Short' },
-  { value: 'full', label: 'Full' },
+const SCENES: { value: Settings['scenes']; label: string }[] = [
+  { value: 'on', label: 'On' },
+  { value: 'first', label: 'First time only' },
   { value: 'off', label: 'Off' },
 ];
 
@@ -118,10 +118,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           help="Lets bright flashes mark explosions and alarms." />
         <Segments name="set-speed" title="Animation speed" options={SPEEDS} value={settings.speed}
           onPick={speed => updateSettings({ speed })}
-          help="Sets how quickly turns and effects play out; instant skips them, and the opening scene." />
-        <Segments name="set-intro" title="Opening scene" options={INTROS} value={settings.intro}
-          onPick={intro => updateSettings({ intro })}
-          help="Plays before a new match. Short shows it in full the first time, then a few seconds of it." />
+          help="Sets how quickly turns and effects play out; instant skips them, and every cut scene." />
+        <Segments name="set-scenes" title="Cut scenes" options={SCENES} value={settings.scenes}
+          onPick={scenes => updateSettings({ scenes, intro: scenes === 'off' ? 'off' : 'auto' })}
+          help="A few seconds for the big moments. Any key or tap ends one." />
       </fieldset>
 
       <fieldset className="set-group">

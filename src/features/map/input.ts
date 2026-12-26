@@ -4,6 +4,8 @@ export interface InputHost {
   camera: Camera;
   /** True while a cinematic owns the camera. */
   locked(): boolean;
+  /** A finger or the button is down: whatever moves by itself stops here. */
+  touched(): void;
   /** Called whenever the user moves the camera, so the next frame redraws. */
   moved(): void;
   tap(x: number, y: number): void;
@@ -18,6 +20,8 @@ interface Finger {
 }
 
 const TAP_SLOP = 7;
+/** A thumb is not a pointer: it rolls. */
+const THUMB_SLOP = 11;
 const DOUBLE_MS = 320;
 
 const PAN: Record<string, [number, number]> = {
@@ -38,6 +42,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
   const cam = host.camera;
   const fingers = new Map<number, Finger>();
   let moved = false;
+  let slop = TAP_SLOP;
   let start: Finger = { x: 0, y: 0 };
   let pinch = 0;
   let vx = 0;
@@ -63,7 +68,8 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
       moved = false;
       start = p;
       vx = vy = 0;
-      if (!host.locked()) cam.stop();
+      slop = e.pointerType === 'touch' ? THUMB_SLOP : TAP_SLOP;
+      if (!host.locked()) host.touched();
     } else if (fingers.size === 2) {
       moved = true;
       pinch = spread().d;
@@ -79,7 +85,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
       return;
     }
     if (host.locked()) {
-      if (Math.hypot(p.x - start.x, p.y - start.y) > TAP_SLOP) moved = true;
+      if (Math.hypot(p.x - start.x, p.y - start.y) > slop) moved = true;
       return;
     }
     if (fingers.size >= 2) {
@@ -92,7 +98,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
       host.moved();
       return;
     }
-    if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < TAP_SLOP) return;
+    if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < slop) return;
     if (!moved) {
       moved = true;
       host.leave();
@@ -149,6 +155,15 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
   // Safari sends its own pinch events, which would zoom the page.
   const block = (e: Event): void => e.preventDefault();
 
+  /**
+   * After a tap the browser sends a click to whatever is under the finger by then. The card of the zone opens at once, so that
+   * would be an order or a button of the map that nobody meant to press.
+   */
+  const lifted = (e: TouchEvent): void => {
+    if (e.cancelable && !(e.target as HTMLElement).closest('[data-map-ui]')) e.preventDefault();
+  };
+
+  el.addEventListener('touchend', lifted, { passive: false });
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
@@ -159,6 +174,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
   el.addEventListener('gesturestart', block);
   el.addEventListener('gesturechange', block);
   return () => {
+    el.removeEventListener('touchend', lifted);
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

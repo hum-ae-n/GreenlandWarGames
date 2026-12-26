@@ -1,4 +1,4 @@
-import { clamp, lerp } from '../map/util';
+import { clamp, lerp, onPicturesLost, penOf, sizeCanvas, watchSize } from '../map/util';
 
 /** One frame of a picture on the coarse grid. */
 export interface Painter {
@@ -24,11 +24,11 @@ export const sceneGrain = (w: number, h: number): number => clamp(Math.round(Mat
 
 /**
  * Keeps a canvas filled with a coarse pixel picture: sizes it to its parent, draws it at a steady pace,
- * and rests while the tab is hidden. Returns a function that ends it.
+ * rests while the tab is hidden, and paints it whole again when it may have been lost. Returns a function that ends it.
  */
 export const runStage = (canvas: HTMLCanvasElement, options: StageOptions): (() => void) => {
   const box = canvas.parentElement;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = penOf(canvas, 'memory');
   if (!box || !ctx) return () => undefined;
   const { make, grain = sceneGrain, still = null, clock, looks = false, fps = 30 } = options;
   const gap = 1000 / fps - 3;
@@ -60,6 +60,9 @@ export const runStage = (canvas: HTMLCanvasElement, options: StageOptions): (() 
     paint(clock ? clock() : own);
   };
 
+  /** The whole picture as it should be now, from nothing. */
+  const repaint = (): void => paint(still ?? (clock ? clock() : own));
+
   const wake = (): void => {
     cancelAnimationFrame(frame);
     if (still === null && !document.hidden) frame = requestAnimationFrame(tick);
@@ -69,15 +72,18 @@ export const runStage = (canvas: HTMLCanvasElement, options: StageOptions): (() 
     const { clientWidth: w, clientHeight: h } = box;
     if (!w || !h) return;
     const g = grain(w, h);
-    const next = `${w}x${h}`;
-    if (next === size) return;
-    size = next;
-    canvas.width = Math.ceil(w / g);
-    canvas.height = Math.ceil(h / g);
+    const [cols, rows] = [Math.ceil(w / g), Math.ceil(h / g)];
+    // A few pixels more or less, as when a phone hides its address bar, often leave the picture as it is.
+    const next = `${cols}x${rows}`;
+    if (next !== size) {
+      size = next;
+      sizeCanvas(canvas, cols, rows);
+      painter = make(cols, rows);
+    }
     canvas.style.width = `${canvas.width * g}px`;
     canvas.style.height = `${canvas.height * g}px`;
-    painter = make(canvas.width, canvas.height);
-    paint(still ?? (clock ? clock() : own));
+    // Also when the size is the old one: the box may have been out of sight.
+    repaint();
   };
 
   const follow = (event: PointerEvent): void => {
@@ -86,16 +92,17 @@ export const runStage = (canvas: HTMLCanvasElement, options: StageOptions): (() 
     target.y = (event.clientY / window.innerHeight) * 2 - 1;
   };
 
-  const watcher = new ResizeObserver(fit);
-  watcher.observe(box);
   fit();
+  const unwatch = watchSize(box, fit);
+  const unlose = onPicturesLost([canvas], repaint);
   wake();
   document.addEventListener('visibilitychange', wake);
   if (looks && still === null) window.addEventListener('pointermove', follow, { passive: true });
 
   return () => {
     cancelAnimationFrame(frame);
-    watcher.disconnect();
+    unwatch();
+    unlose();
     document.removeEventListener('visibilitychange', wake);
     window.removeEventListener('pointermove', follow);
   };

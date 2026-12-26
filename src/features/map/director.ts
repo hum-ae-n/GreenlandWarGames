@@ -28,6 +28,8 @@ export interface MapStage {
   after(ms: number, signal: AbortSignal): Promise<void>;
   glide(to: View, ms: number): Promise<void>;
   resetCamera(ms?: number): Promise<void>;
+  /** The film is over: back to the whole map, or to the zone the player has open. */
+  rest(ms: number): Promise<void>;
   playEffect(effect: RichEffect, scale: number, keep: boolean): Promise<void>;
   /** Ends effects in their final state and stops the camera where it is. */
   land(): void;
@@ -118,7 +120,7 @@ export class Director {
     this.crew.onFilm(null);
     this.crew.onPlaying(false);
     this.map.ownersChanged();
-    void this.map.resetCamera(control.signal.aborted ? 260 : 620);
+    void this.map.rest(control.signal.aborted ? 260 : 620);
   }
 
   private show(patch: Partial<FilmView>): void {

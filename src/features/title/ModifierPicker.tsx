@@ -37,13 +37,13 @@ export const ModifierPicker: React.FC<ModifierPickerProps> = ({ chosen, onChange
   const full = chosen.length >= MAX_MODIFIERS;
 
   return (
-    <section className="pick-mods" aria-labelledby="pick-mods-title">
+    <section className="pick-mods" id="pick-mods" aria-labelledby="pick-mods-title">
       <header>
         <h3 id="pick-mods-title">Modifiers</h3>
         <p role="status">
           {full
-            ? 'Three are chosen. Take one off to pick another.'
-            : `Optional. ${chosen.length} of ${MAX_MODIFIERS} chosen.`}
+            ? `${MAX_MODIFIERS} of ${MAX_MODIFIERS}. Drop one to pick another.`
+            : `${chosen.length} of ${MAX_MODIFIERS}`}
         </p>
         <button type="button" onClick={() => onChange(roll(open))}><Icon name="dice" size={18} />Random</button>
         <button type="button" disabled={chosen.length === 0} onClick={() => onChange([])}>Clear</button>

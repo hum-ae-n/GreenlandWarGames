@@ -32,6 +32,8 @@
 
 .title-screen--new .title-shade,
 .title-screen--daily .title-shade,
+.title-screen--claude .title-shade,
+.title-screen--scenarios .title-shade,
 .title-screen--credits .title-shade {
   background-color: rgba(4, 10, 22, 0.8);
 }
@@ -130,8 +132,7 @@
 .title-item:nth-child(8) { --n: 7; }
 .title-item:nth-child(9) { --n: 8; }
 
-/* Last in the menu, alone in its row. */
-.title-item--wide { grid-column: 1 / -1; justify-content: center; min-height: 44px; border-left-width: 1px; }
+.title-item:nth-child(10) { --n: 9; }
 
 .title-item svg {
   flex: none;
@@ -301,9 +302,9 @@
   .title-line { display: none; }
   .title-menu { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 8px; width: min(56%, 460px); }
   .title-item { grid-column: span 2; min-height: 44px; padding: 0 8px; gap: 7px; font-size: 13px; }
+  .title-item:nth-last-of-type(-n + 2) { grid-column: span 3; }
   .title-item--main { grid-column: span 3; min-height: 50px; }
   .title-item--lead { grid-column: 1 / -1; }
-  .title-item--wide { grid-column: 1 / -1; min-height: 40px; }
   .title-item--main strong { font-size: 18px; }
   .title-item small { margin-top: 2px; font-size: 13px; }
 }

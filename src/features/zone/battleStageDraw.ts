@@ -197,7 +197,7 @@ const pictureOf = (name: UnitType | PropName, color: string, size: number, shade
   if (pictures.size > 160) pictures.clear();
   const box = name in ART ? ART[name as UnitType] : PROPS[name as PropName];
   const canvas = makeCanvas(Math.ceil(box.w * k) + PAD * 2, Math.ceil(box.h * k) + PAD * 2);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const ctx = canvas.getContext('2d')!;
   ctx.setTransform(k, 0, 0, k, PAD, PAD);
   const pen: Pen = {
     p: (fill, ...at) => {
@@ -264,7 +264,7 @@ const glow = (ctx: Ctx, color: string, x: number, y: number, radius: number, alp
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = Math.min(1, alpha);
-  ctx.drawImage(glowOf(color), x - radius, y - radius, radius * 2, radius * 2);
+  ctx.drawImage(glowOf(color), Math.round(x - radius), Math.round(y - radius), Math.max(1, Math.round(radius * 2)), Math.max(1, Math.round(radius * 2)));
   ctx.restore();
 };
 

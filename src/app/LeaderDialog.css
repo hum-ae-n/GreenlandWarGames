@@ -54,6 +54,9 @@
   text-wrap: pretty;
 }
 
+.leader__end { display: flex; align-items: center; gap: 10px; }
+.leader__end .tell-more { min-height: 44px; font-size: var(--text-m); }
+
 .leader__rest {
   opacity: 0;
 }
@@ -83,13 +86,14 @@
   animation: leader-says 340ms 160ms var(--ease) both;
 }
 
-.leader-says > svg {
+.leader-says > .pixel-portrait, .leader-says > svg {
   flex: none;
   background: color-mix(in srgb, var(--side) 30%, var(--bg-deep));
   border-radius: 4px;
 }
 
-.leader-says figcaption { position: relative; min-width: 0; }
+.leader-says figcaption { flex: 1; position: relative; min-width: 0; }
+.leader-says > .tell-more { flex: none; margin: -6px -10px -6px -8px; }
 .leader-says strong { display: block; color: var(--side); font-size: var(--text-s); line-height: 1.3; }
 .leader-says__line { display: block; color: var(--text); font-size: var(--text-l); line-height: 1.38; text-wrap: pretty; }
 
@@ -125,7 +129,7 @@
     font-size: 19px;
   }
 
-  .leader__speech .ui-btn { width: 100%; }
+  .leader__speech .ui-btn { flex: 1; }
 }
 
 /* A phone on its side: the picture stands beside the words. */

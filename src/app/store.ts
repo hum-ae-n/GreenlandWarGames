@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { FactionId } from '../types/game';
 import { playEventSound, playSound } from '../audio/eventSounds';
-import { scenarioInfo } from '../data/scenarios';
 import { replayGuide } from '../features/guide/progress';
 import { intensityOf } from '../audio/intensity';
 import { autosave, clearAutosave } from '../features/save/saveStore';
-import { actOf } from '../game/acts';
 import { runCommand } from '../game/commands';
 import type { BattleReport, EventKind, GameEvt } from '../game/events';
 import { apOf } from '../game/rules';
@@ -13,7 +11,7 @@ import { undoProblem } from '../game/undo';
 import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
-import { automaticLine, crisisLine, greetingFor, noteSubject } from './leaderLines';
+import { automaticLine, crisisLine, forgetLines } from './leaderLines';
 import { briefingOf, cardOf, enqueue, isCard, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderLine, LeaderTone, Moment, Slip } from './moments';
 import { isQuietButForQuestions } from '../features/briefing/quiet';
@@ -21,9 +19,10 @@ import { isAnswer, needsPage, oneScene, resultOf } from '../features/briefing/re
 import type { AnswerCommand } from '../features/briefing/results';
 import { lastTurnEvents } from '../features/briefing/summary';
 import { lastFinishedTurn } from '../features/news/calendar';
+import { actIn, sceneAfter, sceneKey, sceneWanted } from '../features/scenes';
+import type { SceneSpec } from '../features/scenes';
 import { getSettings } from '../features/settings/settingsStore';
 import { followTension, matchMusic, menuMusic } from './music';
-import { hasSeenTutorial } from './tutorialSeen';
 import type { LeaderId } from '../components/PixelArt';
 
 declare module '../types/game' {
@@ -92,8 +91,9 @@ export interface AppState {
 /**
  * Shows a battle or a finished turn on the map. Resolves when it is over or has been skipped,
  * with false when nothing could be shown, as when the speed is set to instant.
+ * `staged` when a cut scene takes the place of the film: the map then only keeps quiet about how it ended.
  */
-export type Presenter = (events: GameEvt[], what: Presentation) => Promise<boolean>;
+export type Presenter = (events: GameEvt[], what: Presentation, staged: boolean) => Promise<boolean>;
 
 const NO_EVENTS: GameEvt[] = [];
 /** Kinds the film gives a picture and a sound of their own. */
@@ -187,7 +187,8 @@ const refuse = (session: GameSession, text: string): CommandResult => {
   return { session, ok: false, reason: text, events: [] };
 };
 
-const enterMatch = (session: GameSession, opening: Moment[]): void => {
+const enterMatch = (session: GameSession, opening: Moment[] = []): void => {
+  takenBack = new Set();
   matchMusic(session.game.playerFaction);
   followTension(session.game, intensityOf(session.game));
   set(settled({
@@ -196,31 +197,18 @@ const enterMatch = (session: GameSession, opening: Moment[]): void => {
     screen: 'playing',
     session,
     matchId: state.matchId + 1,
-    // The guide shows the same things on the real map, so the pages stay closed.
-    panel: hasSeenTutorial() || session.game.guided || session.game.outcome ? null : 'help',
     queue: enqueue([], [...pendingDecisions(session), ...opening]),
     lastLineTurn: session.game.turn,
   }));
 };
 
-/** The title card of the act in which the match begins. For a scenario that is a later one. */
-const openingCard = ({ game }: GameSession): Moment => ({ key: `card:act_${actOf(game.turn)}:${game.turn - 1}`, kind: 'act' });
-
-/** Somebody has something to say to whoever takes over in the middle of a match. */
-const greetingIn = ({ game }: GameSession): Moment => {
-  const usual = greetingFor(game.playerFaction);
-  const info = scenarioInfo(game.scenario);
-  if (!info) return usual;
-  noteSubject(info.greeting.text, info.name);
-  return { key: usual.key, kind: 'leader', leaderId: info.greeting.leader, tone: 'greeting', message: info.greeting.text };
-};
-
+/** The opening scene has shown the ice and let a rival say hello (features/intro). From here on the map is the player's, with nothing in the way. */
 export const startMatch = (faction: FactionId, seed?: number, options?: MatchOptions): void => {
   const session = createSession(faction, seed, options);
   // Clean even when the same seed was played with the guide before.
   if (session.game.guided) replayGuide(session);
-  // A first match has the long intro and the guide. Everyone else gets the title card of the first act.
-  enterMatch(session, [...(session.game.guided ? [] : [openingCard(session)]), greetingIn(session)]);
+  forgetLines();
+  enterMatch(session);
   save(session);
 };
 
@@ -258,7 +246,7 @@ const crisisReaction = (before: GameSession, events: GameEvt[]): Moment | null =
   return reaction ? crisisLine(before, reaction.leader, reaction.context, crisis.title, choice.label) : null;
 };
 
-const present = (session: GameSession, events: GameEvt[], what: Presentation): void => {
+const present = (session: GameSession, events: GameEvt[], what: Presentation, staged = false): void => {
   const match = state.matchId;
   const release = (filmed: boolean): void => {
     if (state.matchId !== match || !state.presenting) return;
@@ -266,7 +254,7 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation): v
     (what === 'turn' ? playTurnSound : playOrderSounds)(session, events, filmed);
   };
   if (!presenter) return release(false);
-  presenter(events, what)
+  presenter(events, what, staged)
     .catch(error => {
       console.error('Playback failed:', error);
       return false;
@@ -277,15 +265,43 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation): v
 const lineOf = (line: Moment | null): LeaderLine | undefined =>
   line?.kind === 'leader' ? { leaderId: line.leaderId, message: line.message, tone: line.tone } : undefined;
 
-/** Whether the slip will do. The guide's first turns, and players who want it that way, always get the whole briefing. */
+/**
+ * Whether the slip will do. The guide's first turns, and players who want it that way, always get the whole briefing.
+ * A new act alone needs none: its scene has told the rule, and the log keeps the long version. Without the scene the briefing does.
+ */
 const isSlipTurn = (session: GameSession, events: GameEvt[]): boolean =>
   getSettings().briefing === 'auto'
   && !(session.game.guided && lastFinishedTurn(session.game) <= GUIDED_BRIEFINGS)
+  && !(actIn(events) && !sceneWanted('act'))
   && isQuietButForQuestions(session, events, cardOf(session) !== null);
 
 type Stage = Pick<AppState, 'moment' | 'queue' | 'slip' | 'pages'>;
 
-/** After a turn: the card of an act or a pact, the briefing and any decision, and nothing else. A quiet turn has only the slip. */
+/** Kinds that came with an order which was then taken back. The match has forgotten them, the player has not. */
+let takenBack = new Set<string>();
+
+/** The scene this command deserves. An answer has none: its result is on the way already. */
+const sceneOf = (before: GameSession, session: GameSession, command: GameCommand, events: GameEvt[]): SceneSpec | null =>
+  (isAnswer(command) ? null : sceneAfter(before, session, events, kind => sceneWanted(kind) && !takenBack.has(`scene:${kind}`)));
+
+/** These may be the third thing between End turn and the next order. The others give way to a briefing with a question behind it. */
+const WORTH_A_PAGE: readonly SceneSpec['kind'][] = ['battle', 'tension', 'act'];
+
+/** Puts a scene in front of what is waiting, as long as nobody has to turn too many pages for it. */
+const withScene = (stage: Stage, scene: SceneSpec | null, session: GameSession): Stage => {
+  if (!scene) return stage;
+  const room = WORTH_A_PAGE.includes(scene.kind) ? MAX_PAGES : ENOUGH_PAGES;
+  if (stage.queue.length + Number(stage.moment !== null) >= room) return stage;
+  // A new act matters more than a clock, which has the banner beside the map and the first line of the briefing.
+  const queue = scene.kind === 'act' ? stage.queue.filter(moment => !isCard(moment)) : stage.queue;
+  if (queue.some(isCard)) return stage;
+  const key = sceneKey(scene);
+  // Remembered from the start, so that a reload does not bring it back.
+  session.game.cardsSeen = [...(session.game.cardsSeen ?? []), key];
+  return { ...stage, queue: enqueue(queue, [{ key, kind: 'scene', scene }]) };
+};
+
+/** After a turn: the card of a pact or a countdown, the briefing and any decision, and nothing else. A quiet turn has only the slip. */
 const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null): Stage => {
   const { game } = session;
   const leaderLine = lineOf(line);
@@ -363,15 +379,17 @@ export const dispatch = (command: GameCommand): CommandResult => {
 
   const { session, events } = result;
   noteEnd(session);
-  // One big scene a turn: with a card to show, the leaders keep quiet.
-  const line = endsTurn && cardOf(session) ? null
-    : crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
-  const stage = endsTurn ? afterTurn(session, events, line)
-    : isAnswer(command) ? afterAnswer(before, session, command, events, line) : afterOrder(session, events, line);
-  // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.
   const fights = command.type === 'operation' && events.some(e => e.kind === 'battle');
+  const scene = sceneOf(before, session, command, events);
+  // One big scene a turn: with a card or a new act to show, the leaders keep quiet. After an order a scene is enough,
+  // unless there is a report in which somebody can join.
+  const quiet = endsTurn ? cardOf(session) !== null || actIn(events) !== null : scene !== null && !fights;
+  const line = quiet ? null : crisisReaction(before, events) ?? automaticLine(session, events, state.lastLineTurn, endsTurn);
+  const stage = withScene(endsTurn ? afterTurn(session, events, line)
+    : isAnswer(command) ? afterAnswer(before, session, command, events, line) : afterOrder(session, events, line), scene, session);
+  // A battle or a decision comes straight after the order that caused it, so it takes the panel's place.
   const presenting = endsTurn ? 'turn' : fights ? 'order' : null;
-  const urgent = stage.queue.some(m => !state.queue.includes(m) && ['battle', 'crisis', 'nuclear', 'result'].includes(m.kind));
+  const urgent = stage.queue.some(m => !state.queue.includes(m) && ['scene', 'battle', 'crisis', 'nuclear', 'result'].includes(m.kind));
   update({
     session,
     lastEvents: events,
@@ -386,7 +404,8 @@ export const dispatch = (command: GameCommand): CommandResult => {
   followTension(session.game, intensityOf(session.game));
   if (endsTurn) playSound('turnEnd');
   else if (apOf(session.game, session.game.playerFaction) < apOf(before.game, before.game.playerFaction)) playSound('spend');
-  if (presenting) present(session, events, presenting);
+  // A battle that opens with a scene goes from there straight to its report. The film would be the third telling.
+  if (presenting) present(session, events, presenting, presenting === 'order' && stage.queue.some(m => m.kind === 'scene'));
   else playOrderSounds(session, events, false);
   return result;
 };
@@ -409,6 +428,8 @@ export const undoOrder = (): boolean => {
     return false;
   }
   const { game } = undo.before;
+  // The match is exactly as it was, so what has been shown since is noted beside it.
+  session.game.cardsSeen?.filter(key => !game.cardsSeen?.includes(key)).forEach(key => takenBack.add(key));
   const text = UNDO_LINES[(game.turn * 3 + apOf(game, game.playerFaction)) % UNDO_LINES.length];
   update({
     session: undo.before, lastEvents: NO_EVENTS, lastLineTurn: undo.lastLineTurn, slip: null, undo: UNDONE, undone: state.undone + 1,

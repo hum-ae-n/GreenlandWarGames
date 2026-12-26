@@ -7,6 +7,8 @@ export type DifficultyId = 'observer' | 'diplomat' | 'commander';
 export interface DifficultyInfo {
   id: DifficultyId;
   name: string;
+  /** For the row of buttons on the new-game screen, at most 7 words. The rules themselves are in `points`. */
+  line: string;
   /** One plain sentence that states every bonus or penalty. Nothing may be hidden. */
   summary: string;
   /** The same rules one by one, 3 to 9 short sentences, each with its number. */
@@ -62,7 +64,7 @@ interface Level extends DifficultyInfo {
 /** Change a number here and its sentence with it. tests/rivals/difficulty.test.ts compares the two. */
 const LEVELS: Record<DifficultyId, Level> = {
   observer: {
-    id: 'observer', name: 'Observer',
+    id: 'observer', name: 'Observer', line: 'Rivals blunder. You start rich.',
     summary: 'You start with 40 extra economy and 60 extra influence, rivals often miss their best move and never declare an ambition, and crises and disasters cost you 25% less.',
     points: [
       'You start with 40 extra economy.',
@@ -76,7 +78,7 @@ const LEVELS: Record<DifficultyId, Level> = {
     gift: { to: 'player', economy: 40, influence: 60 },
   },
   diplomat: {
-    id: 'diplomat', name: 'Diplomat',
+    id: 'diplomat', name: 'Diplomat', line: 'No bonuses. No apologies.',
     summary: 'Nobody gets a bonus: rivals play by your rules and sometimes miss their best move, and crises and disasters cost you their normal price.',
     points: [
       'Nobody gets a bonus, and nobody gets an apology.',
@@ -90,7 +92,7 @@ const LEVELS: Record<DifficultyId, Level> = {
     gift: null,
   },
   commander: {
-    id: 'commander', name: 'Commander',
+    id: 'commander', name: 'Commander', line: 'They cheat, by the rulebook.',
     summary: 'Each rival great power starts with 140 extra economy and 110 extra influence, has a fourth action every 2 turns, seldom misses its best move, plans a turn further ahead, works against whoever leads and attacks you more often, each zone beyond your third costs you three times as much to run, your countdown to an early win takes a turn longer, and crises and disasters cost you 25% more.',
     points: [
       'Each rival great power starts with 140 extra economy and 110 extra influence.',
@@ -112,7 +114,7 @@ const LEVELS: Record<DifficultyId, Level> = {
 };
 
 export const DIFFICULTIES: readonly DifficultyInfo[] =
-  Object.values(LEVELS).map(({ id, name, summary, points }) => ({ id, name, summary, points }));
+  Object.values(LEVELS).map(({ id, name, line, summary, points }) => ({ id, name, line, summary, points }));
 
 /** From 200 simulated matches per power against rivals of the default level, played by the competent bot of tests/engine/bots.ts. */
 export const CHALLENGE: Partial<Record<FactionId, ChallengeRating>> = {

@@ -253,7 +253,7 @@ export const totalDefeat: SceneMaker = art => {
         // The rope runs, a little at a time.
         const pull = (Math.floor(t * 1.6) + easeOut(Math.min(1, (t * 1.6) % 1 * 1.6))) / 1.6;
         for (let y = -8; y < h; y += 6) box(ctx, x + n, y + ((pull * 16) % 6), 1, 4, '#cfd8e2');
-        const y = lerp(-FLAG_H * n * 0.35, h * 0.62, clamp(pull / 3.6, 0, 1));
+        const y = lerp(-FLAG_H * n * 0.35, h * 0.62, clamp(pull / 2.8, 0, 1));
         drawFlag(ctx, art.me, x + n * 2, y, t, n, 0.55 + 0.1 * Math.sin(t * 2) - 0.2 * clamp(p, 0, 1));
         flakes(ctx, w, h, t * 1.5, 0);
         veil(ctx, w, h, '#0a1020', 0.14);
@@ -273,7 +273,7 @@ export const totalDefeat: SceneMaker = art => {
         reflect(ctx, w, shore, h, t, 0.28);
         floes(ctx, w, shore, h, t * 0.5, art.ice, '#b7c6d2');
         // The boat, waiting on the right and leaving at the end
-        const away = easeInOut(span(t, 7.2, 22));
+        const away = easeInOut(span(t, 5, 17));
         const bx = lerp(Math.min(w * 0.74, w - 62), w * 1.15, away);
         const by = lerp(h * 0.7, shore + 8, away) + Math.sin(t * 1.4) * 1.2;
         // It is large while it waits and small once it is far out.

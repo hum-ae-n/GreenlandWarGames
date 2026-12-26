@@ -28,44 +28,54 @@ button.gt-goal:active { transform: translateY(1px); }
 .gt-goal.is-missed { --tone: var(--line); color: var(--text-dim); }
 .gt-goal.is-danger { --tone: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--bg-raised)); border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); border-left-color: var(--tone); }
 .gt-goal.is-danger .gt-when { color: var(--bad); font-weight: 700; }
-.gt-goal.is-danger .gt-text { color: var(--text); }
 .gt-goal > svg:last-child { align-self: center; color: var(--text-dim); }
 
-/* The first turn of the choice of an ambition: it arrives, and breathes a few times. */
-.gt-goal.is-new, .gt--compact.is-new .gt-strip { border-color: var(--you); animation: gt-new 1.4s var(--ease) 500ms 3; }
-.gt-new { padding: 0 5px; background: var(--you); border-radius: 3px; color: var(--bg-deep); font-style: normal; font-weight: 800; }
+/* The goal and its "More", side by side. */
+.gt-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+.gt-entry > .gt-goal { grid-column: 1; }
+.gt-entry > .tell-more { align-self: center; min-width: 26px; min-height: 32px; }
+.gt-entry > .gt-text { grid-column: 1 / -1; display: grid; gap: 4px; margin: 0; padding: 5px 8px 8px 12px; color: var(--text-dim); font-size: var(--text-s); line-height: 1.4; }
+.gt-text p { margin: 0; }
+.gt-text b { color: var(--text); }
+
+/* What do you want to win by? It stands there until it is answered, and breathes a few times. */
+.gt-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 5px 5px 10px; background: color-mix(in srgb, var(--you) 18%, var(--bg-panel)); border: 2px solid var(--you); border-radius: var(--radius); animation: gt-new 1.4s var(--ease) 500ms 3; }
+.gt-choice > svg { color: var(--you); }
+.gt-choice strong { font-size: var(--text-m); line-height: 1.2; text-wrap: balance; }
+.gt-choose { min-width: 84px; min-height: 44px; padding: 0 12px; background: var(--you); border: 0; border-radius: var(--radius-small); color: var(--bg-deep); font: 800 var(--text-m)/1 var(--font-ui); cursor: pointer; }
+.gt-choose:hover { filter: brightness(1.12); }
+.gt-choose:active { transform: translateY(1px); }
+.gt-choose:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.gt--compact > .gt-choice { margin-top: 4px; }
+.gt--compact.is-new .gt-strip { border-color: var(--you); background: color-mix(in srgb, var(--you) 18%, var(--bg-panel)); }
+.gt--compact.is-new .gt-strip > svg:first-child { display: block; color: var(--you); }
+.gt--compact.is-new .gt-row .gt-strip { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-left: 10px; }
+.gt-row > .gt-choose { border-radius: 0 var(--radius) var(--radius) 0; }
 
 .gt-icon { position: relative; line-height: 0; color: var(--tone); }
 .is-done .gt-icon svg { animation: gt-pop 420ms var(--ease); }
 
 .gt-copy { display: block; min-width: 0; }
 .gt-copy strong { display: block; font-size: var(--text-m); line-height: 1.25; text-wrap: pretty; }
-.gt-when { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
+.gt-when { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
+.gt-when > * { white-space: nowrap; }
 .gt-when b { font-family: var(--font-mono); color: var(--text); }
 .gt-reward { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font-weight: 700; color: var(--good); }
-.gt-text { display: block; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
 
 /* One line: a warning that is not new, and in a short column the goals that can wait. */
 .gt-goal.is-folded { align-items: center; min-height: 30px; padding: 3px 8px; }
-.gt-goal.is-folded .gt-text, .gt-goal.is-folded .gt-when { display: none; }
+.gt-goal.is-folded .gt-when { display: none; }
 .gt-goal.is-folded strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* Beside the line to win by the other goals are a title each, with the count on the right. */
 .gt-goal.is-line.is-folded .gt-when { display: block; float: right; margin-left: 8px; line-height: 1.25rem; }
-.gt-goal.is-line.is-folded :is(.gt-bar, .gt-time, .gt-new, .gt-reward) { display: none; }
+.gt-goal.is-line.is-folded :is(.gt-bar, .gt-time, .gt-reward) { display: none; }
 .gt-goal.is-line.is-folded strong { display: block; overflow: visible; }
 .gt-goal.is-line.is-folded > svg:last-child { width: 14px; height: 14px; }
 .gt-bar { display: block; height: 5px; margin: 3px 0; overflow: hidden; background: var(--bg-track); border-radius: 3px; }
 .gt-bar i { display: block; height: 100%; background: var(--tone); transform-origin: left; transition: transform var(--dur-slow) var(--ease); }
 
-/* In a column only the goal for this turn has room for its sentence. The others have it in the list of a phone. */
-.gt:not(.gt--compact) .gt-goal:not(.gt-goal--turn, .is-missed, .is-line) .gt-text { display: none; }
-
 /* A goal that something above already speaks for: only its reward is still news. */
 .gt-also { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 4px 2px 8px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
-
-.gt-lost { display: flex; gap: 6px; margin: 0 0 4px; padding: 0 2px; color: var(--text-dim); font-size: var(--text-xs); line-height: 1.35; }
-.gt-lost svg { flex: none; margin-top: 1px; }
-.gt-lost b { color: var(--text); font-weight: 600; }
 
 /* The reward for a goal lies in the place of the goal it belongs to, so nothing else has to move. The next goal is under it. */
 .gt:not(.gt--compact) > .gt-finish { margin-bottom: 5px; }
@@ -151,4 +161,4 @@ button.gt-goal:active { transform: translateY(1px); }
 }
 .calm .gt * { animation: none !important; transition: none !important; }
 
-@media (max-width: 767px), (max-height: 500px) { .gt-goal.is-folded { min-height: var(--touch); } }
+@media (max-width: 767px), (max-height: 500px) { .gt-goal.is-folded { min-height: var(--touch); } .gt-entry > .tell-more { min-width: var(--touch); min-height: var(--touch); } }

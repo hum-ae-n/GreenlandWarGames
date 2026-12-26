@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { greetingFor, loadLateLines } from '../../src/app/leaderLines';
+import { forgetLines, loadLateLines } from '../../src/app/leaderLines';
 import { remarkFor, warningFor } from '../../src/features/odds/bookmaker';
 import { IDLE_STORY, REMARKS } from '../../src/features/odds/remarks';
 import { MAJOR_POWERS } from '../../src/game/victory';
@@ -21,7 +21,7 @@ describe('the bookmaker and a player who does nothing', () => {
     let chapters = 0;
     for (let n = 0; n < 12; n++) {
       const me = MAJOR_POWERS[n % 4];
-      greetingFor(me);
+      forgetLines();
       const said: string[] = [];
       playMatch(me, 700 + n, 'passive', { onTurn: s => {
         const warning = warningFor(s);

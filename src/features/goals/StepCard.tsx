@@ -11,11 +11,13 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { Emblem } from '../acts/Emblem';
+import { More } from '../feedback/More';
+import { PriceText } from '../feedback/Signs';
 import { Burst } from '../juice';
 import { threatText } from '../opportunities/threatText';
 import { progressOf, whenOf } from './firstSeen';
 import { leadTo } from './leadTo';
-import { leadsTo, remarkOf, shortPrice, verbOf, voteFirst } from './stepWords';
+import { leadsTo, remarkFor, shortPrice, verbOf, voteFirst } from './stepWords';
 import './goals.css';
 import './step.css';
 
@@ -41,10 +43,16 @@ const follow = (session: GameSession, order: StepOrder, { onShowZone, onOpen }: 
   return false;
 };
 
-/** "free, last turn": an offer that will not be there tomorrow says so on the button. */
-const priceOf = ({ game }: GameSession, { price = '', command }: StepOrder): string => {
+/** What it costs, in pictures. An offer that will not be there tomorrow says so on the button. */
+const PriceOf: FC<{ session: GameSession; order: StepOrder }> = ({ session: { game }, order: { price = '', command } }) => {
   const offer = command?.type === 'take_opportunity' ? openOffers(game).find(o => o.id === command.opportunityId) : undefined;
-  return `${shortPrice(price)}${offer && turnsLeft(game, offer) <= 1 ? ', last turn' : ''}`;
+  return <>{price && <PriceText text={price} />}{offer && turnsLeft(game, offer) <= 1 && <span className="gt-next__last"><Icon name="clock" size={13} />Last turn</span>}</>;
+};
+
+/** One dry line, or nothing once everything has been said. */
+const Remark: FC<{ session: GameSession; step: NextStep }> = ({ session, step }) => {
+  const text = remarkFor(session, step);
+  return text ? <p className="gt-next__remark">{text}</p> : null;
 };
 
 /** The id of the offer behind an order, for whoever checks that the press leads there. */
@@ -67,7 +75,7 @@ const Idea: FC<{ session: GameSession; order: StepOrder; onGive(): void } & Step
         <span>
           <strong>{order.label}</strong>
           <small className="gt-next__gain">{order.ok ? order.gain : order.reason}</small>{' '}
-          {order.ok && <small className="gt-next__price">{priceOf(session, order)}</small>}
+          {order.ok && <small className="gt-next__price"><PriceOf session={session} order={order} /></small>}
         </span>
         <Icon name={ICONS[verb] ?? 'chevronRight'} size={16} />
       </button>
@@ -86,16 +94,17 @@ const Settled: FC<StepProps & { just: boolean }> = ({ session, step, just, ...op
   const [, head = safe ? 'The goal is held' : 'Order given', text = note] = /^(Given for today): (.+)$/.exec(note ?? '') ?? [];
   return (
     <div className={`gt-next gt-given${safe ? ' is-safe' : ''}${just ? ' is-just' : ''}`} data-state={state}>
-      <p className="gt-given__note" role="status" title={note}>
+      <div className="gt-given__note" role="status">
         <span className="gt-given__tick" aria-hidden="true"><Icon name={safe ? 'shield' : 'check'} size={18} /><Burst run={run} tone="good" size="small" /></span>
-        <span><strong>{head}</strong>{text && <small>{text.charAt(0).toUpperCase()}{text.slice(1)}</small>}</span>
-      </p>
+        <strong>{head}</strong>
+        {text && <More about={safe ? 'your goal' : 'this order'} small><small>{text.charAt(0).toUpperCase()}{text.slice(1)}</small></More>}
+      </div>
       {ideas.length > 0 && (
         <ul className="gt-ideas" aria-label="Other uses for this turn">
           {ideas.slice(0, 2).map(order => <Idea key={order.label} session={session} order={order} onGive={() => setRun(n => n + 1)} {...openers} />)}
         </ul>
       )}
-      <p className="gt-next__remark">{remarkOf(step, session.game.turn)}</p>
+      <Remark session={session} step={step} />
     </div>
   );
 };
@@ -144,7 +153,7 @@ export const StepButton: FC<StepProps & {
           {counter && <small className="gt-next__who"><Emblem faction={counter.by} size={16} />{game.factions[counter.by].shortName} is at your goal</small>}
           <strong>{label}</strong>
           {!counter && <><small className="gt-next__gain">{ok ? gain : reason}</small>{' '}</>}
-          {(ok || answer) && <small className="gt-next__price">{ok ? priceOf(session, order) : reason}</small>}
+          {(ok || answer) && <small className="gt-next__price">{ok ? <PriceOf session={session} order={order} /> : reason}</small>}
         </span>
         <span className="gt-next__verb" aria-hidden="true">
           {ok && verb}<Icon name={ICONS[ok ? verb : 'Why?'] ?? 'chevronRight'} size={16} />
@@ -153,14 +162,14 @@ export const StepButton: FC<StepProps & {
         {counter && <small className="gt-next__stake">{threatText(counter.threat)}</small>}
       </button>
       {extra}
-      <p className="gt-next__remark">{remarkOf(step, game.turn)}</p>
+      <Remark session={session} step={step} />
     </div>
   );
 };
 
 /** What the player plays for: the goal, the step, how far it is and what it pays. */
 export const StepHead: FC<{ step: NextStep; onOpenRace(): void }> = ({ step, onOpenRace }) => {
-  const { goal, name, title, have, need, pays, at, declared, state } = step;
+  const { goal, name, title, have, need, pays, at, instead, lost, state } = step;
   const [up, setUp] = useState(0);
   const before = useRef({ goal, have, step: at?.step ?? 0 });
   useEffect(() => {
@@ -170,13 +179,13 @@ export const StepHead: FC<{ step: NextStep; onOpenRace(): void }> = ({ step, onO
     setUp(n => n + 1);
     playSound('tick');
   }, [goal, have, at?.step]);
-  return (
+  const head = (
     <button type="button" className={`gt-goal gt-goal--match gt-step${state === 'safe' ? ' is-held' : ''}`} onClick={onOpenRace} title={`${name}: ${title}. See the race`}>
       <span className="gt-icon"><Icon name="crown" size={20} /><Burst run={up} tone="gold" size="small" /></span>
       <span className="gt-copy">
         <span className="gt-when">
           <span className="gt-time">{name}</span>
-          {!declared && <em className="gt-step__open">not declared</em>}
+          {instead && <em className="gt-step__open">Plan B</em>}
         </span>
         <strong>{title}</strong>
         <span className="gt-step__track">
@@ -188,6 +197,13 @@ export const StepHead: FC<{ step: NextStep; onOpenRace(): void }> = ({ step, onO
       <Icon name="chevronRight" size={16} />
     </button>
   );
+  // The end of a dream is said once, by its name, and under it stands what is left.
+  return lost ? (
+    <>
+      <div className="gt-gone" role="status"><Icon name="close" size={18} /><p><strong>{lost.title}</strong><small>{lost.text}</small></p></div>
+      {head}
+    </>
+  ) : head;
 };
 
 /** On a phone, beside the closed strip: the same press, with the price on it. When it has to wait, the strip opens and says why. */
@@ -200,10 +216,10 @@ export const StepGo: FC<StepProps & { onWhy(): void }> = ({ session, step, onWhy
   return (
     <button
       type="button" className={`gt-go${ok ? '' : ' is-waiting'}${answer ? ' is-answer' : ''}`} data-opens={opens(order)} onClick={() => (ok || answer ? follow(session, order, openers) : onWhy())}
-      aria-label={ok ? `${verb}: ${label}. ${price}. ${gain}` : `${label}: ${reason}`}
+      aria-label={verb} aria-description={ok ? `${label}. ${price}. ${gain}` : `${label}: ${reason}`}
     >
       <strong>{verb}</strong>
-      <small>{ok ? shortPrice(price ?? '') : whenOf(order)}</small>
+      <small>{ok ? (price && !answer ? <PriceText text={price} /> : shortPrice(price ?? '')) : whenOf(order)}</small>
     </button>
   );
 };

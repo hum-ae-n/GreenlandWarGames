@@ -75,7 +75,7 @@ const phone = width < 768 || height < 500;
   /** The choice is one press on the goal for the match, and the speech is one press in the panel. */
   const declare = async () => {
     if (phone) await click(page.locator('.gt-strip'));
-    const goal = page.locator('button.gt-goal--match', { hasText: 'Choose what you want to win by' });
+    const goal = page.locator('.gt-choose');
     if (!await goal.count()) { problems.push('turn 7: no goal asks for the choice'); return; }
     await shot('choice-goal');
     await click(goal);
@@ -176,7 +176,7 @@ const phone = width < 768 || height < 500;
     await lookForCountdown();
     await pressEndTurn(page);
     await page.waitForFunction(() => !document.querySelector('.playback')
-      && document.querySelector('.ending, .dlg, .act-card, .act-pact, .cd, .slip'), null, { timeout: 60000 })
+      && document.querySelector('.ending, .dlg, .act-pact, .cd, .slip'), null, { timeout: 60000 })
       .catch(() => problems.push(`turn ${turn}: nothing followed it`));
     if (await isOver(page)) break;
     const names = [];

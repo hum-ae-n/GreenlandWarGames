@@ -5,6 +5,7 @@ import { snowfall } from '../../title/props';
 import { makeSky } from '../../title/sky';
 import { FLAG_W, backdrop, box, drawFlag, flagSprite, floes, halo, landmarks, person, pole, reflect, ridge, stars, veil, zoomed } from '../kit';
 import type { Ctx, SceneMaker } from '../kit';
+import { PLANS } from '../timeline';
 
 const BOXES = ['#e0483b', '#ffc93c', '#3f8fd0', '#4fb58a', '#e8894a', '#c9d3dc'];
 
@@ -377,7 +378,8 @@ export const points: SceneMaker = art => {
           for (let k = 0; k < (big ? 7 : 3); k++) box(ctx, cx + Math.sin(a) * (r - 5 - k), cy - Math.cos(a) * (r - 5 - k), big ? 2 : 1, big ? 2 : 1, '#16202f');
         }
         // The second hand jumps on the beat, and the last jump brings all three to twelve.
-        const jumps = Math.min(4, Math.floor(t / 0.5) + easeOut(Math.min(1, ((t / 0.5) % 1) * 5)));
+        const beats = t / PLANS.points.beat;
+        const jumps = Math.min(4, 1 + Math.floor(beats) + easeOut(Math.min(1, (beats % 1) * 5)));
         const hand = (a: number, long: number, wide: number, fill: string): void => {
           for (let k = -6; k < long; k++) box(ctx, cx + Math.sin(a) * k - wide / 2, cy - Math.cos(a) * k - wide / 2, wide, wide, fill);
         };
@@ -423,7 +425,7 @@ export const points: SceneMaker = art => {
 
 /**
  * A quiet station, one slow light over the whole picture, and ash. No fire and nobody in sight.
- * The light rises over more than a second and falls over three, once. With flashes off it goes dim instead of bright.
+ * The light rises over more than a second and falls over two, once. With flashes off it goes dim instead of bright.
  */
 export const nuclear: SceneMaker = art => {
   const place = (w: number, h: number, after: boolean) => {
@@ -472,15 +474,15 @@ export const nuclear: SceneMaker = art => {
     },
     (w, h) => (ctx, t) => {
       box(ctx, 0, 0, w, h, light);
-      veil(ctx, w, h, '#9a9189', easeInOut(span(t, 0.4, 3)));
+      veil(ctx, w, h, '#9a9189', easeInOut(span(t, 0.2, 2)));
     },
     (w, h) => {
       const paint = place(w, h, true);
       return (ctx, t) => {
         paint(ctx, t, false);
-        ash(ctx, w, h, t, span(t, 0, 1.5));
-        veil(ctx, w, h, '#9a9189', 1 - easeOut(span(t, 0, 3.2)));
-        veil(ctx, w, h, '#0c0a09', 0.22 * span(t, 2, 6));
+        ash(ctx, w, h, t, span(t, 0, 1));
+        veil(ctx, w, h, '#9a9189', 1 - easeOut(span(t, 0, 2)));
+        veil(ctx, w, h, '#0c0a09', 0.22 * span(t, 1, 3.4));
       };
     },
   ];

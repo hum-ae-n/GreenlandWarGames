@@ -1,166 +1,98 @@
 .briefing {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 1080px;
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
-  overflow: hidden;
-  background: var(--bg-panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-  color: var(--text);
-  text-align: left;
-  animation: briefing-open 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  display: flex; flex-direction: column; width: 100%; max-width: 980px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: hidden; color: var(--text); text-align: left;
+  background: var(--bg-panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6); animation: briefing-open 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
+.briefing p, .briefing h2, .briefing h3 { margin: 0; }
 
 /* A strip of cold paper, torn off at the bottom like a wire dispatch. */
 .briefing__head {
   --tooth: 9px;
-  position: relative;
-  z-index: 1;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 24px calc(12px + var(--tooth));
-  background: linear-gradient(100deg, #e4ebef, #cfdae1);
-  color: #17233a;
+  position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 24px calc(8px + var(--tooth));
+  background: linear-gradient(100deg, #e4ebef, #cfdae1); color: #17233a;
   clip-path: polygon(
     0 0, 100% 0, 100% calc(100% - var(--tooth)), 95% 100%, 90% calc(100% - 5px), 84% 100%, 79% calc(100% - 7px),
     73% 100%, 67% calc(100% - 4px), 60% 100%, 54% calc(100% - 7px), 48% 100%, 42% calc(100% - 5px), 36% 100%,
     30% calc(100% - 7px), 24% 100%, 18% calc(100% - 4px), 12% 100%, 6% calc(100% - 7px), 0 100%
   );
 }
-
-.briefing__head h2 { font-size: 28px; line-height: 1.1; font-weight: 800; }
-.briefing__head p { margin-top: 3px; font-size: 15px; color: #3d4c64; }
-
-.briefing__saved { margin-left: 8px; }
-.briefing__saved::before { content: '·'; margin-right: 8px; }
-
-.briefing__stamp {
-  flex: none;
-  width: 84px;
-  height: 84px;
-  margin: -6px 0;
-  color: #b3261e;
-  rotate: -9deg;
-  mix-blend-mode: multiply;
-  animation: briefing-stamp 300ms cubic-bezier(0.3, 0, 0.6, 1) backwards;
-}
+.briefing__head h2 { font-size: 26px; line-height: 1.1; font-weight: 800; }
+.briefing__head p { margin-top: 2px; font-size: 15px; color: #3d4c64; }
+.briefing__stamp { flex: none; width: 72px; height: 72px; margin: -6px 0; color: #b3261e; rotate: -9deg; mix-blend-mode: multiply; animation: briefing-stamp 300ms cubic-bezier(0.3, 0, 0.6, 1) backwards; }
 
 .briefing__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px 24px 22px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  outline: none;
+  flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 14px 28px; padding: 14px 24px 20px; overflow-y: auto; overscroll-behavior: contain; outline: none;
   /* What runs on below fades out, so it is clear there is more to scroll to. */
-  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
 }
+.briefing__part { animation: briefing-part 300ms cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--order) * 60ms) backwards; }
 
-.briefing__body > * { flex: none; }
+/* From a laptop up: the score and the voice on the left, the four powers on the right. */
+.briefing__score { grid-area: 1 / 1; }
+.briefing__voice { grid-area: 2 / 1; align-self: start; }
+.briefing__powers { grid-area: 1 / 2 / 3 / 3; }
+.is-silent .briefing__powers { grid-row: 1; }
+.briefing__score { display: grid; align-content: start; gap: 12px; }
 
-.briefing__part { animation: briefing-part 360ms cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--order) * 100ms) backwards; }
+.score { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 18px; }
+.score__place { grid-row: span 2; display: flex; align-items: center; padding-right: 18px; border-right: 1px solid var(--line); }
+.score__place b { font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.score__place.is-up { color: var(--good); }
+.score__place.is-down { color: var(--bad); }
+.score__place svg { animation: score-hop 900ms 500ms var(--ease) 2; }
+.score__item { display: flex; align-items: center; gap: 8px; }
+.score__item > svg { flex: none; color: var(--text-dim); }
+.score__value { font: 800 24px/1.2 var(--font-mono); }
+.score__item--points .score__value { font-size: 32px; }
+.score__value .juice-count__digits { min-width: 0 !important; }
+.score__delta { color: var(--text-dim); font: 700 15px/1.2 var(--font-mono); white-space: nowrap; }
+.score__delta.is-up { color: var(--good); }
+.score__delta.is-down { color: var(--bad); }
+@keyframes score-hop { 50% { transform: translateY(-5px); } }
+.is-down svg { animation-name: score-drop; }
+@keyframes score-drop { 50% { transform: translateY(5px); } }
 
-.briefing__columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
-}
-.briefing__columns.is-single { grid-template-columns: minmax(0, 1fr); }
-.briefing__columns h3 { margin-bottom: 8px; font-size: 17px; line-height: 1.3; }
+.stores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+.stores__item { display: grid; justify-items: start; align-content: start; min-width: 0; min-height: 48px; padding: 6px 4px 6px 8px; color: inherit; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.stores__item + .stores__item { border-left: 1px solid var(--line); }
+.stores__item:first-child { padding-left: 0; }
+.stores__item:hover { background: var(--bg-raised); }
+.stores__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stores__row { display: flex; align-items: center; gap: 5px; }
+.stores__row svg { flex: none; color: var(--text-dim); }
+.stores__row b { font: 700 16px/1.3 var(--font-mono); }
+.stores .score__delta { font-size: 13px; }
+.stores small { color: var(--text-dim); font-size: 12px; line-height: 1.3; }
 
-.briefing__link {
-  flex: none;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 10px;
-  background: none;
-  border: 0;
-  color: var(--text);
-  font: 600 14px/1 var(--font-ui);
-  text-shadow: 0 0 6px var(--bg-deep), 0 0 3px var(--bg-deep);
-  cursor: pointer;
-}
+.briefing__foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 24px 12px; background: var(--bg-raised); border-top: 1px solid var(--line); }
+.briefing__hook { --tone: var(--accent); flex: 1 1 260px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; }
+.briefing__hook.is-bad, .briefing__ahead.is-bad { --tone: var(--bad); }
+.briefing__hook.is-warn, .briefing__ahead.is-warn { --tone: var(--warn); }
+.briefing__hook.is-good, .briefing__ahead.is-good { --tone: var(--good); }
+.briefing__hook > svg { color: var(--tone); }
+.briefing__hook strong { color: var(--tone); font-size: 16px; line-height: 1.25; text-wrap: pretty; }
+.briefing__locate { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.briefing__locate:hover { border-color: var(--tone); }
+.briefing__next { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.3; }
+.briefing__next svg { flex: none; color: var(--warn); }
+.briefing__end { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.briefing__continue { min-width: 170px; min-height: 48px; font-size: 17px; font-weight: 800; }
+.briefing .briefing__more { min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 15px; }
+.briefing button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Behind "More". */
+.briefing__rest { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; gap: 14px 28px; padding-top: 14px; border-top: 1px solid var(--line); scroll-margin-top: 8px; animation: briefing-part 300ms var(--ease); }
+.briefing__rest-column { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.briefing__ahead { --tone: var(--accent); }
+.briefing__ahead h3 { display: flex; gap: 8px; color: var(--tone); font-size: 15px; line-height: 1.3; }
+.briefing__ahead h3 svg { flex: none; margin-top: 1px; }
+.briefing__ahead p, .briefing__saved { font-size: 14px; line-height: 1.4; color: var(--text-dim); }
+.briefing__echo { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.35; }
+.briefing__gag { font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.briefing__gag strong { margin-right: 4px; color: var(--ice); font-weight: 700; }
+.briefing__link { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; color: var(--text); background: none; border: 0; font: 600 14px/1 var(--font-ui); text-shadow: 0 0 6px var(--bg-deep), 0 0 3px var(--bg-deep); white-space: nowrap; cursor: pointer; }
 .briefing__link:hover { color: var(--accent); }
 
-.briefing__foot {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 10px 24px 12px;
-  background: var(--bg-raised);
-  border-top: 1px solid var(--line);
-}
-
-.briefing__hook {
-  --tone: var(--accent);
-  flex: 1 1 360px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.briefing__hook.is-bad { --tone: var(--bad); }
-.briefing__hook.is-warn { --tone: var(--warn); }
-.briefing__hook.is-good { --tone: var(--good); }
-.briefing__hook > svg { flex: none; color: var(--tone); }
-.briefing__hook > div { flex: 1; min-width: 0; }
-.briefing__hook h3 { font-size: 16px; line-height: 1.25; color: var(--tone); text-wrap: pretty; }
-.briefing__hook p { font-size: 14px; line-height: 1.3; }
-
-.briefing__end {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: flex-end;
-  flex: none;
-}
-
-.briefing__continue {
-  min-width: 190px;
-  min-height: 48px;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-/* The way to a waiting question. A long name takes a second line, never a second row of buttons. */
-.briefing__continue { max-width: min(100%, 420px); line-height: 1.2; }
-.briefing__continue > span { text-wrap: balance; }
-.briefing__continue > svg { flex: none; }
-
-.briefing__gag { font-size: 14px; line-height: 1.4; color: var(--text-dim); text-wrap: pretty; }
-.briefing__gag strong { margin-right: 4px; color: var(--ice); font-weight: 700; }
-.briefing__gag--large { margin-top: 16px; padding: 4px 0 4px 14px; border-left: 3px solid var(--ice); font-size: 18px; line-height: 1.45; color: var(--text); }
-.briefing__gag--large strong { display: block; margin-bottom: 2px; font-size: 13px; }
-.briefing__foot > .briefing__gag { flex: 1 0 100%; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-/* The bookmaker's line. Without a match behind it, there is none. */
-.briefing__foot > .briefing__odds { flex: 1 0 100%; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.briefing__odds:empty { display: none; }
-/* On a phone the powers come first, then this, then the rest. */
-.briefing__body > .briefing__gag,
-.briefing__body > .briefing__odds { order: 1; }
-
-.briefing__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+.briefing__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @keyframes briefing-open { from { opacity: 0; transform: translateY(24px); } }
 @keyframes briefing-part { from { opacity: 0; transform: translateY(12px); } }
@@ -169,107 +101,43 @@
   70% { opacity: 1; transform: scale(0.94); }
 }
 
-/*
- * From a tablet up the story has a column of its own, on a solid ground, and the drawing has the rest of the picture. No headline
- * runs over a white floe or a pale flag, however long it is.
- */
-@media (min-width: 768px) and (min-height: 501px) {
-  .briefing__news .third__scene { width: 34%; mask-image: none; }
-  .briefing__news .third__copy {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    width: 66%;
-    background: var(--bg-deep);
-    border-right: 1px solid var(--line);
-  }
-  .briefing__news .third__bar { margin-bottom: auto; }
-  .briefing__news .third__outlet { min-width: 0; white-space: normal; font-size: 13px; line-height: 1.2; }
-  .briefing__news .third__headline { padding: 4px 14px 0; font-size: 19px; text-wrap: balance; }
-  .briefing__news .third__echo { padding: 0 14px; }
-}
-
-/*
- * Wide enough for two of everything: the numbers beside the headline, and the powers beside the rest. The powers, the player's own row,
- * the numbers, the headline and the way on are always in view. Only what runs on below them has to be scrolled to.
- */
-@media (min-width: 1000px) and (min-height: 501px) {
-  .briefing__body { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px 24px; align-content: start; }
-  .briefing__columns { display: contents; }
-  .briefing__changes { grid-column: 1 / 6; }
-  .briefing__news { grid-column: 6 / -1; }
-  .briefing__news .third { height: 100%; min-height: 0; }
-  .briefing__powers { grid-column: 1 / 7; }
-  .briefing__also { grid-column: 7 / -1; }
-
-  /* No news, or nothing else to tell: the numbers take one line, and what there is uses both halves below it. */
-  .is-newsless .briefing__changes,
-  .is-calm .briefing__changes { grid-column: 1 / -1; }
-  .is-calm .briefing__news { grid-column: 7 / -1; grid-row: 2; }
-  .is-calm.is-newsless .briefing__powers { grid-column: 1 / -1; }
-  .briefing__body:not(.is-newsless, .is-calm) .changes { grid-template-columns: repeat(3, minmax(0, 1fr)); height: 100%; }
-  .briefing__body:not(.is-newsless, .is-calm) .changes__item:nth-child(3n + 1) { padding-left: 2px; border-left: 0; }
-  .briefing__body:not(.is-newsless, .is-calm) .changes__item:nth-child(n + 4) { border-top: 1px solid var(--line); }
-}
-
-@media (min-width: 1000px) and (min-height: 501px) and (max-height: 820px) {
-  .briefing__head { padding: 8px 24px 17px; }
-  .briefing__head h2 { font-size: 24px; }
-  .briefing__stamp { width: 66px; height: 66px; }
-  .briefing__body { gap: 10px 24px; padding-top: 6px; }
-}
-
 /* Completed early, or never started: everything is simply there. */
-.briefing.is-done .briefing__part,
-.briefing.is-done .briefing__stamp,
-.briefing.is-done .third__copy { animation: none; }
+.briefing.is-done .briefing__part, .briefing.is-done .briefing__stamp { animation: none; }
 .briefing.is-still { animation: none; }
 /* The dialog fades out as a copy of itself, which must not make an entrance again. */
-.dlg-gone .briefing,
-.dlg-gone .briefing * { animation: none; }
+.dlg-gone .briefing, .dlg-gone .briefing * { animation: none; }
 
 @media (max-width: 767px), (max-height: 500px) {
   /* The whole screen, whatever the dialog around it keeps as a margin. */
-  .briefing {
-    position: fixed;
-    inset: 0;
-    max-width: none;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
+  .briefing { position: fixed; inset: 0; max-width: none; max-height: none; border: 0; border-radius: 0; }
   .briefing__head { padding: calc(8px + env(safe-area-inset-top)) 16px 17px; }
   .briefing__head h2 { font-size: 22px; }
   .briefing__head p { font-size: 14px; }
   .briefing__stamp { width: 60px; height: 60px; }
-  .briefing__body { gap: 12px; padding: 8px 16px 14px; }
-  /* One column, and the powers come before the news. */
-  .briefing__columns { display: contents; }
-  .briefing__body > :first-child { order: 0; }
-  .briefing__news { order: 2; }
-  .briefing__powers { order: 1; }
-  .briefing__also { order: 3; }
-  .briefing__foot { gap: 8px 10px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
-  .briefing__hook { align-items: flex-start; gap: 10px; }
-  .briefing__hook h3 { font-size: 16px; }
-  .briefing__hook p { line-height: 1.3; }
-  .briefing__end { flex: 1 0 100%; gap: 10px; }
-  .briefing__end button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 8px; }
-  .briefing__end .briefing__continue { flex-grow: 1.3; }
+  .briefing__foot { gap: 6px 10px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+}
+/* Upright: one column, and room to breathe between its parts. */
+@media (max-width: 767px) {
+  .briefing__body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 16px 18px; }
+  .briefing__body > * { grid-area: auto; }
+  .is-silent .briefing__powers { grid-row: auto; }
+  .briefing__rest { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
+  .briefing__hook, .briefing__next { flex: 1 0 100%; }
+  .briefing__end { flex: 1 0 100%; margin: 0; }
+  .briefing__continue { flex: 1; }
+}
+/* A phone on its side has width to spare and no height. */
+@media (max-height: 500px) {
+  .briefing__head { padding-block: calc(4px + env(safe-area-inset-top)) 13px; }
+  .briefing__head > div { display: flex; align-items: baseline; gap: 12px; }
+  .briefing__stamp { width: 46px; height: 46px; }
+  .briefing__body { gap: 10px 24px; padding: 8px 16px 14px; }
+  .briefing__score { gap: 6px; }
+  .score__place b { font-size: 34px; }
+  .score__item--points .score__value { font-size: 24px; }
+  .score__value { font-size: 19px; }
+  .briefing__foot { flex-wrap: nowrap; padding-block: 5px calc(5px + env(safe-area-inset-bottom)); }
 }
 
-/* A phone on its side has width to spare and no height. The odds take one line of it, under the numbers. */
-@media (max-height: 500px) and (min-width: 560px) {
-  .briefing__body > .briefing__odds { order: 0; }
-  .briefing__foot { flex-wrap: nowrap; gap: 16px; }
-  .briefing__hook { flex: 1; align-items: center; }
-  .briefing__end { flex: none; max-width: 340px; }
-  .briefing__end button { padding: 0 14px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .briefing,
-  .briefing__part,
-  .briefing__stamp { animation: none; }
-}
+.calm .score__place svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .briefing, .briefing__part, .briefing__stamp, .briefing__rest, .score__place svg { animation: none; } }

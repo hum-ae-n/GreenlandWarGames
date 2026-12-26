@@ -2,7 +2,7 @@
 
 What players and developers would notice. Requirements are in [PRD.md](PRD.md), individual fixes in [ISSUES.md](ISSUES.md).
 
-## v3 (rounds 1 to 8 merged into `main` on 25 December 2026, round 9 not yet)
+## v3 (rounds 1 to 8 merged into `main` on 25 December 2026, rounds 9 and 10 not yet)
 
 ### Planning
 - Added the design research, product requirements, issues log, baseline playtest scripts and screenshots.
@@ -1048,3 +1048,66 @@ A second look before round 10. Nothing in the game changed since the final audit
 - **Seen again:** ISS-333 and ISS-334, the choice of a goal, in the code.
 - **New:** 16 issues, ISS-345 to ISS-360, and six requirements, REQ-063 to REQ-068. No playtest has been held since the final audit, so the scores are the same.
 - **Round 10, "Show me":** six streams, one for each wish. Interfaces, budgets and the fixed names are in [CONTRACTS.md](CONTRACTS.md), section 12. Balance waits for round 11.
+
+### Round 10: show me
+
+Six wishes of the owner after playing on a real phone, all six built. No rule changed, except that a match with the walkthrough is kinder for its first turns.
+
+**Whole pictures on phones**
+- Every picture that is drawn once and copied now lives in ordinary memory, and on Android so does everything that is redrawn all the time. One place in the code decides it.
+- Every scene is painted again when the tab comes back, when the page returns from the browser's cache and after the browser has thrown a picture away.
+- **Not confirmed.** The missing rectangles were never seen outside the owner's phone, so the cause is still a theory. To compare: open the game as usual, then with `?pictures=card` in the address, which is the old way. Holes only there mean that the theory is right. `?pictures=memory` forces the new way on any device.
+
+**Tap a zone, fly there**
+- The camera glides to a zone in under half a second on every screen size and puts it in the middle of what is free. Closing the card flies back, unless you have moved the map yourself.
+- A small card with a pixel picture of the place, one line, who holds it, what it yields, who threatens it, and the best one or two orders with their price. "More orders" has the rest. The picture knows the season, the holder, the ice and the ship at anchor.
+- The board no longer shrinks when a zone is open.
+
+**Show me**
+- A walkthrough on the real screen in ten steps: a light on the real control, one short sentence, and you do it. It covers the goal, a claim, what you spend, what kills you, a policy, ending the turn, the rivals' film, the briefing, how you lose, and where the next good order is.
+- "Skip guide" at every step. How to play starts it in any running match, or on a practice map from the title. Whoever had finished the older guide is offered this one once.
+- Nobody campaigns against you before turn 6 of a guided match, so the zone it told you to claim is still yours.
+
+**Cut scenes**
+- Nine kinds, 3 to 5 seconds each, at most once a match: first zone, first battle, tension at the danger level, a new act, a rival's ambition, a sea route, a treaty signed, a treaty broken, and the opening (7.5 seconds instead of 16.9). The eleven endings now take 8 seconds or less.
+- Any key, click or tap ends them. Never two in a row, never beside another window. Settings has On, First time only and Off.
+- A match opens on the map: the greeting of a rival is now a line in the opening, and the window for it is gone.
+
+**Let Claude play**
+- On the title and in How to play: choose a power and a level, copy the prompt, paste it into the Claude browser extension and watch. The prompt is made from the names of the real buttons and the real rules, and a test fails when one of them changes.
+- For that, every control has a name that stays the same, each zone button lies on its own hexagon, and nothing needs hovering or dragging. A script that knows nothing but the prompt played three powers from the title to an ending.
+
+**Half the reading**
+
+| New words, 412x915 | USA | China | Russia | EU | Target |
+|---|---|---|---|---|---|
+| Before the first order | 148 | 150 | **152** | 149 | 150 |
+| Until turn 4 begins | 323 | 360 | 347 | 308 | 500 |
+
+- Before this round: 359 and 356 before the first order, 998 and 1124 until turn 4, and 155 words in the longest window. That is now 30 at most before you have chosen an answer, and up to 56 after it.
+- The briefing is a scoreboard with one voice and one warning. Crises, offers, projects and policies are a line, icons and numbers. Everything else is behind "More", the jokes on the front line first.
+- A new game has 77 words on its page (806 before), How to play twelve tiles instead of 17 pages.
+
+**A goal nobody can miss**
+- From turn 7 "Choose" stays in view until you have chosen, also under a countdown, and nothing else is offered in its place.
+- A goal that is lost is named once, with a farewell, and what is left is called Plan B. The remarks under the line do not repeat in a match.
+
+**Fixed while putting the round together**
+- The reward of a goal ran over the edge of its card, a price beside "Last turn" was cut on low screens, and Xi was signed "Jinping".
+- With scenes off, or on speed instant, nobody told the rule of a new act. The briefing does now.
+- The longer greetings of the four scenarios stand behind "More" on their card.
+- On a short phone the page of the ending has three quarters of the screen, not three fifths.
+
+**Rules:** a simulation of 400 competent matches on Diplomat gives the same table as round 9, digit for digit.
+
+**Weight:** title 76 KB, first turn 442 KB (433 in round 9, limit 445). The walkthrough adds about 9 on a first visit.
+
+**Frame times** on an emulated phone, processor four times slower, before and after: the median stays at 16.7 ms everywhere. At 412x915 the 95th percentile of the End turn film went from 50 to 67 ms and that of opening a zone from 49-55 to 72-90, closing one from 141-161 to 81-89. Means are within 8%. There is no graphics card here, so what a real phone does is not known (ISS-363).
+
+**How it was checked:** build, lint and all 1686 tests pass. Whole matches at player speed with all four powers, upright phones from 360 to 430 px, a phone on its side and two laptop sizes ran without a page error, with at most two screens after 87% of turns, scenes counted, and never more than three. Thirteen saves from rounds 1 to 9 and the four of `round9-saves` load and play to the end. The crash script survived 10 of 10. The scripts `opening`, `turn`, `features`, `edges`, `ground`, `overlap`, `endings` and those of rounds 5 to 9 pass, after they had learned the new controls; `round8-desk` was dropped, because the odds no longer stand on every briefing and `tests/odds` holds the rest. `round7-fit` was run in parts, not over all its matches. Pictures are in `qa/round-10`.
+
+**Missed or left**
+- Whether the owner's phone draws whole pictures (ISS-345), and whether a real browser agent gets through a match (ISS-362).
+- Russia needs 152 words before the first order, not 150. After an answer has been chosen a crisis shows more than 30 (ISS-364).
+- A guided player can lose the first zone to an invasion from the end of turn 5 on (ISS-361).
+- Nobody has listened to the new sounds, and no person has played the round.

@@ -1,12 +1,17 @@
 // Decisions, their results and announcements shown in the modal host. The host supplies the backdrop, layer and focus.
+// In front stand the question and its answers, as pictures and numbers. The story, every sentence and every word is behind "More".
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
-  CrisisChoiceState, CrisisEventState, EnvironmentalEventState, NuclearReadinessLevel, ResourceDiscoveryState,
+  CrisisChoiceState, CrisisEventState, EnvironmentalEventState, FactionId, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
 import type { Aftermath, Result } from '../app/moments';
 import { FACTIONS } from '../data/factions';
 import { LeaderSays } from './LeaderDialog';
+import { Emblem } from '../features/acts/Emblem';
+import { More, MoreButton } from '../features/feedback/More';
+import { punch } from '../features/feedback/punch';
+import { Sign } from '../features/feedback/Signs';
 import { useShake } from '../features/juice';
 import { ZONES } from '../data/zones';
 import { canWait, crisisTurnsLeft, deferralCost, isRisky } from '../game/commands/crisis';
@@ -19,40 +24,54 @@ import type { Dispatch, GameSession } from '../game/session';
 import { previewCommand } from '../game/commands';
 import { factionColor } from '../ui/factionVisuals';
 import { Icon } from '../ui/Icon';
-import { useMediaQuery } from '../ui/useMediaQuery';
 import './CrisisModal.css';
 
 type Consequences = CrisisChoice['consequences'];
 
-interface Chip { text: string; tone: 'good' | 'bad' | 'plain' }
+/** One effect, in words and as a picture with a number. */
+interface Chip { text: string; tone: 'good' | 'bad' | 'plain'; value: string; what: string; with?: FactionId }
 
-const chip = (amount: number | undefined, label: string, goodWhenUp = true): Chip[] =>
-  amount ? [{ text: `${amount > 0 ? '+' : ''}${amount} ${label}`, tone: (amount > 0) === goodWhenUp ? 'good' : 'bad' }] : [];
+/** Words in front of the card, beside its title and its answers. */
+const FRONT_WORDS = 15;
+
+const chip = (amount: number | undefined, what: string, goodWhenUp = true, faction?: FactionId): Chip[] => {
+  if (!amount) return [];
+  const value = `${amount > 0 ? '+' : ''}${amount}`;
+  return [{
+    value, what, tone: (amount > 0) === goodWhenUp ? 'good' : 'bad', text: `${value} ${what}${faction ? ` with ${FACTIONS[faction].shortName}` : ''}`,
+    ...(faction ? { with: faction } : {}),
+  }];
+};
 
 const consequenceChips = (effects: Consequences | undefined): Chip[] => {
   if (!effects) return [];
   const chips: Chip[] = [
-    ...(effects.tensionChange ?? []).flatMap(t => chip(tensionStep(t.amount), `tension with ${FACTIONS[t.faction].shortName}`, false)),
+    ...(effects.tensionChange ?? []).flatMap(t => chip(tensionStep(t.amount), 'tension', false, t.faction)),
     ...chip(effects.legitimacyChange, 'legitimacy'),
     ...chip(effects.economicChange, 'economy'),
     ...chip(effects.influenceChange, 'influence'),
     ...chip(effects.militaryReadinessChange, 'readiness'),
   ];
-  if (effects.unitLoss) chips.push({ text: 'a unit is lost', tone: 'bad' });
+  if (effects.unitLoss) chips.push({ text: 'a unit is lost', tone: 'bad', value: '-1', what: 'unit' });
   if (effects.triggerCombat)
-    chips.push({ text: `fighting in ${ZONES[effects.triggerCombat.zone]?.name ?? 'the area'}`, tone: 'bad' });
+    chips.push({ text: `fighting in ${ZONES[effects.triggerCombat.zone]?.name ?? 'the area'}`, tone: 'bad', value: '', what: 'fighting', with: effects.triggerCombat.attacker });
   if (effects.zoneControlChange) {
     const { zone, newController } = effects.zoneControlChange;
-    chips.push({ text: `${ZONES[zone]?.name ?? zone} goes to ${FACTIONS[newController].shortName}`, tone: 'plain' });
+    chips.push({ text: `${ZONES[zone]?.name ?? zone} goes to ${FACTIONS[newController].shortName}`, tone: 'plain', value: '', what: 'zone', with: newController });
   }
-  if (effects.achievementUnlock) chips.push({ text: 'achievement', tone: 'good' });
+  if (effects.achievementUnlock) chips.push({ text: 'achievement', tone: 'good', value: '', what: 'achievement' });
   return chips;
 };
 
-const Chips: React.FC<{ chips: Chip[] }> = ({ chips }) => (
+/** Pictures and numbers. With `words` the whole of it. */
+const Chips: React.FC<{ chips: Chip[]; words?: boolean }> = ({ chips, words = false }) => (
   <span className="crisis-chips">
-    {chips.length === 0 && <span className="crisis-chip">nothing changes</span>}
-    {chips.map((c, i) => <span key={i} className={`crisis-chip crisis-chip-${c.tone}`}>{c.text}</span>)}
+    {chips.length === 0 && (words ? <span className="crisis-chip">nothing changes</span> : <span className="crisis-chip">±0</span>)}
+    {chips.map((c, i) => (
+      <span key={i} className={`crisis-chip crisis-chip-${c.tone}`}>
+        {words ? c.text : <Sign value={c.value} what={c.what} with={c.with} name={c.with && FACTIONS[c.with].shortName} />}
+      </span>
+    ))}
   </span>
 );
 
@@ -68,12 +87,9 @@ const After: React.FC<{ after: Aftermath }> = ({ after: { achievements, leaderLi
     {achievements.flatMap(id => ACHIEVEMENTS[id] ?? []).map(achievement => (
       <section key={achievement.id} className={`crisis-award crisis-notice-${achievement.rarity}`} aria-label="Achievement unlocked">
         <span className="crisis-award-medal" aria-hidden="true"><Icon name={achievement.icon} size={28} /></span>
-        <span className="crisis-award-copy">
-          <small>Achievement unlocked, {achievement.rarity}</small>
-          <strong>{achievement.name}</strong>
-          <span>{achievement.description}</span>
-        </span>
+        <strong className="crisis-award-name">{achievement.name}</strong>
         <Chips chips={rewardChips(achievement)} />
+        <More about={achievement.name} small><p>{achievement.description}</p></More>
       </section>
     ))}
     {leaderLine && <LeaderSays {...leaderLine} />}
@@ -85,7 +101,7 @@ export const AfterScene: React.FC<{ after: Aftermath }> = ({ after }) => (
   <div className="crisis-after"><After after={after} /></div>
 );
 
-/** What an answer brought, all of it: the outcome, shots fired, a reward and what the other side has to say. */
+/** What an answer brought: the outcome in one line, a reward and what the other side has to say. */
 export const ResultPage: React.FC<{ result: Result; read?: boolean; onShowBattle: (battle: BattleReport) => void; onClose: () => void }> = ({
   result, read = false, onShowBattle, onClose,
 }) => {
@@ -96,18 +112,19 @@ export const ResultPage: React.FC<{ result: Result; read?: boolean; onShowBattle
     const timer = window.setTimeout(() => button.current?.focus({ preventScroll: true }), 0);
     return () => window.clearTimeout(timer);
   }, []);
+  const { front, rest } = punch(details.join(' '), FRONT_WORDS);
   return (
     <article className={`crisis-card crisis-answer crisis-answer-${tone}${read ? ' crisis-answer-read' : ''}`}>
       <div className="crisis-answer-story" role="status">
-        <p className="crisis-answer-subject">{subject}</p>
         <span className="crisis-stamp">{stamp}</span>
         <h2>{title}</h2>
-        {details.map((line, i) => <p key={i}>{line}</p>)}
+        {front && <p>{front}</p>}
         {battle && (
           <button type="button" className="crisis-watch" onClick={() => onShowBattle(battle)}>
-            <Icon name="swords" size={18} />{read ? 'See the exchange again' : 'See the exchange of fire'}
+            <Icon name="swords" size={18} />Watch the battle
           </button>
         )}
+        <More about={subject}><p>{subject}. {rest}</p></More>
       </div>
       <After after={result} />
       <footer className="crisis-answer-foot">
@@ -118,10 +135,10 @@ export const ResultPage: React.FC<{ result: Result; read?: boolean; onShowBattle
 };
 
 /** The last answer, told at the top of the next question. */
-const Told: React.FC<{ result: Result }> = ({ result }) => (
+const Told: React.FC<{ result: Result; whole: boolean }> = ({ result, whole }) => (
   <aside className={`crisis-told crisis-answer-${result.tone}`} aria-label="Your last answer">
-    <p><strong>{result.stamp}: {result.title}.</strong> {result.details.join(' ')}</p>
-    <After after={result} />
+    <p><strong>{result.stamp}: {result.title}.</strong>{whole && ` ${result.details.join(' ')}`}</p>
+    {whole && <After after={result} />}
   </aside>
 );
 
@@ -160,9 +177,6 @@ const useNumberKeys = (count: number, pick: (index: number) => void, enter?: () 
 
 const Key: React.FC<{ n: number }> = ({ n }) => <kbd className="crisis-key" aria-hidden="true">{n}</kbd>;
 
-/** On these screens a choice shows all it does only once it is picked. The first press opens it, the second one gives the order. */
-const FOLDED = '(max-width: 480px), (max-height: 500px) and (min-width: 620px)';
-
 export interface CrisisModalProps {
   crisis: CrisisEventState;
   /** Lets the card say beforehand when the player cannot afford to wait. */
@@ -174,18 +188,11 @@ export interface CrisisModalProps {
   told?: Result;
 }
 
-const URGENCY: Record<CrisisEventState['urgency'], string> = {
-  immediate: 'Answer now',
-  urgent: 'Urgent',
-  developing: 'Developing',
-};
-
 const RING = 2 * Math.PI * 26;
 
-/** The turns left, as a ring that empties. One notch for each turn the crisis began with. */
+/** The turns left, as a ring that empties. */
 const CrisisClock: React.FC<{ left: number; total: number; waits: boolean }> = ({ left, total, waits }) => {
   const share = waits ? left / Math.max(left, total) : 0;
-  const words = !waits ? 'cannot wait' : left === 1 ? 'last turn' : 'turns left';
   return (
     <span className={`crisis-clock ${left <= 1 || !waits ? 'crisis-clock-last' : ''}`} role="img" aria-label={waits ? `${left} ${left === 1 ? 'turn' : 'turns'} left to answer` : 'Must be answered now'}>
       <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -196,9 +203,74 @@ const CrisisClock: React.FC<{ left: number; total: number; waits: boolean }> = (
         />
         <text x="32" y="33" dominantBaseline="middle" textAnchor="middle">{waits ? left : '!'}</text>
       </svg>
-      <span aria-hidden="true">{words}</span>
     </span>
   );
+};
+
+/** The chance as a number and a bar, or a tick where nothing can go wrong. */
+const Odds: React.FC<{ percent?: number }> = ({ percent }) => (percent === undefined
+  ? <span className="crisis-odds crisis-odds-sure" role="img" aria-label="Always works"><Icon name="check" size={18} /></span>
+  : <span className="crisis-odds" role="img" aria-label={`${percent}% chance`}><b>{percent}%</b><i><i style={{ width: `${percent}%` }} /></i></span>);
+
+interface AnswerProps {
+  n: number;
+  label: string;
+  /** The sentence and the effects in words are on show. */
+  open: boolean;
+  chosen: boolean;
+  text: string;
+  className?: string;
+  /** At the right of the label. */
+  odds: ReactNode;
+  children: ReactNode;
+  onChoose(): void;
+}
+
+/** One answer: its label, its odds, and its price and effects as pictures. The sentence comes when it is chosen. */
+const Answer: React.FC<AnswerProps> = ({ n, label, open, chosen, text, className = '', odds, children, onChoose }) => (
+  <label className={`crisis-choice${chosen ? ' crisis-choice-on' : ''}${className ? ` ${className}` : ''}`}>
+    <input type="radio" name="crisis-choice" checked={chosen} onChange={onChoose} aria-label={label} />
+    <span className="crisis-choice-head">
+      <strong><Key n={n} />{label}</strong>
+      {odds}
+    </span>
+    {open && <span className="crisis-choice-text">{text}</span>}
+    {children}
+  </label>
+);
+
+/** One outcome. In front a tick or a cross says which it is, and behind "More" a few words do. */
+const Outcome: React.FC<{ kind: 'sure' | 'works' | 'fails'; label: string; chips: Chip[]; words: boolean }> = ({ kind, label, chips, words }) => (
+  <span className={`crisis-effects is-${kind}`}>
+    {words ? <span className="crisis-effects-label">{label}</span>
+      : kind !== 'sure' && <span className="crisis-effects-sign" role="img" aria-label={label}><Icon name={kind === 'works' ? 'check' : 'close'} size={14} /></span>}
+    <Chips chips={chips} words={words} />
+  </span>
+);
+
+interface FootProps {
+  chosen: boolean;
+  onConfirm(): void;
+  /** What "Decide later" costs, and why it cannot be done. Missing when the question cannot wait. */
+  later?: { cost: ReactNode; problem: string | null; onPress(): void };
+}
+
+const Foot: React.FC<FootProps> = ({ chosen, onConfirm, later }) => (
+  <div className="crisis-foot">
+    <button type="button" className="crisis-primary" disabled={!chosen} aria-description={chosen ? undefined : 'Choose an answer first.'} onClick={onConfirm}>Confirm answer</button>
+    {later && (
+      <button type="button" className="crisis-later" disabled={!!later.problem} aria-label="Decide later" aria-description={later.problem ?? undefined} onClick={later.onPress}>
+        <strong>Decide later</strong>{later.cost}
+      </button>
+    )}
+  </div>
+);
+
+/** Brings a chosen answer into view and takes the keyboard there. */
+const focusAnswer = (choices: HTMLElement | null, index: number): void => {
+  const radio = choices?.querySelectorAll('input')[index];
+  radio?.focus({ preventScroll: true });
+  radio?.closest('label')?.scrollIntoView({ block: 'nearest' });
 };
 
 export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, dispatch, onClose, told }) => {
@@ -207,8 +279,8 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
   const [selected, setSelected] = useState<CrisisChoiceState | null>(null);
   const [settled, setSettled] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const choices = useRef<HTMLDivElement>(null);
-  const folded = useMediaQuery(FOLDED);
   const sent = useRef(false);
 
   const waits = canWait(crisis);
@@ -231,27 +303,11 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
     if (!result.ok) setSettled(result.reason ?? 'This is no longer open.');
   };
 
-  const choose = (choice: CrisisChoiceState): void => {
-    setSelected(choice);
-    const radio = choices.current?.querySelectorAll('input')[crisis.choices.indexOf(choice)];
-    radio?.focus({ preventScroll: true });
-    radio?.closest('label')?.scrollIntoView({ block: 'nearest' });
+  const choose = (index: number): void => {
+    setSelected(crisis.choices[index]);
+    focusAnswer(choices.current, index);
   };
-
-  /**
-   * One press gives an order that cannot go wrong, as long as everything it does can be read. Anything that rolls dice
-   * takes two: the choice and the button.
-   */
-  const press = (event: React.MouseEvent, choice: CrisisChoiceState): void => {
-    // The browser passes the click on to the radio button inside. That one only selects.
-    if (event.target instanceof HTMLInputElement) return;
-    event.preventDefault();
-    if (event.detail > 1) return;
-    if (!isRisky(choice) && (!folded || selected?.id === choice.id)) order(choice);
-    else choose(choice);
-  };
-
-  useNumberKeys(settled ? 0 : crisis.choices.length, index => choose(crisis.choices[index]), () => { if (selected && !settled) order(selected); });
+  useNumberKeys(settled ? 0 : crisis.choices.length, choose, () => { if (selected && !settled) order(selected); });
 
   const place = crisis.targetZone ? ZONES[crisis.targetZone]?.name : undefined;
 
@@ -259,75 +315,59 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
     <article className={`crisis-card crisis-${crisis.urgency}`}>
       <header className="crisis-head crisis-head-clock">
         <div>
-          <span className="crisis-urgency">{URGENCY[crisis.urgency]}</span>
-          <h2>{crisis.title}</h2>
-          {(crisis.instigator || place) && (
-            <p className="crisis-where">
-              {crisis.instigator && (
-                <strong style={{ color: factionColor(crisis.instigator) }}>{FACTIONS[crisis.instigator].shortName}</strong>
-              )}
-              {place && <span>{place}</span>}
-            </p>
-          )}
+          <h2>{crisis.instigator && <Emblem faction={crisis.instigator} size={26} />}{crisis.title}</h2>
+          <p className="crisis-text">{crisis.short ?? punch(crisis.description, FRONT_WORDS).front}</p>
         </div>
         {!settled && <CrisisClock left={left} total={left + (crisis.deferred ?? 0)} waits={waits} />}
       </header>
 
       {settled ? <Refused title="No longer open" reason={settled} onClose={onClose} /> : (
         <div className="crisis-body">
-          {told && <Told result={told} />}
-          <p className="crisis-text">{crisis.description}</p>
-          <div ref={choices} className="crisis-choices" role="radiogroup" aria-label="Your response">
+          {told && <Told result={told} whole={open} />}
+          <div className="crisis-more">
+            <MoreButton about="this crisis" open={open} onToggle={() => setOpen(!open)} controls="crisis-story" />
+            {open && (
+              <div id="crisis-story" className="crisis-story">
+                <p>{crisis.description}</p>
+                {(crisis.instigator || place) && (
+                  <p className="crisis-where">
+                    {crisis.instigator && <strong style={{ color: factionColor(crisis.instigator) }}>{FACTIONS[crisis.instigator].shortName}</strong>}
+                    {place && <span>{place}</span>}
+                  </p>
+                )}
+                {waits && crisis.timeout && (
+                  <p className="crisis-timeout">
+                    <span className="crisis-effects-label">If nobody answers in time</span>
+                    <span className="crisis-timeout-text">{crisis.timeout.text}</span>
+                    <Chips chips={consequenceChips(crisis.timeout.consequences as Consequences)} words />
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <div ref={choices} className="crisis-choices" role="radiogroup" aria-label="Your answer">
             {crisis.choices.map((choice, i) => {
               const risky = isRisky(choice);
+              const chosen = selected?.id === choice.id;
               return (
-                <label
-                  key={choice.id} onClick={event => press(event, choice)}
-                  className={`crisis-choice${risky ? '' : ' crisis-choice-sure'}${selected?.id === choice.id ? ' crisis-choice-on' : ''}`}
+                <Answer
+                  key={choice.id} n={i + 1} label={choice.label} text={choice.description} open={open || chosen} chosen={chosen}
+                  odds={<Odds percent={risky ? choice.successChance : undefined} />} onChoose={() => setSelected(choice)}
                 >
-                  <input
-                    type="radio" name="crisis-choice" checked={selected?.id === choice.id}
-                    onChange={() => setSelected(choice)}
-                  />
-                  <span className="crisis-choice-head">
-                    <strong><Key n={i + 1} />{choice.label}</strong>
-                    <span className={`crisis-odds ${risky ? '' : 'crisis-odds-sure'}`}>
-                      {risky ? `${choice.successChance}% chance` : folded ? 'No risk of failure' : 'No risk, one click decides'}
-                    </span>
-                  </span>
-                  <span className="crisis-choice-text">{choice.description}</span>
-                  <span className="crisis-effects">
-                    <span className={`crisis-effects-label ${risky ? '' : 'crisis-effects-sure'}`}>{risky ? 'If it works' : 'What it does'}</span>
-                    <Chips chips={consequenceChips(choice.consequences as Consequences)} />
-                  </span>
-                  {risky && (
-                    <span className="crisis-effects">
-                      <span className="crisis-effects-label">If it backfires</span>
-                      <Chips chips={consequenceChips(choice.failureConsequences as Consequences | undefined)} />
-                    </span>
-                  )}
-                </label>
+                  <Outcome kind={risky ? 'works' : 'sure'} label={risky ? 'If it works' : 'What it does'} chips={consequenceChips(choice.consequences as Consequences)} words={open} />
+                  {risky && <Outcome kind="fails" label="If it backfires" chips={consequenceChips(choice.failureConsequences as Consequences | undefined)} words={open} />}
+                </Answer>
               );
             })}
           </div>
-          {waits && crisis.timeout && (
-            <p className="crisis-timeout">
-              <span className="crisis-effects-label">If nobody answers in time</span>
-              <span className="crisis-timeout-text">{crisis.timeout.text}</span>
-              <Chips chips={consequenceChips(crisis.timeout.consequences as Consequences)} />
-            </p>
-          )}
-          <div className="crisis-foot">
-            <button type="button" className="crisis-primary" disabled={!selected} onClick={() => selected && order(selected)}>
-              {selected ? `Order: ${selected.label}` : 'Choose a response'}
-            </button>
-            {waits && (
-              <button type="button" className="crisis-later" disabled={!!cannotWait} onClick={later}>
-                <strong>{left > 1 ? 'Decide later' : 'Let time run out'}</strong>
-                <span>{cannotWait ?? (left > 1 ? `Costs ${price} influence` : 'When this turn ends')}</span>
-              </button>
-            )}
-          </div>
+          {(refused || (open && cannotWait)) && <p className="crisis-refusal" role="alert">{cannotWait}</p>}
+          <Foot
+            chosen={!!selected} onConfirm={() => selected && order(selected)}
+            later={waits ? {
+              problem: cannotWait, onPress: later,
+              cost: left > 1 ? <Sign value={`-${price}`} what="influence" /> : <span className="crisis-later-last">Time runs out</span>,
+            } : undefined}
+          />
         </div>
       )}
     </article>
@@ -362,19 +402,16 @@ const LEVEL_TEXT: Record<NuclearReadinessLevel, string> = {
 };
 
 /** One light for each turn a standoff can last. */
-const StandoffClock: React.FC<{ view: StandoffView }> = ({ view }) => (
+const StandoffClock: React.FC<{ view: StandoffView; words: boolean }> = ({ view, words }) => (
   <p className={`standoff-clock ${view.last ? 'standoff-clock-last' : ''}`}>
-    <span className="standoff-lights" aria-hidden="true">
+    <Emblem faction={view.rival} size={24} />
+    <span className="standoff-lights" role="img" aria-label={`Turn ${view.turn} of ${view.maxTurns} of the standoff with ${view.rivalName}`}>
       {Array.from({ length: view.maxTurns }, (_, i) => <i key={i} className={i < view.turn ? 'standoff-lit' : ''} />)}
     </span>
-    <span>
-      <strong>You and {view.rivalName}</strong>, turn {view.turn} of {view.maxTurns}. {view.last ? 'It ends when this turn ends.' : 'It gets dearer every turn.'}
-    </span>
+    {words && (
+      <span><strong>You and {view.rivalName}</strong>, turn {view.turn} of {view.maxTurns}. {view.last ? 'It ends when this turn ends.' : 'It gets dearer every turn.'}</span>
+    )}
   </p>
-);
-
-const Row: React.FC<{ label: string; chips: Chip[] }> = ({ label, chips }) => (
-  <span className="crisis-effects"><span className="crisis-effects-label">{label}</span><Chips chips={chips} /></span>
 );
 
 const pay = (price: { influence: number; legitimacy: number }, sign: 1 | -1): Chip[] =>
@@ -384,6 +421,9 @@ const holdWords = (view: StandoffView | null): string =>
   !view ? 'They may step back first. Staying here costs more legitimacy every turn.'
     : `${view.hold.blink}% chance that ${view.rivalName} steps back first when this turn ends.`;
 
+type Stance = 'deescalate' | 'maintain' | 'escalate';
+const STANCES: readonly Stance[] = ['deescalate', 'maintain', 'escalate'];
+
 export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dispatch, onClose, told }) => {
   // As it was when the card opened. The answer ends the standoff before the page has turned.
   const [view] = useState(() => (session ? standoffView(session.game) : null));
@@ -392,18 +432,29 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dis
 
   const [arming, setArming] = useState(false);
   const [settled, setSettled] = useState<string | null>(null);
+  const [stance, setStance] = useState<Stance | null>(null);
+  const [open, setOpen] = useState(false);
   const choices = useRef<HTMLDivElement>(null);
   const sent = useRef(false);
 
-  const decide = (choice: 'escalate' | 'maintain' | 'deescalate'): void => {
+  const decide = (choice: Stance): void => {
     if (sent.current) return;
     sent.current = true;
     const result = dispatch({ type: 'resolve_nuclear', choice });
     if (!result.ok) setSettled(result.reason ?? 'This is no longer open.');
   };
+  const confirm = (): void => {
+    if (stance === 'escalate') setArming(true);
+    else if (stance) decide(stance);
+  };
+  const choose = (index: number): void => {
+    setStance(STANCES[index]);
+    focusAnswer(choices.current, index);
+  };
+  useNumberKeys(arming || settled ? 0 : STANCES.length, choose, () => { if (!arming && !settled) confirm(); });
 
-  // The number only moves the focus. Enter then presses the button, as it does everywhere.
-  useNumberKeys(arming || settled ? 0 : 3, index => choices.current?.querySelectorAll('button')[index]?.focus());
+  const answer = (id: Stance): Pick<AnswerProps, 'n' | 'chosen' | 'open' | 'onChoose'> =>
+    ({ n: STANCES.indexOf(id) + 1, chosen: stance === id, open: open || stance === id, onChoose: () => setStance(id) });
 
   return (
     <article ref={ref} className={`crisis-card crisis-nuclear ${prompt.level === 'defcon1' ? 'crisis-brink' : ''}`}>
@@ -427,46 +478,62 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dis
         </div>
       ) : (
         <div className="crisis-body">
-          {told && <Told result={told} />}
-          {view && <StandoffClock view={view} />}
-          <p className="crisis-cause"><strong>Why now:</strong> {prompt.cause.replace(/\.$/, '')}.</p>
-          <div ref={choices} className="crisis-choices">
-            <button type="button" className="crisis-choice crisis-choice-calm" onClick={() => decide('deescalate')}>
-              <span className="crisis-choice-head"><strong><Key n={1} />Step back</strong><span className="crisis-odds crisis-odds-sure">Always works</span></span>
-              <span className="crisis-choice-text">Both sides stand down now, tension falls and the hotline stays open for a while.</span>
-              {view && <Row label="It costs" chips={pay(view.stepBack, -1)} />}
-            </button>
-            <button type="button" className="crisis-choice" onClick={() => decide('maintain')}>
-              <span className="crisis-choice-head">
-                <strong><Key n={2} />Hold for a turn</strong>
-                {view && view.hold.war > 0 && <span className="crisis-odds standoff-war">{view.hold.war}% nuclear war</span>}
-              </span>
-              <span className="crisis-choice-text">{holdWords(view)}</span>
-              {view && <Row label="If they do" chips={pay(view.hold.prize, 1)} />}
-              {view && <Row label={view.last ? 'If not, the Arctic Council ends it' : 'If not, it goes on'} chips={pay(view.hold.price, -1)} />}
-            </button>
-            <button type="button" className="crisis-choice crisis-choice-strike" onClick={() => setArming(true)}>
-              <strong><Key n={3} />First strike</strong>
-              <span className="crisis-choice-text">Ends the match in defeat. You will be asked to confirm.</span>
-            </button>
+          {told && <Told result={told} whole={open} />}
+          {view && <StandoffClock view={view} words={open} />}
+          <div className="crisis-more">
+            <MoreButton about="this standoff" open={open} onToggle={() => setOpen(!open)} controls="standoff-story" />
+            {open && <p id="standoff-story" className="crisis-story"><strong>Why now:</strong> {prompt.cause.replace(/\.$/, '')}.</p>}
           </div>
+          <div ref={choices} className="crisis-choices" role="radiogroup" aria-label="Your answer">
+            {/* The name that the scripts press first is only on it until it is chosen. */}
+            <Answer
+              {...answer('deescalate')} label="Step back" className={stance === 'deescalate' ? 'crisis-choice-back' : 'crisis-choice-back crisis-choice-calm'} odds={<Odds />}
+              text="Both sides stand down now, tension falls and the hotline stays open for a while."
+            >
+              {view && <Outcome kind="sure" label="It costs" chips={pay(view.stepBack, -1)} words={open} />}
+            </Answer>
+            <Answer
+              {...answer('maintain')} label="Hold for a turn" text={holdWords(view)}
+              odds={(
+                <>
+                  {view && view.hold.war > 0 && <span className="crisis-odds standoff-war" role="img" aria-label={`${view.hold.war}% nuclear war`}><Icon name="nuclear" size={16} />{view.hold.war}%</span>}
+                  {view && <Odds percent={view.hold.blink} />}
+                </>
+              )}
+            >
+              {view && <Outcome kind="works" label="If they do" chips={pay(view.hold.prize, 1)} words={open} />}
+              {view && <Outcome kind="fails" label={view.last ? 'If not, the Arctic Council ends it' : 'If not, it goes on'} chips={pay(view.hold.price, -1)} words={open} />}
+            </Answer>
+            <Answer
+              {...answer('escalate')} label="First strike" className="crisis-choice-strike" text="Ends the match in defeat. You will be asked to confirm."
+              odds={<span className="crisis-odds" role="img" aria-label="Ends the match in defeat"><Icon name="nuclear" size={20} /></span>}
+            >
+              {null}
+            </Answer>
+          </div>
+          <Foot chosen={!!stance} onConfirm={confirm} />
         </div>
       )}
     </article>
   );
 };
 
-const Card: React.FC<{ tone: string; kicker: string; title: string; more?: Aftermath; onClose: () => void; children: ReactNode }> = ({
-  tone, kicker, title, more, onClose, children,
-}) => (
-  <article className={`crisis-card crisis-notice crisis-notice-${tone}`}>
-    <p className="crisis-notice-kind">{kicker}</p>
-    <h2>{title}</h2>
-    {children}
-    {more && <After after={more} />}
-    <button type="button" className="crisis-primary" onClick={onClose} autoFocus>Continue</button>
-  </article>
-);
+const Card: React.FC<{ tone: string; kicker: string; title: string; text: string; more?: Aftermath; onClose: () => void; children: ReactNode }> = ({
+  tone, kicker, title, text, more, onClose, children,
+}) => {
+  const { front, rest } = punch(text, FRONT_WORDS);
+  return (
+    <article className={`crisis-card crisis-notice crisis-notice-${tone}`}>
+      <p className="crisis-notice-kind">{kicker}</p>
+      <h2>{title}</h2>
+      {children}
+      <p>{front}</p>
+      {rest && <More about={title}><p>{rest}</p></More>}
+      {more && <After after={more} />}
+      <button type="button" className="crisis-primary" onClick={onClose} autoFocus>Continue</button>
+    </article>
+  );
+};
 
 interface AchievementPopupProps {
   achievement: Achievement;
@@ -475,9 +542,8 @@ interface AchievementPopupProps {
 }
 
 export const AchievementPopup: React.FC<AchievementPopupProps> = ({ achievement, more, onClose }) => (
-  <Card tone={achievement.rarity} kicker={`Achievement unlocked, ${achievement.rarity}`} title={achievement.name} more={more} onClose={onClose}>
+  <Card tone={achievement.rarity} kicker="Achievement" title={achievement.name} text={achievement.description} more={more} onClose={onClose}>
     <div className="crisis-medal" aria-hidden="true"><Icon name={achievement.icon} size={52} /></div>
-    <p>{achievement.description}</p>
     <Chips chips={rewardChips(achievement)} />
   </Card>
 );
@@ -490,8 +556,7 @@ interface DiscoveryPopupProps {
 }
 
 export const DiscoveryPopup: React.FC<DiscoveryPopupProps> = ({ discovery, zoneName, more, onClose }) => (
-  <Card tone="discovery" kicker={`Discovery in ${zoneName}`} title={discovery.name} more={more} onClose={onClose}>
-    <p>{discovery.description}</p>
+  <Card tone="discovery" kicker={zoneName} title={discovery.name} text={discovery.description} more={more} onClose={onClose}>
     <Chips chips={[
       ...chip(discovery.bonus.oil, 'oil'),
       ...chip(discovery.bonus.gas, 'gas'),
@@ -510,19 +575,15 @@ interface EnvironmentalEventPopupProps {
 
 export const EnvironmentalEventPopup: React.FC<EnvironmentalEventPopupProps> = ({ event, more, onClose }) => {
   const { globalIceMelt, zoneEffects, unitEffects } = event.effects;
-  const chips: Chip[] = [
-    ...(globalIceMelt ? [{ text: `-${globalIceMelt}% ice cover`, tone: 'bad' as const }] : []),
-    ...(zoneEffects ?? []).filter(z => z.blocked).map(z => ({
-      text: `${ZONES[z.zoneId]?.name ?? z.zoneId} closed for ${z.turns} ${z.turns === 1 ? 'turn' : 'turns'}`, tone: 'bad' as const,
-    })),
-    ...(unitEffects ?? []).map(u => ({
-      text: `${FACTIONS[u.factionId].shortName} units lose ${u.damagePercent}% strength`, tone: 'bad' as const,
-    })),
+  const chips: Chip[] = globalIceMelt ? [{ text: `-${globalIceMelt}% ice cover`, tone: 'bad', value: `-${globalIceMelt}%`, what: 'ice' }] : [];
+  const told: string[] = [
+    ...(zoneEffects ?? []).filter(z => z.blocked).map(z => `${ZONES[z.zoneId]?.name ?? z.zoneId}: closed for ${z.turns} ${z.turns === 1 ? 'turn' : 'turns'}.`),
+    ...(unitEffects ?? []).map(u => `${FACTIONS[u.factionId].shortName} units lose ${u.damagePercent}% strength.`),
   ];
   return (
-    <Card tone="environment" kicker="The Arctic is changing" title={event.name} more={more} onClose={onClose}>
-      <p>{event.description}</p>
-      <Chips chips={chips} />
+    <Card tone="environment" kicker="Weather" title={event.name} text={event.description} more={more} onClose={onClose}>
+      {chips.length > 0 && <Chips chips={chips} />}
+      {told.length > 0 && <ul className="crisis-facts">{told.map(line => <li key={line}>{line}</li>)}</ul>}
     </Card>
   );
 };

@@ -26,6 +26,10 @@ export const NO_PADS: Pads = { top: 0, right: 0, bottom: 0, left: 0 };
 /** The controls may not shrink the board to less than this share of the size it would have without them. */
 const KEPT = 0.8;
 
+/** Both margins at once: what the controls take, and what lies on the map besides. */
+export const joined = (a: Pads, b: Pads): Pads =>
+  ({ top: a.top + b.top, right: a.right + b.right, bottom: a.bottom + b.bottom, left: a.left + b.left });
+
 const zoomFor = (w: number, h: number): number => Math.max(0.12, Math.min(w / (FIT_X * 2), h / (FIT_Y * 2)));
 
 /** The margins that the map can afford: those of one axis give way together when there is not room for all of them. */
@@ -37,6 +41,21 @@ export const affordable = (w: number, h: number, want: Pads): Pads => {
   const y = share(h, FIT_Y, want.top, want.bottom);
   return { top: want.top * y, right: want.right * x, bottom: want.bottom * y, left: want.left * x };
 };
+
+/** A view to come back to. The zoom is a share of the one that fits the map, which changes with its size. */
+export interface Kept {
+  x: number;
+  y: number;
+  share: number;
+  fitted: boolean;
+}
+
+/** From close by a zone and the ring around it take about this much room, in world units. */
+const NEAR_W = 460;
+const NEAR_H = 420;
+/** A visited zone is never smaller than this, however little room there is, and never larger than it has to be. */
+const NEAR_LEAST = 0.55;
+const NEAR_MOST = 1.15;
 
 interface Tween {
   from: View;
@@ -53,6 +72,8 @@ export class Camera implements View {
   w = 1;
   h = 1;
   private pads: Pads = NO_PADS;
+  /** What an open card takes of the map on top of the controls. It covers the map and does not make it smaller. */
+  room: Pads = NO_PADS;
   private tween: Tween | null = null;
   private zoomTo: { z: number; px: number; py: number } | null = null;
   private vx = 0;
@@ -65,14 +86,39 @@ export class Camera implements View {
   }
 
   /** The view that puts a point in the middle of what the controls leave free. */
-  aim(p: Vec, z: number): View {
-    const { top, right, bottom, left } = this.pads;
+  aim(p: Vec, z: number, { top, right, bottom, left }: Pads = this.pads): View {
     return { x: p.x - (left - right) / 2 / z, y: p.y - (top - bottom) / 2 / z, z };
   }
 
-  /** The whole map, clear of the controls. */
+  /** The whole map, clear of the controls and of an open card. */
   get home(): View {
-    return this.aim({ x: 0, y: 0 }, this.fitZoom);
+    if (this.room === NO_PADS) return this.aim({ x: 0, y: 0 }, this.fitZoom);
+    const pads = affordable(this.w, this.h, joined(this.pads, this.room));
+    return this.aim({ x: 0, y: 0 }, zoomFor(this.w - pads.left - pads.right, this.h - pads.top - pads.bottom), pads);
+  }
+
+  /**
+   * A zone from close by, in the middle of what is free. `free` is what the controls and the card take, as it is and not as the
+   * whole board can afford it. Never zooms out to get there.
+   */
+  near(p: Vec, taken: Pads, from = this.z): View {
+    const free = { w: this.w - taken.left - taken.right, h: this.h - taken.top - taken.bottom };
+    return this.aim(p, Math.max(from, clamp(Math.min(free.w / NEAR_W, free.h / NEAR_H), NEAR_LEAST, NEAR_MOST)), taken);
+  }
+
+  /** How the map is seen now, for later. */
+  keep(): Kept {
+    return { x: this.x, y: this.y, share: this.z / this.fitZoom, fitted: this.fitted };
+  }
+
+  /** What was kept, in the size the map has now. */
+  kept({ x, y, share, fitted }: Kept): View {
+    return fitted ? this.home : { x, y, z: share * this.fitZoom };
+  }
+
+  /** A glide is under way. */
+  get gliding(): boolean {
+    return this.tween !== null;
   }
 
   /** True while the view is still moving by itself. */
@@ -87,7 +133,8 @@ export class Camera implements View {
 
   get minZoom(): number {
     // Never so far out that the edge of the drawn world comes into view.
-    return Math.min(this.fitZoom, Math.max(this.fitZoom * 0.9, this.w / 2 / WORLD_X, this.h / 2 / WORLD_Y));
+    const card = this.room === NO_PADS ? Infinity : this.home.z;
+    return Math.min(card, this.fitZoom, Math.max(this.fitZoom * 0.9, this.w / 2 / WORLD_X, this.h / 2 / WORLD_Y));
   }
 
   get maxZoom(): number {
@@ -132,9 +179,13 @@ export class Camera implements View {
     const z = clamp(v.z, this.minZoom, this.maxZoom);
     // The middle of the screen stays over the board, and the view never leaves the drawn world.
     // Making room for the controls always goes, even where that shows a finger of what lies beyond the drawn world.
-    const { top, right, bottom, left } = this.pads;
-    const mx = Math.max(Math.abs(left - right) / 2 / z, Math.min(FIT_X, Math.max(0, WORLD_X - this.w / 2 / z)));
-    const my = Math.max(Math.abs(top - bottom) / 2 / z, Math.min(FIT_Y, Math.max(0, WORLD_Y - this.h / 2 / z)));
+    // A zone at the rim has to come out from under a card, so the card's room counts too. And whoever is further out already,
+    // because the card has just been closed, is not pulled in by the next touch.
+    const { top, right, bottom, left } = joined(this.pads, this.room);
+    const [sx, sy] = [Math.abs(left - right) / 2 / z, Math.abs(top - bottom) / 2 / z];
+    const card = this.room === NO_PADS ? 0 : 1;
+    const mx = Math.max(sx, Math.min(Math.max(FIT_X + sx * card, Math.abs(this.x)), Math.max(0, WORLD_X - this.w / 2 / z)));
+    const my = Math.max(sy, Math.min(Math.max(FIT_Y + sy * card, Math.abs(this.y)), Math.max(0, WORLD_Y - this.h / 2 / z)));
     return { x: clamp(v.x, -mx, mx), y: clamp(v.y, -my, my), z };
   }
 
@@ -158,6 +209,22 @@ export class Camera implements View {
     return new Promise(done => {
       this.tween = { from: { x: this.x, y: this.y, z: this.z }, to: target, start: now, ms, done };
     });
+  }
+
+  /**
+   * Another end for the glide that is under way, without a jump: it leaves from where it would have had to start to be here now.
+   * False when there is none, or when it is too far along for that.
+   */
+  steer(to: View, now: number): boolean {
+    const t = this.tween;
+    if (!t) return false;
+    const e = easeInOut(clamp((now - t.start) / t.ms, 0, 1));
+    if (e > 0.8) return false;
+    const target = this.bound(to);
+    const back = (here: number, end: number): number => (here - end * e) / (1 - e);
+    t.from = { x: back(this.x, target.x), y: back(this.y, target.y), z: target.z * Math.pow(this.z / target.z, 1 / (1 - e)) };
+    t.to = target;
+    return true;
   }
 
   /** Ends all movement where it is. */
@@ -225,5 +292,45 @@ export class Camera implements View {
       return true;
     }
     return false;
+  }
+}
+
+/**
+ * A look at one zone: where the camera came from, and whether it still goes back there. As soon as the player moves the map
+ * the camera is theirs, and closing the zone leaves it alone.
+ */
+export class Visit {
+  zoneId: string | null = null;
+  /** The camera is still where the visit put it, or on its way. */
+  held = false;
+  private back: Kept | null = null;
+
+  constructor(private camera: Pick<Camera, 'keep'>) {}
+
+  /** From one zone to the next the first view is kept. `from` is where a journey began that led here. */
+  open(zoneId: string, from?: Kept | null): void {
+    if (!this.held || !this.zoneId) this.back = from ?? this.camera.keep();
+    this.zoneId = zoneId;
+    this.held = true;
+  }
+
+  /** The player has panned, zoomed or pressed a button of the map. */
+  took(): void {
+    this.held = false;
+  }
+
+  /** The view to go back to from now on, as after a film. */
+  returnTo(view: Kept): void {
+    this.back = view;
+    this.held = this.zoneId !== null;
+  }
+
+  /** Ends it. The view to go back to, or null when the camera stays where it is. */
+  close(): Kept | null {
+    const back = this.zoneId && this.held ? this.back : null;
+    this.zoneId = null;
+    this.held = false;
+    this.back = null;
+    return back;
   }
 }

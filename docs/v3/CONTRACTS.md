@@ -1458,7 +1458,7 @@ Six streams build against these: **duel**, **powers**, **acts**, **hud**, **fina
 | `src/game/stories.ts` (in the tree) | acts | `stepStories`, `askPlayer` | `turns.ts`, `ai.ts` |
 | `easeCampaigns` in `src/game/support.ts` (in the tree) | duel | Takes support from every campaign against one power | the order `ice_convoy` |
 | `src/game/signatures.ts` | powers | The order and the weakness of each power, and their numbers | `actions.ts`, New Game |
-| `src/features/acts/index.ts` | acts | `ActCard`, `PactCard` | integrator |
+| `src/features/acts/index.ts` | acts | `PactCard` (and `ActCard` until round 10, now a scene) | integrator |
 | `src/features/map/PhotoMode.tsx`, `src/features/shortcuts/index.ts` | stage | Photo mode, shortcuts and their list | integrator |
 
 ### Order of a turn
@@ -1715,7 +1715,7 @@ export const FinishBanner: React.FC<{ session: GameSession; compact?: boolean; d
   onShowZone(zoneId: string): void; onOpen(panel: NonNullable<FinishHelp['panel']>): void }>;
 /** The panel in which the player declares an ambition. Lazy. */
 export const AmbitionPanel: React.FC<PanelProps>;
-/** The full-screen card of `final_countdown`, like `ActCard`. Lazy. */
+/** The full-screen card of `final_countdown`, like `PactCard`. Lazy. */
 export const CountdownCard: React.FC<{ session: GameSession; onDone: () => void }>;
 ```
 
@@ -2142,8 +2142,9 @@ The accessible name of a control is one of these, letter for letter, and does no
 | Match | End turn, Undo, World, Actions, Military, Log, More |
 | The question before a turn ends | End turn, Keep playing |
 | Map | each zone: its name, a comma, its holder, then anything else. Zoom in, Zoom out, Show the whole map |
-| Zone card | the names of `ZONE_ACTION_NAMES`, Win support, Answer the campaign, Plan operation, More orders, Close zone |
-| Crisis | the label of each answer, then Confirm answer; Decide later |
+| Zone card | the names of `ZONE_ACTION_NAMES`, Win support, Answer the campaign, Plan operation, More orders, Fewer orders, Close zone |
+| Crisis | the label of each answer, then Confirm answer; Decide later. An answer is always chosen first and then confirmed |
+| Goals | Choose, Declare it, "More about" and the subject |
 | Windows | Continue leaves every window that asks nothing. Skip ends a scene or a film |
 
 The button of a zone lies on its hexagon, so that a click on the middle of the button is a click on the zone. A control that cannot be used says so with `disabled` or `aria-disabled` and gives the reason in its description.
@@ -2156,3 +2157,23 @@ The button of a zone lies on its hexagon, so that a click on the middle of the b
 - Reduced motion everywhere: no travel, no flashes, one still picture.
 - At most three screens after a turn, at most two on 85% of turns, scenes included.
 - No rule changes except the one in `support.ts` for guided matches, so the balance of round 9 holds.
+
+### As built (round 10)
+
+Everything above holds, with these changes and additions.
+
+**Pictures.** `penSettings` in `features/map/util.ts` is the one place that decides where a picture lives: everything drawn once and copied in ordinary memory, and on Android the canvases redrawn every frame as well. The same file has `watchSize(box, fit)`, which also notices a new device pixel ratio, `sizeCanvas(canvas, w, h)` and `picturesFrom(search)`. A 2D canvas must never cancel `contextlost`: that would forbid the return. `tests/pictures` fails when a file makes a canvas by itself or a component with a canvas asks for its own pen; the dev pages use `penOf` too.
+
+**Scenes.** `Settings.scenes` is 'on', 'first' or 'off'. `intro` stays as a stored value, and old settings with `intro: 'off'` load as `scenes: 'off'`. The moment `act` and the component `ActCard` are gone; `CardKind` is 'pact' or 'countdown'. A `Presenter` gets a third argument, `staged`, when a scene takes the place of the film of an order. For scripts: `.cutscene[data-scene]`, button "Skip". Seen scenes stand in `game.cardsSeen` as `scene:<kind>`, `scene:act_2` and `scene:act_3`. When no scene has told the rule of a new act (scenes off, instant speed, or something rarer on the same turn), the briefing has it as a note, and such a turn is never only a slip while scenes are off. A new scene: name it in `types.ts`, notice it in `choose.ts`, write a file in `kinds/`, list it in `scenes.ts`.
+
+**A new match** opens on the map. The rival's greeting is a line in the opening scene (`features/intro/words.ts`). `forgetLines()` in `app/leaderLines.ts` replaces `greetingFor` and `OPENINGS`: it lets everything be said again. The longer greeting of a scenario stands behind "More" on its card.
+
+**Walkthrough.** `GuideProps` is `{ session, scene: 'map' | 'film' | 'briefing' | 'none', onShowZone, onFindZone }`. `useGuideOn(session)` says whether its code is worth fetching. The stored progress has an `edition`: whoever finished or refused the older cards is offered this walkthrough once. `TitleScreenProps` therefore has two questions, `firstVisit` (chooses the level Observer) and `offerGuide` (ticks "Show me how"). `GUIDED_CAMPAIGNS_FROM` in `game/support.ts` is 6. Invasions are not covered by it.
+
+**Place.** `MapHandle.setRoom({ right, bottom })` says what a card covers. The map flies by itself when `selectedZone` changes, except to a target in the planner, so nobody calls `focusZone` for a new choice. `ZoneActionBar` takes `full`, `onFull` and `handle`. `ZONE_LINES` in `data/zoneFacts.ts` are the short lines, `ZONE_FACTS` the long ones behind "More orders". Every map button carries `data-zone`.
+
+**Words.** Shared from `features/feedback`: `More` and `MoreButton` (class `.tell-more`), `Price`, `Sign` and `effectOf` in `Signs.tsx`, `punch(text, words)`. The budget of a page is `WORDS` in `features/briefing/front.ts`. New optional fields: `GameState.lostGoal`, `NextStep.instead`, `NextStep.lost`, `CrisisEvent.short`.
+
+**Let Claude play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
+
+**Browser scripts.** `round10-words` (reading), `round10-door` (plays by the names in the prompt alone), `round10-walkthrough`, `round10-scenes`, `round10-place`, `round10-pictures` and `round10-goal`. In `helpers.cjs`, `open({ scenes: 'on' })` plays scenes and endings, and `allOrders(page)` opens the whole list of a zone.

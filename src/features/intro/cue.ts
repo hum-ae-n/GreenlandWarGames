@@ -38,44 +38,38 @@ export const introCue = (faction: FactionId, length: 'full' | 'short'): Voice[] 
     if (shot.kind === 'flight') {
       note(from, 0, beats, 0.2, 'sine');
       note(from, 7, beats, 0.09, 'triangle');
-      for (const at of [0, 3, 5.5]) voices.push({ at: (from + at) * BEAT, dur: 1.9, vol: 0.13, freq: 240, to: 1400, wave: 'noise' });
+      for (const at of [0, 1.9]) voices.push({ at: (from + at) * BEAT, dur: 1.6, vol: 0.14, freq: 240, to: 1400, wave: 'noise' });
       // The call, far away
-      [[1, 24], [2.5, 31], [4, 29], [5, 27], [6, 24]].forEach(([at, step]) => {
-        note(from + at, step, 2.4, 0.12, 'sine', true);
-        note(from + at + 0.75, step, 1.6, 0.04, 'sine', true);
+      [[0, 24], [1, 31], [2, 29], [3, 27]].forEach(([at, step]) => {
+        note(from + at, step, 1.8, 0.12, 'sine', true);
+        note(from + at + 0.5, step, 1.2, 0.04, 'sine', true);
       });
-      [3, 5, 6.5].forEach(at => voices.push(...crack((from + at) * BEAT)));
-    } else if (shot.kind === 'rival') {
-      // Each rival stands a step higher than the one before.
-      const lift = ((from - 8) / 3) * 2;
-      voices.push(...boom(from * BEAT));
-      chord(from, [12 + lift, 15 + lift, 19 + lift], 1.2, 0.09);
-      note(from, lift, 2.6, 0.17, 'sawtooth');
-      for (let i = 0; i < 6; i++) note(from + i * 0.5, 24 + lift + [0, 3, 7, 3, 0, -1][i], 0.45, 0.05, 'square');
-      voices.push({ at: (from + 2) * BEAT, dur: 0.05, vol: 0.09, freq: 2600, wave: 'noise', filter: 'bandpass' });
+      [1.5, 2.5, 3.25].forEach(at => voices.push(...crack((from + at) * BEAT)));
     } else if (shot.kind === 'stakes') {
-      const slow = beats / 7;
+      const slow = beats / 4;
       voices.push(...boom(from * BEAT, 0.28));
-      chord(from, [12, 15, 19], beats * 0.55, 0.07);
-      chord(from + beats * 0.55, [8, 12, 15], beats * 0.45, 0.07);
-      note(from, 0, beats * 0.55, 0.18, 'triangle');
-      note(from + beats * 0.55, -4, beats * 0.45, 0.18, 'triangle');
-      [[0, 24, 1.4], [1.5, 31, 1.4], [3, 29, 0.9], [4, 27, 1.8], [6, 29, 0.9]].forEach(([at, step, long]) => {
+      chord(from, [12, 15, 19], beats * 0.5, 0.07);
+      chord(from + beats * 0.5, [8, 12, 15], beats * 0.5, 0.07);
+      note(from, 0, beats * 0.5, 0.18, 'triangle');
+      note(from + beats * 0.5, -4, beats * 0.5, 0.18, 'triangle');
+      [[0, 24, 0.9], [1, 31, 0.9], [2, 29, 0.5], [2.5, 27, 1.4]].forEach(([at, step, long]) => {
         note(from + at * slow, step, long * slow, lead === 'sine' ? 0.15 : 0.09, lead);
         note(from + at * slow, step - 12, long * slow, 0.07, 'triangle');
       });
-      for (let at = 1; at < beats; at += pulse * 2) {
+      for (let at = 1; at < beats; at += pulse) {
         voices.push({ at: (from + at) * BEAT, dur: 0.07, vol: 0.09, freq: 2400, wave: 'noise', filter: 'bandpass' });
       }
     } else {
-      // Climbing away, then the last chord as the map opens
-      const land = from + beats - 2;
-      voices.push({ at: from * BEAT, dur: 1.9, vol: 0.16, freq: 300, to: 2600, wave: 'noise' });
-      const run = [12, 15, 19, 24, 27, 31];
-      run.forEach((step, i) => note(from + (i * (land - from)) / run.length, step, 0.6, 0.08, 'square'));
-      voices.push(...boom(land * BEAT, 0.36));
-      chord(land, [0, 12, 19, 24, 28], 2.4, 0.08);
-      note(land, 36, 2.4, 0.08, 'sine', true);
+      // Somebody was here first. Two bars that stand still, and then the door opens on the last chord.
+      voices.push(...boom(from * BEAT));
+      chord(from, [14, 17, 21], 1.2, 0.09);
+      note(from, 2, 2.6, 0.17, 'sawtooth');
+      for (let i = 0; i < 6; i++) note(from + i * 0.5, 26 + [0, 3, 7, 3, 0, -1][i], 0.45, 0.05, 'square');
+      voices.push({ at: (from + 2) * BEAT, dur: 0.05, vol: 0.09, freq: 2600, wave: 'noise', filter: 'bandpass' });
+      const land = from + beats - 1;
+      voices.push(...boom(land * BEAT, 0.3));
+      chord(land, [0, 12, 19, 24, 28], 1.4, 0.07);
+      note(land, 36, 1.4, 0.08, 'sine', true);
     }
   }
   return voices.filter(voice => voice.at < lengthOf(shotsFor(faction, length)));

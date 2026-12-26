@@ -1,12 +1,12 @@
 import type { Voice } from '../../audio/ChiptuneEngine';
-import { PLANS, shotsOf } from './timeline';
+import { PLANS, beatAfterCuts, shotsOf } from './timeline';
 import type { EndType } from '../../game/events';
 import type { Reading } from './types';
 
 type Note = readonly [beat: number, step: number, beats: number];
 type Chord = readonly [beat: number, beats: number, ...steps: number[]];
 
-/** One written piece. Steps are semitones above the root; beats are those of the scene it belongs to. */
+/** One written piece. Steps are semitones above the root. The scene is shorter than the piece: timeline.ts says which beats are cut. */
 interface Piece {
   root: number;
   lead: OscillatorType;
@@ -156,47 +156,54 @@ const FOLEY: Partial<Record<EndType, (mine: boolean) => Voice[]>> = {
   economic: mine => [...drum(2.4, 0.3), { at: 2.4, dur: 0.2, vol: 0.12, freq: 900, wave: 'noise', filter: 'bandpass' },
     { at: 3, dur: 1.6, vol: mine ? 0.09 : 0.05, freq: 116.5, wave: 'sawtooth' }, { at: 3, dur: 1.6, vol: mine ? 0.07 : 0.04, freq: 146.8, wave: 'sawtooth' }],
   // The pen, then the seal
-  diplomatic: () => [...[0.6, 0.85, 1.05, 1.3, 1.5, 1.8, 2.1, 2.4].map((at): Voice => ({ at, dur: 0.12, vol: 0.05, freq: 3000 + (at * 977) % 900, wave: 'noise', filter: 'bandpass' })), ...drum(3.4, 0.3)],
-  military: mine => [0.2, 2.8].map((at): Voice => ({ at, dur: 1.2, vol: mine ? 0.12 : 0.09, freq: mine ? 1174.7 : 932.3, wave: 'sine', ring: true })),
+  diplomatic: () => [...[0.5, 0.75, 0.95, 1.15, 1.35, 1.6, 1.85, 2.15].map((at): Voice => ({ at, dur: 0.12, vol: 0.05, freq: 3000 + (at * 977) % 900, wave: 'noise', filter: 'bandpass' })), ...drum(3, 0.3)],
+  military: mine => [0.2, 1.8].map((at): Voice => ({ at, dur: 1.2, vol: mine ? 0.12 : 0.09, freq: mine ? 1174.7 : 932.3, wave: 'sine', ring: true })),
   nobel_peace: mine => (mine ? [
     // The hall: many small claps, thinning out
-    ...Array.from({ length: 58 }, (_, i): Voice => ({ at: 7.6 + i * 0.054 + ((i * 7) % 5) * 0.009, dur: 0.035, vol: 0.05 * (1 - i / 75), freq: 1500 + ((i * 531) % 1400), wave: 'noise', filter: 'bandpass' })),
-  ] : [wind(7.6, 2.6, 0.035, 1300, 1700)]),
-  points: () => [...every(0, 4, 1).flatMap(b => tick(b * 0.5, 0.2)), ...drum(1.98, 0.3), ...every(4, 18, 0.5).flatMap(b => tick(b * 0.5, 0.05)), ...drum(9, 0.36)],
+    ...Array.from({ length: 35 }, (_, i): Voice => ({ at: 6 + i * 0.054 + ((i * 7) % 5) * 0.009, dur: 0.035, vol: 0.05 * (1 - i / 52), freq: 1500 + ((i * 531) % 1400), wave: 'noise', filter: 'bandpass' })),
+  ] : [wind(5.6, 2.3, 0.035, 1300, 1700)]),
+  points: () => {
+    const [clock, race, lamp] = shotsOf('points');
+    const { beat } = PLANS.points;
+    return [
+      ...every(clock.from, clock.to, beat).flatMap(at => tick(at, 0.2)), ...drum(race.from - 0.02, 0.3),
+      ...every(race.from, race.to, beat / 2).flatMap(at => tick(at, 0.05)), ...drum(lamp.from, 0.36),
+    ];
+  },
 };
 
 /** The endings that nobody wins. They are short of notes on purpose. */
 const FALLS: Partial<Record<EndType, () => Voice[]>> = {
-  // A little wind and a radio. Then nothing at all for three seconds, and after that almost nothing.
+  // A little wind and a radio. Then nothing at all for two seconds, and after that almost nothing.
   nuclear_apocalypse: () => [
     wind(0, 2.6, 0.07), { at: 0.5, dur: 0.09, vol: 0.05, freq: 880, wave: 'sine' }, { at: 1.1, dur: 0.09, vol: 0.05, freq: 880, wave: 'sine' },
-    wind(7, 5, 0.035, 160, 220), { at: 8, dur: 4, vol: 0.08, freq: 55, wave: 'sine' },
+    wind(5, 3.6, 0.035, 160, 220), { at: 5.6, dur: 3, vol: 0.08, freq: 55, wave: 'sine' },
   ],
   // The telephone, and outside the window a song with the bass coming through the wall.
   regime_collapse: () => {
     const voices: Voice[] = [];
     for (const from of [0, 1.5]) for (let i = 0; i < 8; i++)
       voices.push({ at: from + i * 0.1, dur: 0.09, vol: 0.05, freq: i % 2 ? 1318.5 : 1046.5, wave: 'triangle' });
-    [[4, 0], [5, 0], [6, 3], [7, 5], [8, 3], [9, 0], [10, -2], [11, 0]].forEach(([b, s]) => {
+    [[4, 0], [5, 0], [6, 3], [7, 5], [8, 3], [9, 0]].forEach(([b, s]) => {
       voices.push({ at: b * 0.75, dur: 0.6, vol: 0.09, freq: 110 * 2 ** (s / 12), wave: 'triangle' }, ...drum(b * 0.75, 0.09));
     });
-    [[5, 24, 3], [8, 22, 2], [10, 19, 1.5], [11.5, 15, 2.5]].forEach(([b, s, d]) =>
+    [[5, 24, 2], [7, 22, 1], [8, 19, 2.5]].forEach(([b, s, d]) =>
       voices.push({ at: b * 0.75, dur: d * 0.75, vol: 0.09, freq: 110 * 2 ** (s / 12), wave: 'sine', ring: true }));
     return voices;
   },
   // One bugle, no drums, and the wind has the last word.
   total_defeat: () => [
-    wind(0, 5, 0.07), wind(5, 5.5, 0.08, 420, 200),
-    ...[[0.5, 0, 1.4], [2, 5, 1.4], [3.5, 9, 0.6], [4.2, 5, 1.6], [6, 9, 1.2], [7.2, 12, 1.8], [9.2, 9, 0.8], [10, 5, 3.5]].map(([b, s, d]): Voice =>
-      ({ at: b * 0.75, dur: d * 0.75, vol: 0.12, freq: 233.1 * 2 ** (s / 12), wave: 'triangle' })),
-    { at: 4.2, dur: 6, vol: 0.06, freq: 87.3, wave: 'sine' },
+    wind(0, 4, 0.07), wind(4, 4.5, 0.08, 420, 200),
+    ...[[0.5, 0, 1.2], [1.75, 5, 1.2], [3, 9, 0.9], [4, 5, 1.4], [5.5, 9, 0.9], [6.5, 12, 1.2], [7.75, 9, 0.6], [8.5, 5, 2.4]].map(([b, s, d]): Voice =>
+      ({ at: b * 0.78, dur: d * 0.78, vol: 0.12, freq: 233.1 * 2 ** (s / 12), wave: 'triangle' })),
+    { at: 3.1, dur: 5.4, vol: 0.06, freq: 87.3, wave: 'sine' },
   ],
   // Water, and a scale that never comes home.
   climate_catastrophe: () => [
-    ...every(0, 10.4, 2.1).map((at): Voice => ({ at, dur: 2.2, vol: 0.06, freq: 420, to: 180, wave: 'noise', filter: 'lowpass' })),
-    ...[[0, 28, 2], [1.5, 26, 2], [3, 23, 2.5], [5, 28, 2], [6.5, 26, 2], [8, 21, 2.5], [10.5, 18, 2.5]].map(([b, s, d]): Voice =>
+    ...every(0, 8, 2).map((at): Voice => ({ at, dur: 2.2, vol: 0.06, freq: 420, to: 180, wave: 'noise', filter: 'lowpass' })),
+    ...[[0, 28, 2], [1.5, 26, 2], [3, 23, 2.5], [5, 28, 2], [6.5, 21, 2], [8, 18, 2.5]].map(([b, s, d]): Voice =>
       ({ at: b * 0.8, dur: d * 0.8, vol: 0.12, freq: 73.42 * 2 ** (s / 12), wave: 'sine', ring: true })),
-    { at: 0, dur: 5, vol: 0.09, freq: 73.42, wave: 'sine' }, { at: 4.8, dur: 5.6, vol: 0.09, freq: 61.74, wave: 'sine' },
+    { at: 0, dur: 4, vol: 0.09, freq: 73.42, wave: 'sine' }, { at: 3.8, dur: 5, vol: 0.09, freq: 61.74, wave: 'sine' },
   ],
 };
 
@@ -213,15 +220,28 @@ export const endingCue = ({ type, side }: Reading): Voice[] => {
   const { beat } = PLANS[type];
   const hz = (step: number): number => root * 2 ** (step / 12);
   const voices: Voice[] = [];
+  /** Seconds, or null for what was written into a part that is cut out. What reaches over a cut is shortened by it. */
+  const placed = (from: number, beats: number): { at: number; dur: number } | null => {
+    const at = beatAfterCuts(type, from);
+    const left = beatAfterCuts(type, from + beats) - at;
+    return left < 0.2 ? null : { at: at * beat, dur: left * beat };
+  };
   for (const [b, step, beats] of tune) {
-    voices.push({ at: b * beat, dur: beats * beat, vol, freq: hz(step), wave: lead, ring });
-    if (under !== undefined) voices.push({ at: b * beat, dur: beats * beat, vol: 0.05, freq: hz(step + under), wave: 'triangle', ring });
+    const when = placed(b, beats);
+    if (!when) continue;
+    voices.push({ ...when, vol, freq: hz(step), wave: lead, ring });
+    if (under !== undefined) voices.push({ ...when, vol: 0.05, freq: hz(step + under), wave: 'triangle', ring });
   }
   for (const [b, beats, ...steps] of chords) {
-    steps.forEach((step, i) => voices.push({ at: b * beat, dur: beats * beat, vol: i === 0 ? 0.13 : 0.055, freq: hz(step), wave: 'triangle' }));
-    if (mine) voices.push({ at: b * beat, dur: beats * beat, vol: 0.13, freq: hz(steps[0] > 11 ? steps[0] - 12 : steps[0]), wave: 'sine' });
+    const when = placed(b, beats);
+    if (!when) continue;
+    steps.forEach((step, i) => voices.push({ ...when, vol: i === 0 ? 0.13 : 0.055, freq: hz(step), wave: 'triangle' }));
+    if (mine) voices.push({ ...when, vol: 0.13, freq: hz(steps[0] > 11 ? steps[0] - 12 : steps[0]), wave: 'sine' });
   }
-  drums.forEach(b => voices.push(...drum(b * beat, mine ? 0.2 : 0.13)));
+  drums.forEach(b => {
+    const when = placed(b, 0.5);
+    if (when) voices.push(...drum(when.at, mine ? 0.2 : 0.13));
+  });
   // Every cut is marked, softly.
   shotsOf(type).slice(1).forEach(shot => voices.push(...drum(shot.from, mine ? 0.3 : 0.2)));
   voices.push(...(FOLEY[type]?.(mine) ?? []));

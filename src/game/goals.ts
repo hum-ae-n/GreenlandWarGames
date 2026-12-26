@@ -2,8 +2,8 @@
 // Everything is read from the match as it stands, and only orders the player gives can complete a goal.
 import type { FactionId, GameState, Resources, TradeDealType } from '../types/game';
 import { AMBITIONS, ambitionSteps, mayChoose } from './ambitions';
+import type { AmbitionId } from './ambitions';
 import { COUNCIL_TENSION, STANDING, TREATY_TENSION, checkPolicy, nextTreaty, policyBill, policyById, policyCost } from './actions';
-import { actOf } from './acts';
 import { checkDeal, checkLiftSanction, dealOdds } from './commands/deals';
 import { deltaParts, garrisonOf, joinList, refuse, relationOf } from './commands/effects';
 import { nuclearToll } from './commands/nuclear';
@@ -30,7 +30,7 @@ import { SUPPORT, campaignOf, campaignOptions, campaignsAgainst, checkAnswer, ch
 import { TECH_TREE, getAvailableTechs, turnsLeft, turnsToResearch } from './technology';
 import type { Technology } from './technology';
 import { claimableZones, threatsTo } from './threats';
-import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, pointParts, progressTo, standings } from './victory';
+import { MAJOR_POWERS, dangerLevels, endName, goalProgress, leadingGoal, placeOf, pointParts, progressTo, standings } from './victory';
 import type { DefeatType, GoalProgress, PointSource, VictoryType } from './victory';
 import { canSee } from './visibility';
 import { checkZoneAction, zoneYield } from './zoneActions';
@@ -107,6 +107,8 @@ declare module '../types/game' {
     trayGoals?: TrayGoal[];
     /** The next best goals for this turn, for when the first one goes out of reach. */
     spareGoals?: TrayGoal[];
+    /** The declared goal that has gone out of reach, and the first turn on which the player finds it so. */
+    lostGoal?: { id: AmbitionId; turn: number };
     /** Goals that have left the tray lately, so that they do not come straight back. */
     pastGoals?: { key: string; kind: GoalTask['kind']; turn: number }[];
   }
@@ -760,7 +762,8 @@ export const matchGoal = (session: GameSession, choosing = true): TrayGoal => {
     });
   }
 
-  if (choosing && actOf(game.turn) === 2 && mayChoose(session)) return {
+  // From the turn it opens until it is made: a question that goes away by itself was never one.
+  if (choosing && mayChoose(session)) return {
     ...goalOf(lead.type, {
       have: 0, need: 1, title: 'Choose what you want to win by', place: 'ambition',
       text: `${AMBITIONS.choices} goals, one speech, no action point. It makes one of them easier, and it cannot be taken back, only regretted.`,
@@ -792,7 +795,7 @@ export const matchGoal = (session: GameSession, choosing = true): TrayGoal => {
   if (open) {
     const { have, need, title } = matchTarget(session, open);
     return goalOf(open.type, {
-      have, need, title, ...(mayChoose(session) ? { place: 'ambition' as const } : {}),
+      have, need, title,
       text: `${lost} Still open: ${open.name}, by turn ${open.bestTurn}. It does not ask for points, or for dignity.`,
     });
   }
@@ -826,6 +829,29 @@ const matchTarget = ({ game, tech }: GameSession, goal: GoalProgress): { have: n
     }
     default: return { have: goal.progress, need: 100, title: 'Outgun both of your strongest rivals' };
   }
+};
+
+/** One dry line for the end of each dream. Nobody is blamed, and everybody is meant. */
+const FAREWELLS: Record<AmbitionId, string> = {
+  hegemonic: 'The flags go back to the printer, who still does not take returns.',
+  economic: 'The forecast was right about everything except the money.',
+  diplomatic: 'The pens are going back in the drawer, with the friends.',
+  military: 'The parade will be held anyway. It is already late.',
+  scientific: 'The scientists are not surprised. They had written a paper on it.',
+  nobel_peace: 'The dove has asked for its deposit.',
+};
+
+/** The declared goal on the turn it is found to be out of reach: said once, by its name, with one line. Null on every other turn. */
+export const lostGoalNews = (state: GameState): { id: AmbitionId; title: string; text: string } | null => {
+  const { lostGoal, turn } = state;
+  return lostGoal?.turn === turn ? { id: lostGoal.id, title: `${endName(lostGoal.id)} is out of reach`, text: FAREWELLS[lostGoal.id] } : null;
+};
+
+/** Writes down that the declared goal is gone. `next` is the match as the player will find it. */
+const noteLostGoal = (game: GameState, next: GameSession): void => {
+  const said = ambitionOf(game, me(game));
+  if (!said || game.lostGoal?.id === said.id || progressTo(next, me(game), said.id).reachable) return;
+  game.lostGoal = { id: said.id, turn: game.turn + 1 };
 };
 
 // --- Picking ---
@@ -1290,6 +1316,7 @@ export const updateGoals = (session: GameSession): void => {
   game.pastGoals = past;
   // The match ends here on the last turn, and nothing can be aimed at any more.
   if (game.turn >= RULES.maxTurns) return;
+  noteLostGoal(game, next);
   const { goals, spares } = pick({ ...next, game: { ...next.game, pastGoals: past.map(p => ({ ...p })) } }, kept);
   game.trayGoals = goals;
   game.spareGoals = spares;

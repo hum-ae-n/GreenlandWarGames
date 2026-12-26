@@ -79,7 +79,8 @@ export const drawRace = (ctx: CanvasRenderingContext2D, r: Rect, record: MatchRe
   const gap = size * 1.14;
   const order = [...heads].sort((a, b) => a.y - b.y);
   order.forEach((h, i) => { h.label = Math.max(h.y, i > 0 ? order[i - 1].label + gap : r.y + size * 0.6); });
-  const under = r.y + r.h - size * 1.1;
+  // The lowest one stays above the line that says "Turn 20".
+  const under = r.y + r.h - size * 1.65;
   for (let i = order.length - 1; i >= 0; i--)
     order[i].label = Math.min(order[i].label, i === order.length - 1 ? under : order[i + 1].label - gap);
   heads.forEach(({ faction, now, y, label }) => {

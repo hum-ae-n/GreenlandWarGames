@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { dispatch, openPanel } from '../../app/store';
 import { playSound } from '../../audio/eventSounds';
 import type { GameEvt } from '../../game/events';
@@ -15,10 +15,13 @@ import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import type { FinishBannerProps } from '../finish';
 import { Burst, CountUp } from '../juice';
+import { MoreButton } from '../feedback/More';
+import { wordsIn } from '../feedback/punch';
 import { AlertSlot } from './AlertSlot';
 import { alertsFor } from './alerts';
 import type { HudAlert } from './alerts';
-import { hintOf, isNewChoice, isNewWarning, progressOf, targetOf, whenOf } from './firstSeen';
+import { CHOICE_TITLE, ChoiceRow, choiceIsOpen } from './Choice';
+import { hintOf, isNewWarning, progressOf, targetOf, whenOf } from './firstSeen';
 import type { GoalPlace, GoalTarget } from './firstSeen';
 import { sayOnce } from './once';
 import { openOffer } from './openOffer';
@@ -118,32 +121,36 @@ const Paid: React.FC<{ paid: Milestone[] }> = ({ paid }) => {
   );
 };
 
-/** In a column the first sentence has to do. It names the deed, and the prices are on the button. */
-const firstSentence = (text: string): string => /^.*?[.!?](?= |$)/.exec(text)?.[0] ?? text;
-
 interface GoalProps {
   goal: TrayGoal;
   turn: number;
+  /** A warning that says the same as last turn. */
   old: boolean;
   /** Where a press leads. */
   target: GoalTarget | null;
   /** Goals of the last turn that have just been paid. They lie over this one for a moment. */
   paid: Milestone[];
   onPick: (() => void) | null;
-  /** One line that opens on a press, while something else is the first thing to read. */
+  /** One line, while something else is the first thing to read. */
   line?: boolean;
-  /** Stands under the goal. */
-  children?: ReactNode;
 }
 
-const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick, line = false, children }) => {
-  const { span, title, text, have, need, status, reason, next, insteadOf } = goal;
+/** What there is to say about a goal besides its title. */
+const storyOf = ({ status, reward, reason, next, text, insteadOf }: TrayGoal): string => {
+  if (status === 'done') return reward ? 'The reward comes when you end the turn.' : 'Well done. The reward went with the first goal.';
+  if (status === 'missed') return `${reason ?? ''} ${next ?? ''}`.trim();
+  return insteadOf ? `${insteadOf.reason} This one instead, without a reward. ${text}` : text;
+};
+
+/** A deed, how far it is and what it pays. A press leads there, and "More" says why. */
+const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick, line = false }) => {
+  const { span, title, have, need, status, insteadOf } = goal;
   const danger = goal.task.kind === 'survive';
-  const fresh = isNewChoice(turn, goal);
-  // A warning that says the same as last turn is one line until it is asked for.
+  // Opened for this turn. The next one starts with short lines again.
   const [openOn, setOpenOn] = useState(0);
-  const lined = line && !danger;
-  const folded = (lined || (danger && old)) && openOn !== turn;
+  const open = openOn === turn;
+  const id = useId();
+  const lined = (line && !danger) || (danger && old);
   const [done, setDone] = useState(0);
   const before = useRef({ id: goal.id, status });
   useEffect(() => {
@@ -162,8 +169,7 @@ const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick, line
       </span>
       <span className="gt-copy">
         <span className="gt-when">
-          <span className="gt-time">{status === 'done' ? 'Done' : status === 'missed' ? 'Out of reach now' : timeOf(goal, turn)}</span>
-          {fresh && <em className="gt-new">New</em>}
+          <span className="gt-time">{status === 'done' ? 'Done' : status === 'missed' ? 'Out of reach' : timeOf(goal, turn)}</span>
           {need > 1 && status === 'open' && <b>{have} of {need}</b>}
           {status !== 'missed' && <Reward goal={goal} />}
         </span>
@@ -171,29 +177,26 @@ const Goal: React.FC<GoalProps> = ({ goal, turn, old, target, paid, onPick, line
         {need > 1 && (
           <span className="gt-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, have / need)})` }} /></span>
         )}
-        <span className="gt-text">
-          {status === 'done' ? (goal.reward ? 'The reward comes when you end the turn.' : 'Well done. The reward went with the first goal.') : status === 'missed' ? `${reason ?? ''} ${next ?? ''}`.trim() : text}
-        </span>
       </span>
-      {(folded || onPick) && <Icon name={folded ? 'chevronDown' : target?.open === 'zone' ? 'locate' : 'chevronRight'} size={16} />}
+      {onPick && <Icon name={target?.open === 'zone' ? 'locate' : 'chevronRight'} size={16} />}
     </>
   );
-  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : danger ? ' is-danger' : ''}${fresh ? ' is-new' : ''}${lined ? ' is-line' : ''}${folded ? ' is-folded' : danger && old ? ' is-opened' : ''}`;
+  const className = `gt-goal gt-goal--${span}${status === 'done' ? ' is-done' : status === 'missed' ? ' is-missed' : danger ? ' is-danger' : ''}${lined && !danger ? ' is-line' : ''}${lined ? ' is-folded' : ''}`;
   return (
     <li className={paid.length > 0 ? 'is-paid' : undefined}>
       {paid.length > 0 && <Paid paid={paid} />}
-      {insteadOf && !(lined && folded) && (
-        <p className="gt-lost" role="status">
-          <Icon name="close" size={14} />
-          <span><b>{insteadOf.title}</b> is out of reach. {firstSentence(insteadOf.reason)}{status === 'open' && ' Try this instead, without a reward:'}</span>
-        </p>
-      )}
-      {folded
-        ? <button type="button" className={className} onClick={() => setOpenOn(turn)} aria-expanded="false" title={text}>{body}</button>
-        : onPick && target
-        ? <button type="button" className={className} onClick={onPick} title={hintOf(target)}>{body}</button>
-        : <div className={className}>{body}</div>}
-      {children}
+      <div className="gt-entry">
+        {onPick && target
+          ? <button type="button" className={className} onClick={onPick} title={hintOf(target)}>{body}</button>
+          : <div className={className}>{body}</div>}
+        <MoreButton about={title} open={open} onToggle={() => setOpenOn(open ? 0 : turn)} controls={id} small />
+        {open && (
+          <div id={id} className="gt-text">
+            {insteadOf && <p><b>{insteadOf.title}</b> is out of reach.</p>}
+            <p>{storyOf(goal)}</p>
+          </div>
+        )}
+      </div>
     </li>
   );
 };
@@ -228,6 +231,16 @@ const usePaid = ({ game }: GameSession, hold: boolean): Milestone[] => {
     return () => window.clearTimeout(timer);
   }, [shown]);
   return shown;
+};
+
+/** The closed strip says this much and no more. */
+const STRIP_WORDS = 8;
+
+/** Two lines for the strip: what it is about goes first when both do not fit. */
+const strip = (small: string, strong: string): { small: string; strong: string } => {
+  // "Answer the campaign in Kara Sea" and "Score in the contest for Kara Sea" have a short way of saying it.
+  const brief = wordsIn(strong) <= STRIP_WORDS ? strong : strong.replace(/^(\w+) (?:the|in the) \w+ (?:in|for) /, '$1: ');
+  return { small: wordsIn(`${small} ${brief}`) <= STRIP_WORDS ? small : '', strong: brief };
 };
 
 /** In one line on a phone: who is winning which zone comes first, because the end may be cut off. */
@@ -287,11 +300,14 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   });
   // Opened in the middle of a match, before the file of the line is here: the goal already stands where the line will be.
   const coming = !kit && !near && game.turn >= AMBITIONS.fromTurn;
-  const lined = !!step || coming;
-  const shown = near ? goals.filter(goal => goal.span !== 'match' || goal.task.kind === 'survive') : goals;
+  /** The question what to win by. While it is open it has the place of the line, and no order stands under it. */
+  const choosing = choiceIsOpen(session);
+  const lined = choosing || !!step || coming || near;
+  const shown = choosing ? goals.filter(goal => goal.span !== 'match') : goals;
   // An order that the alert at the top asks for is not repeated by the line, and what the line asks for not by a goal.
-  const { lineWaits, byAlert, byLine, goals: own } = sayOnce(shown, step, alerts);
-  const rest = lined ? own.filter(goal => goal.span !== 'match') : own;
+  const { lineWaits, byAlert, byLine, goals: own } = sayOnce(shown, choosing ? null : step, alerts);
+  // Under a countdown the goal of the player is one folded line, so that nobody takes it for lost.
+  const rest = lined && !near ? own.filter(goal => goal.span !== 'match') : own;
   /** Each reward lies over the goal of its own kind. */
   const paidFor = ({ span }: TrayGoal, i: number): Milestone[] =>
     paid.length === 0 || compact ? NONE_PAID : paid.filter(p => p.data.span === span || (i === 0 && !rest.some(g => g.span === p.data.span) && !(lined && p.data.span === 'match')));
@@ -302,13 +318,18 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   );
   const last = goals[2];
   const openers = { onShowZone: (zoneId: string) => { setOpen(false); onShowZone(zoneId); }, onOpen: openFor };
-  /** The goal for the match, in the first place and with its order. While the player still has to choose one, the choice stands there. */
-  const plain = (under?: ReactNode): JSX.Element => {
+  const choose = (): void => {
+    setOpen(false);
+    if (onOpenPlace) onOpenPlace('ambition');
+    else openPanel('ambition');
+  };
+  /** The goal for the match, in the first place, until the file of the line is here. */
+  const plain = (): JSX.Element => {
     const target = targetOf(last, !!onOpenPlace);
-    return <Goal key="lead" goal={last} turn={game.turn} old={false} target={target} paid={paidFor(last, 2)} onPick={pick(target, last)}>{under}</Goal>;
+    return <Goal key="lead" goal={last} turn={game.turn} old={false} target={target} paid={paidFor(last, 2)} onPick={pick(target, last)} />;
   };
   const also = (goal: TrayGoal | null, text: string): JSX.Element | false => !!goal?.reward && (
-    <p className="gt-also">{text}<Reward goal={goal} /></p>
+    <p className="gt-also"><span className="gt-sr">{text}</span><Icon name="objectives" size={14} /><Reward goal={goal} /></p>
   );
   const leadPaid = paidFor(last, rest.length > 0 ? 2 : 0);
   const button = kit && step && (
@@ -317,7 +338,7 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
       extra={lineWaits ? also(byAlert, 'Also your goal for today:') : also(byLine, 'Your other goal, too:')}
     />
   );
-  const lead = !kit || !step ? coming && plain() : last.place === 'ambition' ? plain(button) : (
+  const lead = choosing ? <li key="choice" className="gt-lead"><ChoiceRow onChoose={choose} /></li> : !kit || !step ? coming && plain() : (
     <li key="lead" className={`gt-lead${leadPaid.length > 0 ? ' is-paid' : ''}`}>
       {leadPaid.length > 0 && <Paid paid={leadPaid} />}
       <kit.StepHead step={step} onOpenRace={() => { setOpen(false); onOpenRace(); }} />
@@ -359,35 +380,40 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   const next = goals.find(g => g.status === 'open') ?? goals[2];
   const alarm = alerts[0]?.last && (next.task.kind !== 'survive' || alerts[0].kind === 'vote') ? alerts[0] : null;
   const danger = alarm ? ['vote', 'attack', 'crisis'].includes(alarm.kind) : next.task.kind === 'survive';
-  // On the turn the choice opens the strip says so, unless something worse is going on. The choice is the next press.
-  const choice = !alarm && !danger ? shown.find(goal => isNewChoice(game.turn, goal) && goal.status === 'open') : undefined;
-  const first = choice ?? next;
+  // The choice has the strip, unless something worse is going on. Then it has a row of its own under it, with the same button.
+  const choice = choosing && !open && !alarm && !danger;
+  const lost = step?.lost;
   // Danger keeps the strip. Whatever else is urgent has the badge, and the line to win by is what is read.
-  const line = !open && !danger && !choice && kit && step ? { kit, step } : null;
+  const line = !open && !danger && !choosing && kit && step ? { kit, step } : null;
   const follow = line?.step.order ? { ...line, order: line.step.order } : null;
   const by = follow?.step.state === 'answer' ? follow.kit.counterOf(game)?.by : undefined;
   const rival = by && FACTIONS[by].shortName;
   // Nothing is left to order, so there is no button, and the strip says how it stands.
   const settled = line && !line.step.order ? line.kit.stripOf(line.step) : null;
+  const words = open ? { small: 'Your goals', strong: '' }
+    : choice ? strip('', CHOICE_TITLE)
+    : lost && line ? strip('', lost.title)
+    : settled && step ? strip(`${step.title}: ${progressOf(step)}`, settled.text)
+    : follow ? strip(rival ? `${rival} is at your goal` : progressOf(follow.step), `${follow.order.ok ? '' : `${whenOf(follow.order)}: `}${follow.order.label}`)
+    : alarm ? strip(alarm.vote ? 'Votes tonight' : alarm.text, headline(game, alarm))
+    : strip(timeOf(next, game.turn), next.title);
   return (
     <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger && !near ? ' is-danger' : ''}${choice ? ' is-new' : ''}${settled ? ' is-settled' : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
       {/* A countdown comes before everything else, and nothing beside it raises its voice. */}
       {!open && banner(true)}
-      <div className={follow ? `gt-row${follow.step.state === 'answer' ? ' is-answer' : ''}` : undefined}>
-        <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <Icon name={danger ? 'warning' : alarm ? 'clock' : settled ? settled.icon : ICONS[first.span]} size={18} />
-          {settled && step
-            ? <span><small>{step.title}: {progressOf(step)}</small><strong>{settled.text}</strong></span>
-            : follow
-            ? <span><small>{rival ? `${rival} is at your goal` : `${follow.step.title}: ${progressOf(follow.step)}`}</small><strong>{follow.order.ok ? '' : `${whenOf(follow.order)}: `}{follow.order.label}</strong></span>
-            : <span><small>{open ? 'Your goals' : alarm ? (alarm.vote ? 'Votes when this turn ends' : alarm.text) : choice ? 'New: your ambition' : timeOf(next, game.turn)}</small>{!open && <strong>{alarm ? headline(game, alarm) : first.title}</strong>}</span>}
+      <div className={follow || choice ? `gt-row${follow?.step.state === 'answer' ? ' is-answer' : ''}` : undefined}>
+        <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="More about your goals" aria-description={[words.small, words.strong].filter(Boolean).join(': ')}>
+          <Icon name={danger ? 'warning' : alarm ? 'clock' : choice ? 'crown' : lost && line ? 'close' : settled ? settled.icon : ICONS[next.span]} size={18} />
+          <span>{words.small && <small>{words.small}</small>}{words.strong && <strong>{words.strong}</strong>}</span>
           {alerts.length > 0
-            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`} title={`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> alerts</span></span>
+            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> alerts</span></span>
             : <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>}
           <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
         </button>
+        {choice && <button type="button" className="gt-choose" onClick={choose} aria-description="Three goals, one speech, no action point.">Choose</button>}
         {follow && <follow.kit.StepGo session={session} step={follow.step} {...openers} onWhy={() => setOpen(true)} />}
       </div>
+      {choosing && !choice && !open && <ChoiceRow onChoose={choose} />}
       {told}
       {paid.length > 0 && <Paid paid={paid} />}
       {open && (

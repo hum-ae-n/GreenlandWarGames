@@ -1,7 +1,7 @@
 // Whole matches with rivals in the way, and everything that is said about it.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { adviceFor } from '../../src/app/advisorTips';
-import { automaticLine, greetingFor, loadLateLines } from '../../src/app/leaderLines';
+import { automaticLine, forgetLines, loadLateLines } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { gagFor } from '../../src/features/gags';
 import { EARNED } from '../../src/features/gags/threads';
@@ -28,7 +28,7 @@ beforeAll(async () => {
   for (let n = 0; n < 12; n++) {
     const me = MAJOR_POWERS[n % 4];
     const said: Said = { headlines: [], tips: [], leaders: [], gags: [], remarks: [] };
-    greetingFor(me);
+    forgetLines();
     let last = 1;
     const match = playCounters(me, 400 + n, AMBITION_IDS[n % 6], session => {
       const { game } = session;
@@ -84,7 +84,7 @@ describe('a rival that works against the declared goal', () => {
   it('is answered by its own leader on the spot, with the goal in the line', () => {
     let heard = 0;
     for (const { match } of matches) for (const move of match.counters.filter(m => m.answered)) {
-      greetingFor(match.session.game.playerFaction);
+      forgetLines();
       const line = automaticLine(move.after, move.news, 1, false) as Extract<Moment, { kind: 'leader' }> | null;
       const goal = ambitionOf(move.session.game, match.session.game.playerFaction)!;
       expect(line?.message).toContain(endName(goal.id));

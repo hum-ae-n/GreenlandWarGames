@@ -1,12 +1,11 @@
 // Ground that changes hands: campaigns and votes, an attack on a treaty partner, a capture, and saves from older rounds.
 // Run: node docs/v3/qa/ground.cjs [width] [height] [folder for screenshots] [save file ...]
 const { readFileSync } = require('node:fs');
-const { open, start, turnOf, passCard, clearDialogs, pressEndTurn, saved, resume, selectZone } = require('./helpers.cjs');
+const { allOrders, open, start, turnOf, passCard, clearDialogs, pressEndTurn, saved, resume, selectZone } = require('./helpers.cjs');
 
 const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
 const files = process.argv.slice(5);
-const compact = width < 768 || height < 500;
 
 (async () => {
   const { browser, page, problems } = await open({ width, height, speed: 'normal' });
@@ -47,7 +46,7 @@ const compact = width < 768 || height < 500;
   const filmed = async label => {
     // The question whether to end the turn may still be fading out.
     await page.locator('.playback').waitFor({ timeout: 4000 }).catch(() => undefined);
-    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending, .act-card, .act-pact, .cd').count()); i++) {
+    for (let i = 0; i < 60 && !(await page.locator('.dlg, .ending, .act-pact, .cd').count()); i++) {
       if (/vote/i.test(await page.locator('.playback').innerText({ timeout: 500 }).catch(() => ''))) await shot(`${label}-${i}`);
       await page.waitForTimeout(500);
     }
@@ -70,6 +69,7 @@ const compact = width < 768 || height < 500;
     await page.waitForTimeout(1500);
     await selectZone(page, await nameOf('fram_strait'));
     await page.waitForTimeout(1200);
+    await allOrders(page);
     await shot('marks');
     return (await page.locator('.zone-support').count()) > 0;
   });
@@ -83,7 +83,6 @@ const compact = width < 768 || height < 500;
     return [at(after, 'russia') === at(before, 'russia') - 25, `${at(before, 'russia')} to ${at(after, 'russia')}`];
   });
   await step('winning support, then the vote', async () => {
-    if (compact && await page.locator('.stage__handle button[aria-label="Close zone"]').count()) await page.locator('.stage__handle button[aria-label="Close zone"]').click();
     const name = await nameOf('kara');
     await selectZone(page, name);
     await page.waitForTimeout(700);
@@ -105,6 +104,8 @@ const compact = width < 768 || height < 500;
   /** Opens the planner on a zone, picks an invasion and sends everything. */
   const plan = async id => {
     await selectZone(page, await nameOf(id));
+    await page.locator('.zone-bar').waitFor();
+    await allOrders(page);
     await page.locator('.zone-order', { hasText: 'Plan operation' }).first().click();
     await page.waitForTimeout(600);
     const invasion = page.locator('.shell__section button', { hasText: 'Invasion' }).first();
@@ -170,7 +171,7 @@ const compact = width < 768 || height < 500;
     const first = await turnOf(page);
     for (let i = 0; i < 3 && !(await page.locator('.ending').count()); i++) {
       await pressEndTurn(page);
-      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending, .act-card, .act-pact, .cd').count()); k++) {
+      for (let k = 0; k < 40 && !(await page.locator('.dlg, .ending, .act-pact, .cd').count()); k++) {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(250);
       }

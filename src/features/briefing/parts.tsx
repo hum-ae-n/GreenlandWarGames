@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { TONE_MOODS } from '../../app/leaderLines';
 import { FactionIcon, LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
@@ -10,73 +10,95 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { CountUp } from '../juice';
 import type { BriefingCard } from './cards';
+import { signOf } from './rivals';
 import type { RivalMove } from './rivals';
+import { ORDINALS } from './summary';
 import type { Change, PlaceRow } from './summary';
 import type { Item, Telling } from './told';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : `${n}`);
 
-/** New value large, and below it the change and the old value. */
-export const Changes = ({ changes, counting, instant }: { changes: Change[]; counting: boolean; instant: boolean }) => (
-  <dl className="changes">
-    {changes.map(({ key, label, icon, unit, from, to }) => {
-      const delta = from === null ? null : to - from;
-      return (
-        <div key={key} className={`changes__item${delta ? (delta > 0 ? ' is-up' : ' is-down') : ''}`}>
-          <dt><Icon name={icon} size={16} />{label}</dt>
-          <dd>
-            <CountUp
-              className="changes__value"
-              value={counting || from === null ? to : from}
-              unit={unit}
-              durationMs={instant ? 0 : 600}
-              silent={key !== 'points'}
-            />
-            {delta !== null && (
-              <span className="changes__delta">{delta === 0 ? 'unchanged' : <><b>{signed(delta)}</b> from {from}{unit}</>}</span>
-            )}
-          </dd>
-        </div>
-      );
-    })}
-  </dl>
-);
+const deltaOf = ({ from, to }: Change): number | null => (from === null ? null : to - from);
 
-const Movement = ({ row }: { row: PlaceRow }) => {
-  if (row.was === null || row.was === row.rank) return <span className="powers__move" />;
-  const up = row.rank < row.was;
-  return (
-    <span className={`powers__move ${up ? 'is-up' : 'is-down'}`} title={`${up ? 'Up' : 'Down'} from place ${row.was}`}>
-      <Icon name={up ? 'chevronUp' : 'chevronDown'} size={16} />
-      <span className="briefing__sr">{up ? 'up' : 'down'} from {row.was}</span>
+const Delta: React.FC<{ change: Change }> = ({ change }) => {
+  const delta = deltaOf(change);
+  return delta === null ? null : (
+    <span className={`score__delta${delta > 0 ? ' is-up' : delta < 0 ? ' is-down' : ''}`}>
+      {delta === 0 ? '±0' : signed(delta)}<span className="briefing__sr"> since the turn before</span>
     </span>
   );
 };
 
-/** The four major powers in order of points, each rival with the one move that mattered. */
-export const Powers = ({ session, places, moves }: { session: GameSession; places: PlaceRow[]; moves: RivalMove[] }) => {
+/** The place, the points and the zones: what a match is won by, as large as a scoreboard. */
+export const Score: React.FC<{ changes: Change[]; me?: PlaceRow; counting: boolean; instant: boolean }> = ({ changes, me, counting, instant }) => {
+  const moved = me && me.was !== null && me.was !== me.rank ? (me.rank < me.was ? 'up' : 'down') : null;
+  return (
+    <div className="score">
+      {me && (
+        <p className={`score__place${moved ? ` is-${moved}` : ''}`}>
+          <b>{ORDINALS[me.rank - 1]}</b>
+          {moved && <><Icon name={moved === 'up' ? 'chevronUp' : 'chevronDown'} size={26} /><span className="briefing__sr">{moved} from {ORDINALS[me.was! - 1]}</span></>}
+        </p>
+      )}
+      {changes.filter(({ key }) => key === 'points' || key === 'zones').map(change => (
+        <p key={change.key} className={`score__item score__item--${change.key}`}>
+          <Icon name={change.icon} size={20} /><span className="briefing__sr">{change.label}: </span>
+          <CountUp className="score__value" value={counting || change.from === null ? change.to : change.from} durationMs={instant ? 0 : 600} silent={change.key !== 'points'} />
+          <Delta change={change} />
+        </p>
+      ))}
+    </div>
+  );
+};
+
+/** The other resources, each a picture and a number. A tap on any of them brings up their names. */
+export const Stores: React.FC<{ changes: Change[] }> = ({ changes }) => {
+  const [named, setNamed] = useState(false);
+  return (
+    <div className={`stores${named ? ' is-named' : ''}`}>
+      {changes.filter(({ key }) => key !== 'points' && key !== 'zones').map(change => (
+        <button key={change.key} type="button" className="stores__item" aria-pressed={named} onClick={() => setNamed(!named)}>
+          <span className="stores__row">
+            <Icon name={change.icon} size={18} />
+            <b>{change.to}{change.unit}</b>
+          </span>
+          <Delta change={change} />
+          <small className={named ? undefined : 'briefing__sr'}>{change.label}</small>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/** The four major powers in order of points. What a rival did is a picture, and a tap on it tells the rest. */
+export const Powers: React.FC<{ session: GameSession; places: PlaceRow[]; moves: RivalMove[]; all: boolean }> = ({ session, places, moves, all }) => {
   const { game } = session;
+  const [opened, setOpened] = useState<FactionId | null>(null);
+  const id = useId();
   return (
     <ol className="powers">
       {places.map(row => {
-        const me = row.faction === game.playerFaction;
-        const move = moves.find(m => m.faction === row.faction);
+        const { faction, rank, points } = row;
+        const me = faction === game.playerFaction;
+        const move = moves.find(m => m.faction === faction);
+        const sign = move && signOf(move, game.playerFaction);
+        const open = !!move && (all || opened === faction);
+        const name = game.factions[faction].shortName;
         return (
-          <li
-            key={row.faction}
-            className={`${me ? 'is-me' : ''}${move && !move.main ? ' is-quiet' : ''}`}
-            style={{ '--power': factionColor(row.faction) } as CSSProperties}
-          >
-            <span className="powers__rank">{row.rank}</span>
-            <Movement row={row} />
-            <span className="powers__emblem"><FactionIcon faction={row.faction as FactionId & FactionIconId} size={28} /></span>
-            <span className="powers__copy">
-              <strong>{game.factions[row.faction].shortName}{me && ' (you)'}</strong>
-              {move && (
-                <span>{move.text}.{move.more > 0 && <em> And {move.more} more.</em>}</span>
-              )}
-            </span>
-            <b className="powers__points">{row.points}<span className="briefing__sr"> points</span></b>
+          <li key={faction} className={me ? 'is-me' : undefined} style={{ '--power': factionColor(faction) } as CSSProperties}>
+            <span className="powers__rank">{rank}</span>
+            <span className="powers__emblem"><FactionIcon faction={faction as FactionId & FactionIconId} size={24} /></span>
+            <strong>{name}{me && <span className="briefing__sr"> (you)</span>}</strong>
+            <b className="powers__points">{points}<span className="briefing__sr"> points</span></b>
+            {move && sign ? (
+              <button
+                type="button" className={`powers__sign${sign.bad ? ' is-bad' : ''}${move.main ? '' : ' is-quiet'}`} aria-expanded={open} aria-controls={open ? `${id}${faction}` : undefined}
+                aria-label={`More about ${name}`} onClick={() => setOpened(opened === faction ? null : faction)}
+              >
+                <Icon name={sign.icon} size={18} />
+              </button>
+            ) : <span className="powers__sign is-none" />}
+            {move && open && <p id={`${id}${faction}`} className="powers__told">{move.text}.{move.more > 0 && <em> And {move.more} more.</em>}</p>}
           </li>
         );
       })}
@@ -96,26 +118,14 @@ const Card: React.FC<{ card: BriefingCard; onShowBattle(battle: BattleReport): v
   </li>
 );
 
-/** What else happened, the most important first. The rest is one tap away, and the log has it all. */
-export const Also = ({ items, most, onShowBattle }: { items: Item[]; most: number; onShowBattle(battle: BattleReport): void }) => {
-  const [all, setAll] = useState(false);
-  // One more than fits is shown rather than counted: the button would be as high.
-  const shown = all || items.length <= most + 1 ? items : items.slice(0, most);
-  return (
-    <>
-      <ul className="cards">
-        {shown.map(({ id, card, note }) => (card ? <Card key={id} card={card} onShowBattle={onShowBattle} /> : (
-          <li key={id} className="cards__note"><Icon name={note.icon} size={16} /><span>{note.title}{note.text && <em>{note.text}</em>}</span></li>
-        )))}
-      </ul>
-      {shown.length < items.length && (
-        <button type="button" className="cards__more" onClick={() => setAll(true)}>
-          And {items.length - shown.length} more<Icon name="chevronDown" size={16} />
-        </button>
-      )}
-    </>
-  );
-};
+/** What else happened, the most important first. The log has it all. */
+export const Also = ({ items, onShowBattle }: { items: Item[]; onShowBattle(battle: BattleReport): void }) => (
+  <ul className="cards">
+    {items.map(({ id, card, note }) => (card ? <Card key={id} card={card} onShowBattle={onShowBattle} /> : (
+      <li key={id} className="cards__note"><Icon name={note.icon} size={16} /><span>{note.title}{note.text && <em>{note.text}</em>}</span></li>
+    )))}
+  </ul>
+);
 
 export const LeaderLine = ({ leaderId, message, tone, about, effect }: NonNullable<Telling['leader']>) => (
   <figure className="line">

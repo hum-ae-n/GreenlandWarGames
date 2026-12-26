@@ -1,3 +1,5 @@
+import { onPicturesLost, penOf, sizeCanvas, watchSize } from '../map/util';
+
 /** Device pixels to draw at most. Large screens get a slightly softer picture and a smooth film. */
 const MOST_PIXELS = 2.2e6;
 
@@ -18,7 +20,7 @@ export interface Stage {
 /** Keeps a canvas the size of its parent and draws only when there is something to draw. Rests in a hidden tab. */
 export const runStage = (canvas: HTMLCanvasElement, job: StageJob, most = MOST_PIXELS): Stage => {
   const box = canvas.parentElement!;
-  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const ctx = penOf(canvas, 'screen', false)!;
   let frame = 0;
   let last = 0;
   let scale = 1;
@@ -46,22 +48,25 @@ export const runStage = (canvas: HTMLCanvasElement, job: StageJob, most = MOST_P
     if (!w || !h) return;
     scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(most / (w * h)));
     const [pw, ph] = [Math.round(w * scale), Math.round(h * scale)];
-    if (ready && canvas.width === pw && canvas.height === ph) return;
-    canvas.width = pw;
-    canvas.height = ph;
+    if (!sizeCanvas(canvas, pw, ph) && ready) {
+      // It may have been out of sight.
+      wake();
+      return;
+    }
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     job.resize(w, h, scale);
     ready = true;
     wake();
   };
-  const watcher = new ResizeObserver(fit);
-  watcher.observe(box);
   fit();
+  const unwatch = watchSize(box, fit);
+  const unlose = onPicturesLost([canvas], wake);
   return {
     wake,
     stop: () => {
-      watcher.disconnect();
+      unwatch();
+      unlose();
       cancelAnimationFrame(frame);
       ready = false;
       // Hands the memory back at once.

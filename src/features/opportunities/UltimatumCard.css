@@ -16,7 +16,8 @@
 .ult-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .ult-head h3 { margin: 0; font: 750 16px/1.25 var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
 .ult-stamp { margin: 0; font: 800 12px/1.2 var(--font-ui); color: var(--bad); }
-.ult-clock { padding: 3px 9px; font-weight: 650; font-size: 13px; color: var(--bg-deep); background: var(--warn); border-radius: 999px; }
+.ult-more { justify-self: start; }
+.ult-clock { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; font-weight: 650; font-size: 13px; color: var(--bg-deep); background: var(--warn); border-radius: 999px; }
 .ult-demand { margin: 0; padding: 8px 10px; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--ult-accent) 16%, var(--bg-raised)); border-radius: var(--radius); }
 .ult-demand span { color: var(--text-dim); }
 .ult-letter, .ult-other, .ult-off { margin: 0; max-width: 60ch; color: var(--text-dim); }

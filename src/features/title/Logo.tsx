@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { onPicturesLost, penOf } from '../map/util';
 import { useSettings } from '../settings/settingsStore';
 import { LOGO_H, LOGO_SETTLED, LOGO_W, drawLogo } from './lettering';
 
@@ -10,11 +11,12 @@ export const Logo: React.FC = () => {
   const { reducedMotion } = useSettings();
 
   useEffect(() => {
-    const ctx = ref.current?.getContext('2d');
+    const canvas = ref.current;
+    const ctx = canvas && penOf(canvas, 'memory');
     if (!ctx) return;
     if (reducedMotion) {
       drawLogo(ctx, LOGO_SETTLED);
-      return;
+      return onPicturesLost([canvas], () => drawLogo(ctx, LOGO_SETTLED));
     }
     const from = performance.now() - (fallen ? LOGO_SETTLED * 1000 : 0);
     let frame = requestAnimationFrame(function tick(now) {
@@ -25,7 +27,11 @@ export const Logo: React.FC = () => {
       if (t > LOGO_SETTLED + 0.2 && (t - 1.6) % 8 > 1.1) return;
       drawLogo(ctx, t);
     });
-    return () => cancelAnimationFrame(frame);
+    const unlose = onPicturesLost([canvas], () => drawLogo(ctx, (performance.now() - from) / 1000));
+    return () => {
+      cancelAnimationFrame(frame);
+      unlose();
+    };
   }, [reducedMotion]);
 
   return (

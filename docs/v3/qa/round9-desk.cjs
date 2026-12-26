@@ -147,7 +147,7 @@ const match = async (width, height, faction) => {
   await settle(page);
   const phone = await strip(page);
   if (phone) await page.locator('.gt-strip').click();
-  await page.locator('button.gt-goal--match', { hasText: 'Choose what you want to win by' }).click();
+  await page.locator('.gt-choose').click();
   // The EU goes for treaties, where the line names offers most of all.
   const wanted = page.locator('.amb__card', { hasText: 'Grand Alliance' });
   if (faction === 'eu' && await wanted.count()) await wanted.first().click();

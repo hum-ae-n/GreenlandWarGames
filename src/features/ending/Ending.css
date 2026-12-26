@@ -247,6 +247,14 @@
   .ending[data-type='points'] { --rise: -23%; }
 }
 
+/* A short phone: the result needs the room more than the picture does. */
+@media (max-aspect-ratio: 1/1) and (max-height: 720px) {
+  .ending { --sheet-top: 27%; --lift: -7%; }
+  .ending[data-type='points'] { --lift: 0%; }
+  .ending[data-phase='result'] .ending-picture { transform: translateY(calc(var(--rise) + var(--lift))); }
+  .ending-scroll { padding-top: 14px; }
+}
+
 /* The narrowest phones: the three buttons still share one row. */
 @media (max-width: 380px) {
   .ending-actions { gap: 6px; padding-inline: 10px; }

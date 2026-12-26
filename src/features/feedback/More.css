@@ -1,0 +1,28 @@
+.tell-more {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; min-height: 40px; padding: 0 8px;
+  color: var(--accent); background: none; border: 0; border-radius: var(--radius-small); font: 600 var(--text-s)/1 var(--font-ui); cursor: pointer;
+}
+.tell-more:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tell-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tell-more > svg:last-child { flex: none; transition: transform var(--dur-fast); }
+.tell-more.is-open > svg:last-child { transform: rotate(180deg); }
+.tell-more--small { padding: 0; }
+.more-box { min-width: 0; }
+.more-box > .tell-more { margin-left: -8px; }
+.more-box__body { display: grid; gap: 6px; animation: more-in var(--dur) var(--ease); }
+@keyframes more-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (max-width: 767px), (max-height: 500px) { .tell-more { min-width: var(--touch); min-height: var(--touch); } }
+.calm .more-box__body, .calm .tell-more > svg { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .more-box__body { animation: none; } .tell-more > svg { transition: none !important; } }
+
+/* Prices and effects as a picture and a number. The words are there for whoever cannot see the picture. */
+.sign { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sign > svg { flex: none; }
+.sign .act-emblem { flex: none; margin: 0 1px; border-width: 1px; }
+.sign.is-good { color: var(--good); }
+.sign.is-bad { color: var(--bad); }
+.signs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; }
+.sign__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A power without a picture has its letters, large enough to read. */
+.sign .act-emblem:has(b) { width: auto; padding: 0 3px; }
+.sign .act-emblem b { font-size: 11px; }

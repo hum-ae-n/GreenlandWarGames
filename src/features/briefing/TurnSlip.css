@@ -34,46 +34,36 @@
 .slip__head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 0 14px; }
 .slip__head h2 { font-size: var(--text-l); line-height: 1.25; }
 .slip__head small { margin-left: 4px; color: var(--text-dim); font-size: var(--text-s); font-weight: 400; }
-.slip__close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; background: none; border: 0; border-radius: var(--radius-small); color: var(--text-dim); cursor: pointer; }
+.slip__close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: var(--radius-small); color: var(--text-dim); cursor: pointer; }
 .slip__close:hover { background: var(--bg-raised); color: var(--text); }
 
 /* Rows as high as what is in them, however low the box: the script measures them before it cuts. */
 .slip__body { box-sizing: border-box; flex: 0 1 auto; display: grid; grid-auto-rows: max-content; align-content: start; gap: 8px; min-height: 0; padding: 2px 14px 10px; overflow-y: auto; overscroll-behavior: contain; }
 
 .slip__head h2 { margin-right: auto; }
-.slip__rest { flex: none; display: flex; align-items: center; gap: 3px; min-height: 36px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius-small); color: var(--accent); font: 600 var(--text-s)/1 var(--font-ui); cursor: pointer; }
-.slip__rest:hover { background: var(--bg-raised); }
 /* There is more below than fits. The script ends the box between two lines, and the button above opens the slip. */
 .slip.has-more:not(.is-open) .slip__body { margin-bottom: 8px; }
 
-.slip__place { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.slip__place strong { font-size: 18px; }
-.slip__place b { font: 700 var(--text-l)/1 var(--font-mono); }
-.slip__place em { font-style: normal; font-weight: 700; color: var(--text-dim); }
+.slip__place { display: flex; align-items: center; gap: 14px; line-height: 1.2; }
+.slip__place strong { display: inline-flex; align-items: center; font-size: 24px; font-weight: 800; }
+.slip__place > span { display: inline-flex; align-items: center; gap: 6px; }
+.slip__place > span > svg { color: var(--text-dim); }
+.slip__place b { font: 800 20px/1 var(--font-mono); }
+.slip__place em { font: 700 15px/1 var(--font-mono); color: var(--text-dim); }
 .slip__place .is-up { color: var(--good); }
 .slip__place .is-down { color: var(--bad); }
+.slip__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .slip__find { display: flex; gap: 6px; color: var(--good); }
 .slip__find svg { flex: none; margin-top: 2px; }
 .slip__rival { padding-left: 9px; border-left: 3px solid var(--power); }
+.slip__rest { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
-.slip__hook {
-  --tone: var(--good);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border: 0;
-  background: none;
-  color: var(--tone);
-  font: 600 var(--text-m)/1.35 var(--font-ui);
-  text-align: left;
-}
+.slip__hook { --tone: var(--good); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; color: var(--tone); font: 600 var(--text-m)/1.3 var(--font-ui); }
 .slip__hook.is-bad { --tone: var(--bad); }
 .slip__hook.is-warn { --tone: var(--warn); }
-button.slip__hook { min-height: 36px; padding: 6px 10px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
-button.slip__hook:hover { border-color: var(--tone); }
+.slip__hook button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--text); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.slip__hook button:hover { border-color: var(--tone); }
 
 .slip__gag { color: var(--text-dim); font-size: var(--text-s); line-height: 1.45; text-wrap: pretty; }
 .slip__gag strong { margin-right: 3px; color: var(--ice); }
@@ -83,13 +73,12 @@ button.slip__hook:hover { border-color: var(--tone); }
 .slip .leader-says { padding: 6px 10px 6px 6px; }
 .slip .leader-says__line { font-size: var(--text-m); }
 
-.slip__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .slip__more {
-  flex: none;
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 6px 0 12px;
   background: none;
   border: 1px solid var(--line);
@@ -106,9 +95,8 @@ button.slip__hook:hover { border-color: var(--tone); }
 .shell--narrow .slip { margin: 68px 8px 0; z-index: calc(var(--z-hud) - 1); }
 .shell--compact .slip { width: min(420px, calc(100% - 16px - var(--bar-right, 0px))); max-height: calc(100% - 68px - 62px - var(--bar-bottom, 0px)); }
 .shell--compact .slip__close { width: 44px; height: 44px; }
-.shell--compact .slip__more,
-.shell--compact .slip__rest { min-height: 44px; }
-.shell--compact button.slip__hook { min-height: 44px; }
+.shell--compact .slip__more { min-height: 44px; }
+.shell--compact .slip__hook button { width: 44px; height: 44px; }
 
 /* With the orders of a zone open the map is so low that the zoom buttons come up beside it. */
 .shell--compact:has(.stage__zone) .slip { width: min(420px, calc(100% - 78px - var(--bar-right, 0px))); }
@@ -132,10 +120,11 @@ button.slip__hook:hover { border-color: var(--tone); }
 .shell--compact .slip.is-open { z-index: var(--z-panel); max-height: calc(100% - 76px); }
 
 /* The line of a countdown and a reward stand under the goals, and the slip under both. */
-.shell--compact:has(.gt--compact > :is(.gt-finish, .gt-paid)) .slip { margin-top: 124px; max-height: calc(100% - 124px - 12px - var(--bar-bottom, 0px)); }
-.shell--compact:has(.gt--compact > .gt-finish):has(.gt--compact > .gt-paid) .slip { margin-top: 176px; max-height: calc(100% - 176px - 12px - var(--bar-bottom, 0px)); }
+.shell--compact:has(.gt--compact > :is(.gt-finish, .gt-paid, .gt-choice)) .slip { margin-top: 124px; max-height: calc(100% - 124px - 12px - var(--bar-bottom, 0px)); }
+.shell--compact:has(.gt--compact > .gt-finish):has(.gt--compact > :is(.gt-paid, .gt-choice)) .slip,
+.shell--compact:has(.gt--compact > .gt-paid):has(.gt--compact > .gt-choice) .slip { margin-top: 176px; max-height: calc(100% - 176px - 12px - var(--bar-bottom, 0px)); }
 @media (max-height: 500px) {
-  .shell--compact:not(:has(.stage__zone)):has(.gt--compact > :is(.gt-finish, .gt-paid)) .slip { margin-top: 8px; max-height: calc(100% - 16px); }
+  .shell--compact:not(:has(.stage__zone)):has(.gt--compact > :is(.gt-finish, .gt-paid, .gt-choice)) .slip { margin-top: 8px; max-height: calc(100% - 16px); }
 }
 
 .calm .slip { animation: none; }

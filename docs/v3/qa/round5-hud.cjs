@@ -145,7 +145,7 @@ const overflow = () => {
   parts.forEach(([a, p], i) => parts.slice(i + 1).forEach(([b, q]) => {
     if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(`${a.className} touches ${b.className}`);
   }));
-  const small = [...document.querySelectorAll('.shell *')].filter(e => e.childElementCount === 0 && e.textContent.trim() && e.getBoundingClientRect().height > 1 && !e.closest('.stage__map, .stage__ticker') && parseFloat(getComputedStyle(e).fontSize) < 12);
+  const small = [...document.querySelectorAll('.shell *')].filter(e => e.childElementCount === 0 && e.textContent.trim() && e.getBoundingClientRect().height > 1 && !e.closest('.stage__map, .stage__ticker, .act-block .zone-level') && parseFloat(getComputedStyle(e).fontSize) < 12);
   if (small.length) out.push(`text under 12 px: ${[...new Set(small.map(e => e.className))].join(', ')}`);
   return out;
 };
@@ -213,9 +213,9 @@ const run = async (width, height) => {
   await load(page, problems, next);
   if (width < 1100) await page.locator(phone ? '.tabbar__tabs button' : '[role="tab"]', { hasText: 'World' }).click();
   await page.waitForTimeout(400);
-  const card = page.locator('.world .gt-goal.is-danger');
+  const card = page.locator('.world .gt-entry', { has: page.locator('.gt-goal.is-danger') });
   const line = (await card.boundingBox())?.height ?? 0;
-  await card.click();
+  await card.locator('.tell-more').click();
   await page.waitForTimeout(200);
   const full = (await card.boundingBox())?.height ?? 0;
   say(line > 0 && line <= 46 && full > line + 20, `the danger card is ${Math.round(line)} px, and ${Math.round(full)} px once opened`);

@@ -6,10 +6,6 @@
 }
 .scn__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .scn__head h3 { margin: 0; font-size: 16px; line-height: 1.2; }
-.scn__stamp {
-  order: 2; padding: 1px 8px; border: 2px solid var(--warn); border-radius: 3px; rotate: -2deg;
-  color: var(--warn); font: 700 11px/1.5 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
-}
 .scn__orders { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .scn__orders li { --state: var(--accent); display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; }
 .scn__orders .is-done, .scn__orders .is-safe { --state: var(--good); }
@@ -19,12 +15,11 @@
 .scn__text > span { display: block; }
 .is-lost .scn__text > span { color: var(--text-dim); text-decoration: line-through; }
 .scn__text small { display: block; color: var(--text-dim); font-size: 13px; }
-.scn__text small b { color: var(--state); }
 .scn__bar { display: block; height: 4px; margin-top: 4px; overflow: hidden; background: var(--bg-track); border-radius: 2px; }
 .scn__bar i { display: block; height: 100%; background: var(--state); transform-origin: left; transition: transform 520ms var(--ease); }
+.scn__stars { display: inline-flex; gap: 2px; margin-right: 8px; vertical-align: -3px; color: var(--line); }
+.scn__stars .is-on { color: var(--warn); fill: var(--warn); }
 .scn__sum { margin: 0; color: var(--text-dim); font-size: 13px; }
-.scn__brief summary { min-height: 28px; padding: 4px 0; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
-.scn__brief summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .scn__brief p { margin: 2px 0 0; color: #c3d3e5; font-size: 13px; line-height: 1.5; }
 
 @keyframes scn-stamp { from { opacity: 0; transform: scale(2.2); } }

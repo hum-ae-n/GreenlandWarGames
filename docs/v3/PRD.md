@@ -1,8 +1,8 @@
 # Arctic Dominion v3: product requirements
 
-Status: all nine rounds are built and audited. Of 62 requirements 51 are verified, 8 done but not confirmed, 3 partial (REQ-006, REQ-056, REQ-061). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
+Status: ten rounds are built, nine of them audited. Of 68 requirements 57 are verified, 9 done but not confirmed, 2 partial (REQ-006, REQ-056). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**62 requirements: 28 P0, 27 P1, 7 P2, delivered in 9 rounds.**
+**68 requirements: 34 P0, 27 P1, 7 P2, delivered in 10 rounds. Round 11 polishes.**
 
 ## 1. Vision
 
@@ -561,7 +561,7 @@ Added after the playtest of round 6. Every whole match in the browser ends on po
 
 #### REQ-061: One line to win by
 
-**P0** · size **M** · round 8 · status: **partial** (works well once a goal is declared: `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. On an upright phone the choice of the goal can stay unseen, before the choice the line gives an unrelated order, and a lost goal is not called lost: ISS-333, 334, 335. China wins 8% by the line alone: ISS-329)
+**P0** · size **M** · round 8 · status: **verified** (`qa/round10-goal.cjs`, `qa/round9-desk.cjs`, `tests/spine`, `tests/countermoves`. The choice of a goal stays until it is made, and a lost goal is called lost. China wins 8% by the line alone: ISS-329)
 
 Added after the playtest of round 7, which calls it the most useful single change. The countdown gives the last turns their tension. Between the declaration on turn 7 and the countdown the screen still asks for many things at once.
 
@@ -592,7 +592,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-063: Whole pictures on every phone
 
-**P0** · size **M** · round 10 · status: **partial** (the ship of the title is repaired in `13a9161`; the rest of the game is not, ISS-345, ISS-346, ISS-347)
+**P0** · size **M** · round 10 · status: **done**, not confirmed (built and checked in an emulated phone; the fault was only ever seen on the owner's phone, ISS-345)
 
 - No picture has missing or stale parts on a real Android phone: title, map, battle, scenes, portraits, recap.
 - Sprites and other hidden pictures are kept in memory. The choice between memory and graphics card is made in one place, and can be changed from the address bar so that the owner can compare on the phone.
@@ -602,7 +602,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-064: Let Claude play
 
-**P0** · size **M** · round 10 · status: **todo** (ISS-352, ISS-353, ISS-354)
+**P0** · size **M** · round 10 · status: **verified** (by a script that knows only the names in the prompt; the real extension has not been tried, ISS-362)
 
 - The title and How to play open a page with a power picker, a prompt and a Copy button. A player pastes it into the Claude browser extension and watches the match being played.
 - The prompt names the buttons and rules that are really in the game. A test renders the real controls and fails when a name in the prompt is not among them.
@@ -611,7 +611,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-065: Show me
 
-**P0** · size **L** · round 10 · status: **partial** (the guide of REQ-013 covers three of the eight subjects, ISS-350, ISS-351)
+**P0** · size **L** · round 10 · status: **verified** (an invasion can still take the first zone, ISS-361)
 
 - On the first launch, and at any time from How to play, the game shows itself on the real screen: a light on the real control, one short sentence, and the player does it.
 - It covers the goal of the match, the top bar, claiming a zone, action points, a policy, ending the turn, the briefing, and tension and how you lose.
@@ -620,7 +620,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-066: Cut scenes
 
-**P0** · size **L** · round 10 · status: **partial** (opening, battle, acts and endings have pictures; the other moments have none, and three are too long: ISS-355 to ISS-357)
+**P0** · size **L** · round 10 · status: **verified** (nobody has listened to the sound, ISS-152)
 
 - Pixel scenes of 3 to 8 seconds with sound for: the opening per power, the first zone, the first battle, tension at the danger level, a sea route, a new act, a rival's ambition, a treaty signed, a treaty broken, victory, and each kind of defeat.
 - Any key, click or tap ends a scene at once. A setting turns them off. Reduced motion shows one still picture.
@@ -629,7 +629,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-067: Show, do not tell
 
-**P0** · size **L** · round 10, tracked in every later one · status: **todo** (ISS-358, ISS-359)
+**P0** · size **L** · round 10, tracked in every later one · status: **verified** (148 to 152 new words before the first order, 308 to 360 until turn 4; ISS-364 is what is left)
 
 - Counted by `qa/round10-words.cjs` at 412x915: at most 150 new words before the first order and 500 until turn 4 begins (359 and 998 for the USA before round 10).
 - In the first three turns no window has more than 30 words in view before the player can act.
@@ -638,7 +638,7 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 
 #### REQ-068: Tap a hex, fly there
 
-**P0** · size **L** · round 10 · status: **partial** (phones go to the zone but never back, laptops do not move: ISS-348, ISS-349)
+**P0** · size **L** · round 10 · status: **verified**
 
 - Choosing a zone glides the camera to it in under half a second and centres it in what the controls leave free. Closing it glides back, unless the player has moved the map in between. Reduced motion cuts instead.
 - A small card shows a pixel picture of the place, what it is in a few words, who holds it, what it yields, who threatens it, and the one or two best orders with their price.
@@ -749,15 +749,15 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Win rate per faction, competent scripted player | Not measured. After round 5: USA 47%, Russia 60%, China 44%, EU 36%. After round 6: 51, 60, 42 and 40%. After round 7: 49, 50, 58 and 44%. After round 8: 60, 56, 57 and 43%. After round 9: 54, 56, 56 and 53% | 35-60% each on normal |
 | Victory types seen across 1,000 simulated matches | Only zone control and points can end a match. After round 5: points, science, treaties and military in 800 competent matches on Diplomat. **Hegemony and economy did not come up in 2,400 matches with any kind of player, peace in 1% of one row**. After round 7: all but peace in 800 competent matches, peace in 1% of one passive row. After round 8: peace too, for a player who works on it | All |
 | Turn 1 nuclear alarms | USA and EU nearly every game. After round 5: 0 | 0 |
-| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB**. After round 7: 74 and **433 KB**. After round 8: 75 and **449 KB**. After round 9: 75 and **433 KB** | 150 KB for the title, 300 KB without 3D |
-| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most. After round 8: two or fewer on 89% of turns in whole matches, three at most. After round 9: 93%, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
+| Initial JavaScript, gzip | 377 KB. After round 5, with styles: 74 KB for the title, **394-399 KB for a first turn**. After round 6: 74 and **434 KB**. After round 7: 74 and **433 KB**. After round 8: 75 and **449 KB**. After round 9: 75 and **433 KB**. After round 10: 76 and **442 KB** | 150 KB for the title, 300 KB without 3D |
+| Screens between End turn and the first order, competent play | Measured before round 6 on 3,015 turns: 60% need one, 30% need three or more, 7% five or more, eight at most. After round 6: 93% need two or fewer, three at most. After round 8: two or fewer on 89% of turns in whole matches, three at most. After round 9: 93%, three at most. After round 10, scenes counted: 87%, three at most | At most two on 85% of turns, never more than three. A quiet turn opens no window |
 | Turns from turn 8 without a change in the player's zone count | After round 5: USA 68%, Russia 67%, China 73%, EU 78%. After round 6: 60, 60, **67 and 74%**. After round 7: 54, 62, 59 and 62%. After round 8: 55, 61, 58 and 64%. After round 9: 61, **66**, 56 and 60% | 65% or less for each |
 | Competent matches not decided on points | After round 5: USA 7%, Russia 18%, China 33%, EU 9%. After round 6: 23, 31, 31 and 42%. In the browser 0 of 5. After round 7: 46, 41, 47 and 45%. After round 8: 35, 35, 51 and 43%. After round 9: 37, 41, 54 and 45% | 35-60% for each (15% until round 6) |
 | Turns at the cap of economy or influence, competent play | 37-74%. After round 5: 17% at most. After round 8, 100 matches a row: 5, 7, 13 and 12%. After round 9, the same way: **28**, 5, 13 and 10% | Under 20% for each |
 | Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16. After round 7: all | All |
 | Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308). After round 9: 26% on Diplomat (USA 34, Russia 22, **China 8**, EU 40), 7% on Commander. Repeated by hand: 41 and 26%. Random legal orders: 0 to 1% | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
-| Words a new player reads on a phone, before the first order / until turn 4 | After round 9: **359 / 998** as the USA, 356 / 1124 as China | 150 / 500 after round 10, less after round 11 |
-| Most words in view in one window of the first three turns | After round 9: **155** | 30 |
+| Words a new player reads on a phone, before the first order / until turn 4 | After round 9: **359 / 998** as the USA, 356 / 1124 as China. After round 10: 148 / 323 as the USA, 150 / 360 as China, 152 / 347 as Russia, 149 / 308 as the EU | 150 / 500 after round 10, less after round 11 |
+| Most words in view in one window of the first three turns | After round 9: **155**. After round 10: 30 before the player has chosen an answer, up to 56 after it | 30 |
 | New player finishes 3 turns without help | Not measured, still true after round 9: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
@@ -780,7 +780,7 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 10 | Show me | What the owner asked for after playing on a phone: whole pictures, a map that flies to the zone, a walkthrough on the real screen, cut scenes for the big moments, a prompt that lets Claude play, and half as much to read. The choice of a goal can no longer be missed. | REQ-063 (P0), REQ-064 (P0), REQ-065 (P0), REQ-066 (P0), REQ-067 (P0), REQ-068 (P0), REQ-061 (P0), REQ-014 (P0) |
 | 11 | Polish and balance | The six again, after the playtest. Then prices that bite, countermoves that do not repeat, and a last audit. | REQ-063 to REQ-068 (P0), REQ-056 (P0), REQ-061 (P0) |
 
-Rounds 1 to 9 are built. Rounds 1 to 8 are merged into `main` and live, round 9 is not. Rounds 10 and 11 were added after the owner played on a real phone, and what they asked for comes before the order in [AUDIT.md](AUDIT.md).
+Rounds 1 to 10 are built. Rounds 1 to 8 are merged into `main` and live, rounds 9 and 10 are not. Rounds 10 and 11 were added after the owner played on a real phone, and what they asked for comes before the order in [AUDIT.md](AUDIT.md).
 
 The first plan had eight rounds. It was cut to five by building in parallel against fixed interfaces ([CONTRACTS.md](CONTRACTS.md)), so the first round joins the old rounds 1 and 2 and brings the new map forward. At the start of round 5, the last, three were put off until after v3 because they could not be finished safely: undo (REQ-017), ice that gates movement (REQ-028) and treaties as contracts (REQ-029).
 

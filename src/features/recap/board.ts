@@ -267,7 +267,7 @@ export class BoardPainter {
     const pw = Math.round(this.w * scale);
     const ph = Math.round(this.h * scale);
     const canvas = kept?.canvas ?? this.spare(pw, ph);
-    const ctx = canvas.getContext('2d', { alpha: false })!;
+    const ctx = canvas.getContext('2d')!;
     const { image, exact } = this.ground(row.ice);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = DEEP;
@@ -302,7 +302,7 @@ export class BoardPainter {
 
   /** A new canvas, or the one that was not looked at for the longest time. */
   private spare(pw: number, ph: number): HTMLCanvasElement {
-    if (this.pictures.size < this.room()) return makeCanvas(pw, ph);
+    if (this.pictures.size < this.room()) return makeCanvas(pw, ph, 'memory', false);
     const [oldest, { canvas }] = this.pictures.entries().next().value!;
     this.pictures.delete(oldest);
     return canvas;

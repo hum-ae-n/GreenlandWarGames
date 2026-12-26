@@ -5,6 +5,7 @@ import type { EndType } from '../game/events';
 import type { GameSession } from '../game/session';
 import { Ambitions } from '../features/finish/Ambitions';
 import { useStep } from '../features/goals/step';
+import { More } from '../features/feedback/More';
 import { VictoryRace } from '../features/goals/VictoryRace';
 import { OddsBoard } from '../features/odds';
 import type { NextStep } from '../game/nextStep';
@@ -84,11 +85,11 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
     <section className="goals" style={{ '--you': factionColor(game.playerFaction) } as CSSProperties}>
       {/* While the choice is open it is the first thing here: under the race it was below the first screen. */}
       {mayChoose(session) && (
-        <button type="button" className="goals__choose" onClick={() => openPanel('ambition')}>
+        <button type="button" className="goals__choose" aria-label="Choose" onClick={() => openPanel('ambition')}>
           <Icon name="flag" size={24} />
           <span>
-            <strong>Choose what you want to win by</strong>
-            One goal gets easier and pays you {AMBITIONS.steps.length} times on the way. No action point, no way back.
+            <strong>Choose what to win by</strong>
+            No action point, no way back.
           </span>
           <Icon name="chevronRight" size={20} />
         </button>
@@ -98,10 +99,12 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
       <OddsBoard session={session} />
 
       <h2 className="goals__title">Declared ambitions</h2>
-      {game.turn < AMBITIONS.fromTurn && (
-        <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
-      )}
-      <Ambitions session={session} />
+      {game.turn < AMBITIONS.fromTurn ? (
+        <More about="ambitions">
+          <p className="goals__intro">From turn {AMBITIONS.fromTurn} every great power says what it wants to win by. The goal it names gets easier for it, and everybody else knows where to push.</p>
+          <Ambitions session={session} />
+        </More>
+      ) : <Ambitions session={session} />}
       {kit && step && (
         <>
           <h2 className="goals__title goals__title--step">{STEP_TITLES[step.state]}</h2>
@@ -125,7 +128,7 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
       )}
 
       <h2 className="goals__title goals__ways">Ways to win</h2>
-      <p className="goals__intro">Finish one before anybody else does. After turn {RULES.maxTurns} the most points win, and the rest call it a moral victory.</p>
+      <p className="goals__intro">After turn {RULES.maxTurns} points decide. The rest call it a moral victory.</p>
 
       <ul className="goals__list">
         {goals.map(goal => {
@@ -143,15 +146,18 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
                   {goal.own && <span className="goals__own"><Icon name="flag" size={13} />Nearer for you</span>}
                   {goal.type === said && <span className="goals__own"><Icon name="crown" size={13} />Your ambition</span>}
                 </h3>
-                <p>{goal.howToWin}</p>
-                {goal.own && <p className="goals__why">{goal.own}</p>}
-                {note && <p className="goals__note">{note}</p>}
-                {chance && <p className="goals__chance">{chance}</p>}
                 {!waiting && goal.type !== 'points' && <Bar value={goal.progress} label={`${goal.name} progress`} />}
                 <p className="goals__now">
                   <strong>{goal.detail}</strong>
-                  {streak && <span>{streak}</span>}
+                  {streak && goal.held > 0 && <span>{streak}</span>}
                 </p>
+                <More about={goal.name}>
+                  <p>{goal.howToWin}</p>
+                  {goal.own && <p className="goals__why">{goal.own}</p>}
+                  {note && <p className="goals__note">{note}</p>}
+                  {chance && <p className="goals__chance">{chance}</p>}
+                  {streak && goal.held === 0 && <p>{streak}.</p>}
+                </More>
               </div>
               {/* Points have no finish line, so the place says more than a percentage. */}
               {!waiting && <span className="goals__percent">{goal.type === 'points' ? placeOf(game, game.playerFaction) : `${goal.progress}%`}</span>}
@@ -167,8 +173,8 @@ export const ObjectivesPanel: React.FC<ObjectivesPanelProps> = ({ session }) => 
             <Icon name={ICONS[d.type]} size={22} />
             <div>
               <h3>{d.name}</h3>
-              <p>{d.description}</p>
               <p className="goals__now"><strong>{d.detail}</strong></p>
+              <More about={d.name}><p>{d.description}</p></More>
             </div>
           </li>
         ))}

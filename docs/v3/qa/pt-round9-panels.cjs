@@ -17,7 +17,7 @@ const [w = '1440', h = '900', out = '/tmp/pt'] = process.argv.slice(2);
   for (const level of ['Observer', 'Commander']) {
     await page.locator('.pick-levels label', { hasText: level }).click();
     await shot(`new-${level}`);
-    console.log('LEVELS', level, (await txt('.pick-levels')).slice(0, 1500));
+    console.log('LEVELS', level, (await txt('.pick-hard')).slice(0, 1500));
   }
   await page.goto(page.url()); await start(page, 'china', { guided: false });
   await page.waitForTimeout(1200); await clearDialogs(page, problems);

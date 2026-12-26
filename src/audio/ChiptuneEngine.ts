@@ -1266,9 +1266,10 @@ export class ChiptuneEngine {
 
   /**
    * Plays a short written piece in place of the song, at the music volume. The song comes back after
-   * the given number of seconds, from its beginning. Returns false when nothing can be heard yet.
+   * the given number of seconds: from its beginning, or with `carryOn` from the bar it had reached.
+   * Returns false when nothing can be heard yet.
    */
-  public playCue(voices: readonly Voice[], seconds: number): boolean {
+  public playCue(voices: readonly Voice[], seconds: number, carryOn = false): boolean {
     return quietly(() => {
       if (!this.isPlaying) this.start();
       if (!this.isPlaying || !this.audioContext || !this.isRunning()) return false;
@@ -1280,8 +1281,13 @@ export class ChiptuneEngine {
       this.cueBus = bus;
       if (!bus) return false;
       this.scheduledTime = now + Math.max(0, seconds);
-      this.currentSection = 0;
-      this.currentSectionBeat = 0;
+      if (carryOn) {
+        // The bar that was cut short is played again, so that the song never comes in on the wrong foot.
+        this.currentSectionBeat -= this.currentSectionBeat % BEATS_PER_BAR;
+      } else {
+        this.currentSection = 0;
+        this.currentSectionBeat = 0;
+      }
       this.scheduleVoices(bus, voices, now, 1);
       return true;
     }, false);
@@ -1414,6 +1420,30 @@ export class ChiptuneEngine {
       this.scheduleVoices(this.sfxGain, voices, now, volumeScale);
       return true;
     }, false);
+  }
+
+  /**
+   * Plays the noises of a scene at the effects volume, like playVoices, but they can be taken back: the returned
+   * function fades out whatever has not sounded yet.
+   */
+  public playScene(voices: readonly Voice[]): (fade?: number) => void {
+    return quietly((): ((fade?: number) => void) => {
+      const settings = getSettings();
+      if (settings.muted || settings.sfxVolume <= 0 || !this.initAudio() || !this.audioContext || !this.sfxGain) return () => undefined;
+      if (!this.isRunning()) {
+        this.resume();
+        return () => undefined;
+      }
+      const bus = this.audioContext.createGain();
+      bus.connect(this.sfxGain);
+      this.scheduleVoices(bus, voices, Math.max(0, this.audioContext.currentTime), 1);
+      let over = false;
+      return (fade = 0.15) => {
+        if (over) return;
+        over = true;
+        quietly(() => this.retire(bus, fade), undefined);
+      };
+    }, () => undefined);
   }
 
   public playSfx(type: SfxName): void {

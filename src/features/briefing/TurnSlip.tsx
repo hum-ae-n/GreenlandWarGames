@@ -7,13 +7,19 @@ import { ACHIEVEMENTS } from '../../game/drama';
 import type { GameSession } from '../../game/session';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
+import { MoreButton } from '../feedback/More';
+import { punch, wordsIn } from '../feedback/punch';
 import { gagFor, jokes } from '../gags';
+import { editionFor, press } from '../news/edition';
 import { useLate } from '../news/late';
-import { OddsLine } from '../odds';
+import { OddsLine, slate } from '../odds';
 import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
+import { SLIP_WORDS, frontOf, roomOn } from './front';
 import { forwardHook } from './hook';
 import { rivalMoves } from './rivals';
-import { changesFor, placeLine } from './summary';
+import { ORDINALS, changesFor, placesOf } from './summary';
+import { VoiceStage } from './Voice';
+import { speakersOf } from './voices';
 import { piecesOf, wholeCut } from './wholeLines';
 import './TurnSlip.css';
 
@@ -28,55 +34,74 @@ export interface TurnSlipProps {
 }
 
 /** Long enough to read it twice. */
-const TURN_MS = 16_000;
-const RESULT_MS = 22_000;
+const TURN_MS = 14_000;
+const RESULT_MS = 18_000;
+/** The map is under it, so it says less than a page would. */
+const ROOM = 26;
+const RESULT_WORDS = 12;
 
-const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `${n}` : 'unchanged');
+const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `${n}` : '±0');
 
-/** The account of a quiet turn: where the player stands, one thing a rival did, one reason to go on, and the joke. */
-const Account: React.FC<{ session: GameSession; turn: NonNullable<Slip['turn']>; brief: boolean } & Pick<TurnSlipProps, 'onOpenBriefing' | 'onShowZone'>> = ({
-  session, turn: { events, leaderLine, found }, brief, onOpenBriefing, onShowZone,
-}) => {
-  // On a slow network the joke may arrive after the page it belongs to.
-  const book = useLate(jokes);
+interface AccountProps extends Pick<TurnSlipProps, 'onOpenBriefing' | 'onShowZone'> {
+  session: GameSession;
+  turn: NonNullable<Slip['turn']>;
+  /** Words that stand above it already, such as what an answer brought. */
+  said: number;
+  /** "More" has been pressed. */
+  open: boolean;
+}
+
+/** The account of a quiet turn: where the player stands, one warning and one voice. The rest opens in place. */
+const Account: React.FC<AccountProps> = ({ session, turn: { events, leaderLine, found }, said, open, onOpenBriefing, onShowZone }) => {
+  // On a slow network the words may arrive after the page they belong to.
+  const [book, chalk, paper] = [useLate(jokes), useLate(slate), useLate(press)];
   const view = useMemo(() => {
-    const points = changesFor(session).find(change => change.key === 'points')!;
+    const finished = lastFinishedTurn(session.game);
     // The banner of the finish line stands beside the slip, and the outlook speaks for the campaign it is about.
     const hook = forwardHook(session, true);
-    const moves = rivalMoves(session, events, new Set(
-      events.filter(e => e.kind === 'support' && hook.kind === 'vote' && e.zoneId === hook.zoneId).map(e => e.id)));
+    const edition = editionFor(session, finished);
+    const gag = gagFor(session, events);
     return {
-      points, place: placeLine(session), hook, gag: gagFor(session, events),
-      move: moves.find(move => move.main) ?? moves[0],
+      hook, edition, gag,
+      points: changesFor(session).find(change => change.key === 'points')!,
+      me: placesOf(session).find(row => row.faction === session.game.playerFaction),
+      moves: rivalMoves(session, events, new Set(
+        events.filter(e => e.kind === 'support' && hook.kind === 'vote' && e.zoneId === hook.zoneId).map(e => e.id))),
+      front: frontOf(finished, hook, undefined, speakersOf(session, edition, gag, leaderLine), Math.min(ROOM, roomOn(finished, SLIP_WORDS + said))),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, events, book]);
-  const { points, place, hook, gag, move } = view;
+  }, [session, events, leaderLine, said, book, chalk, paper]);
+  const { points, me, hook, edition, gag, moves, front: { warning, voice } } = view;
   const change = points.from === null ? null : points.to - points.from;
+  const moved = me && me.was !== null && me.was !== me.rank ? (me.rank < me.was ? 'up' : 'down') : null;
+  const whole = (kind: string): boolean => voice?.kind === kind && !voice.rest;
 
   return (
     <>
-      <div className="slip__top">
-        <p className="slip__place">
-          <strong>{place}</strong>
-          <span><b>{points.to}</b> points{change !== null && <em className={change > 0 ? 'is-up' : change < 0 ? 'is-down' : ''}> {signed(change)}</em>}</span>
-        </p>
-        <button type="button" className="slip__more" onClick={onOpenBriefing}>Full briefing<Icon name="chevronRight" size={16} /></button>
-      </div>
-      <OddsLine session={session} narrow brief={brief || !!leaderLine} onShowZone={onShowZone} />
-      {found && !brief && <p className="slip__find"><Icon name="minerals" size={16} />{found}</p>}
-      {move && !leaderLine && !brief && (
-        <p className="slip__rival" style={{ '--power': factionColor(move.faction) } as CSSProperties}>{move.text}.</p>
+      <p className="slip__place">
+        {me && <strong className={moved ? `is-${moved}` : undefined}>{ORDINALS[me.rank - 1]}{moved && <Icon name={moved === 'up' ? 'chevronUp' : 'chevronDown'} size={20} />}</strong>}
+        <span><Icon name="trophy" size={18} /><b>{points.to}</b><span className="slip__sr"> points</span>{change !== null && <em className={change > 0 ? 'is-up' : change < 0 ? 'is-down' : ''}> {signed(change)}</em>}</span>
+      </p>
+      {warning && (
+        <div className={`slip__hook is-${hook.tone}`}>
+          <Icon name={hook.icon} size={18} /><span>{warning}</span>
+          {hook.zoneId && (
+            <button type="button" onClick={() => onShowZone(hook.zoneId!)} aria-label={`Show ${session.game.zones[hook.zoneId].name} on the map`}><Icon name="locate" size={18} /></button>
+          )}
+        </div>
       )}
-      {hook.zoneId ? (
-        <button type="button" className={`slip__hook is-${hook.tone}`} onClick={() => onShowZone(hook.zoneId!)} title={`${hook.text} Show on the map.`}>
-          <Icon name={hook.icon} size={18} /><span>{hook.title}</span><Icon name="locate" size={16} />
-        </button>
-      ) : (
-        <p className={`slip__hook is-${hook.tone}`} title={hook.text}><Icon name={hook.icon} size={18} /><span>{hook.title}</span></p>
+      {voice && <VoiceStage voice={voice} session={session} edition={edition} leaderLine={leaderLine} small still />}
+      {open && (
+        <div className="slip__rest">
+          <p>{hook.title !== warning && <strong>{hook.title}. </strong>}{hook.text}</p>
+          {found && <p className="slip__find"><Icon name="minerals" size={16} />{found}</p>}
+          {moves.map(move => <p key={move.faction} className="slip__rival" style={{ '--power': factionColor(move.faction) } as CSSProperties}>{move.text}.</p>)}
+          {leaderLine && !whole('leader') && <LeaderSays {...leaderLine} size={44} whole />}
+          <OddsLine session={session} narrow brief={whole('odds')} onShowZone={onShowZone} />
+          {gag && !whole('gag') && <p className="slip__gag"><strong>Meanwhile</strong> {gag.text}</p>}
+          <button type="button" className="slip__more" onClick={onOpenBriefing}>Full briefing<Icon name="chevronRight" size={16} /></button>
+        </div>
       )}
-      {leaderLine && <LeaderSays {...leaderLine} size={44} />}
-      {gag && !leaderLine && !brief && <p className="slip__gag"><strong>Meanwhile</strong> {gag.text}</p>}
     </>
   );
 };
@@ -134,7 +159,8 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
 
-  const running = visible && !held;
+  // Whoever has opened it is reading.
+  const running = visible && !held && !open;
   useEffect(() => {
     if (!running) return;
     const started = performance.now();
@@ -154,9 +180,13 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
 
   if (!visible) return null;
   const finished = lastFinishedTurn(session.game);
+  // What the dice did is news. What the card had promised is behind "More".
+  const told = result && punch(`${result.stamp}: ${result.title}.`, RESULT_WORDS);
+  const awards = result?.achievements.flatMap(id => ACHIEVEMENTS[id] ?? []) ?? [];
+  const hasRest = !!turn || (!!result && (result.details.length > 0 || awards.length > 0 || !!result.leaderLine));
   return (
     <aside
-      className={`slip${result ? ` slip--${result.tone}` : ''}${open ? ' is-open' : ''}${more ? ' has-more' : ''}`}
+      className={`slip${result ? ` slip--${result.tone}` : ''}${open ? ' is-open' : ''}${more ? ' has-more' : ''}`} data-guide="briefing"
       aria-label={result ? 'What your answer brought' : 'The turn in short'}
       onPointerEnter={event => { if (event.pointerType === 'mouse') setHeld(true); }}
       onPointerLeave={() => setHeld(false)}
@@ -164,23 +194,22 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
       onBlur={() => setHeld(false)}
     >
       <header className="slip__head">
-        <h2>{turn ? <>{dateText(dateOf(session.game, finished))} <small>Turn {finished} is over</small></> : result?.subject}</h2>
-        {more && !open && (
-          <button type="button" className="slip__rest" onClick={() => setOpen(true)}>More<Icon name="chevronDown" size={16} /></button>
-        )}
-        <button type="button" className="slip__close" onClick={onDismiss} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
+        <h2>{turn ? dateText(dateOf(session.game, finished)) : result?.subject}</h2>
+        {hasRest && <MoreButton about="this turn" open={open} onToggle={() => setOpen(!open)} controls="slip-body" />}
+        <button type="button" className="slip__close" data-guide="continue" onClick={onDismiss} aria-label="Continue" title="Continue (Esc)"><Icon name="close" size={16} /></button>
       </header>
-      <div className="slip__body" ref={body}>
-        {result && (
+      <div className="slip__body" id="slip-body" ref={body}>
+        {result && told && (
           <section className="slip__result" role="status">
-            <p><strong>{result.stamp}: {result.title}.</strong> {result.details.join(' ')}</p>
-            {result.achievements.flatMap(id => ACHIEVEMENTS[id] ?? []).map(({ id, name, description }) => (
-              <p key={id} className="slip__find"><Icon name="trophy" size={16} /><span><strong>{name}.</strong> {description}</span></p>
+            <p><strong>{told.front}</strong></p>
+            {awards.map(({ id, name, description }) => (
+              <p key={id} className="slip__find"><Icon name="trophy" size={16} /><span><strong>{name}</strong>{open && `. ${description}`}</span></p>
             ))}
-            {result.leaderLine && <LeaderSays {...result.leaderLine} size={48} />}
+            {open && result.details.length > 0 && <p>{result.details.join(' ')}</p>}
+            {result.leaderLine && (open || !turn) && <LeaderSays {...result.leaderLine} size={48} whole={open} />}
           </section>
         )}
-        {turn && <Account session={session} turn={turn} brief={!!result} onOpenBriefing={onOpenBriefing} onShowZone={onShowZone} />}
+        {turn && <Account session={session} turn={turn} said={told ? wordsIn(told.front) : 0} open={open} onOpenBriefing={onOpenBriefing} onShowZone={onShowZone} />}
       </div>
     </aside>
   );

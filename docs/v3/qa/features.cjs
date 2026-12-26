@@ -1,6 +1,6 @@
 // Walks through every main feature once and reports what did not work.
 // Run: node docs/v3/qa/features.cjs [width] [height] [folder for screenshots]
-const { TURN_MS, open, start, turnOf, isOver, passCard, clearDialogs, endTurn, resume } = require('./helpers.cjs');
+const { TURN_MS, allOrders, open, start, turnOf, isOver, passCard, clearDialogs, endTurn, resume } = require('./helpers.cjs');
 
 const [width = 1366, height = 768] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
@@ -148,6 +148,7 @@ const phone = width < 768 || height < 500;
     const target = before.game.zones[TARGET];
     await zone(target.id);
     await shot('enemy-zone');
+    await allOrders(page);
     await page.locator('.zone-bar').getByRole('button', { name: /Plan operation/ }).click();
     await page.getByRole('radio', { name: /Invasion/ }).click();
     await page.waitForTimeout(400);

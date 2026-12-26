@@ -13,21 +13,24 @@ const importNewGame = () => import('./NewGame');
 const importCredits = () => import('./Credits');
 const importDaily = () => import('./Daily');
 const importScenarios = () => import('./Scenarios');
+const importClaude = () => import('../coplay');
 const NewGame = lazy(() => importNewGame().then(m => ({ default: m.NewGame })));
 const Credits = lazy(() => importCredits().then(m => ({ default: m.Credits })));
 const Daily = lazy(() => importDaily().then(m => ({ default: m.Daily })));
 const Scenarios = lazy(() => importScenarios().then(m => ({ default: m.Scenarios })));
+const ClaudePlays = lazy(() => importClaude().then(m => ({ default: m.ClaudePlays })));
 
-type View = 'menu' | 'new' | 'daily' | 'scenarios' | 'credits';
+type View = 'menu' | 'new' | 'claude' | 'daily' | 'scenarios' | 'credits';
 
 const FACTION_NAMES = { usa: 'USA', russia: 'Russia', china: 'China', eu: 'EU' } as Partial<Record<string, string>>;
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onStart, onOpenPanel, firstVisit }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onStart, onOpenPanel, firstVisit, offerGuide }) => {
   const [view, setView] = useState<View>('menu');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLButtonElement | null>(null);
   const newGame = useRef<HTMLButtonElement | null>(null);
+  const claude = useRef<HTMLButtonElement>(null);
   const credits = useRef<HTMLButtonElement>(null);
   const daily = useRef<HTMLButtonElement>(null);
   const scenarios = useRef<HTMLButtonElement>(null);
@@ -47,7 +50,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
       cameFrom.current = view;
       return;
     }
-    const back = { menu: first, new: newGame, daily, scenarios, credits }[cameFrom.current];
+    const back = { menu: first, new: newGame, claude, daily, scenarios, credits }[cameFrom.current];
     back.current?.focus({ preventScroll: true });
   }, [view]);
 
@@ -89,7 +92,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
           <div className="title-sound"><AudioControls /></div>
           <div className="title-head">
             <Logo />
-            <p className="title-line">Twenty turns. One melting ocean. Four powers who want it.</p>
+            <p className="title-line">Finders keepers, internationally.</p>
           </div>
 
           <nav className="title-menu" aria-label="Main menu">
@@ -99,13 +102,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
                 type="button"
                 className="title-item title-item--main title-item--continue"
                 style={{ '--power': factionColor(saved.faction) } as React.CSSProperties}
+                // The name stays the same whatever match waits behind it.
+                aria-label="Continue"
+                aria-describedby="title-saved"
                 aria-busy={busy}
                 onClick={() => void resume()}
               >
                 <Icon name="play" size={22} />
                 <span>
                   <strong>{busy ? 'Opening your match' : 'Continue'}</strong>
-                  <small>
+                  <small id="title-saved">
                     <i aria-hidden="true" />
                     {FACTION_NAMES[saved.faction] ?? FACTION_VISUALS[saved.faction].code}, turn {saved.turn}, {saved.date}
                   </small>
@@ -124,6 +130,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
             >
               <Icon name="flag" size={22} />
               <span><strong>New Game</strong></span>
+            </button>
+            <button type="button" className="title-item" onClick={() => onOpenPanel('help')}>
+              <Icon name="help" />How to play
+            </button>
+            <button
+              ref={claude}
+              type="button"
+              className="title-item"
+              onPointerEnter={() => void importClaude().catch(() => undefined)}
+              onClick={() => setView('claude')}
+            >
+              <Icon name="eye" />Let Claude play
             </button>
             <button
               ref={daily}
@@ -149,13 +167,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
             <button type="button" className="title-item" onClick={() => onOpenPanel('save')}>
               <Icon name="save" />Saved games
             </button>
-            <button type="button" className="title-item" onClick={() => onOpenPanel('help')}>
-              <Icon name="help" />How to play
-            </button>
             <button type="button" className="title-item" onClick={() => onOpenPanel('settings')}>
               <Icon name="settings" />Settings
             </button>
-            <button ref={credits} type="button" className="title-item title-item--wide" onPointerEnter={() => void importCredits().catch(() => undefined)} onClick={() => setView('credits')}>
+            <button
+              ref={credits}
+              type="button"
+              className="title-item"
+              onPointerEnter={() => void importCredits().catch(() => undefined)}
+              onClick={() => setView('credits')}
+            >
               <Icon name="more" />Credits
             </button>
             {problem && <p className="title-problem" role="alert">{problem}</p>}
@@ -165,7 +186,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
 
       {view !== 'menu' && (
         <Suspense fallback={<p className="title-wait" role="status">One moment…</p>}>
-          {view === 'new' && <NewGame firstVisit={firstVisit} onStart={start} onBack={toMenu} />}
+          {view === 'new' && <NewGame firstVisit={firstVisit} offerGuide={offerGuide} onStart={start} onBack={toMenu} />}
+          {view === 'claude' && <ClaudePlays onBack={toMenu} />}
           {view === 'daily' && <Daily onStart={start} onBack={toMenu} />}
           {view === 'scenarios' && <Scenarios onStart={start} onBack={toMenu} />}
           {view === 'credits' && <Credits onBack={toMenu} />}

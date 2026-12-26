@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clockOf } from '../../src/game/ambitions';
 import { fractionOf, oddsOf, quotesOf, stepOdds } from '../../src/game/odds';
 import type { GameSession } from '../../src/game/session';
@@ -6,6 +6,9 @@ import { createSession } from '../../src/game/session';
 import { MAJOR_POWERS } from '../../src/game/victory';
 import { playWithOdds, seatOf } from './play';
 import type { Played } from './play';
+
+// Whole matches are played here, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
 
 const MATCHES = 200;
 const games: Played[] = [];

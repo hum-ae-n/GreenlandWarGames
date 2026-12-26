@@ -19,10 +19,6 @@
   line-height: 1.2;
 }
 
-.rep__head p {
-  color: var(--text-dim);
-}
-
 .rep__score {
   display: grid;
   place-items: center;
@@ -127,10 +123,6 @@
     grid-template-columns: 1fr;
   }
 
-  .rep__head {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

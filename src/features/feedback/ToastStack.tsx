@@ -6,6 +6,7 @@ import type { GameEvt } from '../../game/events';
 import { useCompact } from '../../ui/useMediaQuery';
 import { useSettings } from '../settings/settingsStore';
 import { edgeColor, KIND_LABEL } from './kinds';
+import { MoreButton } from './More';
 import { useMessageSlot } from './MessageSlot';
 import { eventKey, messageFrom } from './toastRules';
 import './ToastStack.css';
@@ -55,31 +56,33 @@ const isShown = ({ kind, title }: GameEvt): boolean =>
 
 function ToastCard({ toast, paused, onDone }: { toast: Toast; paused: boolean; onDone(key: string): void }) {
   const remaining = useRef(toast.lifetime);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (paused) return;
+    if (paused || open) return;
     const started = Date.now();
     const timer = window.setTimeout(() => onDone(toast.key), remaining.current);
     return () => {
       window.clearTimeout(timer);
       remaining.current = Math.max(1200, remaining.current - (Date.now() - started));
     };
-  }, [paused, toast.key, onDone]);
+  }, [paused, open, toast.key, onDone]);
 
   return (
-    <button
-      type="button" onClick={() => onDone(toast.key)} title={`${toast.title}\n${toast.text}`}
-      className={`fb-toast${toast.warning ? ' fb-toast-warning' : ''}`} style={{ '--fb-edge': toast.color } as CSSProperties}
-    >
-      <span className="fb-toast-body">
+    <div className={`fb-toast${toast.warning ? ' fb-toast-warning' : ''}${open ? ' is-open' : ''}`} style={{ '--fb-edge': toast.color } as CSSProperties}>
+      <p className="fb-toast-body">
         <span className="fb-toast-sr">{toast.label}.</span>
-        <strong className="fb-toast-title">{toast.title}</strong>
-        <span className="fb-toast-text">{toast.text}</span>
-      </span>
-      <svg viewBox="0 0 12 12" width="12" height="12" role="img" aria-label="Close">
-        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    </button>
+        {/* Why something was refused is all there is to say. What an order did fits in its title, and the rest is behind "More". */}
+        {!toast.warning && <strong className="fb-toast-title">{toast.title}</strong>}
+        {(toast.warning || open) && <span className="fb-toast-text">{toast.text}</span>}
+      </p>
+      {!toast.warning && toast.text && <MoreButton about="this message" open={open} onToggle={() => setOpen(!open)} small />}
+      <button type="button" className="fb-toast-close" onClick={() => onDone(toast.key)} aria-label="Close message">
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { FactionId, GameState } from '../../types/game';
 import { ICE, SEA_ROUTES, breakersNeeded, closedSeasonLine, iceView, isRush, routeOpenedOn } from '../../game/ice';
 import { UNIT_SPECS } from '../../game/military';
@@ -87,6 +88,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner, nextZones],
   );
 
+  // While targets are marked the player needs the board, so a target does not take the camera with it.
+  const visited = selectedZone && !validTargets.includes(selectedZone) ? selectedZone : null;
+  useEffect(() => engineRef.current?.setVisit(visited), [visited]);
+
   const openPhoto = useCallback(() => {
     // While a film plays, or a battle's result is still secret, the picture would not be the board.
     const allowed = (): boolean => !!engineRef.current?.photoReady;
@@ -124,6 +129,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     setFast: fast => engineRef.current?.setFast(fast),
     peek: (on, o) => engineRef.current?.peek(on, o?.durationMs),
     setCover: top => engineRef.current?.setCover(top),
+    setRoom: room => engineRef.current?.setRoom(room),
     openPhoto,
   }), [openPhoto]);
 
@@ -133,6 +139,9 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   );
   /** A battle is over whose result the player has yet to see: nothing here may give it away. */
   const veiled = engineRef.current?.scene.veiled ?? false;
+  /** Where each zone lies on the board. Zones never move. */
+  const [places] = useState(() => new Map(new Board(gameState.zones).zones.map(({ id, c }) =>
+    [id, { '--x': c.x.toFixed(1), '--y': c.y.toFixed(1) } as CSSProperties])));
   /** Every sign on the map, the same ones in the same order as the picture has them. */
   const signs = useMemo(() => {
     const marks: MarkState = { ...NO_MARKS, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports };
@@ -167,7 +176,8 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
       ...(veiled ? [] : forces.get(id) ?? []),
     ];
   };
-  const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
+  // The open zone has its card.
+  const tip = hovered && hovered !== selectedZone && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
 
   return (
@@ -225,9 +235,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
       <ul className="living-map__zones" data-map-ui aria-label="Zones">
         {Object.values(gameState.zones).map(z => (
-          <li key={z.id}>
+          <li key={z.id} style={places.get(z.id)}>
             <button
               type="button"
+              data-zone={z.id}
               aria-pressed={selectedZone === z.id}
               onFocus={() => {
                 engineRef.current?.hover(z.id);

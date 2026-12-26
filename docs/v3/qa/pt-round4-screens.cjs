@@ -14,7 +14,7 @@ const dir = __dirname + '/round-4';
       await page.waitForTimeout(300);
     }
     await page.locator('.title-item--main:not(.title-item--continue)').click(); await page.waitForTimeout(800); await shot('newgame-top');
-    await page.locator('.pick-mods').scrollIntoViewIfNeeded(); await shot('newgame-mods');
+    await page.locator('.pick-twists').click(); await page.locator('.pick-mods').scrollIntoViewIfNeeded(); await shot('newgame-mods');
     await page.getByRole('button', { name: 'Back' }).first().click(); await page.waitForTimeout(400);
   });
   await h.start(page, 'usa'); await h.clearDialogs(page, problems); await page.waitForTimeout(800); await shot('match');

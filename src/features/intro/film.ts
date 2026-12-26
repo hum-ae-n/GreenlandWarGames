@@ -4,13 +4,13 @@ import { clamp, easeIn, easeInOut, easeOut, lerp, span } from '../map/util';
 import type { Painter } from '../title/stage';
 import { makeVignette } from '../title/vignettes';
 import type { Shot } from './timeline';
-import { GRADES, drawWorld, drawZones } from './world';
+import { GRADES, drawWorld } from './world';
 import type { Eye } from './world';
 
 type Pt = [x: number, y: number];
 
 /** Home waters of each power, and the way its flight takes over the pole. */
-const HOMES: Partial<Record<FactionId, Pt>> = { usa: [-430, 470], russia: [440, 330], china: [-250, 640], eu: [400, -420] };
+const HOMES: Partial<Record<FactionId, Pt>> = { usa: [-430, 470], russia: [440, 330], china: [-250, 640], eu: [400, -420], denmark: [-330, -250] };
 const ROUTES: Partial<Record<FactionId, [Pt, Pt, Pt]>> = {
   usa: [[-760, 900], [-420, 330], [30, -60]],
   russia: [[900, 620], [420, 120], [-40, 10]],
@@ -36,7 +36,6 @@ export const makeFilm = (faction: FactionId, shots: readonly Shot[], still: bool
   const route = ROUTES[faction] ?? ROUTES.usa!;
   const closing = makeVignette(faction, w, h, h > w ? 0.38 : 0.47);
   const color = factionColor(faction);
-  const mapUp = (Math.max(w, h * 0.9) * 0.62 * 1500) / Math.min(h * 1.04, w * 1.25);
 
   const world = (ctx: CanvasRenderingContext2D, eye: Eye, melt: number, broken: number, t: number, look = grade): void => {
     drawWorld(picture, eye, melt, broken, look, t);
@@ -99,14 +98,6 @@ export const makeFilm = (faction: FactionId, shots: readonly Shot[], still: bool
     }
   };
 
-  const map = (ctx: CanvasRenderingContext2D, t: number, p: number): void => {
-    const rise = still ? 1 : easeInOut(span(p, 0, 0.52));
-    world(ctx, {
-      x: 0, y: lerp(210, 0, rise), up: lerp(150, mapUp, rise * rise), turn: (1 - rise) * 1.1, tilt: lerp(0.42, Math.PI / 2, rise),
-    }, NOW, 0.35, t);
-    if (rise > 0.985) drawZones(ctx, w, h, mapUp, still ? 1 : span(p, 0.48, 0.74), faction);
-  };
-
   return {
     draw(ctx, t) {
       const shot = shots.find(s => t < s.to) ?? shots[shots.length - 1];
@@ -114,7 +105,7 @@ export const makeFilm = (faction: FactionId, shots: readonly Shot[], still: bool
       const time = still ? 4 : t;
       if (shot.kind === 'flight') flight(ctx, time, still ? 0.72 : p);
       else if (shot.kind === 'rival') rival(ctx, time, still ? 0.6 : p, shot.rival ?? 'russia');
-      else if (shot.kind === 'stakes') {
+      else {
         closing.draw(ctx, still ? 5 : t - shot.from + 3, { x: 0, y: 0 });
         const open = span(p, 0, 0.12);
         if (open < 1 && !still) {
@@ -123,7 +114,7 @@ export const makeFilm = (faction: FactionId, shots: readonly Shot[], still: bool
           ctx.fillRect(0, 0, w, half);
           ctx.fillRect(0, h - half, w, half);
         }
-      } else map(ctx, time, p);
+      }
     },
   };
 };

@@ -1,4 +1,4 @@
-// What round 5 put into a match, played through the interface: the card of an act (once, also after a reload), a pact against the
+// What round 5 put into a match, played through the interface: the news of an act, a pact against the
 // player, a vote fought off and one lost, DEFCON 2 and down again, a pact bought off, the Greenland story to its end, a saved photo.
 // Run: node docs/v3/qa/round5-play.cjs [width] [height] [folder for screenshots]      (URL=http://localhost:PORT for another server)
 const fs = require('node:fs');
@@ -58,7 +58,6 @@ const say = (ok, text) => {
       await page.waitForTimeout(400);
     }
   };
-  const card = () => page.locator('.act-card, .act-pact, .cd').first();
   /** Ends the turn and stops at the first thing that comes up. */
   const toNext = async () => {
     await closeSheet();
@@ -75,22 +74,15 @@ const say = (ok, text) => {
     await change(body);
   };
 
-  // --- An act ---
+  // --- An act. Its scene belongs to round10-scenes.cjs; without scenes, as here, the briefing tells the new rule. ---
   await change('game.turn = 6;');
   await toNext();
-  say(/act-card/.test(await card().getAttribute('class')), 'turn 7 opens with the card of Act II');
-  say(await page.locator('.dlg').count() === 0, 'nothing else is open beside it');
-  await page.waitForTimeout(1500);
-  await shot('act');
-  await resume(page);
-  say(await page.locator('.act-card').waitFor({ timeout: 4000 }).then(() => true, () => false), 'a reload before it has been seen shows it again');
+  await page.locator('.briefing__continue').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(1200);
+  await page.locator('.briefing__more').click();
   await page.waitForTimeout(400);
-  await page.keyboard.press('Enter');
-  await page.locator('.briefing__continue').waitFor({ timeout: 5000 });
-  say(true, 'the briefing follows');
-  await resume(page);
-  await page.locator('.briefing__continue').waitFor({ timeout: 5000 });
-  say(await page.locator('.act-card').count() === 0, 'after it has been closed a reload does not show it again');
+  say(/Act II/.test(await page.locator('.briefing').innerText()), 'with scenes off the briefing of turn 6 names Act II');
+  await shot('act');
   await clearDialogs(page, problems);
 
   // --- A pact against the player ---
@@ -105,10 +97,11 @@ const say = (ok, text) => {
   if (pact) {
     await page.waitForTimeout(1600);
     await shot('pact');
-    await page.locator('.act-go').click();
+    await page.locator('.act-go', { hasText: 'Continue' }).click();
     await page.locator('.briefing__continue').waitFor({ timeout: 5000 });
     // The card has just said it, so on a turn with much news the note is under "more".
-    if (await page.locator('.briefing .cards__more').count()) await page.locator('.briefing .cards__more').click();
+    await page.waitForTimeout(1200);
+    await page.locator('.briefing__more').click();
     say(await page.locator('.briefing', { hasText: 'stand together against' }).count() === 1, 'the briefing says who stands together');
     await page.waitForTimeout(1500);
     await shot('pact-briefing');
@@ -123,7 +116,7 @@ const say = (ok, text) => {
     say(await buy.count() > 0, `${await buy.count()} ways out are on the desk`);
     // The dearest in influence ends it at once.
     const all = await buy.allInnerTexts();
-    await buy.nth(Math.max(0, all.findIndex(t => /45 influence/.test(t)))).click();
+    await buy.nth(Math.max(0, all.findIndex(t => /\b45\b/.test(t)))).click();
     await calm();
     await clearDialogs(page, problems);
     say(!(await game()).pact, 'and one of them ends it');
@@ -177,8 +170,8 @@ const say = (ok, text) => {
   if (asked) {
     await page.waitForTimeout(600);
     await shot('nuclear');
-    const words = await page.locator('.crisis-nuclear').innerText();
-    say(/turn \d of 3/.test(words) && /% chance/.test(words) && /influence/.test(words), 'the card shows the clock, the chance and the price');
+    const words = await page.locator('.crisis-nuclear').evaluate(e => `${e.innerText} ${[...e.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' ')}`);
+    say(/turn \d of 3/i.test(words) && /% chance/.test(words) && /influence/i.test(words), 'the card shows the clock, the chance and the price');
     say(await page.locator('.crisis-nuclear').evaluate(el => el.scrollWidth - el.clientWidth) <= 0, 'nothing on it is cut off at the side');
     await page.locator('.crisis-choice', { hasText: 'Hold for a turn' }).click();
     await calm();

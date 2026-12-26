@@ -44,7 +44,7 @@ const compact = width < 768 || height < 500;
       if (isNew) { told.add(name); count++; }
       if (/opens for good/.test(text)) await shot('route-briefing');
       await shot((label || 'dialog').replace(/\W+/g, '-'));
-      if (isNew && /briefing/i.test(label ?? '')) await joke('.briefing__gag');
+      if (isNew && /briefing/i.test(label ?? '')) await joke('.briefing__voice');
       await page.waitForTimeout(TURN_MS);
       for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button.crisis-primary:enabled'),
         dialog.locator('label.crisis-choice'), dialog.locator('.battle-continue'), dialog.locator('.gp-finale .ui-btn'), dialog.locator('.leader .ui-btn'),
@@ -79,14 +79,14 @@ const compact = width < 768 || height < 500;
     if (await isOver(page)) break;
     await pressEndTurn(page);
     await page.waitForFunction(() => !document.querySelector('.playback')
-      && document.querySelector('.ending, .dlg, .act-card, .act-pact, .cd, .slip'), null, { timeout: 60000 })
+      && document.querySelector('.ending, .dlg, .act-pact, .cd, .slip'), null, { timeout: 60000 })
       .catch(() => problems.push(`turn ${turn}: nothing followed it`));
     if (await isOver(page)) break;
     screens.push(await pass());
     if (await isOver(page)) break;
     await page.waitForTimeout(400);
     const slip = await slipText(page);
-    if (slip) { await shot('slip'); if (await page.locator('.slip__result').count()) await shot('slip-with-answer'); await joke('.slip__gag'); }
+    if (slip) { await shot('slip'); if (await page.locator('.slip__result').count()) await shot('slip-with-answer'); await joke('.slip .voice'); }
     if (compact && turn === 9) await shot('board-late');
     if (!compact && turn === 14) await shot('board-late');
     const { game } = await saved(page);

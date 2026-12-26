@@ -41,7 +41,7 @@ const start = (view: string): GameSession => {
   const s = createSession('usa', 42);
   const { game } = s;
   Object.assign(game.factions.usa.resources, { influencePoints: 120, economicOutput: 160, legitimacy: 70 });
-  game.turn = 11;
+  game.turn = view.startsWith('card') ? 14 : 11; // No clock runs before the last act.
   trackOf(game).income = { usa: 40, russia: 60, china: 95, eu: 72 };
   if (view === 'choose') { game.turn = 7; return s; }
   (['russia', 'china', 'eu'] as const).forEach((f, i) => declareAmbition(s, f, (['military', 'economic', 'diplomatic'] as const)[i]));

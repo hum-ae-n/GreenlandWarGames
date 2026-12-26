@@ -1,5 +1,6 @@
 /* The bar at the bottom keeps this free. A message lies on nothing the player can press or has to read. */
 .message-slot {
+  position: relative;
   flex: 1;
   align-self: stretch;
   display: flex;
@@ -21,11 +22,11 @@
 .fb-toast {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 4px 0 10px;
   overflow: hidden;
   border: 1px solid var(--line, #2b4365);
   border-left: 5px solid var(--fb-edge);
@@ -34,7 +35,6 @@
   color: var(--text, #e6eef8);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   animation: fb-toast-in var(--dur, 250ms) var(--ease, ease-out);
 }
 
@@ -43,7 +43,11 @@
   background: #2b2410;
 }
 
-.fb-toast-body { display: block; min-width: 0; }
+.fb-toast-body { display: block; min-width: 0; margin: 0; }
+.fb-toast-close { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: var(--radius-small, 6px); cursor: pointer; }
+/* Opened it grows over what is above it, and stays until it is put away. */
+.fb-toast.is-open { position: absolute; right: 0; bottom: 5px; left: 0; z-index: 1; padding-block: 8px; box-shadow: var(--shadow); }
+.fb-toast.is-open .fb-toast-text { display: block; margin-top: 3px; }
 
 .fb-toast-sr {
   position: absolute;
@@ -76,13 +80,11 @@
 
 .fb-toast-text:empty { display: none; }
 .fb-toast svg { flex: none; color: var(--text-dim, #9fb3cc); }
-.fb-toast:hover svg { color: var(--text, #e6eef8); }
-.fb-toast:focus-visible { outline: 2px solid var(--accent, #6cc6ff); outline-offset: -2px; }
+.fb-toast-close:hover svg { color: var(--text, #e6eef8); }
+.fb-toast-close:focus-visible { outline: 2px solid var(--accent, #6cc6ff); outline-offset: -2px; }
 
-/* A narrow bar has room for the title, or for the reason of a refusal. The Log has the rest. */
+/* A narrow bar: the title takes the lines it needs. */
 @media (max-width: 1239px), (max-height: 500px) {
-  .fb-toast:not(.fb-toast-warning) .fb-toast-text,
-  .fb-toast-warning .fb-toast-title { display: none; }
   .fb-toast-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
   .fb-toast-text { -webkit-line-clamp: 3; color: var(--text, #e6eef8); }
 }
@@ -97,9 +99,10 @@
     pointer-events: none;
   }
   .fb-toasts { width: 100%; }
-  .fb-toast { grid-template-columns: minmax(0, 1fr); padding: 0 6px 0 8px; pointer-events: auto; }
-  /* A tap anywhere on it puts it away. */
-  .fb-toast svg { display: none; }
+  .fb-toast { grid-template-columns: minmax(0, 1fr) auto; padding: 0 0 0 8px; pointer-events: auto; }
+  /* It goes by itself. Once it has been opened it is put away by hand. */
+  .fb-toast:not(.is-open) .fb-toast-close { display: none; }
+  .fb-toast.is-open { grid-template-columns: minmax(0, 1fr) auto auto; right: calc(-1 * var(--endturn-width) - 60px); bottom: 0; }
   .fb-toast-title, .fb-toast-text { font-size: 13px; line-height: 15px; }
 }
 

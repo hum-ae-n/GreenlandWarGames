@@ -23,7 +23,7 @@ interface StatSpec {
   icon: IconName;
   label: string;
   unit?: string;
-  /** What the number is good for. */
+  /** What the number is good for. The bar says it when the icon is pressed. */
   purpose: string;
 }
 
@@ -33,12 +33,24 @@ const STATS: StatSpec[] = [
   { key: 'economicOutput', icon: 'economy', label: 'Economy', purpose: 'Pays for units, surveys and investment.' },
   { key: 'legitimacy', icon: 'legitimacy', label: 'Legitimacy', unit: '%', purpose: 'At zero your government falls.' },
   { key: 'militaryReadiness', icon: 'military', label: 'Readiness', unit: '%', purpose: '' },
-  { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each one adds 2% to what you extract, up to 20%. Frozen zones need them before anybody works there.' },
+  { key: 'icebreakerCapacity', icon: 'icebreaker', label: 'Icebreakers', purpose: 'Each adds 2% to what you extract, up to 20%, and opens frozen zones.' },
 ];
+
+const ABOUT_MS = 8000;
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
-const Stat: React.FC<{ spec: StatSpec; value: number; income: number; note?: string }> = ({ spec, value, income, note }) => {
+interface StatProps {
+  spec: StatSpec;
+  value: number;
+  income: number;
+  /** Instead of the usual purpose. */
+  note?: string;
+  open: boolean;
+  onOpen: () => void;
+}
+
+const Stat: React.FC<StatProps> = ({ spec, value, income, note, open, onOpen }) => {
   const { icon, label, unit = '', purpose } = spec;
   const shown = Math.round(value);
   const next = Math.round(income);
@@ -53,23 +65,28 @@ const Stat: React.FC<{ spec: StatSpec; value: number; income: number; note?: str
 
   const forecast = next === 0
     ? 'No change expected next turn.'
-    : `${signed(next)}${unit} next turn: an estimate, if nobody interferes.`;
+    : `${signed(next)}${unit} next turn, if nobody interferes.`;
+  const about = note ?? `${label}: ${shown}${unit}. ${purpose}`;
 
   return (
-    <div className="stat-chip" title={`${note ?? `${label}: ${shown}${unit}. ${purpose}`}\n${forecast}`}>
+    <button
+      type="button" className={`stat-chip${open ? ' is-open' : ''}`} title={`${about}\n${forecast}`} onClick={onOpen}
+      aria-expanded={open} aria-label={label} aria-description={`${about} ${forecast}`}
+    >
       <Icon name={icon} size={18} />
       <span className="stat-chip__label">{label}</span>
       <span className="stat-chip__numbers">
         <CountUp className="stat-chip__value" value={shown} unit={unit} silent />
         {/* A change stands where the forecast is, which steps aside for it. */}
         <span className="stat-chip__side">
-          <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''} aria-label={forecast}>
+          <small className={next > 0 ? 'is-up' : next < 0 ? 'is-down' : ''}>
             {next === 0 ? '±0' : signed(next)}
           </small>
           <FloatingDelta value={change.amount} nonce={change.nonce} unit={unit} />
         </span>
       </span>
-    </div>
+      {open && <span className="stat-chip__about" role="status"><b>{about}</b> {forecast}</span>}
+    </button>
   );
 };
 
@@ -101,7 +118,7 @@ const WorldGlance: React.FC<{ session: GameSession; onOpen: () => void }> = ({ s
   ].join('. ');
 
   return (
-    <button className="glance" onClick={onOpen} title={spoken} aria-label={`World. ${spoken}`}>
+    <button className="glance" onClick={onOpen} title={spoken} aria-label="World at a glance" aria-description={spoken}>
       {rivals.map(({ faction, step }) => (
         <span key={faction} className={`glance__rival level-${step}`}>
           <b style={{ color: FACTION_VISUALS[faction].color }}>{FACTION_VISUALS[faction].code}</b>
@@ -110,8 +127,8 @@ const WorldGlance: React.FC<{ session: GameSession; onOpen: () => void }> = ({ s
           </span>
         </span>
       ))}
-      <span className={`glance__nuclear step-${nuclear.step}`}><Icon name="nuclear" size={20} /></span>
-      <span className="glance__goal">
+      <span className={`glance__nuclear step-${nuclear.step}`} data-guide="tension"><Icon name="nuclear" size={20} /></span>
+      <span className="glance__goal" data-guide="standing">
         <b>{place}</b>
         {percent === null
           ? <small>of {MAJOR_POWERS.length}</small>
@@ -139,6 +156,22 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
   const income = useMemo(() => incomeForecast(session), [session]);
   const nuclear = nuclearStatus(game);
   const season = game.season === 'summer' ? 'Summer' : 'Winter';
+  const [asked, ask] = useState<keyof Resources | null>(null);
+  const stats = useRef<HTMLDivElement>(null);
+  // Any press beside it puts the explanation away, and so does time.
+  useEffect(() => {
+    if (!asked) return;
+    const close = (event: Event): void => { if (!stats.current?.contains(event.target as Node)) ask(null); };
+    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') ask(null); };
+    const timer = window.setTimeout(() => ask(null), ABOUT_MS);
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [asked]);
 
   return (
     <header className={`topbar${small ? ' topbar--small' : ''}`}>
@@ -153,7 +186,7 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
       <div className="topbar__date">
         <strong>{season} {game.year}</strong>
         <span className="topbar__turn">
-          <span aria-hidden="true">{actName(game.turn)}, turn {game.turn} of {RULES.maxTurns}</span>
+          <span aria-hidden="true">{!small && `${actName(game.turn)}, `}{small ? 'Turn' : 'turn'} {game.turn} of {RULES.maxTurns}</span>
           <span className="topbar__sr">Turn {game.turn} of {RULES.maxTurns}, {actName(game.turn)}</span>
         </span>
         <div className="topbar__track" aria-hidden="true">
@@ -163,11 +196,12 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
 
       {!small && <MatchRulesChip game={game} />}
 
-      <div className="topbar__stats">
+      <div className="topbar__stats" data-guide="resources" ref={stats}>
         {STATS.map(spec => (
           <Stat
             key={spec.key} spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0}
             note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : undefined}
+            open={asked === spec.key} onOpen={() => ask(asked === spec.key ? null : spec.key)}
           />
         ))}
       </div>
@@ -175,7 +209,7 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld }) =
       {small ? <WorldGlance session={session} onOpen={onOpenWorld} /> : (
         <>
           <div
-            className={`topbar__nuclear step-${nuclear.step}`}
+            className={`topbar__nuclear step-${nuclear.step}`} data-guide="tension"
             title={`Nuclear readiness: ${nuclear.label}. ${nuclear.cause}`}
           >
             <Icon name="nuclear" size={24} />

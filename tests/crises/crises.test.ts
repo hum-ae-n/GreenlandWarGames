@@ -4,6 +4,7 @@ import { applyCrisisChoice, rollCrisis, stepCrisis } from '../../src/game/comman
 import { ACHIEVEMENTS, CRISES, baseWithoutDate, cafeOnBoard, callerOf, createBoatsInIceCrisis, generateCrisis, matchRival } from '../../src/game/drama';
 import type { CrisisChoice, CrisisEvent } from '../../src/game/drama';
 import { spokenCrisis } from '../../src/features/news/crisisNames';
+import { wordsIn } from '../../src/features/feedback/punch';
 import { emit } from '../../src/game/events';
 import { rememberTurn } from '../../src/game/rivalMind';
 import { seedRng } from '../../src/game/rng';
@@ -70,6 +71,17 @@ describe('every crisis', () => {
       crisis.choices.forEach(c => expect(c.label.split(' ').length, c.label).toBeLessThanOrEqual(7));
       expect(spokenCrisis(crisis.title)).toMatch(/^the /);
     }
+  });
+
+  it('fits on the front of its card: one line of at most 15 words, 45 with every answer and both buttons, and 30 in the first turns', () => {
+    const front = (c: CrisisEvent): number => wordsIn([c.title, c.short, ...c.choices.map(x => x.label), 'More Confirm answer Decide later'].join(' '));
+    const boats = createBoatsInIceCrisis(match('usa'));
+    for (const crisis of [...everyCrisis(), boats]) {
+      expect(crisis.short, crisis.title).toBeTruthy();
+      expect(wordsIn(crisis.short!), crisis.short).toBeLessThanOrEqual(15);
+      expect(front(crisis), crisis.title).toBeLessThanOrEqual(45);
+    }
+    expect(front(boats)).toBeLessThanOrEqual(30);
   });
 
   it('never makes the player quarrel with itself in words', () => {

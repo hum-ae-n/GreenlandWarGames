@@ -241,7 +241,7 @@ const harbour = (w: number, h: number): Painter => {
 
 const fleet = (color: string): ShipColors => ({ hull: '#141a29', stripe: color, house: mix(color, '#1a2233', 0.25), bridge: '#dfe5ea' });
 
-const lastWater = (w: number, h: number): Painter => {
+const lastWater = (w: number, h: number, flashes: boolean): Painter => {
   const shore = Math.round(h * 0.45);
   const sky = backdrop(w, shore, [[0, '#170d26'], [0.4, '#4d1a3b'], [0.75, '#b33b38'], [1, '#ff9a4d']], 40,
     { x: w / 2, y: shore + 3, r: Math.round(clamp(w * 0.1, 18, 40)), color: '#ffd27a' });
@@ -259,7 +259,7 @@ const lastWater = (w: number, h: number): Painter => {
     draw(ctx, t) {
       ctx.drawImage(sky, 0, 0);
       // Low cloud, lit from below, and lightning in it.
-      const flash = wave(Math.floor(t * 8) * 1.7) > 0.93;
+      const flash = flashes && wave(Math.floor(t * 8) * 1.7) > 0.93;
       for (let i = 0; i < 26; i++) {
         const x = ((hash(i, 81) * (w + 90) - t * (2 + hash(i, 83) * 4)) % (w + 90) + w + 90) % (w + 90) - 70;
         const y = hash(i, 82) * shore * 0.42;
@@ -308,6 +308,7 @@ const lastWater = (w: number, h: number): Painter => {
   };
 };
 
-const PICTURES: Record<ActNumber, (w: number, h: number) => Painter> = { 1: firstIce, 2: harbour, 3: lastWater };
+const PICTURES: Record<ActNumber, (w: number, h: number, flashes: boolean) => Painter> = { 1: firstIce, 2: harbour, 3: lastWater };
 
-export const makeActPicture = (act: ActNumber) => PICTURES[act];
+/** Without flashes the last act keeps its clouds and loses the lightning in them. */
+export const makeActPicture = (act: ActNumber, flashes = true) => (w: number, h: number): Painter => PICTURES[act](w, h, flashes);

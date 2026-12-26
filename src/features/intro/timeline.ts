@@ -1,40 +1,31 @@
 import type { FactionId } from '../../types/game';
-import { PLAYABLE_FACTIONS } from '../../data/factions';
 
 /** One beat at 96 a minute. Every cut falls on a beat, and the music is written on the same grid. */
 export const BEAT = 0.625;
 
-export type ShotKind = 'flight' | 'rival' | 'stakes' | 'map';
+/** Over the ice, the player's own waters, and whoever got there first. */
+export type ShotKind = 'flight' | 'stakes' | 'rival';
 
 export interface Shot {
   kind: ShotKind;
   /** Seconds from the start. */
   from: number;
   to: number;
+  /** Whose waters, and whose colour, when somebody speaks. */
   rival?: FactionId;
 }
 
-const order = (faction: FactionId): FactionId[] => {
-  // The strongest neighbour comes last, just before the player's own picture.
-  const turn: Partial<Record<FactionId, FactionId[]>> = {
-    usa: ['eu', 'china', 'russia'],
-    russia: ['eu', 'china', 'usa'],
-    china: ['eu', 'usa', 'russia'],
-    eu: ['china', 'usa', 'russia'],
-  };
-  return turn[faction] ?? PLAYABLE_FACTIONS.filter(id => id !== faction);
-};
+/** Who greets whom. The loudest neighbour, as ever. */
+export const hostOf = (faction: FactionId): FactionId => (faction === 'russia' || faction === 'china' ? 'usa' : 'russia');
 
-/** The scene as a list of shots, end to end. */
-export const shotsFor = (faction: FactionId, length: 'full' | 'short'): Shot[] => {
-  const beats: [ShotKind, number, FactionId?][] = length === 'full'
-    ? [['flight', 8], ...order(faction).map((id): [ShotKind, number, FactionId] => ['rival', 3, id]), ['stakes', 7], ['map', 5]]
-    : [['stakes', 4], ['map', 3]];
+/** The scene as a list of shots, end to end: 7.5 seconds in full, 3.75 in short. It ends on the greeting. */
+export const shotsFor = (faction: FactionId, length: 'full' | 'short', host: FactionId = hostOf(faction)): Shot[] => {
+  const beats: [ShotKind, number][] = length === 'full' ? [['flight', 4], ['stakes', 4], ['rival', 4]] : [['stakes', 2], ['rival', 4]];
   let at = 0;
-  return beats.map(([kind, count, rival]) => {
+  return beats.map(([kind, count]) => {
     const from = at * BEAT;
     at += count;
-    return { kind, from, to: at * BEAT, ...(rival && { rival }) };
+    return { kind, from, to: at * BEAT, ...(kind === 'rival' && { rival: host }) };
   });
 };
 

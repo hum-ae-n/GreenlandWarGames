@@ -17,7 +17,7 @@ import { finishLinesOf, priceOf } from './finishLine';
 import type { GameEvt } from './events';
 import { canContest, openFlashpoints } from './flashpoints';
 import { incomeForecast, legitimacyForecast } from './forecast';
-import { matchGoal } from './goals';
+import { lostGoalNews, matchGoal } from './goals';
 import { GRAND_PROJECTS } from './grandProjects';
 import { eventsThisTurn } from './history';
 import { UNIT_SPECS } from './military';
@@ -56,6 +56,10 @@ export interface StepOrder {
 export interface NextStep {
   goal: AmbitionId | 'points';
   declared: boolean;
+  /** The player has declared something else, which is out of reach. This is what is left instead. */
+  instead?: boolean;
+  /** Only on the turn on which the declared goal is found to be out of reach: "Arctic Hegemony is out of reach", and a line to go with it. */
+  lost?: { title: string; text: string };
   /** "Arctic Hegemony". */
   name: string;
   /** "Hold 7 zones". */
@@ -402,14 +406,26 @@ const toOrder = ({ label, gain, command, zoneId, panel }: Idea, check: CommandPr
   ...(zoneId ? { zoneId } : {}), ...(panel ? { panel } : {}),
 });
 
+interface Row { idea: Idea; check: CommandPreview }
+
+/** The best order, or on the third evening of the same thing the best of another sort, if it is nearly as good. What would be lost tonight is never put off. */
+const freshest = (open: Row[], habit: string | null, turn: number): Row => {
+  const [best] = open;
+  if (!habit || kindOf(best.idea.command) !== habit || best.idea.worth >= 900) return best;
+  // A campaign whose people vote tonight is a bad moment to discover variety.
+  if (best.idea.command.type === 'campaign' && best.idea.gain.endsWith(`vote on turn ${turn}`)) return best;
+  return open.find(({ idea }) => kindOf(idea.command) !== habit && idea.worth >= best.idea.worth * NEARLY) ?? best;
+};
+
 const orderFor = (session: GameSession, goal: NextStep['goal'], ranks = ranksFor(session, goal)): { order: StepOrder; zones: string[] } => {
   const { game, tech } = session;
-  let waiting: { idea: Idea; check: CommandPreview } | undefined;
+  let waiting: Row | undefined;
+  const habit = habitOf(session, goal);
   for (const rank of ranks) {
     const rows = rank().sort((a, b) => b.worth - a.worth).map(idea => ({ idea, check: previewCommand(session, idea.command) }));
     const open = rows.filter(row => row.check.ok);
     if (open.length > 0) {
-      const [{ idea, check }] = open;
+      const { idea, check } = freshest(open, habit, game.turn);
       const zones = idea.zoneId ? open.filter(row => kindOf(row.idea.command) === kindOf(idea.command) && row.idea.zoneId).map(row => row.idea.zoneId!) : [];
       return { order: toOrder(idea, check), zones: [...new Set(zones)].slice(0, 3) };
     }
@@ -513,7 +529,7 @@ const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
     case 'hegemonic': {
       const spare = mine(game).length - need.hegemonicZones;
       return spare < 0 ? null : {
-        note: `You hold ${count(mine(game).length, 'zone')} and need ${need.hegemonicZones}: ${spare ? `it takes ${spare + 1} lost votes to undo that` : 'one lost vote would undo that'}, and maps are drawn in pencil.`,
+        note: `You hold ${count(mine(game).length, 'zone')} and need ${need.hegemonicZones}: ${spare ? `it takes ${spare + 1} lost votes to undo that` : 'one lost vote would undo that'}, and ${nightly(game, HELD)}.`,
         guard: () => (spare === 0 ? keeping(game) : []),
       };
     }
@@ -522,7 +538,7 @@ const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
       const second = Math.max(...MAJOR_POWERS.filter(f => f !== me).map(income));
       const spare = income(me) - Math.max(need.economicIncome, second + 1);
       return spare < 0 ? null : {
-        note: `You earn ${income(me)} economy a turn and need ${income(me) - spare}: ${spare + 1} less would undo that, which is ${spare < 15 ? 'one contract' : 'one good zone'} and a bad lunch.`,
+        note: `You earn ${income(me)} economy a turn and need ${income(me) - spare}: ${spare + 1} less would undo that, which is ${spare < 15 ? 'one contract' : 'one good zone'}, and ${nightly(game, HELD)}.`,
         guard: () => keeping(game).filter(idea => zoneIncome({ ...game, zones: { z: game.zones[idea.zoneId!] } }, economy.marketPrices, me) - zoneUpkeep(game, me) > spare),
       };
     }
@@ -532,7 +548,7 @@ const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
       const papers = treatiesOf(game, me).filter(t => t.signedInMatch && !t.suspended && t.turnsLeft !== null && game.turn + t.turnsLeft - 1 < RULES.maxTurns);
       const last = papers[0] && `the ${papers[0].name} with ${named(game, papers[0].partner)} runs out after turn ${game.turn + papers[0].turnsLeft! - 1}`;
       return spare < 0 ? null : {
-        note: `You hold ${count(held, 'new treaty', 'new treaties')} and need ${need.diplomaticTreaties}: ${last ?? 'only a partner in crisis would undo that'}, and everybody is still pretending to have read them.`,
+        note: `You hold ${count(held, 'new treaty', 'new treaties')} and need ${need.diplomaticTreaties}: ${last ?? 'only a partner in crisis would undo that'}, and ${nightly(game, HELD)}.`,
         guard: () => (papers.filter(t => t.turnsLeft! <= TREATY.window).length > spare ? signing(game).filter(idea => idea.command.type === 'renew_treaty') : []),
       };
     }
@@ -549,7 +565,7 @@ const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
       const done = tech.researched.filter(id => TECH_TREE[id]?.tier === 3).length;
       const { legitimacy } = game.factions[me].resources;
       return done < need.scientificTechs || legitimacy < need.scientificLegitimacy ? null : {
-        note: `The science is done and ${Math.floor(legitimacy)} legitimacy will do: less than ${need.scientificLegitimacy} would undo it, so let nobody near a microphone.`,
+        note: `The science is done and ${Math.floor(legitimacy)} legitimacy will do: less than ${need.scientificLegitimacy} would undo it, and ${nightly(game, HELD)}.`,
         guard: () => (legitimacyForecast(session) < need.scientificLegitimacy ? standing(game, true) : []),
       };
     }
@@ -565,9 +581,37 @@ const metBy = (session: GameSession, goal: NextStep['goal']): Met | null => {
   }
 };
 
+/** What follows "China signs the treaty, and": one for every evening from the second act to the last, so that none comes twice. */
 const QUIPS = [
-  'the goal has gone to bed', 'the next one is due tomorrow', 'asking twice would look needy', 'the rest of the day is yours', 'the ink wants to dry in peace',
+  'the next one is due tomorrow', 'asking twice would look needy', 'the rest of the day is yours', 'the ink wants to dry in peace', 'history has gone to lunch',
+  'the minutes will say it was close', 'nobody has complained yet', 'the interpreter has asked for a raise', 'three ministries claim the idea', 'the stamp was the hard part',
+  'the photograph is being retaken', 'the opposition would have used a different pen', 'the archive has run out of folders', 'your deputy has already forgotten his objection',
 ] as const;
+
+/** The same for a goal that is held: one for every evening of the last two acts. */
+const HELD = [
+  'maps are drawn in pencil', 'the champagne is on a short lease', 'nobody dares to move the furniture', 'the applause has been told to wait', 'the guards have been asked to look relaxed',
+  'the victory speech is on its ninth draft', 'the neighbours have started to count along', 'the band knows only the first half', 'luck has sent an invoice', 'your rivals call it a phase',
+  'the press asks what you will do next, and so do you', 'the monument has been measured twice', 'everybody is suddenly an old friend', 'the clock is the only one working late',
+] as const;
+
+/** Another one each turn, starting somewhere else in every match. */
+const nightly = (state: GameState, lines: readonly string[]): string =>
+  lines[(state.turn + Math.abs(Math.trunc(state.rng?.seed ?? 0))) % lines.length];
+
+/** Orders of one sort on two turns running are a habit. */
+const HABIT = 2;
+/** Something else is only worth a change when it brings at least this share of what the habit would. */
+const NEARLY = 0.4;
+
+/** The sort of order that the player has given for this goal on each of the last turns, when it was always the same. */
+const habitOf = (session: GameSession, goal: NextStep['goal']): string | null => {
+  const { log = [], turn, playerFaction } = session.game;
+  const sorts = Array.from({ length: HABIT }, (_, i) => new Set(log
+    .filter(e => e.actor === playerFaction && e.turn === turn - 1 - i).flatMap(e => { const kind = kindOfDeed(e); return kind && SERVES[goal].includes(kind) ? [kind] : []; })));
+  const [first] = sorts[0];
+  return first && sorts.every(kinds => kinds.size === 1 && kinds.has(first)) ? first : null;
+};
 
 const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -648,7 +692,7 @@ const standOf = (session: GameSession, goal: NextStep['goal']): Pick<NextStep, '
     if (rows.some(({ command }) => previewCommand(session, command).ok)) return { state: 'order', ...orderFor(session, goal, [() => rows]) };
     return rest('safe', met.note);
   }
-  if (given) return rest('given', `${given.title}, and ${QUIPS[(game.turn + given.title.length) % QUIPS.length]}.`);
+  if (given) return rest('given', `${given.title}, and ${nightly(game, QUIPS)}.`);
   return { state: 'order', ...orderFor(session, goal) };
 };
 
@@ -657,11 +701,14 @@ const work = (session: GameSession): NextStep | null => {
   if (game.turn < AMBITIONS.fromTurn || game.outcome || finishLinesOf(session).length > 0) return null;
   const { task, title, have, need } = matchGoal(session, false);
   const goal = (task as { goal: NextStep['goal'] }).goal;
-  const declared = ambitionOf(game, game.playerFaction)?.id === goal;
+  const said = ambitionOf(game, game.playerFaction)?.id;
+  const declared = said === goal;
+  const news = declared ? null : lostGoalNews(game);
   const steps = declared ? ambitionSteps(session, game.playerFaction) : [];
   const next = steps.findIndex(step => !step.done);
   return {
     goal, declared, name: endName(goal), title, have, need, ...standOf(session, goal),
+    ...(said && !declared ? { instead: true } : {}), ...(news ? { lost: { title: news.title, text: news.text } } : {}),
     ...(next < 0 ? {} : { pays: steps[next].pays, at: { step: next + 1, of: steps.length } }),
   };
 };

@@ -1,0 +1,31 @@
+.voice { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; margin: 0; padding: 12px 14px; overflow: hidden; background: var(--bg-deep); border: 1px solid var(--line); border-left: 4px solid var(--voice); border-radius: var(--radius); }
+.voice__copy { position: relative; min-width: 0; }
+.voice figcaption { color: var(--voice); font-size: var(--text-s); font-weight: 800; line-height: 1.3; }
+.voice blockquote { margin: 0; font-size: 18px; line-height: 1.3; text-wrap: pretty; }
+.voice > .pixel-portrait { flex: none; border-radius: 6px; }
+
+/* The headline over its picture, like the lower third of a broadcast. */
+.voice.has-picture { display: grid; align-items: end; padding: 0; min-height: 178px; }
+.voice.has-picture > * { grid-area: 1 / 1; }
+.voice__scene { width: 100%; height: 100%; min-height: 118px; }
+.voice.has-picture .voice__copy { padding: 26px 14px 12px; background: linear-gradient(transparent, rgba(6, 13, 24, 0.86) 34%); }
+.voice.has-picture figcaption { display: inline-block; margin-bottom: 4px; padding: 1px 8px 2px; background: var(--voice); border-radius: 3px; color: var(--bg-deep); }
+.voice--news blockquote { font-weight: 800; }
+.voice:not(.is-still) .voice__copy { animation: voice-in 380ms var(--ease) 200ms backwards; }
+@keyframes voice-in { from { opacity: 0; transform: translateX(-28px); } }
+
+/* Chalk on slate, in a wooden frame, a little crooked. */
+.voice__slate { flex: none; display: grid; justify-items: center; align-content: center; min-width: 74px; min-height: 66px; padding: 4px 8px; color: #e8f0ea; background: #22312f; border: 4px solid #6b4f34; border-radius: 4px; rotate: -2deg; }
+.voice__slate b { font: 800 24px/1 var(--font-mono); letter-spacing: -.04em; }
+.voice__slate.is-shorter svg { color: var(--good); }
+.voice__slate.is-longer svg { color: var(--bad); }
+.voice--gag blockquote { font-style: italic; }
+
+.voice--small { gap: 10px; padding: 8px 10px; }
+.voice--small blockquote { font-size: var(--text-m); line-height: 1.35; }
+.voice--small .voice__slate { min-width: 54px; min-height: 44px; border-width: 3px; }
+.voice--small .voice__slate b { font-size: 17px; }
+
+.briefing.is-done .voice__copy, .calm .voice__copy { animation: none; }
+@media (max-height: 500px) { .voice.has-picture { min-height: 116px; } .voice blockquote { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .voice__copy { animation: none !important; } }

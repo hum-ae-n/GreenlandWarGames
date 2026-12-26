@@ -1,79 +1,81 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { ADVISORS } from '../../app/advisorTips';
 import { reopenCrisis } from '../../app/store';
+import { PixelPortrait } from '../../components/PixelArt';
 import type { GameSession } from '../../game/session';
-import { Icon } from '../../ui/Icon';
-import { covers, placeCard } from './place';
+import type { GameState } from '../../types/game';
+import { boxOf, findTarget, inReach, lookAround, scrollTo, shownPart, zoneBox } from './find';
+import { arrowOf, dimPath, placeCard } from './place';
 import type { Box } from './place';
-import { guideStore, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipRead } from './progress';
-import { STEP_COUNT, nextCard } from './steps';
-import type { GuideCard, GuideTarget } from './steps';
+import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipRead } from './progress';
+import { SKIPPED, STEP_COUNT, nextCard } from './steps';
+import type { GuideCard, GuideScene, GuideView } from './steps';
 import './guide.css';
 
 export interface GuideProps {
   session: GameSession;
-  selectedZone: string | null;
-  /** False while something else has the stage: a film, a dialog or a panel. */
-  visible: boolean;
+  /** What has the stage. 'none' while something plays or asks that the walkthrough has nothing to say about. */
+  scene: GuideScene;
+  /** Chooses the zone and brings it into view. */
   onShowZone(zoneId: string): void;
-  /** The player has left the guide. It has already put itself away. */
-  onLeave(): void;
+  /** Brings the zone into view without choosing it. */
+  onFindZone(zoneId: string): void;
 }
 
-const LOOK_MS = 180;
-/** Long enough for the map to travel and the bar of the zone to open. */
-const FOCUS_MS = 450;
+const LOOK_MS = 140;
+/** The first press on a fresh briefing only ends its entrance, so the card comes after that. */
+const ENTRANCE_MS = 1300;
+const FILM_MS = 7000;
+/** A zone smaller than a finger is brought closer before the player is asked to tap it. */
+const FINGER = 44;
+/** The ring stands this far outside of what it marks. */
+const RING = 5;
 
-const isShown = (element: Element): element is HTMLElement => {
-  const { width, height } = element.getBoundingClientRect();
-  return width > 0 && height > 0;
-};
+/** Controls that a card should leave free besides the one it points at. */
+const KEEP_FREE = '.topbar, .living-map__zoom, [data-guide="goals"], .briefing__score, .briefing__changes';
+/** What the player may need at any moment. */
+const NEVER_COVER = '.stage__zone, .tabbar, .cmdbar, .playback__bar, .briefing__continue, [data-guide="continue"]';
 
-const marked = (name: string): HTMLElement | null =>
-  [...document.querySelectorAll(`[data-guide="${name}"]`)].find(isShown) as HTMLElement | undefined ?? null;
-
-const claimOrder = (): HTMLElement | null => {
-  const orders = [...document.querySelectorAll<HTMLButtonElement>('.zone-bar .zone-order')];
-  return marked('claim') ?? orders.find(b => !b.disabled && isShown(b) && /^\s*Claim\b/.test(b.textContent ?? '')) ?? null;
-};
-
-const FALLBACKS: Partial<Record<GuideTarget, string>> = { 'end-turn': '.endturn__btn', map: '.stage__map' };
-
-const find = (name: GuideTarget): HTMLElement | null => {
-  if (name === 'claim') return claimOrder();
-  const fallback = FALLBACKS[name];
-  return marked(name) ?? (fallback ? document.querySelector<HTMLElement>(fallback) : null);
-};
-
-const boxOf = (element: Element): Box => {
-  const { left, top, width, height } = element.getBoundingClientRect();
-  return { left, top, width, height };
-};
-
-/** Controls a card should leave free besides the one it points at. */
-const KEEP_FREE = '.topbar, .shell__dock, .shell__left, .endturn__btn, .living-map__zoom, [data-guide="goals"]';
-
-/** The orders of a zone the player has opened, whether or not the guide asked for that zone. */
-const NEVER_COVER = '.stage__zone, .tabbar, .cmdbar';
-
-/**
- * On a phone an open zone takes half the screen. The head of the match stays readable then as well, and the card
- * gets shorter and wider where it would not fit otherwise.
- */
-const PHONE = '(max-width: 767px), (max-height: 500px)';
-const HEAD = '.topbar, [data-guide="goals"], .endturn__btn';
+interface Light {
+  box: Box;
+  main: boolean;
+}
 
 interface Spot {
   card: Box;
-  ring: Box | null;
-  /** The short form of the card, for when the full one finds no free place. */
-  tight: boolean;
-  /** The control exists but something lies over it, so the player is busy elsewhere. */
-  busy: boolean;
+  lights: Light[];
+  view: { width: number; height: number };
+  arrow: ReturnType<typeof arrowOf>;
 }
 
-/** Keeps the card beside its target while the page moves around it. */
-const useSpot = (card: GuideCard | null, cardRef: React.RefObject<HTMLElement>): Spot | null => {
+const grown = ({ left, top, width, height }: Box, by: number): Box => ({ left: left - by, top: top - by, width: width + 2 * by, height: height + 2 * by });
+
+/** The part of the box that is on the screen, with room for the ring. */
+const onScreen = (box: Box, view: { width: number; height: number }): Box => {
+  const left = Math.max(2, box.left);
+  const top = Math.max(2, box.top);
+  return { left, top, width: Math.min(view.width - 2, box.left + box.width) - left, height: Math.min(view.height - 2, box.top + box.height) - top };
+};
+
+const targetOf = (card: GuideCard, game: GameState): { element: HTMLElement | null; box: Box } | null => {
+  for (const name of card.targets) {
+    if (name === 'zone') {
+      const box = card.zoneId ? zoneBox(game, card.zoneId) : null;
+      if (box) return { element: null, box };
+      continue;
+    }
+    const element = findTarget(name);
+    if (!element) continue;
+    const box = shownPart(element);
+    if (box.height > 8) return { element, box };
+  }
+  return null;
+};
+
+/** Keeps the light on its target, and the card beside it, while the page moves around them. */
+const useSpot = (card: GuideCard | null, game: GameState, cardRef: React.RefObject<HTMLElement>): Spot | null => {
   const [spot, setSpot] = useState<Spot | null>(null);
   useLayoutEffect(() => {
     if (!card) {
@@ -83,33 +85,23 @@ const useSpot = (card: GuideCard | null, cardRef: React.RefObject<HTMLElement>):
     const look = (): void => {
       const own = cardRef.current;
       if (!own) return;
-      const [name, element] = card.targets.map(t => [t, find(t)] as const).find(([, e]) => e) ?? [null, null];
-      const whole = element && boxOf(element);
-      const isMap = name === 'map';
-      // The zone in question is in the middle of the map, so the middle has to stay free.
-      const target = whole && isMap
-        ? { left: whole.left + whole.width * 0.25, top: whole.top + whole.height * 0.36, width: whole.width * 0.5, height: whole.height * 0.28 }
-        : whole;
       const view = { width: window.innerWidth, height: window.innerHeight };
-      const at = target && document.elementFromPoint(
-        Math.min(view.width - 1, Math.max(0, target.left + target.width / 2)), Math.min(view.height - 1, Math.max(0, target.top + target.height / 2)));
-      const reachable = !element || !at || element.contains(at) || own.contains(at);
-      const busy = !!document.querySelector('.dlg') || !reachable;
-      const around = (selector: string): Box[] =>
-        [...document.querySelectorAll(selector)].filter(e => e !== element && !element?.contains(e) && isShown(e)).map(boxOf);
-      const crowded = window.matchMedia(PHONE).matches && !!document.querySelector('.stage__zone .zone-bar');
-      const free = around(KEEP_FREE);
-      const never = around(crowded ? `${NEVER_COVER}, ${HEAD}` : NEVER_COVER);
-      const tryCard = (tight: boolean): Box => {
-        own.classList.toggle('is-tight', tight);
-        return placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target, free, never);
+      const inside = own.closest('.dlg__body');
+      const found = targetOf(card, game);
+      const target = found && inReach(found.box, found.element, own) ? found.box : null;
+      const around = (selector: string): Box[] => [...document.querySelectorAll(selector)]
+        // The bar around a button is no reason to stay away from the button. The card of a zone is: it is there to be read.
+        // Inside a window nothing that lies under it counts.
+        .filter(e => (!inside || inside.contains(e)) && !found?.element?.contains(e) && !own.contains(e) && (e.matches('.stage__zone') || !found?.element || !e.contains(found.element)))
+        .map(boxOf).filter(({ width, height }) => width > 0 && height > 0);
+      const extra = target ? (card.also ?? []).flatMap(name => findTarget(name) ?? [])
+        .map(e => ({ e, box: shownPart(e) })).filter(({ e, box }) => box.height > 8 && inReach(box, e, own)).map(({ box }) => box) : [];
+      const box = placeCard({ width: own.offsetWidth, height: own.offsetHeight }, view, target && grown(target, RING), [...around(KEEP_FREE), ...extra], around(NEVER_COVER));
+      const next: Spot = {
+        card: box, view,
+        lights: [...(target ? [{ box: onScreen(grown(target, RING), view), main: true }] : []), ...extra.map(e => ({ box: onScreen(grown(e, 4), view), main: false }))],
+        arrow: target && arrowOf(box, target),
       };
-      let box = tryCard(false);
-      const tight = crowded && covers(box, [...never, target]);
-      if (tight) box = tryCard(true);
-      // Measuring changed the class, so it is put back to what React believes it has.
-      else own.classList.remove('is-tight');
-      const next: Spot = { card: box, ring: isMap ? null : whole, tight, busy };
       setSpot(last => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
     };
     look();
@@ -119,131 +111,204 @@ const useSpot = (card: GuideCard | null, cardRef: React.RefObject<HTMLElement>):
       window.clearInterval(timer);
       window.removeEventListener('resize', look);
     };
-  }, [card, cardRef]);
+  }, [card, game, cardRef]);
   return spot;
 };
 
-const useClaimOpen = (selectedZone: string | null, active: boolean): boolean => {
-  const [open, setOpen] = useState(false);
+const useView = (scene: GuideScene): GuideView => {
+  const [around, setAround] = useState(lookAround);
   useEffect(() => {
-    if (!active) return;
-    const look = (): void => setOpen(claimOrder() !== null);
+    if (scene !== 'map') return;
+    const look = (): void => {
+      const next = lookAround();
+      setAround(last => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
+    };
     look();
     const timer = window.setInterval(look, LOOK_MS);
     return () => window.clearInterval(timer);
-  }, [selectedZone, active]);
-  return open;
+  }, [scene]);
+  return useMemo(() => ({ scene, ...around }), [scene, around]);
 };
 
-const GuideView: React.FC<GuideProps> = ({ session, selectedZone, visible, onShowZone, onLeave }) => {
+/** The box of the open dialog. Its focus trap lets the keyboard go only where that box is, so the card moves in with it. */
+const useFrame = (scene: GuideScene): Element | null => {
+  const [frame, setFrame] = useState<Element | null>(null);
+  useEffect(() => {
+    if (scene !== 'briefing') {
+      setFrame(null);
+      return;
+    }
+    let timer = window.setInterval(() => {
+      const body = document.querySelector('.briefing')?.closest('.dlg__body');
+      if (!body) return;
+      window.clearInterval(timer);
+      timer = window.setTimeout(() => setFrame(body), ENTRANCE_MS);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [scene]);
+  return frame;
+};
+
+const Goodbye: React.FC = () => <div className="guide"><p className="guide__bye" role="status">{SKIPPED}</p></div>;
+
+const Walkthrough: React.FC<GuideProps> = ({ session, scene, onShowZone, onFindZone }) => {
+  const { game } = session;
+  const { turn } = game;
   const stored = useSyncExternalStore(subscribeGuide, guideStore);
   const progress = useMemo(() => progressFor(session, stored), [session, stored]);
-  const claimOpen = useClaimOpen(selectedZone, visible);
-  const card = useMemo(() => nextCard(session, progress, stored.tips, claimOpen), [session, progress, stored.tips, claimOpen]);
+  const view = useView(scene);
+  const frame = useFrame(scene);
+  const card = useMemo(() => nextCard(session, progress, stored.tips, view), [session, progress, stored.tips, view]);
+  const shown = scene === 'briefing' && !frame ? null : card;
   const cardRef = useRef<HTMLElement>(null);
-  const shown = visible ? card : null;
-  const spot = useSpot(shown, cardRef);
-  const { turn } = session.game;
+  const spot = useSpot(shown, game, cardRef);
+  const latest = useRef(progress);
+  latest.current = progress;
+  /** The keyboard asked to be taken along, so the next control takes the focus as soon as it is there. */
+  const follow = useRef(false);
+
+  const id = shown?.id;
+  /** The same step can point at one thing after another. */
+  const face = shown && `${id}:${shown.targets[0] ?? ''}:${shown.zoneId ?? ''}`;
+  const ready = !!spot;
 
   // Only a card that was really on the screen counts towards its last turn.
-  const onScreen = !!shown && !!spot && !spot.busy;
   useEffect(() => {
-    if (onScreen && shown) noteShown(progress, shown.id, turn);
-  }, [onScreen, shown, progress, turn]);
+    if (ready && id) noteShown(progress, id, turn);
+  }, [ready, id, progress, turn]);
 
+  // The film and the briefing have been seen once they are over.
   useEffect(() => {
-    if (shown?.id === 'move' && selectedZone && selectedZone === shown.zoneId) looked(progress, 'move');
-  }, [shown, selectedZone, progress]);
+    if (!ready || (id !== 'film' && id !== 'briefing') || scene === 'map') return;
+    const done = (): void => looked(latest.current, id);
+    const timer = id === 'film' ? window.setTimeout(done, FILM_MS) : 0;
+    return () => {
+      window.clearTimeout(timer);
+      done();
+    };
+  }, [ready, id, scene]);
 
+  // Whoever presses the goals has found them.
   useEffect(() => {
-    if (shown?.id !== 'goal') return;
+    if (id !== 'next') return;
     const onClick = (event: MouseEvent): void => {
-      if ((event.target as Element | null)?.closest?.('[data-guide="goals"] .gt-goal')) looked(progress, 'goal');
+      if (findTarget('goals')?.contains(event.target as Node)) looked(latest.current, 'next');
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [shown, progress]);
+  }, [id]);
+
+  // Each target is brought into view once. After that the list and the map belong to the player.
+  const find = useRef(onFindZone);
+  find.current = onFindZone;
+  useEffect(() => {
+    if (!shown || shown.id.startsWith('tip:')) return;
+    if (shown.targets[0] === 'zone' && shown.zoneId) {
+      const { zoneId } = shown;
+      // The map is fetched after the screen is there, and then takes a moment to find its view.
+      const timer = window.setInterval(() => {
+        if (!document.querySelector<HTMLElement>('.living-map')?.dataset.view) return;
+        window.clearInterval(timer);
+        const box = zoneBox(game, zoneId);
+        if (!box || Math.min(box.width, box.height) < FINGER) find.current(zoneId);
+      }, 200);
+      return () => window.clearInterval(timer);
+    }
+    const element = shown.targets.map(findTarget).find(e => e);
+    if (element) scrollTo(element);
+    // Its place in the list is looked up when the target changes, not with every order.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [face]);
+
+  // An order takes its button with it. The keyboard then waits at the card and not at the top of the page.
+  useEffect(() => {
+    if (!ready || scene !== 'map') return;
+    const element = shown?.targets.map(findTarget).find(e => e);
+    if (follow.current && element) {
+      follow.current = false;
+      element.focus({ preventScroll: true });
+    } else if (document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, scene, face]);
+
+  // The light has done its work with the first press beside the card. It comes back with the next step.
+  const [soft, setSoft] = useState<string | null>(null);
+  useEffect(() => {
+    if (!face) return;
+    const onDown = (event: PointerEvent): void => {
+      if (!cardRef.current?.contains(event.target as Node)) setSoft(face);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [face]);
 
   const go = useCallback((): void => {
     if (!shown) return;
-    if (shown.id === 'crisis') {
-      reopenCrisis();
-      return;
+    if (shown.id === 'tip:crisis') return reopenCrisis();
+    if (shown.zoneId) {
+      follow.current = true;
+      return onShowZone(shown.zoneId);
     }
-    if (shown.zoneId) onShowZone(shown.zoneId);
-    if (shown.id === 'move') looked(progress, 'move');
-    const focus = (): void => {
-      const element = shown.id === 'claim' ? claimOrder() : shown.targets.map(find).find(e => e) ?? null;
-      if (!element) return;
-      // A tab is only worth pointing at for what lies behind it.
-      if (element === marked('actions')) {
-        if (element.getAttribute('aria-expanded') !== 'true') element.click();
-        element.focus();
-        return;
-      }
-      const control = element.matches('button, a') ? element : element.querySelector<HTMLElement>('button:not(:disabled)');
-      element.scrollIntoView({ block: 'nearest' });
-      control?.focus();
-    };
-    if (shown.zoneId) window.setTimeout(focus, FOCUS_MS);
-    else focus();
-  }, [shown, onShowZone, progress]);
+    const element = shown.targets.map(findTarget).find(e => e);
+    if (!element) return;
+    scrollTo(element);
+    element.focus();
+    // A tab is only worth something for what lies behind it.
+    if (shown.targets[0] === 'actions' || shown.targets[0] === 'economy') {
+      follow.current = true;
+      element.click();
+    }
+  }, [shown, onShowZone]);
 
-  const putAway = (): void => {
-    if (!shown) return;
-    if (shown.id.startsWith('tip:')) tipRead(progress, shown.id.slice(4), turn);
-    else looked(progress, shown.id as Parameters<typeof looked>[1]);
-  };
+  if (!shown || !id) return null;
+  const { text, step, read, zoneId } = shown;
+  const tip = id.startsWith('tip:');
+  const putAway = (): void => (tip ? tipRead(progress, id.slice(4), turn) : looked(progress, id as Parameters<typeof looked>[1]));
+  const film = scene === 'film';
+  const lit = spot?.lights.some(l => l.main) ?? false;
+  const dim = !!step && !film && lit && soft !== face;
+  // On a map without a light there is nothing to tap, so the button does it.
+  const show = (zoneId || id === 'tip:crisis') && (tip || !lit || id === 'claim');
 
-  const leave = (): void => {
-    leaveGuide(progress);
-    onLeave();
-  };
-
-  if (!shown) return null;
-  const { id, title, text, step, read, targets, zoneId, farewell } = shown;
-  const ready = spot && !spot.busy;
-  const style = spot ? { left: spot.card.left, top: spot.card.top } as CSSProperties : undefined;
-  // Nothing to point at must never leave the player stuck.
-  const stuck = id === 'goal' && !!spot && !spot.ring;
-  return (
-    <div className="guide">
-      {ready && spot.ring && (
-        <div
-          key={`ring:${id}`} className="guide__ring" aria-hidden="true"
-          style={{ left: spot.ring.left - 5, top: spot.ring.top - 5, width: spot.ring.width + 10, height: spot.ring.height + 10 }}
-        />
+  const guide = (
+    <div className={`guide${film ? ' is-film' : ''}${tip ? ' is-tip' : ''}`}>
+      {spot && dim && (
+        <svg key={`dim:${face}`} className="guide__dim" width={spot.view.width} height={spot.view.height} aria-hidden="true">
+          <path fillRule="evenodd" d={dimPath(spot.view, spot.lights.map(l => l.box))} />
+        </svg>
       )}
+      {spot?.lights.map(({ box, main }, i) => (
+        <div key={`${main ? 'main' : i}:${id}`} className={`guide__ring${main ? '' : ' is-also'}`} aria-hidden="true" style={{ ...box }} />
+      ))}
       <section
-        ref={cardRef} className={`guide__card${ready ? ' is-ready' : ''}${step ? '' : ' is-tip'}${spot?.tight ? ' is-tight' : ''}`} style={style}
-        aria-label={step ? `Guide, step ${step} of ${STEP_COUNT}` : 'Tip'}
+        ref={cardRef} tabIndex={-1} className={`guide__card${ready ? ' is-ready' : ''}`}
+        style={spot ? { left: spot.card.left, top: spot.card.top } : undefined}
+        aria-label={step ? `Walkthrough, step ${step} of ${STEP_COUNT}` : tip ? 'Tip' : 'Walkthrough, the end'}
       >
-        <div className="guide__top">
+        {spot?.arrow && <i className={`guide__arrow is-${spot.arrow.side}`} style={{ '--at': `${spot.arrow.at}px` } as CSSProperties} aria-hidden="true" />}
+        <PixelPortrait leader={ADVISORS[game.playerFaction].leader} size={40} className="guide__face" />
+        <p key={text} className="guide__text" role="status">{text}</p>
+        <div className="guide__foot">
           {step ? (
-            <span className="guide__steps" aria-hidden="true">
+            <span className="guide__dots" aria-hidden="true">
               {Array.from({ length: STEP_COUNT }, (_, i) => <i key={i} className={i < step - 1 ? 'is-past' : i === step - 1 ? 'is-here' : ''} />)}
             </span>
-          ) : <span className="guide__kicker"><Icon name="help" size={16} />{id === 'done' ? 'Well done' : 'New'}</span>}
-        </div>
-        <div key={id + title} className="guide__copy" role="status">
-          <h3>{title}</h3>
-          <p>{text}</p>
-          {farewell && <p className="guide__farewell">{farewell}</p>}
-        </div>
-        <div className="guide__foot">
-          {step && id !== 'crisis' && <button type="button" className="guide__skip" onClick={leave}>Skip the guide</button>}
-          {(zoneId || targets.length > 0) && !stuck && (
-            <button type="button" className={read ? 'guide__skip' : 'guide__go'} onClick={() => { go(); if (read) putAway(); }}>
-              {zoneId ? 'Take me there' : 'Show me'}
-            </button>
-          )}
-          {(read || stuck) && <button type="button" className="guide__go" onClick={putAway}>{id === 'done' ? 'Good' : 'Got it'}</button>}
+          ) : <span className="guide__dots" />}
+          {!tip && id !== 'done' && <button type="button" className="guide__skip" onClick={() => leaveGuide(progress)}>Skip guide</button>}
+          {!film && !read && !show && <button type="button" className="guide__reach" onClick={go}>Take me there</button>}
+          {show && <button type="button" className={read ? 'guide__skip' : 'guide__go'} onClick={() => { go(); if (read) putAway(); }}>Show me</button>}
+          {read && <button type="button" className="guide__go" onClick={putAway}>{id === 'done' ? 'Good' : tip ? 'Got it' : 'Next'}</button>}
         </div>
       </section>
     </div>
   );
+  return frame ? createPortal(guide, frame) : guide;
 };
 
-/** The guided start. Shows nothing in a match that was not started with it. */
-export const Guide: React.FC<GuideProps> = props =>
-  props.session.game.guided && !props.session.game.outcome ? <GuideView {...props} /> : null;
+/** The walkthrough on the real screen, and later one short tip for each thing that is new. Nothing in a match that has not asked for it. */
+export const Guide: React.FC<GuideProps> = props => {
+  // Followed here as well, because the layout decides only whether to fetch this.
+  useSyncExternalStore(subscribeGuide, guideStore);
+  if (isLeaving(props.session)) return props.scene === 'map' ? <Goodbye /> : null;
+  return isGuideOn(props.session) && !document.documentElement.dataset.photo ? <Walkthrough {...props} /> : null;
+};

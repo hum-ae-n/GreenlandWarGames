@@ -365,7 +365,7 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
         {!calm && (
           <button className="battle-again" onClick={watchAgain} disabled={!done}>{staged ? 'Watch again' : 'Watch the battle'}</button>
         )}
-        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>{done ? 'Continue' : 'Skip to the result'}</button>
+        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>{done ? 'Continue' : 'Skip'}</button>
       </footer>
     </article>
   );

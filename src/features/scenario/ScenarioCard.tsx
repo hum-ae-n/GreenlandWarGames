@@ -1,9 +1,11 @@
+import { LEADER_NAMES } from '../../components/PixelArt';
 import { scenarioInfo } from '../../data/scenarios';
 import { scenarioOrders } from '../../game/scenarios';
 import type { ScenarioOrder } from '../../game/scenarios';
 import type { GameSession } from '../../game/session';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
+import { More } from '../feedback/More';
 import './ScenarioCard.css';
 
 const STATES: Record<ScenarioOrder['state'], { icon: IconName; word: string }> = {
@@ -33,7 +35,6 @@ export const ScenarioCard: React.FC<{ session: GameSession }> = ({ session }) =>
   return (
     <section className="scn" aria-labelledby="scn-title">
       <header className="scn__head">
-        <span className="scn__stamp" aria-hidden="true">Orders from above</span>
         <h3 id="scn-title">{info.name}</h3>
       </header>
       <ol className="scn__orders">
@@ -42,10 +43,10 @@ export const ScenarioCard: React.FC<{ session: GameSession }> = ({ session }) =>
           const safe = onCourse(order);
           return (
             <li key={order.text} className={`is-${order.state}${safe ? ' is-safe' : ''}`}>
-              <i className="scn__mark" title={word}><Icon name={icon} size={16} /></i>
+              <i className="scn__mark" role="img" aria-label={safe ? `${word}, and good enough if it stays so` : word}><Icon name={icon} size={16} /></i>
               <span className="scn__text">
                 <span>{order.text}</span>
-                <small><b>{word}.</b> {order.now}{safe ? ', and good enough if it stays so' : ''}</small>
+                <small>{order.now}</small>
                 <i className="scn__bar" aria-hidden="true"><i style={{ transform: `scaleX(${shareOf(order)})` }} /></i>
               </span>
             </li>
@@ -53,12 +54,10 @@ export const ScenarioCard: React.FC<{ session: GameSession }> = ({ session }) =>
         })}
       </ol>
       <p className="scn__sum">
-        {good === 3 ? 'Three stars, if nobody touches anything.' : `Worth ${good} ${good === 1 ? 'star' : 'stars'} if the match ended now.`} Who wins it is another matter.
+        <span className="scn__stars" aria-hidden="true">{[0, 1, 2].map(i => <Icon key={i} name="reputation" size={16} className={i < good ? 'is-on' : undefined} />)}</span>
+        {good === 3 ? 'If nobody touches anything.' : <span className="sign__sr">{`Worth ${good} of 3 stars if the match ended now.`}</span>}
       </p>
-      <details className="scn__brief">
-        <summary>The brief again</summary>
-        <p>{info.brief}</p>
-      </details>
+      <More about={info.name} className="scn__brief"><p>{info.brief}</p><p>{LEADER_NAMES[info.greeting.leader]}: “{info.greeting.text}”</p><p>The stars are what it would be worth if the match ended now. Who wins it is another matter.</p></More>
     </section>
   );
 };

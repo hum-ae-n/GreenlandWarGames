@@ -80,6 +80,7 @@ const compact = width < 768 || height < 500;
     check('briefing fits and can be read', bad.length === 0, bad.join('; '));
     const button = await page.locator('.briefing__continue').boundingBox();
     check('Continue is on screen', button.y + button.height <= height);
+    await page.locator('.briefing__more').click();
     await page.getByRole('button', { name: 'Front page' }).click();
     await page.locator('.paper').waitFor();
     await page.waitForTimeout(400);
@@ -156,7 +157,7 @@ const compact = width < 768 || height < 500;
     await briefing(page).waitFor();
     await page.waitForTimeout(1400);
     await shot(page, 'resumed');
-    check('says where the player left off', /Where you left off/.test(await briefing(page).innerText()));
+    check('says where the player left off', /where you left off/i.test(await briefing(page).innerText()));
     const after = await saved(page);
     check('nothing was charged or granted again', JSON.stringify(before.game) === JSON.stringify(after.game));
     await toContinue(page);
@@ -220,7 +221,7 @@ const compact = width < 768 || height < 500;
       check('the slip fits and can be read', bad.length === 0, bad.join('; '));
       const covered = async () => page.evaluate(() => {
         const slip = document.querySelector('.slip').getBoundingClientRect();
-        return ['.stage__zone', '.stage__zone-tabs', '.gt', '.map-legend', '.living-map__zoom', '.endturn', '.tabbar', '.cmdbar', '.shell__dock', '.shell__left', '.topbar', '.stage__ticker']
+        return ['.stage__zone', '.gt', '.map-legend', '.living-map__zoom', '.endturn', '.tabbar', '.cmdbar', '.shell__dock', '.shell__left', '.topbar', '.stage__ticker']
           .filter(name => [...document.querySelectorAll(name)].some(e => {
             const box = e.getBoundingClientRect();
             return box.width && slip.left < box.right - 1 && box.left < slip.right - 1 && slip.top < box.bottom - 1 && box.top < slip.bottom - 1;
@@ -232,6 +233,7 @@ const compact = width < 768 || height < 500;
       await page.waitForTimeout(400);
       await shot(page, 'slip-and-zone');
       check('nor the orders of a zone', (await covered()).length === 0, (await covered()).join(' '));
+      await page.locator('.slip').getByRole('button', { name: 'More about this turn' }).click();
       await page.locator('.slip__more').click();
       await briefing(page).waitFor();
       check('it opens the full briefing', true);
@@ -279,7 +281,7 @@ const compact = width < 768 || height < 500;
         if (!compact) check('the World column names the threat', (await page.locator('.alert.is-attack').count()) === 1);
       }
       await pressEndTurn(page);
-      await page.locator('.dlg, .act-card, .act-pact, .cd, .ending').first().waitFor();
+      await page.locator('.dlg, .act-pact, .cd, .ending').first().waitFor();
       await clearDialogs(page, problems);
     }
     check('an offer came', offered);

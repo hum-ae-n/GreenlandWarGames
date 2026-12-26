@@ -28,7 +28,7 @@ export interface PlayTurnOptions {
 }
 
 export interface MapHandle {
-  /** Resolves when the camera arrives. */
+  /** Goes to a zone. Does nothing when that zone is open and in view already. Resolves when the camera arrives. */
   focusZone(zoneId: string, options?: { zoom?: number; durationMs?: number }): Promise<void>;
   /** Fits the whole map. */
   resetCamera(options?: { durationMs?: number }): Promise<void>;
@@ -60,6 +60,11 @@ export interface MapHandle {
   peek(on: { zoneId: string | null } | null, options?: { durationMs?: number }): void;
   /** How far something from outside covers the upper edge of the map, in pixels. The board is framed below it. */
   setCover(top: number): void;
+  /**
+   * What a card over the map covers from its right or its lower edge, in pixels. The map keeps its size: its buttons step
+   * aside and the open zone moves into the middle of what is free. Call it before the browser draws the card.
+   */
+  setRoom(room: { right: number; bottom: number }): void;
   /** Opens photo mode. Does nothing while a film plays or a battle's result is still secret. */
   openPhoto(): void;
 }
@@ -121,6 +126,7 @@ export interface SupportMark {
 
 export interface LivingMapProps {
   gameState: GameState;
+  /** The open zone. The camera flies there, and back when it is closed, unless the player has moved the map in between. */
   selectedZone: string | null;
   onZoneSelect: (zoneId: string | null) => void;
   /** Zones to mark as legal targets while the player is planning. */
