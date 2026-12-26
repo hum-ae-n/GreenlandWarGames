@@ -8,20 +8,20 @@
   color: var(--text-dim);
 }
 
-.prompt__check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.prompt__never {
+  display: block;
   min-height: var(--touch);
-  margin-top: 8px;
+  margin: 6px 0 0 auto;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--text-dim);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
-
-.prompt__check input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
-}
+.prompt__never:hover { color: var(--text); }
 
 .prompt__actions {
   display: flex;

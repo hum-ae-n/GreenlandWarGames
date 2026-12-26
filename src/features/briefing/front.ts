@@ -4,8 +4,8 @@ import { punch, wordsIn } from '../feedback/punch';
 import type { IconName } from '../../ui/Icon';
 import type { Hook } from './hook';
 
-/** Words in view before the player has to do anything. `early` are the first three turns of a match. */
-export const WORDS = { earlyTurns: 3, early: 30, later: 45 } as const;
+/** Words in view before the player has to do anything, the reasons for the points included. `early` are the first three turns of a match. */
+export const WORDS = { earlyTurns: 3, early: 44, later: 62 } as const;
 /** On every page of a turn: the season, "Turn 3 of 20", the stamp, the place, four names, More and Continue. */
 export const FRAME_WORDS = 11;
 /** The note over the map after a quiet turn has one line of this many words at most, and that is two rows on a phone. */
@@ -91,7 +91,7 @@ export interface NoteLine {
 export const noteLine = (turn: number, hook: Hook, speakers: readonly Speaker[]): NoteLine | null => {
   const title = [hook.title, hook.short ?? ''].find(text => text && wordsIn(text) <= NOTE_WORDS);
   const ahead: NoteLine | null = title ? { kind: 'ahead', text: title, caption: '', tone: hook.tone, icon: hook.icon } : null;
-  if (ahead && hook.tone === 'bad') return ahead;
+  if (ahead && (hook.tone === 'bad' || hook.kind === 'stall')) return ahead;
   const joke = inOrder(turn, speakers).find(({ text }) => wordsIn(text) <= NOTE_WORDS);
   return joke ? { kind: joke.kind, text: joke.text, caption: joke.caption, tone: joke.first ? 'warn' : 'plain' } : ahead;
 };

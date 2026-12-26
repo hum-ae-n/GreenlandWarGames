@@ -15,14 +15,15 @@ const Points: FC<{ n: number }> = ({ n }) => <b className={n < 0 ? 'is-down' : '
 export const LastNight: FC<{ session: GameSession; bare?: boolean; onShowZone?(zoneId: string): void }> = ({ session, bare = false, onShowZone }) => {
   const night = lastNightOf(session);
   if (!night) return null;
-  const { line, stakes } = night;
+  const { line, stakes, left } = night;
   const [risk, gaps] = line.split('. ');
   return (
     <div className="gt-night" data-night>
       <p><Icon name="clock" size={16} /><span><strong>{risk}.</strong> {gaps}</span></p>
       {!bare && (
         <More about="tonight" small>
-          {stakes.length === 0 ? <p className="gt-night__none">History has the evening off. Points decide.</p> : (
+          {left && <p className="gt-night__none">{left}</p>}
+          {stakes.length === 0 ? !left && <p className="gt-night__none">History has the evening off. Points decide.</p> : (
             <ul>
               {stakes.map(({ kind, points, text, zoneId }) => {
                 const row = <><Icon name={ICONS[kind]} size={15} /><Points n={points} /><span>{text}</span></>;

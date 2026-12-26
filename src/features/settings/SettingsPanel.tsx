@@ -118,8 +118,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
       <fieldset className="set-group">
         <legend>Turns</legend>
-        <Toggle field="confirmEndTurn" title="Ask before ending a turn with unspent points" settings={settings}
-          help="Warns you if you still have action points when you press End Turn." />
+        <Toggle field="confirmEndTurn" title="Ask before a turn that would miss something" settings={settings}
+          help="Asks once when a zone, a vote or a landmark is still to be had today." />
         <Segments name="set-briefing" title="Briefing after each turn" options={BRIEFINGS} value={settings.briefing}
           onPick={briefing => updateSettings({ briefing })}
           help="Automatic keeps the window for turns that need you. After a quiet one a slip over the map tells the news." />

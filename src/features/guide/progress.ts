@@ -124,6 +124,12 @@ export const looked = (known: GuideProgress, step: StepId): void => {
 export const tipRead = (progress: GuideProgress, tip: string, turn: number): void =>
   save({ progress: { ...newest(progress), tipTurn: turn }, tips: [...guideStore().tips, tip] });
 
+/** The player went on without pressing "Got it". Long enough on the screen counts as read, and in any case this turn has had its tip. */
+export const tipLeft = (known: GuideProgress, tip: string, turn: number, read: boolean): void => {
+  if (read) tipRead(known, tip, turn);
+  else save({ progress: { ...newest(known), tipTurn: turn } });
+};
+
 const goodbyeOver = (): void => {
   leaving = null;
   listeners.forEach(listener => listener());

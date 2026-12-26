@@ -9,14 +9,13 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { CountUp } from '../juice';
-import { OrderIcon } from '../zone/OrderIcon';
 import type { BriefingCard } from './cards';
-import type { MovedLandmark } from './moved';
 import { signOf } from './rivals';
 import type { RivalMove } from './rivals';
 import { ORDINALS } from './summary';
 import type { Change, PlaceRow } from './summary';
 import type { Item, Telling } from './told';
+import type { Cause } from './why';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : `${n}`);
 
@@ -53,12 +52,12 @@ export const Score: React.FC<{ changes: Change[]; me?: PlaceRow; counting: boole
   );
 };
 
-/** A landmark that went with its zone, and what that did to the points above. */
-export const Moved: React.FC<{ landmarks: MovedLandmark[] }> = ({ landmarks }) => (
-  <ul className="moved">
-    {landmarks.map(({ zoneId, name, points }) => (
-      <li key={zoneId} className={points > 0 ? 'is-up' : 'is-down'}>
-        <OrderIcon name="landmark" size={20} /><b>{signed(points)}<span className="briefing__sr"> points</span></b>{name}
+/** Why the points moved: two reasons at most, and the rival that made more of the same turn. */
+export const Why: React.FC<{ causes: Cause[] }> = ({ causes }) => (
+  <ul className="why" aria-label="Why the points moved">
+    {causes.length === 0 ? <li><b>±0</b><span>Nothing moved your points.</span></li> : causes.map(({ id, points, text, rival }) => (
+      <li key={id} className={rival ? 'is-rival' : points > 0 ? 'is-up' : 'is-down'} style={rival ? { '--power': factionColor(rival) } as CSSProperties : undefined}>
+        {rival ? <i aria-hidden="true" /> : <b>{signed(points)}<span className="briefing__sr"> points</span></b>}<span>{text}</span>
       </li>
     ))}
   </ul>

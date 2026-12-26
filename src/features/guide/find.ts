@@ -88,6 +88,7 @@ export const lookAround = (): Omit<GuideView, 'scene'> => ({
   chosen: chosenZone(),
   orders: firstShown('.act-panel') === null ? 'closed' : findTarget('policy') ? 'ready' : 'empty',
   slip: firstShown('.slip') !== null,
+  sheet: firstShown('.shell__sheet')?.getAttribute('aria-label') ?? null,
 });
 
 /** What scrolls. */

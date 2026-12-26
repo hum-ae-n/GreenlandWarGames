@@ -1,6 +1,7 @@
 import type { FactionId, GameState, NuclearReadinessLevel, Resources } from '../types/game';
 import type { EndType, GameEvt } from './events';
 import { RULES } from './rules';
+import type { PointSource } from './victory';
 
 /** One compact line of the match per resolved turn. Charts, recaps and replays read these. */
 export interface TurnSummary {
@@ -8,6 +9,8 @@ export interface TurnSummary {
   /** Owner of every zone at the end of the turn. */
   owners: Record<string, FactionId | null>;
   points: Record<FactionId, number>;
+  /** Where the points of each great power came from. Missing in older saves. */
+  parts?: Partial<Record<FactionId, Record<PointSource, number>>>;
   /** The player's resources, rounded. */
   player: Resources;
   ice: number;
@@ -85,7 +88,7 @@ export const eventsThisTurn = (state: GameState): GameEvt[] => [
 const NOTABLE_LIMIT = 6;
 
 /** Adds this turn to state.turnHistory. */
-export const recordTurn = (state: GameState): void => {
+export const recordTurn = (state: GameState, parts?: TurnSummary['parts']): void => {
   const res = state.factions[state.playerFaction].resources;
   const points = {} as Record<FactionId, number>;
   (Object.keys(state.factions) as FactionId[]).forEach(id => {
@@ -95,6 +98,7 @@ export const recordTurn = (state: GameState): void => {
     turn: state.turn,
     owners: Object.fromEntries(Object.values(state.zones).map(z => [z.id, z.controller])),
     points,
+    ...(parts ? { parts } : {}),
     player: {
       influencePoints: Math.round(res.influencePoints),
       economicOutput: Math.round(res.economicOutput),

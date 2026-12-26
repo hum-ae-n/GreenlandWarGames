@@ -33,6 +33,8 @@ export interface GuideView {
   orders: 'closed' | 'empty' | 'ready';
   /** The short account of a quiet turn lies over the map. */
   slip: boolean;
+  /** The sheet that is up on a phone, by its title. It is there to be read, so only the step about it may speak. */
+  sheet?: string | null;
 }
 
 export const PLAIN_VIEW: GuideView = { scene: 'map', claimOpen: false, orders: 'closed', slip: false };
@@ -260,11 +262,15 @@ export const nextCard = (
 ): GuideCard | null => {
   if (session.game.outcome || progress.left || view.scene === 'none') return null;
   const { turn } = session.game;
+  const { sheet } = view.scene === 'map' ? view : { sheet: null };
+  if (sheet && sheet !== 'Actions') return null;
   for (const [i, step] of STEPS.entries()) {
     const card = expired(step, progress, turn) ? null : stepCard(step, session, progress, view);
+    // Whatever waits behind the list of orders waits until it is closed.
+    if (card && sheet && step !== 'policy') return null;
     if (card) return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }) };
   }
-  if (view.scene !== 'map' || progress.tipTurn >= turn) return null;
+  if (view.scene !== 'map' || sheet || progress.tipTurn >= turn) return null;
   for (const { id, card: find } of TIPS) {
     if (tips.includes(id) || wornOut(progress, `tip:${id}`, turn)) continue;
     const card = find(session);

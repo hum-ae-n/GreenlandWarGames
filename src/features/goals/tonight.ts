@@ -11,9 +11,7 @@ import { activePlans } from '../../game/threats';
 import { treatiesOf } from '../../game/treaties';
 import { MAJOR_POWERS, pointParts } from '../../game/victory';
 import type { FactionId, GameState } from '../../types/game';
-
-/** From this many turns before the end on, the goals say what the night will bring. */
-const EVENINGS = 2;
+import { EVENINGS, outOfReach } from './reach';
 
 export interface Stake {
   kind: 'vote' | 'contest' | 'project' | 'attack' | 'treaty';
@@ -36,6 +34,8 @@ export interface LastNight {
   /** The powers right above and right below the player, as the points stand now. */
   above: Neighbour | null;
   below: Neighbour | null;
+  /** Set when first place cannot be had any more: what is left to play for. */
+  left?: string;
 }
 
 const totalOf = (state: GameState, faction: FactionId): number => Object.values(pointParts(state, faction)).reduce((sum, n) => sum + n, 0);
@@ -107,6 +107,12 @@ export const lastNightOf = (session: GameSession): LastNight | null => {
   const short = (n: Neighbour): string => game.factions[n.faction].shortName;
   const risk = lose && win ? `${signed(lose)} or ${signed(win)} tonight` : lose || win ? `${signed(lose || win)} tonight` : 'A quiet night';
   const gapTo = (other: Neighbour, side: string): string => `${short(other)} ${other.gap === 0 ? 'level' : `${other.gap} ${side}`}`;
-  const gaps = [above ? gapTo(above, 'ahead') : 'You lead', below && gapTo(below, 'behind')].filter(Boolean).join(', ');
-  return { line: `${risk}. ${gaps}.`, stakes, lose, win, above, below };
+  const gone = outOfReach(game);
+  // Whoever is third or fourth hears about the leader first: the neighbours alone made a lost match look close (ISS-392).
+  const first = table[0];
+  const lead = Math.round(first.points - table[at].points);
+  const gaps = gone ? `First is out of reach: ${short({ faction: first.faction, gap: lead })} ${lead} ahead`
+    : at > 1 ? `${short({ faction: first.faction, gap: lead })} leads by ${lead}, ${gapTo(above!, 'ahead')}`
+      : [above ? gapTo(above, 'ahead') : 'You lead', below && gapTo(below, 'behind')].filter(Boolean).join(', ');
+  return { line: `${risk}. ${gaps}.`, stakes, lose, win, above, below, ...(gone ? { left: gone.act } : {}) };
 };

@@ -283,7 +283,7 @@ const carryOut = (state: GameState, crisis: CrisisEventState, { choiceId, succes
     if (lost) effects.push(`one ${lost} lost`);
   }
 
-  noteCrisisAnswer(state, crisis, choiceId);
+  noteCrisisAnswer(state, crisis, choiceId, success);
   state.activeCrisis = null;
   emit(state, {
     kind: 'crisis_resolved',

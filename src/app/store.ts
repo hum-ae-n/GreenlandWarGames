@@ -11,6 +11,7 @@ import { undoProblem } from '../game/undo';
 import { syncTechs } from '../game/technology';
 import { createSession } from '../game/session';
 import type { CommandResult, GameCommand, GameSession, MatchOptions } from '../game/session';
+import { freshSeed, noteCrises } from './freshSeed';
 import { automaticLine, crisisLine, forgetLines } from './leaderLines';
 import { briefingOf, cardOf, enqueue, isCard, isDecision, momentsFromEvents, openCrisis, pendingDecisions } from './moments';
 import type { LeaderLine, LeaderTone, Moment, Slip } from './moments';
@@ -207,7 +208,7 @@ const enterMatch = (session: GameSession, opening: Moment[] = [], slip: Slip | n
 
 /** The opening scene has shown the ice and let a rival say hello (features/intro). From here on the map is the player's, with nothing in the way. */
 export const startMatch = (faction: FactionId, seed?: number, options?: MatchOptions): void => {
-  const session = createSession(faction, seed, options);
+  const session = createSession(faction, seed ?? freshSeed(), options);
   // Clean even when the same seed was played with the guide before.
   if (session.game.guided) replayGuide(session);
   forgetLines();
@@ -296,7 +297,7 @@ const isSlipTurn = (session: GameSession, events: GameEvt[]): boolean =>
   getSettings().briefing === 'auto'
   && !(session.game.guided && lastFinishedTurn(session.game) <= GUIDED_BRIEFINGS)
   && !(actIn(events) && !sceneWanted('act'))
-  && isQuietButForQuestions(session, events, cardOf(session) !== null);
+  && isQuietButForQuestions(session, events);
 
 type Stage = Pick<AppState, 'moment' | 'queue' | 'slip' | 'pages'>;
 
@@ -334,10 +335,10 @@ const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null)
   const base = { moment: state.moment, pages: 0 };
   const quiet = !game.outcome && isSlipTurn(session, events);
   game.heard = { turn: lastFinishedTurn(game), by: quiet ? 'slip' : 'page' };
-  if (quiet) return { ...base, slip: slipOf(session, events, leaderLine), queue: enqueue(waiting, decisions) };
+  // The account of the turn tells of a pact and of a clock as well, so with two questions waiting the card gives way.
+  const card = decisions.length + Number(!quiet) >= ENOUGH_PAGES ? null : cardOf(session);
+  if (quiet) return { ...base, slip: slipOf(session, events, leaderLine), queue: enqueue(waiting, [...(card ? [card] : []), ...decisions]) };
   const briefing = briefingOf(session, leaderLine ? { leaderLine } : {});
-  // The briefing tells of a pact and of a clock as well, so with two questions waiting the card gives way.
-  const card = decisions.length + 2 > MAX_PAGES ? null : cardOf(session);
   return { ...base, slip: null, queue: enqueue(waiting, [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions]) };
 };
 
@@ -401,6 +402,7 @@ export const dispatch = (command: GameCommand): CommandResult => {
 
   const { session, events } = result;
   noteEnd(session);
+  if (endsTurn) noteCrises(session.game);
   const fights = command.type === 'operation' && events.some(e => e.kind === 'battle');
   const scene = sceneOf(before, session, command, events);
   // One big scene a turn: with a card or a new act to show, the leaders keep quiet. After an order a scene is enough,

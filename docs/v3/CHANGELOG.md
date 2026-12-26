@@ -1210,3 +1210,45 @@ Nothing in the game changed in this step.
 - In the match the ally stands in the top bar, or under World on a phone. The code is `game/ally.ts`, and the optional field is `GameState.ally`.
 - **Let your LLM play** is the new name of "Let Claude play", and the page and the prompt are worded for any LLM that can use a browser.
 - On short phones the picture of a power is lower, so that Start stays in reach.
+
+### After round 11: the three things a reviewer asked for
+
+An outside review gave 7 of 10 and named three changes. All three are in.
+
+**Why, and what next**
+- **Why the points moved** stands under the score after every turn, on the page and on the note over the map: at most two reasons with their points ("-81 Fram Strait voted for USA", "+14 Your new landmark"), and the rival that made much more of the same turn. Every number is the difference between two evenings. The first four turns also say that a point of influence counts half.
+- **The warning says what to do:** "Open the zone and answer: 1 AP, 25 influence."
+- **A rival close to an early win** is explained at once: "Russia could win early: 8 of 9 zones. 9 zones held for 2 turns win from turn 12." Before that turn it no longer pushes aside what is urgent.
+- **Standing still** is said after five turns with less than 15 points and no new zone, with the order that would change it (ISS-391).
+- **The last night is honest:** it names the leader, and says when first place is out of reach and what is left to play for (ISS-392).
+
+**Less in the way**
+- **End turn asks** only when a claim, a vote, the last payment of a project or a full treasury would be missed, says which, and asks about the same thing at most every six turns. "Never ask again" is one tap.
+- **Fewer windows:** how a gamble fell, finished research, achievements, contests, sea routes and campaigns that begin are told by the note over the map. A warning no longer adds a page in front of a crisis.
+- **Tips** leave with the first order or as soon as another panel opens, never stand over a panel, End turn or the note, and wait when there is no free place. The guide keeps quiet while World, Military or Log is open on a phone.
+
+**Crises**
+- 35 new ones, 51 titles instead of 16. Nearly half of their answers can fail.
+- **None comes twice in a match** (ISS-389). Five remember an earlier answer: the bird expert writes a book, the general wants a third suitcase.
+- A new match starts on a seed whose first crises were not in the last three matches. A seed typed in, a daily operation and a rematch are exactly the same match as ever for everybody who plays them. Because the crises are new, an old seed brings other ones than before.
+
+| Windows between End turn and the next order | Before | After |
+|---|---|---|
+| Browser, USA 412x915, the same script and seed | 2.40 a turn, 4 at most | 1.35, 3 at most |
+| Browser, EU 1440x900, the same script and seed | 1.95 a turn, 4 at most | 0.95, 2 at most |
+| Of these, "End turn anyway?" | 20 and 20 of 20 turns | 7 and 4 |
+| 32 simulated matches, without the question | 1.50 | 1.08 |
+| Turns with no window at all, simulated | 8% | 27% |
+
+| Crises | Before | After |
+|---|---|---|
+| Matches that repeat a title, 720 simulated | 42% | 0% |
+| Crises shared with the match before | 43% | under 1% when the game picks the seed |
+
+**Balance on Diplomat**, 200 matches a row, USA, Russia, China, EU: the competent player wins 55, 56, 50 and 46% (57, 59, 52 and 50% before; target 35-60%). Passive stays at 1% or less.
+
+**How it was checked:** build, lint and all 1882 tests pass. Whole matches of 20 turns in the browser, USA 412x915 and EU 1440x900, and with the guide on USA 360x640 and 1440x900: no page error, no tip or guide card over a panel, End turn or the note. 94 matches saved before this change load and play to the end.
+
+**Missed or left:** the words of the new crises add about 14 KB, so the first turn is over its limit of 450 KB (ISS-401). The answers to the older crises are as safe as before.
+
+For developers: `game/crisisKit.ts` (what a crisis is made of), `game/moreCrises.ts`, `game/unspent.ts`, `briefing/why.ts`, `goals/reach.ts`, `app/freshSeed.ts`. Optional new fields: `TurnSummary.parts` and `CrisisMarks.answers`. Saves without them load.

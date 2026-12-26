@@ -3,17 +3,32 @@ import { MessageSlot } from '../features/feedback/MessageSlot';
 import { getSettings } from '../features/settings/settingsStore';
 import { apAllowance, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
+import { regretOf } from '../game/unspent';
+import type { Unspent } from '../game/unspent';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { endingNext, panelStatus, winsWithEndTurn } from './hud';
-import { dispatch, openPanel, undoOrder, useApp } from './store';
+import { dispatch, getAppState, openPanel, undoOrder, useApp } from './store';
 import type { PanelId } from './store';
 import './CommandBar.css';
 
-/** Ends the turn, or asks first when points are left and the player wants to be asked. */
-export const requestEndTurn = (pointsLeft: number): void => {
-  if (pointsLeft > 0 && getSettings().confirmEndTurn) openPanel('endTurn');
-  else dispatch({ type: 'end_turn' });
+/** Turns before the same thing is worth asking about again. A zone that is about to be lost always is. */
+const ASK_AGAIN = 6;
+/** What was asked about in this match, and when. */
+let asked: { match: number; turns: Partial<Record<Unspent['kind'], number>> } = { match: -1, turns: {} };
+
+/** Ends the turn. Asks first only when something that can be paid for would be lost or missed, and the player wants to be asked. */
+export const requestEndTurn = ({ game }: GameSession): void => {
+  const { matchId } = getAppState();
+  if (asked.match !== matchId) asked = { match: matchId, turns: {} };
+  const regret = getSettings().confirmEndTurn ? regretOf(game) : null;
+  const before = regret && asked.turns[regret.kind];
+  if (!regret || (regret.kind !== 'answer' && before !== undefined && before !== null && before < game.turn && game.turn - before < ASK_AGAIN)) {
+    dispatch({ type: 'end_turn' });
+    return;
+  }
+  asked.turns[regret.kind] = game.turn;
+  openPanel('endTurn');
 };
 
 /** Three a turn, and one more each from the polar research city and from a prize. */
@@ -60,7 +75,7 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
       <button
         className={`endturn__btn${left === 0 ? ' is-ready' : ''}${warning ? ' is-warning' : ''}`}
         data-guide="end-turn" aria-label="End turn" aria-description={warning ?? unused}
-        onClick={() => requestEndTurn(left)}
+        onClick={() => requestEndTurn(session)}
         disabled={presenting !== null}
       >
         <span>

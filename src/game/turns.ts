@@ -31,7 +31,7 @@ import { stepCampaigns } from './support';
 import { processResearch } from './technology';
 import { dropLostPlans, measurePlans } from './threats';
 import { stepTreaties } from './treaties';
-import { settleMatch, updateStreaks } from './victory';
+import { MAJOR_POWERS, pointParts, settleMatch, updateStreaks } from './victory';
 import { runWorldEvents } from './worldEvents';
 
 export { applyCrisisChoice } from './commands/crisis';
@@ -266,7 +266,7 @@ export const resolveTurn = (session: GameSession): void => {
     announceCountdown(session);
   }
   stepOdds(session);
-  recordTurn(state);
+  recordTurn(state, Object.fromEntries(MAJOR_POWERS.map(id => [id, pointParts(state, id)])));
   state.phase = 'planning';
   if (over) return;
 

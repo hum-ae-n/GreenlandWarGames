@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardsFor } from '../../src/features/briefing/cards';
-import { TROUBLE, isQuietButForQuestions, isQuietTurn, loudReasons } from '../../src/features/briefing/quiet';
+import { TROUBLE, isColdNews, isNoteNews, isQuietButForQuestions, isQuietTurn, loudReasons } from '../../src/features/briefing/quiet';
 import type { LoudReason } from '../../src/features/briefing/quiet';
 import type { EventData, EventKind, GameEvt } from '../../src/game/events';
 import { createSession } from '../../src/game/session';
@@ -37,13 +37,8 @@ describe('what makes a turn worth a window', () => {
     ['battle', evt('battle', fight)],
     ['zone', evt('capture', { previousOwner: 'usa' })],
     ['zone', evt('capture', { previousOwner: 'eu', peaceful: true }, { actor: 'usa', scope: 'you' })],
-    ['vote', evt('support', { status: 'started', by: 'russia', against: 'usa', support: 35 })],
     ['sanction', evt('sanction', { sanctionName: 's', status: 'imposed' }, { target: 'usa' })],
-    ['project', evt('project', { projectId: 'x', status: 'finished', paid: 4, stages: 4 })],
-    ['contest', evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'eu' })],
-    ['research', evt('research', { techId: 't', status: 'completed' }, { actor: 'usa', scope: 'you' })],
-    ['achievement', evt('achievement', { achievementId: 'a' }, { actor: 'usa', scope: 'you' })],
-    ['route', evt('world', { eventId: 'route_nsr' }, { actor: 'world', scope: 'world' })],
+    ['project', evt('project', { projectId: 'x', status: 'finished', paid: 4, stages: 4 }, { actor: 'usa', scope: 'you' })],
     ['goal', evt('goal', { endType: 'economic', held: 1, needed: 3 })],
     ['relations', evt('tension', { with: 'russia', from: 'confrontation', to: 'crisis' }, { target: 'usa' })],
     ['standoff', evt('nuclear', { from: 'defcon2', to: 'defcon3', cause: 'c' }, { importance: 3 })],
@@ -53,10 +48,25 @@ describe('what makes a turn worth a window', () => {
     expect(loudReasons(calm(), [event])).toEqual([reason]);
   });
 
-  it('is a resource in trouble, a card and the last turn', () => {
+  const small: GameEvt[] = [
+    evt('project', { projectId: 'x', status: 'finished', paid: 4, stages: 4 }),
+    evt('flashpoint', { flashpointId: 'f', status: 'settled', winner: 'eu' }),
+    evt('research', { techId: 't', status: 'completed' }, { actor: 'usa', scope: 'you' }),
+    evt('achievement', { achievementId: 'a' }, { actor: 'usa', scope: 'you' }),
+    evt('world', { eventId: 'route_nsr' }, { actor: 'world', scope: 'world' }),
+  ];
+  it.each(small.map(event => [event.kind, event] as const))('is not %s: the note has a line for it, and the briefing a card', (_, event) => {
+    expect(loudReasons(calm(), [event])).toEqual([]);
+    expect(isNoteNews(event, 'usa')).toBe(true);
+  });
+
+  it('is not a campaign that begins: the note says how to answer it', () => {
+    expect(loudReasons(calm(), [evt('support', { status: 'started', by: 'russia', against: 'usa', support: 35 })])).toEqual([]);
+  });
+
+  it('is a resource in trouble and the last turn', () => {
     for (const [key, limit] of Object.entries(TROUBLE))
       expect(loudReasons(calm(({ game }) => { game.factions.usa.resources[key as keyof typeof TROUBLE] = limit - 1; }), []), key).toEqual(['trouble']);
-    expect(loudReasons(calm(), [], true)).toEqual(['card']);
     expect(loudReasons(calm(({ game }) => { game.turn = 20; }), [])).toEqual(['last']);
   });
 
@@ -65,6 +75,11 @@ describe('what makes a turn worth a window', () => {
     expect(isQuietTurn(asked, [])).toBe(false);
     expect(isQuietButForQuestions(asked, [])).toBe(true);
     expect(isQuietButForQuestions(asked, [evt('battle', fight)])).toBe(false);
+    // A warning alone has the page. Next to a question it is on the note, so that nobody passes two windows for it.
+    const sanctions = evt('sanction', { sanctionName: 's', status: 'imposed' }, { target: 'usa' });
+    expect(isQuietButForQuestions(calm(), [sanctions])).toBe(false);
+    expect(isQuietButForQuestions(asked, [sanctions])).toBe(true);
+    expect(isColdNews(sanctions, 'usa')).toBe(true);
     const standoff = calm(({ game }) => { game.nuclearPrompt = { level: 'defcon2', cause: 'c' }; });
     expect(isQuietTurn(standoff, [])).toBe(false);
   });

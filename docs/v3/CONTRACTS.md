@@ -2272,3 +2272,12 @@ Everything above holds, with these changes and additions.
 **Late parts.** `features/projects` hands out `FlashpointCard` and `ProjectDone` as late parts and `preloadProjects()`, called from turn 3 on with `preloadLandmarks()`.
 
 **Browser scripts.** `round11-guide` takes the place of `round10-walkthrough`. `round11-match` plays a whole match with landmarks, all three picture modes and a reload after a quiet turn.
+
+## 14. After the outside review
+
+- **Crises.** `CRISES` in `game/drama.ts` holds all of them, `game/moreCrises.ts` the newer ones. `generateCrisis` takes the first of a pile that has not been used in this match (`track.lastSeen['crisis:<id>']`) and whose `when` holds. The pile follows from `rng.seed` alone, so a new crisis needs nothing but an entry with an id of its own, a title of its own, and its name in `features/news/crisisNames.ts`. Ids decide the place in the pile: do not rename them. `FOLLOW_UPS` read `crisisMarks.answers`.
+- **Seeds.** `freshSeed()` in `app/freshSeed.ts` picks the seed when `startMatch` gets none. The rules never read what the browser remembers.
+- **`Hook.act`** is what the player can do about the warning. `causesOf` and `reasonsFor` in `briefing/why.ts` read `TurnSummary.parts`, which older saves lack.
+- **Windows.** `loudReasons` decides on the page; `isNoteNews` and `isColdNews` are the lines of the note. `needsPage` is only for shots, a lost unit or a new owner.
+- **End turn.** `regretOf(game)` in `game/unspent.ts` is the one reason to ask.
+- **Guide.** `GuideProps.section` names the open panel; a tip leaves when it or the match changes. `GuideView.sheet` silences the guide while a sheet is up.

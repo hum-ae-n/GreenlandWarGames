@@ -6,10 +6,10 @@ import { reopenCrisis } from '../../app/store';
 import { PixelPortrait } from '../../components/PixelArt';
 import type { GameSession } from '../../game/session';
 import type { GameState } from '../../types/game';
-import { chosenZone, findTarget, inReach, lookAround, mapAtRest, scrollTo, shownPart, zoneBox } from './find';
-import { arrowOf, dimPath, overlap, placeInTurn } from './place';
+import { boxOf, chosenZone, findTarget, inReach, lookAround, mapAtRest, scrollTo, shownPart, zoneBox } from './find';
+import { arrowOf, covers, dimPath, overlap, placeInTurn } from './place';
 import type { Box } from './place';
-import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipRead } from './progress';
+import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, noteShown, progressFor, subscribeGuide, tipLeft, tipRead } from './progress';
 import { SKIPPED, STEP_COUNT, nextCard } from './steps';
 import type { GuideCard, GuideScene, GuideView } from './steps';
 import './guide.css';
@@ -18,6 +18,8 @@ export interface GuideProps {
   session: GameSession;
   /** What has the stage. 'none' while something plays or asks that the walkthrough has nothing to say about. */
   scene: GuideScene;
+  /** The panel that is open beside or over the map. A tip leaves when it changes. */
+  section: string;
   /** Chooses the zone and brings it into view. */
   onShowZone(zoneId: string): void;
   /** Brings the zone into view without choosing it. */
@@ -43,10 +45,12 @@ const SHAPES = ['', 'is-low', 'is-slim'] as const;
 const KEEP_FREE = '.topbar, .living-map__zoom, [data-guide="goals"], .briefing__changes';
 /** What the player may need at any moment, or has just caused: orders and their results, and what a briefing is for. */
 const NEVER_COVER = [
-  '.stage__zone, .tabbar, .cmdbar, .playback__bar, [data-guide="continue"]',
+  '.stage__zone, .tabbar, .cmdbar, .endturn, .playback__bar, [data-guide="continue"]',
   '.act-tabs, .act-block, .zone-note, .zone-report-slot',
-  '.briefing__head, .briefing__score, .briefing__hook, .briefing__next, .briefing__continue, .slip__place, .slip__line',
+  '.briefing__head, .briefing__score, .briefing__hook, .briefing__next, .briefing__continue, .slip',
 ].join(', ');
+/** Panels are there to be read. A card stays out of them even when what it points at is inside. */
+const PANELS = '.shell__left, .shell__dock, .shell__sheet';
 
 interface Light {
   box: Box;
@@ -71,6 +75,9 @@ const onScreen = (box: Box, view: { width: number; height: number }): Box => {
   const top = Math.max(2, box.top);
   return { left, top, width: Math.min(view.width - 2, box.left + box.width) - left, height: Math.min(view.height - 2, box.top + box.height) - top };
 };
+
+/** A tip that was up this long has been read. */
+const READ_MS = 2500;
 
 const targetOf = (card: GuideCard, game: GameState): { element: HTMLElement | null; box: Box } | null => {
   for (const name of card.targets) {
@@ -134,7 +141,14 @@ const useSpot = (card: GuideCard | null, game: GameState, cardRef: React.RefObje
         return size;
       });
       own.classList.add(...had);
-      const { box, shape } = placeInTurn(sizes, view, target && grown(target, RING), [...around(KEEP_FREE), ...extra], [...around(NEVER_COVER), ...holes]);
+      const panels = inside ? [] : [...document.querySelectorAll<HTMLElement>(PANELS)].map(boxOf).filter(({ width, height }) => width > 0 && height > 0);
+      const never = [...around(NEVER_COVER), ...panels, ...holes];
+      const { box, shape } = placeInTurn(sizes, view, target && grown(target, RING), [...around(KEEP_FREE), ...extra], never);
+      // A step has to be said. A tip that finds no free place waits for a better moment.
+      if (card.id.startsWith('tip:') && covers(box, null, never)) {
+        setSpot(null);
+        return;
+      }
       const next: Spot = {
         card: box, view, holes, shape: SHAPES[shape],
         lights: [...(target ? [{ box: onScreen(grown(target, RING), view), main: true }] : []), ...extra.map(e => ({ box: onScreen(grown(e, 4), view), main: false }))],
@@ -189,7 +203,7 @@ const useFrame = (scene: GuideScene): Element | null => {
 
 const Goodbye: React.FC = () => <div className="guide"><p className="guide__bye" role="status">{SKIPPED}</p></div>;
 
-const Walkthrough: React.FC<GuideProps> = ({ session, scene, onShowZone, onFindZone }) => {
+const Walkthrough: React.FC<GuideProps> = ({ session, scene, section, onShowZone, onFindZone }) => {
   const { game } = session;
   const { turn } = game;
   const stored = useSyncExternalStore(subscribeGuide, guideStore);
@@ -214,6 +228,19 @@ const Walkthrough: React.FC<GuideProps> = ({ session, scene, onShowZone, onFindZ
   useEffect(() => {
     if (ready && id) noteShown(progress, id, turn);
   }, [ready, id, progress, turn]);
+
+  // A tip leaves with the first order, and as soon as the player turns to another panel or window.
+  const where = scene === 'map' ? section : scene;
+  const tipUp = useRef<{ tip: string; turn: number; since: number; where: string; game: GameState } | null>(null);
+  useEffect(() => {
+    if (ready && id?.startsWith('tip:') && tipUp.current?.tip !== id.slice(4)) tipUp.current = { tip: id.slice(4), turn, since: performance.now(), where, game };
+  }, [ready, id, turn, where, game]);
+  useEffect(() => {
+    const up = tipUp.current;
+    if (!up || (up.where === where && up.game === game)) return;
+    tipUp.current = null;
+    if (!guideStore().tips.includes(up.tip)) tipLeft(latest.current, up.tip, up.turn, performance.now() - up.since > READ_MS);
+  }, [where, game]);
 
   // The film and the briefing have been seen once they are over.
   useEffect(() => {
