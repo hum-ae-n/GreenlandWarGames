@@ -11,6 +11,7 @@ import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
+import { LevelPoints, More } from './LevelPoints';
 import { ModifierPicker } from './ModifierPicker';
 import { PixelStage } from './PixelStage';
 import { moveByArrow } from './arrowKeys';
@@ -21,6 +22,7 @@ import './NewGame.css';
 
 interface NewGameProps {
   firstVisit: boolean;
+  offerGuide: boolean;
   onStart(match: NewMatch): void;
   onBack(): void;
 }
@@ -40,14 +42,23 @@ const Stars: React.FC<{ count: number }> = ({ count }) => (
   </span>
 );
 
-const PowerCard: React.FC<{ id: FactionId; difficulty: DifficultyId; onStart(): void }> = ({ id, difficulty, onStart }) => {
+interface PowerCardProps {
+  id: FactionId;
+  difficulty: DifficultyId;
+  /** Shows the small print too. */
+  open: boolean;
+  onMore(): void;
+  onStart(): void;
+}
+
+const PowerCard: React.FC<PowerCardProps> = ({ id, difficulty, open, onMore, onStart }) => {
   const faction = FACTIONS[id];
   const { color, leader } = FACTION_VISUALS[id];
   const rating = CHALLENGE[id];
   const own = SIGNATURES[id];
   const start = startingResources(id, difficulty);
   const stats: [IconName, string, string][] = [
-    ['objectives', 'Zones', `${faction.controlledZones.length}`],
+    ['flag', 'Zones', `${faction.controlledZones.length}`],
     ['economy', 'Economy', `${start.economicOutput}`],
     ['influence', 'Influence', `${start.influencePoints}`],
     ['legitimacy', 'Legitimacy', `${start.legitimacy}%`],
@@ -55,56 +66,67 @@ const PowerCard: React.FC<{ id: FactionId; difficulty: DifficultyId; onStart(): 
   ];
 
   return (
-    <article className="pick-card" style={{ '--power': color } as React.CSSProperties} aria-labelledby={`pick-${id}`}>
+    <article className="pick-card" data-power={id} style={{ '--power': color } as React.CSSProperties} aria-labelledby={`pick-${id}`}>
       <div className="pick-art">
         <PixelStage className="pick-scene" make={MAKERS[id]} stillAt={5} grain={cardGrain} fps={14} />
       </div>
       <div className="pick-who">
         {leader && <span className="pick-face"><PixelPortrait leader={leader} size={72} /></span>}
         <div className="pick-name">
-          <h3 id={`pick-${id}`}>{faction.name}</h3>
-          {leader && <p>{LEADER_NAMES[leader]}</p>}
+          <h3 id={`pick-${id}`}>{faction.shortName}</h3>
+          {rating && <Stars count={rating.stars} />}
         </div>
       </div>
       <div className="pick-body">
-        {rating && (
-          <p className="pick-rating">
-            <span className="pick-challenge"><small>Challenge</small><Stars count={rating.stars} /></span>
-            <span>{rating.why}</span>
-          </p>
-        )}
-        <dl className="pick-stats" aria-label="Starts with">
+        {own && <p className="pick-line">{own.line}</p>}
+        <dl className={`pick-stats${open ? ' is-named' : ''}`} aria-label="Starts with">
           {stats.map(([icon, label, value]) => (
-            <div key={label}>
+            <div key={label} title={label}>
               <dt>{label}</dt>
               <dd><Icon name={icon} size={16} />{value}</dd>
             </div>
           ))}
         </dl>
-        {own && (
-          <dl className="pick-own">
-            <div className="is-order"><dt>Order: {own.orderName}</dt><dd>{own.orderText}</dd></div>
-            <div className="is-weak"><dt>Weakness: {own.weaknessName}</dt><dd>{own.weaknessText}</dd></div>
-            <div className="is-opening"><dt>Your start</dt><dd>{own.opening}</dd></div>
-          </dl>
+        {open && (
+          <div className="pick-own" id={`pick-${id}-more`}>
+            <p>{leader && <strong>{LEADER_NAMES[leader]}. </strong>}{rating?.why}</p>
+            {own && (
+              <dl>
+                <div className="is-order"><dt>Order: {own.orderName}</dt><dd>{own.orderText}</dd></div>
+                <div className="is-weak"><dt>Weakness: {own.weaknessName}</dt><dd>{own.weaknessText}</dd></div>
+                <div className="is-opening"><dt>Your start</dt><dd>{own.opening}</dd></div>
+              </dl>
+            )}
+          </div>
         )}
+        <More open={open} onToggle={onMore} about={faction.shortName} controls={`pick-${id}-more`} />
       </div>
-      <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.name}`}>
-        <span>Start as {faction.shortName}</span><Icon name="chevronRight" size={22} />
+      <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.shortName}`}>
+        <span>Start<i> as {faction.shortName}</i></span><Icon name="chevronRight" size={22} />
       </button>
     </article>
   );
 };
 
-/** One screen for the whole choice: the power, how hard, any modifiers, and the seed for those who share one. */
-export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack }) => {
-  const [difficulty, setDifficulty] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
-  const [guided, setGuided] = useState(firstVisit);
+const isStill = (): boolean =>
+  document.documentElement.classList.contains('calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * One screen for the whole choice: the power, how hard, any modifiers, and the seed for those who share one.
+ * On a phone the cards lie side by side in a strip, and four faces above it turn to each of them.
+ */
+export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStart, onBack }) => {
+  // The first match is for finding the buttons. Rivals who stumble and a fuller purse leave room for that; the next one starts level.
+  const [difficulty, setDifficulty] = useState<DifficultyId>(firstVisit ? 'observer' : DEFAULT_DIFFICULTY);
+  const [guided, setGuided] = useState(offerGuide);
   const [seedText, setSeedText] = useState('');
+  const [seedOpen, setSeedOpen] = useState(false);
   const [modifiers, setModifiers] = useState<ModifierId[]>([]);
-  const root = useRef<HTMLDivElement>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [twists, setTwists] = useState(false);
+  const [shown, setShown] = useState(0);
+  const [told, setTold] = useState<FactionId | null>(null);
   const cards = useRef<HTMLDivElement>(null);
-  const rules = useRef<HTMLElement>(null);
   const level = useMemo(() => DIFFICULTIES.find(d => d.id === difficulty), [difficulty]);
 
   useEffect(() => {
@@ -120,15 +142,23 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
     });
   };
 
-  const toRules = (): void => {
-    rules.current?.scrollIntoView({ block: 'start' });
-    rules.current?.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });
+  // In the strip a card left open would keep its neighbours as tall as itself.
+  const show = (index: number): void => {
+    setShown(index);
+    if (index !== shown) setTold(null);
+  };
+
+  const turnTo = (index: number): void => {
+    const strip = cards.current;
+    const card = strip?.children[index];
+    if (!strip || !(card instanceof HTMLElement)) return;
+    strip.scrollTo({ left: card.offsetLeft - strip.offsetLeft, behavior: isStill() ? 'auto' : 'smooth' });
+    show(index);
   };
 
   return (
     <div
-      ref={root}
-      className="pick"
+      className="pick pick--new"
       onKeyDown={event => {
         if (event.key === 'Escape') onBack();
         else moveByArrow(event);
@@ -136,37 +166,64 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
     >
       <header className="pick-head">
         <button type="button" className="title-back" onClick={onBack}><Icon name="chevronLeft" size={20} />Back</button>
-        <h2>Choose your power</h2>
-        <button type="button" className="pick-level" onClick={toRules}>
-          <span>{level?.name}{guided ? ', guided' : ''}{modifiers.length > 0 ? `, ${modifiers.length} modifier${modifiers.length > 1 ? 's' : ''}` : ''}</span>
-          <u>Change</u>
-        </button>
+        <h2>Your power</h2>
       </header>
 
-      <div className="pick-cards" ref={cards}>
-        {PLAYABLE_FACTIONS.map(id => <PowerCard key={id} id={id} difficulty={difficulty} onStart={() => start(id)} />)}
+      <div className="pick-faces" role="group" aria-label="Powers">
+        {PLAYABLE_FACTIONS.map((id, i) => {
+          const { color, leader } = FACTION_VISUALS[id];
+          return (
+            <button
+              key={id} type="button" className={i === shown ? 'is-on' : undefined} aria-pressed={i === shown}
+              style={{ '--power': color } as React.CSSProperties} onClick={() => turnTo(i)}
+            >
+              {leader && <PixelPortrait leader={leader} size={48} />}
+              <span>{FACTIONS[id].shortName}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <section className="pick-rules" ref={rules} aria-labelledby="pick-rules-title">
-        <fieldset className="pick-levels">
-          <legend id="pick-rules-title">Difficulty</legend>
-          {DIFFICULTIES.map(({ id, name, summary }) => (
-            <label key={id} className={id === difficulty ? 'on' : undefined}>
-              <input type="radio" name="difficulty" value={id} checked={id === difficulty} onChange={() => setDifficulty(id)} />
-              <strong>{name}</strong>
-              <span>{summary}</span>
-            </label>
-          ))}
-        </fieldset>
+      <div
+        className="pick-cards" ref={cards}
+        onScroll={({ currentTarget: strip }) => {
+          if (strip.scrollWidth > strip.clientWidth + 8) show(Math.round(strip.scrollLeft / strip.clientWidth));
+        }}
+      >
+        {PLAYABLE_FACTIONS.map(id => (
+          <PowerCard
+            key={id} id={id} difficulty={difficulty} open={told === id}
+            onMore={() => setTold(told === id ? null : id)} onStart={() => start(id)}
+          />
+        ))}
+      </div>
+
+      <section className="pick-rules" aria-label="The match">
+        <div className="pick-hard">
+          <fieldset className="pick-levels" aria-describedby="pick-level-line">
+            <legend>Difficulty</legend>
+            {DIFFICULTIES.map(({ id, name }) => (
+              <label key={id} className={id === difficulty ? 'on' : undefined}>
+                <input type="radio" name="difficulty" value={id} checked={id === difficulty} onChange={() => setDifficulty(id)} />
+                <strong>{name}</strong>
+              </label>
+            ))}
+          </fieldset>
+          <div className="pick-level-line">
+            <p id="pick-level-line">{level?.line}</p>
+            <More open={rulesOpen} onToggle={() => setRulesOpen(!rulesOpen)} about="the difficulty" controls="pick-level-rules" />
+          </div>
+          {rulesOpen && level && <div id="pick-level-rules" className="pick-level-rules" key={level.id}><LevelPoints points={level.points} /></div>}
+        </div>
 
         <div className="pick-extra">
           <label className="pick-guide">
             <input type="checkbox" checked={guided} onChange={event => setGuided(event.target.checked)} />
-            <span>Guide me through the first turns</span>
+            <span>Show me how</span>
           </label>
-          <details className="pick-seed">
+          <details className="pick-seed" onToggle={event => setSeedOpen(event.currentTarget.open)}>
             <summary><Icon name="dice" />Seed{seedText.trim() ? `: ${seedText.trim()}` : ''}</summary>
-            <div>
+            {seedOpen && <div>
               <label htmlFor="pick-seed">Play the same match as someone else</label>
               <input
                 id="pick-seed"
@@ -180,12 +237,17 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, onStart, onBack })
                 aria-describedby="pick-seed-help"
               />
               <p id="pick-seed-help">A number or any words. The same seed, power, difficulty and choices give the same match.</p>
-            </div>
+            </div>}
           </details>
+          {MODIFIERS.length > 0 && (
+            <button type="button" className="pick-twists" aria-expanded={twists} aria-controls="pick-mods" onClick={() => setTwists(!twists)}>
+              <Icon name="opportunity" />Modifiers{modifiers.length > 0 ? `: ${modifiers.length}` : ''}
+            </button>
+          )}
         </div>
       </section>
 
-      {MODIFIERS.length > 0 && <ModifierPicker chosen={modifiers} onChange={setModifiers} />}
+      {twists && <ModifierPicker chosen={modifiers} onChange={setModifiers} />}
     </div>
   );
 };

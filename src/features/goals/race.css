@@ -5,7 +5,7 @@
 .race ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .race li {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) 84px;
+  grid-template-columns: 62px minmax(0, 1fr) 84px 40px;
   align-items: center;
   gap: 4px 12px;
   padding: 8px 10px;
@@ -57,7 +57,11 @@
 .race__points small { display: block; color: var(--text-dim); font-size: var(--text-xs); }
 .race__points .is-up { color: var(--good); }
 .race__points .is-down { color: var(--bad); }
-.race__now { grid-column: 2 / -1; color: var(--text); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+li > .race__more { display: contents; }
+.race__more > .tell-more { grid-area: 1 / 4; margin: 0; }
+.race__more .more-box__body { grid-column: 1 / -1; }
+.race > .more-box { padding: 0 10px; }
+.race__now { grid-row: 2; grid-column: 2 / -1; color: var(--text); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 .race__now b.is-up { color: var(--good); }
 .race__now b.is-down { color: var(--bad); }
 .race__why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text-dim); font-size: var(--text-xs); }
@@ -70,7 +74,7 @@
 
 @media (max-width: 560px) {
   .race__head, .race__note { padding: 0 6px; }
-  .race li { grid-template-columns: 52px minmax(0, 1fr) 62px; gap: 4px 8px; padding: 8px 6px; }
+  .race li { grid-template-columns: 52px minmax(0, 1fr) 62px 44px; gap: 4px 6px; padding: 8px 6px; }
   .race__now, .race__why, .race__goal { grid-column: 1 / -1; }
 }
 

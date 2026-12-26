@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { GameSession } from '../../game/session';
 import { Icon } from '../../ui/Icon';
+import { More } from '../feedback/More';
 import { FIRM } from './firm';
 import { remarkFor } from './bookmaker';
 import { inPlain, moveText, oddsView } from './view';
@@ -28,7 +29,7 @@ export const OddsWords: React.FC<OddsLineProps> = ({ session, narrow = false, br
   const { mine, move, warning, remark } = view;
   return (
     <div className={`odds-line is-${move}${narrow ? ' odds-line--narrow' : ''}${warning ? ' is-warning' : ''}`}>
-      <p className="odds-line__price" title={inPlain(mine)}>
+      <p className="odds-line__price">
         <span>Your odds</span> <b>{mine.text}</b>
         <em>{(move === 'shorter' || move === 'longer') && <Icon name={move === 'shorter' ? 'chevronUp' : 'chevronDown'} size={16} />}{moveText(view)}</em>
       </p>
@@ -36,11 +37,12 @@ export const OddsWords: React.FC<OddsLineProps> = ({ session, narrow = false, br
         <div className="odds-line__warning" role="status">
           <p><strong>{warning.title}</strong> {warning.text}</p>
           {warning.zoneId && onShowZone && (
-            <button type="button" onClick={() => onShowZone(warning.zoneId!)} aria-label="Show it on the map" title="Show it on the map"><Icon name="locate" size={18} /></button>
+            <button type="button" onClick={() => onShowZone(warning.zoneId!)} aria-label="Show it on the map"><Icon name="locate" size={18} /></button>
           )}
         </div>
       )}
-      {remark && <p className="odds-line__remark">{remark} <cite title={FIRM.about}>{FIRM.name}</cite></p>}
+      {remark && <p className="odds-line__remark">{remark} <cite>{FIRM.name}</cite></p>}
+      <More about="your odds" small className="odds-line__more"><p>{inPlain(mine)} {FIRM.about}</p></More>
     </div>
   );
 };

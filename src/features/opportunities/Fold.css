@@ -14,9 +14,9 @@
 .fold__copy { min-width: 0; }
 .fold__copy strong, .fold__copy small { display: block; overflow: hidden; }
 .fold__copy strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.fold__copy small { font-size: 13px; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
+.fold__copy small { padding-block: 2px; font-size: 13px; line-height: 20px; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
 .fold.is-urgent .fold__copy small { color: var(--warn); font-weight: 650; }
-.fold__badge { font: 700 14px/1.2 var(--font-mono); text-align: right; white-space: nowrap; color: var(--warn); }
+.fold__badge { display: inline-flex; align-items: center; gap: 4px; font: 700 14px/1.2 var(--font-mono); text-align: right; white-space: nowrap; color: var(--warn); }
 .fold__body { padding-top: 6px; }
 
 /* The line above says the name already. */

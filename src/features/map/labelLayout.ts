@@ -7,10 +7,12 @@ import { clamp } from './util';
  * and one plate at the foot.
  */
 
-/** Below this radius a zone shows a short name, one unit and the garrison. */
+/** Below this radius the board is calm: a short name, and the one thing that concerns the player most. */
 export const LOW = 50;
-/** Below this one there is room for the name and the one thing that matters most. */
-export const TINY = 25.6;
+/** Below this one there is no room for more than that, even when somebody asks. */
+export const TINY = 30;
+/** No letter on the map is smaller than this, in pixels of the page. What does not fit is left out. */
+export const LEAST_TYPE = 9;
 /** From here on every zone has room for all it has. */
 export const CLOSE = 105;
 /** Space between two lines of a name, in font sizes. */
@@ -18,10 +20,10 @@ export const LINE = 1.12;
 
 const HALF = Math.sqrt(3) / 2;
 
-export const nameSize = (r: number): number => (r < LOW ? clamp(r * 0.29, 8.5, 11) : clamp(r * 0.158, 9.5, 19));
+export const nameSize = (r: number): number => (r < LOW ? clamp(r * 0.29, LEAST_TYPE, 11) : clamp(r * 0.158, 9.5, 19));
 export const nameMiddle = (r: number): number => -r * (r < LOW ? 0.38 : 0.44);
 /** Longer names are set smaller. */
-export const nameRoom = (r: number): number => r * (r < LOW ? 1.56 : 1.46);
+export const nameRoom = (r: number): number => r * (r < LOW ? 1.7 : 1.46);
 
 const nameHalf = (r: number, lines: number): number => {
   const size = nameSize(r);
@@ -43,7 +45,7 @@ export interface Box {
 export const halfWidth = (r: number, y: number): number => r - Math.abs(y) / Math.sqrt(3);
 
 export const plateHeight = (r: number): number =>
-  (r < TINY ? 11 : r < LOW ? clamp(r * 0.4, 11.5, 16) : clamp(r * 0.235, 15.5, 27));
+  (r < LOW ? clamp(r * 0.42, 14, 17) : clamp(r * 0.235, 15.5, 27));
 
 /** The plate at the foot. `w` is the most it may take; its text shrinks to fit. */
 export const plateBox = (r: number): Box => {
@@ -67,10 +69,9 @@ const bigRadius = (r: number, lines: number): number => {
   return Math.max(signRadius(r), Math.min(signRadius(r) * BIG_SIGN, room));
 };
 
-/** The sign in the right corner. On a tiny map it takes the place of the plate. A `big` one keeps short of the next hex's name. */
+/** The sign in the right corner. A `big` one keeps short of the next hex's name. */
 export const signAt = (r: number, lines: number, big = false): { x: number; y: number; radius: number } => {
-  const radius = big && r >= TINY ? bigRadius(r, lines) : signRadius(r);
-  if (r < TINY) return { x: 0, y: plateBox(r).y - (radius - plateHeight(r) / 2), radius };
+  const radius = big ? bigRadius(r, lines) : signRadius(r);
   const y = Math.max(r * 0.04, nameBottom(r, lines) + 1.2 + radius);
   const x = corner(r, radius, y);
   // The name of the zone to the lower right begins this far from the middle, and a bigger disc reaches down to it.
@@ -79,7 +80,7 @@ export const signAt = (r: number, lines: number, big = false): { x: number; y: n
 
 /** The number of things folded away, in the left corner. */
 export const countAt = (r: number, lines: number): { x: number; y: number; radius: number } => {
-  const radius = r < LOW ? clamp(r * 0.155, 4.6, 6.5) : clamp(r * 0.1, 6.2, 11);
+  const radius = r < LOW ? clamp(r * 0.19, 6.3, 7) : clamp(r * 0.1, 6.3, 11);
   const y = Math.max(r * 0.04, nameBottom(r, lines) + 1.2 + radius);
   return { x: -corner(r, radius, y), y, radius };
 };
@@ -107,12 +108,13 @@ export const rowBox = (r: number, lines: number, nth: number, beside: { sign: bo
   };
   if (r < LOW) {
     // No room for a row of its own: it stands where the units were.
-    const h = Math.min(13, plate.y - plate.h / 2 - 1.5 - nameBottom(r, lines) - 1);
+    const h = Math.min(14, plate.y - plate.h / 2 - 1.5 - nameBottom(r, lines) - 1);
     return between(nameBottom(r, lines) + 1 + h / 2, h, r * 0.69);
   }
-  const h = clamp(r * 0.24, 12, 25);
+  const h = clamp(r * 0.24, 13.8, 25);
   const y = plate.y - plate.h / 2 - 2 - h / 2 - nth * (h + 2);
-  return between(y, h, halfWidth(r, y + h / 2) - r * 0.05);
+  // An upper row stands beside the names of the zones below it to the left and right, and keeps off them.
+  return between(y, h, Math.min(halfWidth(r, y + h / 2) - r * 0.05, r * 1.5 - nameRoom(r) / 2 - 1));
 };
 
 /** Units side by side in their box: the width of one, and the middle of each. Null when they would be too small to tell apart. */
@@ -136,4 +138,66 @@ export const unitsBox = (r: number, lines: number, beside: boolean, row: Box | u
   const left = counted ? count.x + count.radius + 1.5 : beside ? -r * (r < LOW ? 0.66 : 0.72) : -r * 0.75;
   const y = Math.min((top + foot) / 2, top + r * 0.32);
   return { x: (left + right) / 2, y, w: right - left, h: foot - top };
+};
+
+/** A campaign that is none of the player's business, as a line without letters where its plate would be. */
+export const barBox = (r: number): Box => {
+  const { y, h, w } = plateBox(r);
+  const thin = Math.max(5, Math.round(h * 0.34));
+  return { x: 0, y: y + (h - thin) / 2, h: thin, w: Math.min(w, h * 3) };
+};
+
+/** How wide a landmark is that shares the foot of a calm zone with a sign. */
+const footWidth = (r: number): number => clamp(r * 0.47, 16, 24);
+const footY = (r: number): number => HALF * r - Math.max(1, r * 0.055);
+
+/** The one sign of a calm zone, at its foot. Beside a landmark it steps to the right. */
+export const calmSignAt = (r: number, landmark = false): { x: number; y: number; radius: number } => {
+  const room = (footY(r) - nameBottom(r, 1)) / 2 - 0.5;
+  const radius = Math.min(room, landmark ? clamp(r * 0.25, 7, 12) : clamp(r * 0.27, 8.6, 12));
+  const y = footY(r) - radius;
+  return { x: landmark ? footWidth(r) / 2 + 1 : 0, y, radius };
+};
+
+/** The names of the zones below, to the left and right, begin this far from the middle. */
+export const calmEdge = (r: number): number => r * 1.5 - nameRoom(r) / 2 - 1;
+
+/** The same for a plate. */
+export const calmPlateBox = (r: number, landmark: boolean): Box => {
+  const box = plateBox(r);
+  if (!landmark) return box;
+  const right = calmEdge(r);
+  const left = footWidth(r) + 1 - right;
+  return { ...box, x: (left + right) / 2, w: right - left };
+};
+
+/** The landmark beside the sign: the lower left corner. */
+export const calmFootBox = (r: number, sign: { x: number; radius: number } | Box): Box => {
+  const w = footWidth(r);
+  const left = 'radius' in sign ? sign.x - sign.radius : sign.x - sign.w / 2;
+  return { x: left - 1 - w / 2, y: footY(r) - w / 2, w, h: w };
+};
+
+/** What a calm zone has between its name and its foot, or its sign. Null when that is next to nothing. */
+export const calmBox = (r: number, foot: 'free' | 'sign' | 'plate', dot: boolean, landmark: boolean): Box | null => {
+  const top = nameBottom(r, 1) + 1;
+  const sign = calmSignAt(r);
+  const plate = plateBox(r);
+  const low = foot === 'sign' ? sign.y - sign.radius - 1 : plate.y - plate.h / 2 - 1;
+  const under = foot === 'free' ? HALF * r * 0.9 : landmark ? Math.min(low, footY(r) - footWidth(r) - 1) : low;
+  if (under - top < 11) return null;
+  const pip = pipAt(r, 1, 0);
+  const edge = calmEdge(r);
+  const right = dot ? Math.min(edge, pip.x - pip.radius - 1.5) : edge;
+  // The same room on both sides, so that whatever stands here stands in the middle.
+  return { x: 0, y: (top + under) / 2, w: right * 2, h: under - top };
+};
+
+/** Splits a box between the landmark, on the left, and the units. */
+export const shareBox = (box: Box, manned: boolean, most: number): { landmark: Box; units: Box } => {
+  // Sixteen pixels are the smallest picture there is.
+  const size = Math.min(box.h, most, manned ? Math.max(16.2, box.w * 0.42) : box.w);
+  const left = box.x - box.w / 2;
+  const landmark = { x: manned ? left + size / 2 : box.x, y: box.y, w: size, h: size };
+  return { landmark, units: { ...box, x: box.x + (size + 4) / 2, w: box.w - size - 4 } };
 };

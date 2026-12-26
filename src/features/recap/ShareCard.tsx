@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon';
+import { onPicturesLost } from '../map/util';
 import { CARD_H, CARD_W, drawCard } from './card';
 import type { FrameId, MatchRecord } from './record';
 import { saveFile, sizeText } from './saveFile';
@@ -71,8 +72,12 @@ export const ShareCard: React.FC<ShareCardProps> = ({ record, frame = 'plain' })
         setFailed(true);
       }
     }, 30);
+    const unlose = canvas.current ? onPicturesLost([canvas.current], () => {
+      if (canvas.current) drawCard(canvas.current, record, frame);
+    }) : null;
     return () => {
       current = false;
+      unlose?.();
       window.clearTimeout(timer);
     };
   }, [record, frame]);

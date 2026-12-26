@@ -1,7 +1,8 @@
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { Advisor } from '../components/Advisor';
 import { Dashboard } from '../components/Dashboard';
+import { LANDMARKS_NEAR, LandmarkCard, preloadLandmarks } from '../features/landmarks';
 import type { MapHandle } from '../features/map/types';
 import { OpportunityCards } from '../features/opportunities';
 import { ScenarioCard } from '../features/scenario';
@@ -20,8 +21,10 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { useDragHandle } from '../ui/useDragHandle';
 import { useCompact, useNarrow, useTickerRoom } from '../ui/useMediaQuery';
-import { CommandBar, MoreMenu, OfferBadge, TabBar, requestEndTurn } from './CommandBar';
+import { CommandBar, MoreMenu, OfferBadge, TabBar, offersWaiting, requestEndTurn } from './CommandBar';
 import type { SectionId } from './CommandBar';
+import { useGuideOn } from '../features/guide/progress';
+import type { GuideScene } from '../features/guide/steps';
 import { endIsNear, onShowZone } from './hud';
 import { MapStage } from './MapStage';
 import type { BarInset } from './MapStage';
@@ -30,7 +33,7 @@ import { getsDialog } from './moments';
 import { Playback } from './Playback';
 import {
   ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
-  preloadAnswers, preloadBattle, preloadCards, preloadDialogs,
+  preloadAnswers, preloadBattle, preloadCards, preloadDialogs, preloadProjects,
 } from './slots';
 import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, undoOrder, useApp } from './store';
 import { TopBar } from './TopBar';
@@ -66,7 +69,100 @@ const closeSlip = (): void => {
   if (inside) focusInto('.living-map');
 };
 
+const GHOST_MS = 400;
+
+/**
+ * The map answers when the finger leaves it, and the browser sends the click of the same tap a moment later. By then the
+ * card of the zone is open and another button can lie under the finger, so that one click is dropped.
+ */
+const dropGhostClick = (): void => {
+  if (window.event?.type !== 'pointerup') return;
+  const stop = (): void => {
+    window.clearTimeout(timer);
+    document.removeEventListener('click', onClick, true);
+  };
+  const onClick = (event: MouseEvent): void => {
+    stop();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const timer = window.setTimeout(stop, GHOST_MS);
+  document.addEventListener('click', onClick, true);
+};
+
 const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * On an upright phone a sheet takes the lower part of the screen. The map then ends where the sheet begins, however high
+ * that is, and shows the zone that matters in what is left. On its side the sheet stands beside the map (the stylesheet).
+ */
+const useSheetRoom = (
+  shell: RefObject<HTMLDivElement>, sheet: RefObject<HTMLElement>, map: RefObject<MapHandle>, up: boolean, zoneId: string | null,
+): void => {
+  useLayoutEffect(() => {
+    const root = shell.current;
+    if (!root) return;
+    const element = sheet.current;
+    const upright = window.matchMedia('(min-height: 501px)');
+    const giveBack = (): void => {
+      root.style.removeProperty('--sheet-room');
+      map.current?.peek(null);
+    };
+    if (!up || !element) return giveBack();
+    const take = (): void => {
+      if (!upright.matches) return giveBack();
+      root.style.setProperty('--sheet-room', `${element.offsetHeight}px`);
+      // The map has its new size by now, so the camera can aim at what is left of it.
+      map.current?.peek({ zoneId });
+    };
+    take();
+    const observer = new ResizeObserver(take);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [shell, sheet, map, up, zoneId]);
+};
+
+/** The goals of a phone lie over the map. It is told how far, so that the camera keeps the board clear of them. */
+const useGoalsCover = (shell: RefObject<HTMLDivElement>, map: RefObject<MapHandle>, active: boolean): void => {
+  useEffect(() => {
+    const root = shell.current;
+    if (!root || !active) return;
+    let watched: Element | null = null;
+    let waiting = 0;
+    const sizes = new ResizeObserver(() => tell());
+    const tell = (): void => {
+      window.cancelAnimationFrame(waiting);
+      const field = root.querySelector('.stage__map');
+      // The map is fetched after the screen is there.
+      if (!map.current || !field) {
+        waiting = window.requestAnimationFrame(tell);
+        return;
+      }
+      const goals = root.querySelector(':scope > .gt--compact');
+      if (goals !== watched) {
+        if (watched) sizes.unobserve(watched);
+        if (goals) sizes.observe(goals);
+        watched = goals;
+      }
+      // Under a sheet, a film or their own open list the goals say nothing about the room of the board.
+      const sheet = root.querySelector(':scope > .shell__sheet') !== null;
+      if ((sheet && window.matchMedia('(min-height: 501px)').matches) || root.classList.contains('is-presenting')) return;
+      if (goals?.classList.contains('is-open')) return;
+      const under = field.getBoundingClientRect();
+      const over = goals?.getBoundingClientRect();
+      // Narrow ones stand beside the board, on a phone on its side. Wide ones lie on its upper edge.
+      map.current.setCover(over && over.width >= under.width * 0.55 ? over.bottom - under.top : 0);
+    };
+    const children = new MutationObserver(tell);
+    children.observe(root, { childList: true });
+    tell();
+    return () => {
+      window.cancelAnimationFrame(waiting);
+      children.disconnect();
+      sizes.disconnect();
+    };
+  }, [shell, map, active]);
+};
 
 /** The whole match screen. Mount it with a new key for each match and it starts clean. */
 export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
@@ -81,6 +177,13 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const undone = useApp(app => app.undone);
   /** Nothing else has the stage: no film, no moment, no panel. */
   const free = useApp(app => app.presenting === null && app.moment === null && app.panel === null);
+  const guided = useGuideOn(session);
+  /** What the walkthrough may talk about. A cut scene, a leader, a question and a panel have the player to themselves. */
+  const guideScene = useApp((app): GuideScene => {
+    if (app.presenting) return app.presenting === 'turn' ? 'film' : 'none';
+    if (app.moment) return app.moment.kind === 'briefing' ? 'briefing' : 'none';
+    return app.panel ? 'none' : 'map';
+  });
   // How a battle ended is told by its scene. Until then the lists keep their old numbers and nothing pops up.
   const pending = useBattlePending();
   const told = useRef(session);
@@ -91,6 +194,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
 
   const mapRef = useRef<MapHandle>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const playback = usePlayback(mapRef);
 
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
@@ -99,7 +203,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const [planTarget, setPlanTarget] = useState<string | null>(null);
   const [validTargets, setTargets] = useState(NO_TARGETS);
   const [bar, setBar] = useState<BarInset>({ bottom: 0, right: 0 });
-  const [columnFull, setColumnFull] = useState(false);
+  /** The top bar has sent the player to the landmarks, and the list is not there yet. */
+  const [seekLandmark, setSeekLandmark] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
 
   const claimable = useMemo(() => claimableZones(game, game.playerFaction), [game]);
@@ -110,15 +215,22 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   );
   const threats = useMemo(() => threatsTo(game, game.playerFaction), [game]);
 
-  useEffect(preloadDialogs, []);
   const underway = game.turn > 1 || apOf(game, game.playerFaction) < apAllowance(game, game.playerFaction);
   useEffect(() => {
-    if (underway) preloadAnswers();
+    if (!underway) return;
+    preloadDialogs();
+    preloadAnswers();
   }, [underway]);
   const cardsNear = game.turn >= CARDS_FROM;
   useEffect(() => {
     if (cardsNear) preloadCards();
   }, [cardsNear]);
+  const landmarksNear = game.turn >= LANDMARKS_NEAR;
+  useEffect(() => {
+    if (!landmarksNear) return;
+    preloadLandmarks();
+    preloadProjects();
+  }, [landmarksNear]);
   useEffect(() => {
     if (endIsNear(session)) preloadMatchEnd();
   }, [session]);
@@ -155,24 +267,34 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   };
 
   const selectZone = (zoneId: string | null): void => {
+    dropGhostClick();
     setSelectedZone(zoneId);
     if (!zoneId) return;
+    // Whoever has moved on has read the note.
+    closeSlip();
     if (planning) {
       if (validTargets.includes(zoneId)) setPlanTarget(zoneId);
       return;
     }
-    if (compact) {
-      setSheet(null);
-      // The zone sheet leaves less room for the map, so bring the zone into what is left.
-      findZone(zoneId);
-    }
+    // The map flies there by itself.
+    if (compact) setSheet(null);
   };
 
   const goToZone = (zoneId: string): void => {
     if (compact) showSection(null);
     setSelectedZone(zoneId);
+    closeSlip();
+    // The map flies to a new choice by itself. This brings back one that was chosen before.
     findZone(zoneId);
   };
+
+  // On a phone the walkthrough starts a new turn at the bare map, where its next lights are.
+  const ending = presenting === 'turn';
+  useEffect(() => {
+    if (!ending || !guided || !compact) return;
+    setSheet(null);
+    setSelectedZone(null);
+  }, [ending, guided, compact]);
 
   // Dialogs over the map can point at a zone too. The latest version is kept, so it registers only once.
   const latestGoTo = useRef(goToZone);
@@ -194,24 +316,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     setPlanTarget(zoneId);
   };
 
-  /** The target of an attack on an upright phone, brought into what the sheet leaves of the map. */
-  const aim = compact && sheet === 'military' && !presenting ? planTarget : null;
-  const aimedAt = useRef<string | null>(null);
-  useEffect(() => {
-    if (aim && window.matchMedia('(min-height: 501px)').matches) {
-      // A moment later: the map has to take its smaller size first.
-      const timer = window.setTimeout(() => {
-        aimedAt.current = aim;
-        void mapRef.current?.focusZone(aim, { durationMs: FOLLOW_MS });
-      }, 90);
-      return () => window.clearTimeout(timer);
-    }
-    // Closed without going anywhere: the whole board again.
-    if (!aim && aimedAt.current) {
-      aimedAt.current = null;
-      if (!presenting && sheet !== 'military' && !selectedZone) void mapRef.current?.resetCamera({ durationMs: FOLLOW_MS });
-    }
-  }, [aim, presenting, sheet, selectedZone]);
+  // The target of an attack goes before the zone that was chosen on the map.
+  useSheetRoom(shellRef, sheetRef, mapRef, compact && sheet !== null && !presenting, (sheet === 'military' ? planTarget : null) ?? selectedZone);
+  useGoalsCover(shellRef, mapRef, compact);
 
   const openByKey = (id: ShortcutSection): void => {
     if (id !== 'actions' && id !== 'military' && id !== 'log') return openPanel(id);
@@ -247,9 +354,8 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         onRival={openDossier}
         onShowZone={goToZone}
         onOpenOffers={() => showSection('actions')}
-        onFull={setColumnFull}
       />
-      <Advisor session={told.current} selectedZone={selectedZone} startOpen={!compact} full={columnFull && !compact && !narrow} onShowZone={goToZone} />
+      <Advisor session={told.current} selectedZone={selectedZone} onShowZone={goToZone} />
     </>
   );
 
@@ -264,6 +370,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
             <NoActionsNote game={game} dispatch={dispatch} />
             <FlashpointCard session={session} onShowZone={goToZone} />
             <OpportunityCards session={session} dispatch={dispatch} onShowZone={goToZone} />
+            <LandmarkCard session={session} dispatch={dispatch} onShowZone={goToZone} wanted={seekLandmark} onFound={() => setSeekLandmark(false)} />
             <ActionPanel session={session} dispatch={dispatch} selectedZone={selectedZone} onShowZone={goToZone} />
           </Fragment>
         );
@@ -297,6 +404,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
 
   return (
     <div
+      ref={shellRef}
       className={`shell${presenting ? ' is-presenting' : ''}${compact ? ' shell--compact' : narrow ? ' shell--narrow' : ''}`}
       style={{ '--bar-bottom': `${bar.bottom}px`, '--bar-right': `${bar.right}px` } as CSSProperties}
     >
@@ -304,6 +412,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         session={told.current}
         small={compact || narrow}
         onOpenWorld={() => showSection(compact && sheet === 'world' ? null : 'world')}
+        onOpenLandmarks={() => { setSeekLandmark(true); showSection('actions'); }}
       />
 
       {!narrow && !compact && <aside className="shell__left" aria-label="World">{world}</aside>}
@@ -317,7 +426,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         claimable={claimable}
         threatened={threats}
         onPlanOperation={planOperation}
-        onFindZone={findZone}
         showZoneBar={zoneBar}
         compact={compact}
         // The strip would tell the turn's news before the map does.
@@ -340,7 +448,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         <aside className="shell__dock">
           <div className="shell__tabs" role="tablist" aria-label="Sections">
             {tabs.map(({ id, icon, label }) => (
-              <button key={id} role="tab" aria-selected={tab === id} data-guide={id === 'actions' ? 'actions' : undefined} onClick={() => showSection(id)}>
+              <button
+                key={id} role="tab" aria-selected={tab === id} aria-label={label} aria-description={id === 'actions' ? offersWaiting(offers.length) : undefined}
+                data-guide={id === 'actions' ? 'actions' : undefined} onClick={() => showSection(id)}
+              >
                 <Icon name={icon} size={18} />
                 {label}
                 {id === 'actions' && <OfferBadge count={offers.length} />}
@@ -385,9 +496,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         {/* A new turn starts clean: what the last orders did is old news by then. */}
         <ToastStack key={game.turn} events={news} notice={notice} />
       </div>
-      {game.guided && (
+      {guided && (
         <Suspense fallback={null}>
-          <Guide session={session} selectedZone={selectedZone} visible={free && !sheet} onShowZone={goToZone} onLeave={() => undefined} />
+          <Guide session={session} scene={guideScene} onShowZone={goToZone} onFindZone={findZone} />
         </Suspense>
       )}
     </div>

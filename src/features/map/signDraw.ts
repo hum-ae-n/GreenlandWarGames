@@ -1,12 +1,13 @@
 import type { IntentKind } from '../../game/rivalMind';
 import { factionColor } from '../../ui/factionVisuals';
+import { LEAST_TYPE } from './labelLayout';
 import type { Box } from './labelLayout';
 import { PRIZE_COLOR } from './objectiveDraw';
-import { PLATES, plateText } from './signs';
+import { plateText } from './signs';
 import type { ZoneSign } from './signs';
 import { drawSprite } from './sprites';
 import type { SpriteName } from './sprites';
-import { TAU, clamp, makeCanvas, mix } from './util';
+import { TAU, clamp, mix, textWidth } from './util';
 
 /** The plates and the discs of a zone, in screen pixels. Each fills the box it is given and never more. */
 
@@ -21,7 +22,7 @@ export const INTENT_ICONS: Record<IntentKind, SpriteName> = {
 /** What others do to each other is drawn quieter. */
 const QUIET = 0.78;
 
-const plateLook = (s: ZoneSign): { icon: SpriteName; color: string } => {
+export const plateLook = (s: ZoneSign): { icon: SpriteName; color: string } => {
   switch (s.kind) {
     case 'vote':
     case 'campaign': return { icon: 'ballot', color: mix(factionColor(s.support.by), '#ffffff', 0.12) };
@@ -36,19 +37,33 @@ const typeOf = (h: number): number => h * 0.66;
 
 export const plateWidth = (ctx: CanvasRenderingContext2D, s: ZoneSign, h: number, short: boolean): number => {
   const size = typeOf(h);
-  ctx.font = `800 ${size}px ${FONT}`;
-  return Math.ceil(ctx.measureText(plateText(s, short)).width + size * 1.85);
+  return Math.ceil(textWidth(ctx, plateText(s, short), size, 800, FONT) + size * 1.85);
 };
 
-/** `box.w` is the most it may take. A longer text is set smaller. Returns the width it took. */
+/**
+ * How a plate keeps its letters readable in the room it has: set smaller, then without its icon, and at last without letters.
+ * `size` is that of the type, 0 for none.
+ */
+export const plateFit = (wanted: number, room: number, height: number): { size: number; icon: boolean } => {
+  const full = typeOf(height);
+  const squeezed = full * Math.min(1, room / wanted);
+  if (squeezed >= LEAST_TYPE) return { size: squeezed, icon: true };
+  // The icon and the air around it take 1.85 of the type, the air alone 0.35.
+  const bare = full * Math.min(1, room / (wanted - full * 1.5));
+  return { size: bare >= LEAST_TYPE ? bare : 0, icon: bare < LEAST_TYPE };
+};
+
+/** `box.w` is the most it may take. Returns the width it took. */
 export const drawPlate = (ctx: CanvasRenderingContext2D, s: ZoneSign, box: Box, short: boolean): number => {
   const text = plateText(s, short);
   const { icon, color } = plateLook(s);
   const wanted = plateWidth(ctx, s, box.h, short);
-  const squeeze = Math.min(1, box.w / wanted);
-  const w = Math.min(box.w, wanted);
   const { h } = box;
-  const size = typeOf(h) * squeeze;
+  const fit = plateFit(wanted, box.w, h);
+  // Only the most important number, before there are no letters at all.
+  if (!fit.size && !short) return drawPlate(ctx, s, box, true);
+  const w = Math.round(Math.min(box.w, !fit.size ? h * 1.8 : fit.icon ? wanted : wanted - typeOf(h) * 1.5));
+  const size = fit.size || typeOf(h);
   const x = Math.round(box.x - w / 2);
   const y = Math.round(box.y - h / 2);
   const mid = y + h / 2;
@@ -82,14 +97,29 @@ export const drawPlate = (ctx: CanvasRenderingContext2D, s: ZoneSign, box: Box, 
       ctx.fillRect(x + rim, y + rim, (w - rim * 2) * clamp(s.rival.support / 100, 0, 1), line - 0.5);
     }
   }
-  drawSprite(ctx, icon, hot ? '#ffffff' : icon === 'cup' ? undefined : color, x + size * 0.86, mid - (pill ? 0.5 : 1), size * 1.12);
-  ctx.font = `800 ${size}px ${FONT}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = hot ? '#04101c' : '#ffffff';
-  ctx.fillText(text, x + size * 1.54, mid - (s.kind === 'contest' ? 0 : h * 0.03));
+  if (fit.icon) drawSprite(ctx, icon, hot ? '#ffffff' : icon === 'cup' ? undefined : color, fit.size ? x + size * 0.86 : x + w / 2, mid - (pill ? 0.5 : 1), size * 1.12);
+  if (fit.size) {
+    ctx.font = `800 ${size}px ${FONT}`;
+    ctx.textAlign = fit.icon ? 'left' : 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = hot ? '#04101c' : '#ffffff';
+    ctx.fillText(text, fit.icon ? x + size * 1.54 : x + w / 2, mid - (s.kind === 'contest' ? 0 : h * 0.03));
+  }
   ctx.restore();
   return w;
+};
+
+/** A campaign of others against others, as a line that fills up. */
+export const drawBar = (ctx: CanvasRenderingContext2D, s: ZoneSign, { x, y, w, h }: Box): void => {
+  if (!('support' in s)) return;
+  const [left, top, wide, high] = [Math.round(x - w / 2), Math.round(y - h / 2), Math.round(w), Math.round(h)];
+  ctx.fillStyle = 'rgba(3,9,18,0.9)';
+  ctx.fillRect(left, top, wide, high);
+  const color = mix(factionColor(s.support.by), '#ffffff', 0.12);
+  ctx.fillStyle = mix(color, DARK, 0.6);
+  ctx.fillRect(left + 1, top + 1, wide - 2, high - 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(left + 1, top + 1, Math.round((wide - 2) * clamp(s.support.support / 100, 0, 1)), high - 2);
 };
 
 const disc = (ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: string, fill = 'rgba(4,10,20,0.95)', dash?: number[]): void => {
@@ -166,7 +196,8 @@ const monument = (
   dot(radius, finished ? PRIZE_COLOR : '#f4fcff');
   dot(radius - Math.max(1, radius * 0.08), '#030912');
   const width = Math.max(2.4, radius * 0.27);
-  const mid = radius - Math.max(1.6, radius * 0.13) - width / 2;
+  // A sheet can squeeze the map until a disc is a few pixels wide.
+  const mid = Math.max(width / 2, radius - Math.max(1.6, radius * 0.13) - width / 2);
   const gap = n > 1 ? Math.min(0.34, 1.8 / mid) : 0;
   ctx.lineWidth = width;
   for (let i = 0; i < n; i++) {
@@ -176,7 +207,7 @@ const monument = (
     ctx.strokeStyle = finished || i < paid ? PRIZE_COLOR : '#3f5a75';
     ctx.stroke();
   }
-  const core = mid - width / 2 - Math.max(0.6, radius * 0.05);
+  const core = Math.max(0, mid - width / 2 - Math.max(0.6, radius * 0.05));
   dot(core, mix(color, DARK, 0.3));
   // The tower: three floors, each narrower than the one under it.
   const u = core / 8;
@@ -205,7 +236,7 @@ export const drawDisc = (ctx: CanvasRenderingContext2D, s: ZoneSign, x: number, 
     case 'ice':
       // A snowflake with the icebreakers that are missing in its middle. Nothing else on the map has spikes.
       flake(ctx, x, y, radius);
-      digit(ctx, String(s.missing), x, y + 0.5, radius * (s.missing > 9 ? 0.86 : 1.08), '#07243a');
+      digit(ctx, String(s.missing), x, y + 0.5, Math.max(LEAST_TYPE, radius * (s.missing > 9 ? 0.86 : 1.08)), '#07243a');
       break;
     case 'project':
       monument(ctx, x, y, radius, factionColor(s.project.faction), s.project.paid, s.project.stages, s.project.finished);
@@ -216,7 +247,7 @@ export const drawDisc = (ctx: CanvasRenderingContext2D, s: ZoneSign, x: number, 
       disc(ctx, x, y, radius, color, mix(color, DARK, 0.8), rough ? [radius * 0.5, radius * 0.34] : undefined);
       drawSprite(ctx, INTENT_ICONS[s.intent.kind], color, x - (rough ? radius * 0.14 : 0), y, radius * (rough ? 1 : 1.16));
       if (!rough) break;
-      const size = Math.max(8, radius * 0.86);
+      const size = Math.max(LEAST_TYPE, radius * 0.86);
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(3,9,18,0.95)';
       ctx.lineWidth = size * 0.34;
@@ -261,34 +292,5 @@ export const drawCount = (ctx: CanvasRenderingContext2D, n: number, x: number, y
   ctx.arc(x, y, radius - 1.2, 0, TAU);
   ctx.fillStyle = '#d6ebff';
   ctx.fill();
-  digit(ctx, String(n), x, y + 0.5, radius * 1.45, '#07111f');
-};
-
-const pictures = new Map<string, string>();
-
-/** A sign as it stands on the map, as a data address for the legend. */
-export const signUrl = (s: ZoneSign): string => {
-  const plate = PLATES.includes(s.kind);
-  const key = `${s.kind}|${plate ? `${plateText(s, false)}${plateLook(s).color}${'rival' in s ? JSON.stringify(s.rival) : ''}` : s.kind === 'ice' ? s.missing : s.kind === 'intent' ? JSON.stringify(s.intent) : s.kind === 'project' ? JSON.stringify(s.project) : ''}`;
-  return picture(key, plate ? 58 : 22, plate ? 17 : 22, ctx => {
-    if (plate) drawPlate(ctx, { ...s, mine: true }, { x: 0, y: 0, w: 57, h: 17 }, false);
-    else drawDisc(ctx, { ...s, mine: true }, 0, 0, 11);
-  });
-};
-
-export const pipUrl = (s: ZoneSign): string => picture(`pip${s.kind}${JSON.stringify(s)}`, 14, 14, ctx => drawPip(ctx, s, 0, 0, 5));
-
-export const countUrl = (n: number): string => picture(`count${n}`, 18, 18, ctx => drawCount(ctx, n, 0, 0, 8));
-
-/** Drawn at twice the size, so that it stays sharp on a dense screen. */
-const picture = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): string => {
-  const hit = pictures.get(key);
-  if (hit) return hit;
-  const canvas = makeCanvas(w * 2, h * 2);
-  const ctx = canvas.getContext('2d')!;
-  ctx.setTransform(2, 0, 0, 2, w, h);
-  draw(ctx);
-  const url = canvas.toDataURL();
-  pictures.set(key, url);
-  return url;
+  digit(ctx, String(n), x, y + 0.5, Math.max(LEAST_TYPE, radius * 1.45), '#07111f');
 };

@@ -11,10 +11,11 @@ import { READINESS_NAMES } from './drama';
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { landmarkPoints } from './landmarks';
 import { actionsPerTurn, treatyWorth } from './modifiers';
 import { buildPrice } from './operations';
 import { treatyOdds } from './reputation';
-import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf } from './rules';
+import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf, peaceTalksOf } from './rules';
 import type { AmbitionId, EndNeeds, EndNumbers, NeedView, OwnGoal } from './rules';
 import type { GameSession } from './session';
 import { STARTING_TREATIES, startingFriends, newTreaties } from './state';
@@ -445,7 +446,7 @@ const turnsToMeet = (game: GameState, tech: TechState | null, faction: FactionId
           const level = levels.indexOf(r.tensionLevel);
           return sum + (level === 0 ? 0 : r.tensionValue + (level - 1) * 50);
         }, 0);
-      return Math.ceil(tension / (PACE.talks * (ambitionOf(game, faction)?.id === goal ? AMBITIONS.peaceTalks : 1)));
+      return Math.ceil(tension / (PACE.talks * (ambitionOf(game, faction)?.id === goal ? peaceTalksOf(faction) : 1)));
     }
   }
 };
@@ -505,7 +506,7 @@ export const finalTable = (state: GameState): FinalRow[] => {
     .sort((a, b) => Number(b.winner) - Number(a.winner));
 };
 
-export type PointSource = 'zones' | 'treaties' | 'projects' | 'contests' | 'standing';
+export type PointSource = 'zones' | 'treaties' | 'projects' | 'landmarks' | 'contests' | 'standing';
 
 /** Where a power's points come from as things stand. Together they are what calculateVictoryPoints counts. */
 export const pointParts = (state: GameState, faction: FactionId): Record<PointSource, number> => {
@@ -517,6 +518,7 @@ export const pointParts = (state: GameState, faction: FactionId): Record<PointSo
     zones,
     treaties: newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints),
     projects: projectPoints(state, faction),
+    landmarks: landmarkPoints(state, faction),
     contests: flashpointPoints(state, faction),
     standing: influencePoints * 0.5 + legitimacy * 0.3,
   };

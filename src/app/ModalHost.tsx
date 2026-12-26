@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
@@ -12,30 +12,31 @@ import { EndTurnPrompt, LeavePrompt } from './prompts';
 import { isCard, isDecision, isPage, pendingDecisions } from './moments';
 import type { CardKind, Moment } from './moments';
 import {
-  ActCard, AchievementPopup, AmbitionPanel, CountdownCard, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
+  AchievementPopup, AmbitionPanel, CountdownCard, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
   NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
-  TurnBriefing, Tutorial, replayGuide,
+  Scene, TurnBriefing, Tutorial, preloadScenes, replayGuide,
 } from './slots';
 import {
   closeMoment, closePanel, dispatch, getAppState, loadSession, openDossier, openFrontPage, reviewBattle, showMoment, startMatch,
   useApp,
 } from './store';
 import type { PanelId } from './store';
-import { markTutorialSeen } from './tutorialSeen';
+import { sceneWanted } from '../features/scenes';
 
-const closeHelp = (): void => {
-  markTutorialSeen();
-  closePanel();
-};
-
-/** The guide starts over from this turn. Only a guided match can show it. */
+/** The walkthrough starts over on this map, in any match that is still running. */
 const guideAgain = (session: GameSession | null): (() => void) | undefined =>
-  session?.game.guided && !session.game.outcome
+  session && !session.game.outcome
     ? () => {
       replayGuide(session);
-      closeHelp();
+      closePanel();
     }
     : undefined;
+
+/** A match on the gentlest level with the walkthrough on. There is nothing in it to lose. */
+const practise = (): void => {
+  closePanel();
+  startMatch('usa', undefined, { difficulty: 'observer', guided: true });
+};
 
 /** Closes the briefing and brings the zone into view. A waiting decision opens over it. */
 const continueAt = (zoneId: string): void => {
@@ -110,7 +111,7 @@ const PANELS: Record<PanelId, PanelSpec> = {
     render: session => <SavePanel session={session} onLoad={loadSession} onClose={closePanel} />,
   },
   settings: { label: 'Settings', width: 510, render: () => <SettingsPanel onClose={closePanel} /> },
-  help: { label: 'How to play', width: 640, render: session => <Tutorial onComplete={closeHelp} onReplayGuide={guideAgain(session)} />, onClose: closeHelp },
+  help: { label: 'How to play', width: 640, render: session => <Tutorial onComplete={closePanel} onReplayGuide={guideAgain(session)} onPractice={session ? undefined : practise} /> },
   career: {
     label: 'Career',
     width: 980,
@@ -130,11 +131,11 @@ const PANELS: Record<PanelId, PanelSpec> = {
   endTurn: { label: 'End turn', width: 440, render: inMatch(session => <EndTurnPrompt session={session} />), leavesAtOnce: true },
 };
 
-/** Everything that stands in a dialog. A card brings a screen of its own. */
-type Framed = Exclude<Moment, { kind: CardKind }>;
+/** Everything that stands in a dialog. A card and a scene bring a screen of their own. */
+type Framed = Exclude<Moment, { kind: CardKind | 'scene' }>;
 
 const CARDS: Record<CardKind, ComponentType<{ session: GameSession; onDone: () => void }>> = {
-  act: ActCard, pact: PactCard, countdown: CountdownCard,
+  pact: PactCard, countdown: CountdownCard,
 };
 
 const MOMENT_LABELS: Record<Framed['kind'], string> = {
@@ -214,6 +215,35 @@ const renderMoment = (moment: Framed, session: GameSession, next: Moment | undef
   }
 };
 
+/** Longer than this nobody waits for a scene that is still on its way. */
+const SCENE_WAIT_MS = 900;
+
+const SceneOnItsWay: React.FC = () => {
+  useEffect(() => {
+    const timer = window.setTimeout(closeMoment, SCENE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return null;
+};
+
+/** The scenes set out with the first touch of a match: too late to weigh on its first picture, and early enough for the first claim. */
+const useScenesAhead = (playing: boolean): void => {
+  useEffect(() => {
+    if (!playing) return;
+    const fetchThem = (): void => {
+      stop();
+      if (sceneWanted('zone') || sceneWanted('battle')) preloadScenes();
+    };
+    const stop = (): void => {
+      window.removeEventListener('pointerdown', fetchThem, true);
+      window.removeEventListener('keydown', fetchThem, true);
+    };
+    window.addEventListener('pointerdown', fetchThem, true);
+    window.addEventListener('keydown', fetchThem, true);
+    return stop;
+  }, [playing]);
+};
+
 /** Shows the one panel or moment that is on stage. The store decides which, so two can never overlap. */
 export const ModalHost: React.FC = () => {
   const moment = useApp(app => app.moment);
@@ -221,8 +251,12 @@ export const ModalHost: React.FC = () => {
   const session = useApp(app => app.session);
   const next = useApp(app => app.queue[0]);
   const loading = <p className="dlg__loading">Loading…</p>;
+  useScenesAhead(useApp(app => app.screen === 'playing'));
 
   if (moment && session) {
+    if (moment.kind === 'scene') {
+      return <Suspense fallback={<SceneOnItsWay />}><Scene key={moment.key} spec={moment.scene} onDone={closeMoment} /></Suspense>;
+    }
     if (isCard(moment)) {
       const Show = CARDS[moment.kind];
       return <Suspense fallback={null}><Show key={moment.key} session={session} onDone={closeMoment} /></Suspense>;

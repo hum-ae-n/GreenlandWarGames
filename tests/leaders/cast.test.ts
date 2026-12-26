@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADVISORS, adviceFor, inVoice } from '../../src/app/advisorTips';
+import { ADVISORS, adviceFor, inVoice, spokenTip } from '../../src/app/advisorTips';
 import { battleLine } from '../../src/app/battleLine';
-import { aboutLine, automaticLine, greetingFor, loadLateLines, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, forgetLines, loadLateLines, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
@@ -34,7 +34,7 @@ const LINES = Object.fromEntries(IDS.map(id => [id, { ...EARLY_LINES[id], ...LAT
 const PAPER: Cause[] = ['torn', 'quit', 'treaty', 'hit', 'hitting', 'notice', 'expired'];
 const GROUND: Cause[] = ['won', 'lost', 'beaten', 'held', 'massing'];
 const MOOD: Cause[] = ['angry', 'pleased'];
-const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'closing', 'declares', 'delayed'];
+const GREAT: Cause[] = [...PAPER, ...GROUND, ...MOOD, 'elected', 'outvoted', 'raced', 'outraced', 'prize', 'outprized', 'opens', 'outshone', 'closing', 'declares', 'delayed', 'counters', 'countered'];
 /** What can happen to whom. Smaller powers run no projects, win no prizes and are not asked for their votes; Greenland's zones can be given back. */
 const REACH: Partial<Record<LeaderId, Cause[]>> = {
   trump: GREAT, putin: GREAT, xi: GREAT, eu_president: GREAT,
@@ -53,7 +53,7 @@ const at = (turn: number, faction: FactionId = 'usa', seed = 1): GameSession => 
 const said = (events: GameEvt[]): Line => automaticLine(at(9), events, 1, false) as Line;
 
 beforeAll(loadLateLines);
-beforeEach(() => { greetingFor('usa'); });
+beforeEach(() => { forgetLines(); });
 
 describe('every leader', () => {
   it.each(IDS)('%s has a face, a voice, a name, a title, a place in the credits and lines for what can happen', id => {
@@ -208,14 +208,14 @@ describe('the last turn before a win', () => {
 describe('the advisors', () => {
   const NEEDS: Record<string, RegExp> = {
     nuclear: /\{x\}/, crisis: /\{x\}/, legitimacy: /\{n\}%.*zero/, economy: /(treasury|money).*(build|building).*survey/, fronts: /\{x\}/,
-    behind: /\{x\}.*\{n\} points/, ambition: /ambition.*pays|pays.*ambition/i, delivery: /cooperat|[Nn]o friend/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
+    behind: /\{x\}.*\{n\} points/, ambition: /ambition.*pays|pays.*ambition/i, full: /full/i, delivery: /cooperat|[Nn]o friend/, research: /(laboratories are idle|No research is running)/, unarmed: /(No|no) (forces|army).*Any rival can walk in|any rival can walk in/,
     zone_free: /^\{x\} is free to take/, zone_foreign: /^\{x\} belongs to \{y\}/,
   };
 
   it.each(POWERS)('the advisor of %s says every fact, in a voice, and never the same words two turns running', me => {
     const { leader } = ADVISORS[me];
     const words = { ...ADVISOR_WORDS[leader]!, ...LATE_ADVICE[leader]! };
-    expect(Object.keys(words)).toHaveLength(27);
+    expect(Object.keys(words)).toHaveLength(29);
     for (const [kind, lines] of Object.entries(words)) {
       lines.forEach(line => {
         expect(line, line).toMatch(NEEDS[kind] ?? (['spent', 'calm'].includes(kind) ? /./ : /^\{x\}/));
@@ -272,5 +272,21 @@ describe('the advisors', () => {
       expect(tip.next.length).toBeGreaterThan(10);
     });
     expect(tips.find(t => t.id === 'legitimacy')!.message).toContain('31%');
+  });
+
+  it.each(POWERS)('the advisor of %s says no line of his own twice in front, and then says what to do instead', me => {
+    const front: string[] = [];
+    for (let turn = 2; turn < 20; turn++) {
+      const session = createSession(me, 77);
+      session.game.turn = turn;
+      session.game.activeCrisis = null;
+      const [tip] = adviceFor(session, null);
+      const said = spokenTip(session, tip);
+      expect(spokenTip(session, tip)).toBe(said);
+      if (said === tip.message) front.push(tip.line!);
+      else expect(said).toBe(tip.next);
+    }
+    expect(front.length).toBeGreaterThan(1);
+    expect(new Set(front).size).toBe(front.length);
   });
 });

@@ -81,8 +81,8 @@ const drawGlass = (ctx: CanvasRenderingContext2D, w: number, h: number, { glass:
 export const drawPhoto = (parts: PictureParts, show: Shown, caption: PhotoCaption, scale: number): HTMLCanvasElement => {
   const { scene, camera: cam, backdrop, ambient, marks, effects } = parts;
   const { w, h } = cam;
-  const canvas = makeCanvas(w * scale, h * scale);
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const canvas = makeCanvas(w * scale, h * scale, 'memory', false);
+  const ctx = canvas.getContext('2d');
   const layer = makeCanvas(w * scale, h * scale);
   const pen = layer.getContext('2d');
   if (!ctx || !pen) throw new Error('No room for a picture of this size.');
@@ -120,6 +120,7 @@ export const drawPhoto = (parts: PictureParts, show: Shown, caption: PhotoCaptio
   drawCaption(ctx, w, h - CAPTION_H, caption);
   // Gives the memory back at once instead of waiting for collection.
   layer.width = layer.height = 0;
+  coarse.width = coarse.height = 0;
   return canvas;
 };
 

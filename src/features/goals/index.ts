@@ -4,3 +4,4 @@ export { GoalTray } from './GoalTray';
 export type { GoalPlace } from './GoalTray';
 export { AlertSlot } from './AlertSlot';
 export { alertsFor } from './alerts';
+export { useStep } from './step';

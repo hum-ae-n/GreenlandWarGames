@@ -33,7 +33,8 @@
   .bstage { height: clamp(220px, 37vh, 330px); }
   .bstage-names strong { font-size: 16px; }
   .bstage-names span { font-size: 13px; }
-  .bstage-stamp { top: 28%; }
+  /* Clear of the names, which take two lines at the top. */
+  .bstage-stamp { top: 33%; }
 }
 /* On its side the scene takes the full height beside the report, see BattleReportModal.css. */
 @media (max-height: 500px) and (min-width: 620px) {

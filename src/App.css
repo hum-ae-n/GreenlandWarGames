@@ -34,6 +34,11 @@ textarea {
   font-family: inherit;
 }
 
+/* Buttons with a look of their own still answer the pointer at the same speed as the others. */
+button {
+  transition: border-color var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
+}
+
 h1,
 h2,
 h3 {

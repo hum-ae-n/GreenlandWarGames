@@ -4,6 +4,7 @@ import { playSound } from '../audio/eventSounds';
 import { FACTIONS } from '../data/factions';
 import { ZONES } from '../data/zones';
 import { BattleStage } from '../features/zone/BattleStage';
+import { OrderIcon } from '../features/zone/OrderIcon';
 import { lineUp, planBattle, shortenLosses, terrainOf } from '../features/zone/battlePlan';
 import type { Climate, Fighter } from '../features/zone/battlePlan';
 import { Burst } from '../features/juice';
@@ -11,6 +12,7 @@ import { useSettings } from '../features/settings/settingsStore';
 import { getAppState } from '../app/store';
 import { tensionStep } from '../game/drama';
 import type { BattleReport } from '../game/events';
+import { landmarkIn, landmarkInfo, landmarkWorth } from '../game/landmarks';
 import { OPERATION_SPECS, STANCES, UNIT_SPECS } from '../game/military';
 import { LEADERS } from '../game/leaders';
 import { battleLine } from '../app/battleLine';
@@ -295,6 +297,12 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
   const zone = ZONES[battle.zoneId]?.name ?? battle.zoneId;
   const mine = battle.attacker === playerFaction;
   const watched = verdict.mood === 'watched';
+  // Opened again later, somebody may have built there since.
+  const [prize] = useState(() => {
+    const game = fresh && battle.captured && getAppState().session?.game;
+    const landmark = game && landmarkIn(game, battle.zoneId);
+    return landmark ? { name: landmarkInfo(landmark.id).name, points: landmarkWorth(game, battle.zoneId) } : null;
+  });
   const chance = battle.defender === playerFaction ? 100 - battle.odds : battle.odds;
   const promised = mine && battle.oddsRange;
   const chanceText = watched ? `${FACTIONS[battle.attacker].shortName} had a ${chance}% chance`
@@ -329,6 +337,9 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
         <header className="battle-verdict" aria-live="polite">
           <h2 id="battle-title" key={done ? 'end' : 'start'}>{done ? verdict.title : `${OPERATION_SPECS[battle.operation].name}: ${zone}`}</h2>
           <p>{done ? verdict.text : `${nameOf(battle.attacker)} against ${nameOf(battle.defender).replace('You', 'you')}${stance}.`}</p>
+          {done && prize && !watched && (
+            <p className={`battle-prize is-${verdict.mood}`}><OrderIcon name="landmark" size={18} />{prize.name} <b>{mine ? '+' : '\u2212'}{prize.points} points</b></p>
+          )}
           {!done && (
             <div className="battle-odds">
               <span>{watched ? `${FACTIONS[battle.attacker].shortName}'s` : 'Your'} chance: <b>{chance}%</b></span>
@@ -365,7 +376,7 @@ export const BattleReportModal = ({ battle, playerFaction, onClose, play, climat
         {!calm && (
           <button className="battle-again" onClick={watchAgain} disabled={!done}>{staged ? 'Watch again' : 'Watch the battle'}</button>
         )}
-        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>{done ? 'Continue' : 'Skip to the result'}</button>
+        <button ref={button} className="battle-continue" onClick={onClose} autoFocus>{done ? 'Continue' : 'Skip'}</button>
       </footer>
     </article>
   );

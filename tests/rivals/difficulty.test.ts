@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stepAmbitions } from '../../src/game/ambitions';
 import { CHALLENGE, DIFFICULTIES, applyDifficulty, difficultyOf, eventSeverity, planningOf } from '../../src/game/difficulty';
 import type { DifficultyId } from '../../src/game/difficulty';
-import { RULES, apAllowance, needOf, realmUpkeep } from '../../src/game/rules';
+import { AMBITIONS, RULES, apAllowance, needOf, realmUpkeep } from '../../src/game/rules';
 import { createSession } from '../../src/game/session';
 import { MAJOR_POWERS } from '../../src/game/victory';
 import type { FactionId } from '../../src/types/game';
@@ -104,6 +104,28 @@ describe('difficulty (ISS-106)', () => {
       stepAmbitions({ ...createSession('usa', 1), game: state });
       expect(Object.keys(state.ambitions ?? {})).toHaveLength(planningOf(state).declares ? 1 : 0);
     });
+  });
+
+  it('gives the same rules one by one, each a short sentence with the number that is played', () => {
+    const points = (id: DifficultyId): string => DIFFICULTIES.find(d => d.id === id)!.points.join(' ');
+    DIFFICULTIES.forEach(({ id, points: list }) => {
+      expect(list.length, id).toBeGreaterThanOrEqual(3);
+      expect(list.length, id).toBeLessThanOrEqual(9);
+      expect(new Set(list).size).toBe(list.length);
+      list.forEach(line => {
+        expect(line.length, line).toBeLessThanOrEqual(95);
+        expect(line, line).toMatch(/^[A-Z].*\.$/);
+      });
+      // Whatever number the long sentence gives, the list gives too.
+      const plain = summary(id).replace('a turn longer', '1 turn longer');
+      (plain.match(/\d+/g) ?? []).forEach(n => expect(points(id), `${id}: ${n}`).toContain(n));
+      const slip = /about (\d+) orders in 100/.exec(points(id));
+      expect(slip ? Number(slip[1]) : 0, id).toBe(planningOf(at(id).state).slip);
+      expect(points(id).includes('never declare an ambition'), id).toBe(!planningOf(at(id).state).declares);
+    });
+    expect(points('commander')).toContain(`They attack you ${planningOf(at('commander').state).boldness} times as readily.`);
+    expect(points('commander')).toContain('three times as much to run');
+    expect(points('diplomat')).toContain(`From turn ${AMBITIONS.fromTurn}`);
   });
 
   it('rates every great power in at most 12 words', () => {

@@ -2,6 +2,7 @@ import { FACTIONS } from '../../data/factions';
 import { READINESS_ORDER } from '../../game/drama';
 import type { GameEvt } from '../../game/events';
 import type { FactionId } from '../../types/game';
+import { counterStep } from './counter';
 import type { NewsKind } from './templates';
 import { isAnswer, ultimatumStep } from './ultimatum';
 
@@ -46,6 +47,9 @@ export const isPublic = (evt: GameEvt): boolean => {
       return evt.data.eventId !== 'nuclear_cost';
     case 'environment':
       return true;
+    // Nobody builds an Arch of Early Triumph and keeps it to himself.
+    case 'zone_action':
+      return evt.data.actionId === 'landmark';
     default:
       return false;
   }
@@ -81,7 +85,7 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
     case 'sanction':
       return evt.data.status === 'imposed' ? 'sanction' : null;
     case 'zone_action':
-      return evt.data.actionId === 'blockade' ? 'blockade' : null;
+      return evt.data.actionId === 'blockade' || evt.data.actionId === 'landmark' ? evt.data.actionId : null;
     case 'threat':
       return 'threat';
     case 'crisis_resolved':
@@ -122,7 +126,7 @@ export const newsKindOf = (evt: GameEvt, player: FactionId, owners: Owners): New
 const WEIGHT: Record<NewsKind, number> = {
   end: 100, capture: 90, battle: 80, alert: 72, crisis: 70, claim: 60, threat: 56, sanction: 50, goal: 49, world: 48,
   discovery: 46, treaty: 45, deal: 44, blockade: 43, worse: 42, answer: 40, relief: 39, better: 34, research: 30,
-  monument: 88, vote: 86, prize: 76, campaign: 47, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
+  monument: 88, landmark: 55, vote: 86, prize: 76, campaign: 47, contest: 58, project: 36, anger: 37, praise: 31, venture: 28, award: 24, weather: 22, build: 18,
 };
 
 /** These happen a few times in a match at most and change its rules, so they lead the page. */
@@ -132,7 +136,7 @@ const FRONT_PAGE = ['act_2', 'act_3', 'pact_formed', 'pact_broken', 'route_nsr',
 export const newsWeight = (evt: GameEvt, kind: NewsKind, player: FactionId): number =>
   WEIGHT[kind]
   + (evt.kind === 'world' && FRONT_PAGE.includes(evt.data.eventId) ? 30 : 0)
-  + (ultimatumStep(evt) ? 14 : 0)
+  + (ultimatumStep(evt) || counterStep(evt, player) ? 14 : 0)
   + (evt.importance - 1) * 4
   + (kind === 'goal' && evt.kind === 'goal' && evt.data.needed - evt.data.held === 1 ? 25 : 0)
   + (evt.actor === player || evt.target === player ? 6 : 0);

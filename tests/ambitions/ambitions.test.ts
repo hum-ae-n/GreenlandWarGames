@@ -3,7 +3,7 @@ import { AMBITIONS, ambitionChoices, ambitionLean, ambitionOf, ambitionSteps, ch
 import type { AmbitionId } from '../../src/game/ambitions';
 import { previewCommand, runCommand } from '../../src/game/commands';
 import { drainEvents } from '../../src/game/events';
-import { trayGoals } from '../../src/game/goals';
+import { matchGoal, trayGoals } from '../../src/game/goals';
 import { trackOf } from '../../src/game/history';
 import { RULES, apOf, needOf, ownGoalOf } from '../../src/game/rules';
 import { MAJOR_POWERS, evaluateEnd, goalInfo, goalProgress, progressTo, updateStreaks } from '../../src/game/victory';
@@ -203,7 +203,10 @@ describe('the goal for the match when the points are gone', () => {
 
   it('names overtaking only while it can be done', () => {
     expect(trayGoals(behind(5, 40))[2].title).toBe('Overtake Russia on points');
-    const lost = trayGoals(behind(17, 376))[2];
+    const late = behind(17, 376);
+    // Until it is made, the choice of a goal has this place, whatever the points say.
+    expect(trayGoals(late)[2].title).toBe('Choose what you want to win by');
+    const lost = matchGoal(late, false);
     expect(lost.title).not.toContain('Overtake');
     expect(lost.text).toMatch(/^Points are as good as lost: 376 behind Russia with 4 turns left/);
   });

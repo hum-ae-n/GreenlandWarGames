@@ -1,0 +1,41 @@
+/* An architect's drawing of something nobody needs. */
+.lm {
+  --lm: var(--warn);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 10px;
+  color: var(--text); font: 14px/1.35 var(--font-ui);
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--lm) 6%, transparent) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--lm) 6%, transparent) 0 1px, transparent 1px 16px),
+    var(--bg-panel);
+  border: 1px solid color-mix(in srgb, var(--lm) 45%, var(--line)); border-left: 4px solid var(--lm); border-radius: var(--radius);
+}
+.lm:focus { outline: none; box-shadow: 0 0 0 2px var(--lm); }
+.lm h3, .lm p { margin: 0; }
+.lm h3 { font: 700 16px/1.2 var(--font-ui); text-wrap: balance; }
+.lm__frame { display: grid; place-items: end center; padding: 4px 4px 0; background: linear-gradient(#16304c 60%, #2b5377 60% 86%, #dcebf4 86%); border-radius: 4px; }
+.lm-picture { display: block; image-rendering: pixelated; }
+.lm__copy { display: grid; gap: 4px; min-width: 0; }
+.lm__line { color: var(--text-dim); font-style: italic; }
+.lm__why { color: var(--warn); }
+.lm__signs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 11px; }
+.lm__holders { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--text-dim); font: 700 13px/1 var(--font-mono); }
+.lm__holders > span { display: inline-flex; align-items: center; gap: 6px; }
+.lm__holders .act-emblem { flex: none; border-width: 1px; }
+.lm__do { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.lm button {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 4px 10px;
+  font: 700 15px/1.2 var(--font-ui); color: var(--text); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.lm button svg { flex: none; }
+.lm .lm__build {
+  white-space: nowrap;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lm) 32%, var(--bg-raised)), color-mix(in srgb, var(--lm) 15%, var(--bg-raised)));
+  border-color: color-mix(in srgb, var(--lm) 75%, var(--line)); border-bottom-width: 3px;
+}
+.lm__build:hover { filter: brightness(1.15); }
+.lm__build:active { transform: translateY(2px); }
+.lm .lm__where { font-size: 13px; font-weight: 600; color: var(--accent); }
+.lm__where:hover { border-color: var(--accent); }
+.lm button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lm.is-idle { padding: 6px 10px; border-color: var(--line); }
+.lm.is-idle h3 { font-size: 15px; }

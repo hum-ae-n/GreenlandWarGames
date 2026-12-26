@@ -27,6 +27,7 @@ const effectOf = (evt: GameEvt): MapEffect | null => {
       return { kind: 'move', path: evt.data.path, faction, unitType: evt.data.unitType };
     case 'zone_action': {
       if (!zoneId) return null;
+      if (evt.data.actionId === 'landmark') return { kind: 'landmark', zoneId, faction };
       const gained = gains(evt.data.delta);
       const names: Record<string, string> = ZONE_ACTION_NAMES;
       return { kind: 'float', zoneId, text: gained || names[evt.data.actionId] || 'Done', tone: gained ? 'good' : 'neutral' };

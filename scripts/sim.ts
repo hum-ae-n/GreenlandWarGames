@@ -1,23 +1,29 @@
 // Plays seeded matches without a browser and prints how the rules behave.
 // Run: npx vite-node scripts/sim.ts [matches per faction and player, default 200]
-//   [--difficulty=observer|diplomat|commander, default diplomat] [--players=passive,claimer,competent], and peacemaker, who plays only when asked for
+//   [--difficulty=observer|diplomat|commander, default diplomat] [--powers=usa,russia,china,eu]
+//   [--players=passive,claimer,competent], and only when asked for: peacemaker, and line, ideas, hammer and legal, who take over from the
+//   competent player on turn 7 with the three ambitions in turn (see tests/spine/followers.ts)
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { knownLog } from '../src/features/feedback/knownLog';
 import { ambitionOf } from '../src/game/ambitions';
+import { counterOf } from '../src/game/countermoves';
 import type { DifficultyId } from '../src/game/difficulty';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES } from '../src/game/difficulty';
 import type { EndType, GameEvt } from '../src/game/events';
 import { breakersNeeded, icebreakersOf } from '../src/game/ice';
 import type { Intent } from '../src/game/rivalMind';
 import { RULES } from '../src/game/rules';
+import type { GameSession } from '../src/game/session';
 import type { AttackFate } from '../src/game/threats';
 import { MAJOR_POWERS } from '../src/game/victory';
 import type { FactionId } from '../src/types/game';
 import type { BotName, MatchRun } from '../tests/engine/bots';
 import { BOT_NAMES, playMatch } from '../tests/engine/bots';
+import { FOLLOWERS, followMatch } from '../tests/spine/followers';
+import type { FollowerName } from '../tests/spine/followers';
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -25,7 +31,11 @@ const option = (name: string): string | undefined => args.find(a => a.startsWith
 const matches = Math.max(1, Number(args.find(a => /^\d+$/.test(a)) ?? 200));
 const difficulty = (option('difficulty') ?? DEFAULT_DIFFICULTY) as DifficultyId;
 if (!DIFFICULTIES.some(d => d.id === difficulty)) throw new Error(`Unknown difficulty "${difficulty}".`);
-const players: readonly BotName[] = [...BOT_NAMES, 'peacemaker' as const].filter(b => option('players')?.split(',').includes(b) ?? BOT_NAMES.includes(b));
+type PlayerName = BotName | FollowerName;
+const isFollower = (name: PlayerName): name is FollowerName => name in FOLLOWERS;
+const EVERYBODY: readonly PlayerName[] = [...BOT_NAMES, 'peacemaker', ...Object.keys(FOLLOWERS) as FollowerName[]];
+const asked = option('players')?.split(',') ?? BOT_NAMES;
+const players = EVERYBODY.filter(name => (asked as readonly string[]).includes(name));
 
 type Deeds = 'military' | 'pressure' | 'talks' | 'economy' | 'ground' | 'defence' | 'projects' | 'votes';
 const DEED_NAMES: Deeds[] = ['military', 'pressure', 'talks', 'economy', 'ground', 'defence', 'projects', 'votes'];
@@ -38,7 +48,7 @@ interface AgendaTally {
 
 interface Tally {
   faction: FactionId;
-  bot: BotName;
+  bot: PlayerName;
   wins: number;
   winners: Partial<Record<FactionId | 'nobody', number>>;
   endings: Partial<Record<EndType, number>>;
@@ -123,6 +133,16 @@ interface Tally {
   attacks: Partial<Record<AttackFate | 'announced', number>>;
   /** The player's answers to ultimatums, by option. */
   answersGiven: Record<string, number>;
+  /** Moves of rivals against the player's goal: raised, answered, and left alone until they came true. */
+  counters: { raised: number; answered: number; ignored: number };
+  /** What the player declared: how often, wins by that goal, and wins at all. */
+  said: Record<string, { n: number; by: number; won: number }>;
+  /** Landmarks built, and those whose zone went to somebody else, once for each time. */
+  landmarks: { player: number; rivals: number; moved: number };
+  /** Turns from turn 8 on whose end moved the player's points by 5 or more. The other half of the sum is lateTurns. */
+  liveTurns: number;
+  /** Matches that went to the last turn, those in which it changed the player's place, and those in which it changed who was first. */
+  lastTurns: { played: number; place: number; leader: number };
   problems: Record<string, number>;
 }
 
@@ -140,6 +160,9 @@ const WINS: EndType[] = ['hegemonic', 'economic', 'diplomatic', 'military', 'sci
 const DEAL_OFFER = 'offers you a trade deal';
 /** What the report of such a deal says, and no other. */
 const RIVAL_PAYS = ' pays the influence.';
+
+/** A turn that moves the player's points by at least this much is one in which something happened. */
+const LIVE = 5;
 
 const isAlarm = (level: string): boolean => level === 'defcon2' || level === 'defcon1';
 
@@ -171,7 +194,7 @@ const isMove = (e: GameEvt, by: FactionId, intent: Intent): boolean => {
   return e.kind === key;
 };
 
-const runSet = (faction: FactionId, bot: BotName): Tally => {
+const runSet = (faction: FactionId, bot: PlayerName): Tally => {
   const t: Tally = {
     faction, bot, wins: 0, winners: {}, endings: {}, battles: 0, captures: 0, unclaimed: 0, reachedTen: 0,
     openings: [], warnings: 0, averted: 0, unwarned: 0, offers: 0, taken: 0, events: 0, earlyAlarms: 0, everDefcon2: 0, turns: 0,
@@ -180,7 +203,7 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     standoffs: 0, longestAlarm: 0, alarmTurns: 0, ownOrders: {}, ventures: 0, answers: 0, boughtAnswers: 0, boughtCampaigns: 0,
     ambitions: { player: 0, rivals: 0 }, earlyWins: {}, winTurns: {}, sessions: { player: 0, rivals: 0 }, treaties: { signed: 0, renewed: 0, expired: 0 },
     rivalOffers: 0, offersSigned: 0, rivalDeals: 0, rivalSanctions: 0, earlyLeads: [], fellBelowFive: 0, unrest: 0, unrestVotes: 0, channels: 0,
-    attacks: {}, answersGiven: {}, problems: {},
+    attacks: {}, answersGiven: {}, counters: { raised: 0, answered: 0, ignored: 0 }, said: {}, landmarks: { player: 0, rivals: 0, moved: 0 }, liveTurns: 0, lastTurns: { played: 0, place: 0, leader: 0 }, problems: {},
   };
   const rivals = MAJOR_POWERS.filter(f => f !== faction);
   const openings = new Set<string>();
@@ -192,11 +215,14 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
     let alarm = 0;
     let small = false;
     let run: MatchRun;
+    const counters = new Set<string>();
     const shown: { turn: number; by: FactionId; intent: Intent }[] = [];
     try {
-      run = playMatch(faction, seed, bot, {
+      const watched = {
         difficulty,
-        onTurn: ({ game }) => {
+        onTurn: ({ game }: GameSession) => {
+          const counter = counterOf(game);
+          if (counter) counters.add(counter.offerId);
           // The state at the start of turns 2 and 3 is what turns 1 and 2 produced.
           if (game.turn <= 3 && isAlarm(game.nuclearReadiness)) early = true;
           alarm = isAlarm(game.nuclearReadiness) ? alarm + 1 : 0;
@@ -218,7 +244,8 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
             t.unclaimed += Object.values(game.zones).filter(z => !z.controller).length;
           }
         },
-      });
+      };
+      run = isFollower(bot) ? followMatch(faction, seed, bot, watched) : playMatch(faction, seed, bot, watched);
     } catch (error) {
       problem(`crash: ${error instanceof Error ? error.message : String(error)}`);
       continue;
@@ -236,6 +263,12 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       if (Object.values(f.resources).some(v => !Number.isFinite(v) || v < 0)) problem(`bad resources for ${f.id}`);
     });
     if (outcome.result === 'victory') t.wins++;
+    const said = (t.said[ambitionOf(run.session.game, faction)?.id ?? 'nothing'] ??= { n: 0, by: 0, won: 0 });
+    said.n++;
+    if (outcome.winner === faction) {
+      said.won++;
+      if (outcome.type === ambitionOf(run.session.game, faction)?.id) said.by++;
+    }
     bump(t.endings, outcome.type);
     bump(t.winners, outcome.winner ?? 'nobody');
     t.turns += turn;
@@ -261,10 +294,19 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
         if (e.data.status === 'offered') t.offers++;
         if (e.data.status === 'offered' && e.title.endsWith(DEAL_OFFER)) t.rivalOffers++;
         if (e.data.status === 'taken') t.taken++;
+        if (counters.has(e.data.opportunityId)) {
+          if (e.data.status === 'taken') t.counters.answered++;
+          if (e.data.status === 'expired') t.counters.ignored++;
+        }
         if (e.data.status === 'taken' && e.title.startsWith('Ultimatum from ')) bump(t.answersGiven, e.title.split(': ').pop()!);
       } else if (e.kind === 'world') {
         if (e.data.eventId === 'ambition_declared') t.ambitions[by(e)]++;
         else if (e.data.eventId === 'emergency_session') t.sessions[by(e)]++;
+        if (e.data.eventId === 'counter_raised') {
+          t.counters.raised++;
+          // Support that a rival buys in a zone is announced with the move itself, a turn before it counts.
+          if (e.zoneId && !begun.has(`${e.actor}:${e.zoneId}`)) begun.set(`${e.actor}:${e.zoneId}`, e.turn);
+        }
         if (e.data.eventId === 'attack_called_off') t.averted++;
         else if (e.data.eventId !== 'nuclear_cost') t.events++;
       } else if (e.kind === 'policy' && OWN_ORDERS.includes(e.data.actionId)) {
@@ -322,7 +364,21 @@ const runSet = (faction: FactionId, bot: BotName): Tally => {
       if (at < 8 || i === 0) return;
       t.lateTurns++;
       if (zones === held[i - 1].zones) t.stillTurns++;
+      if (Math.abs(turnHistory[i].points[faction] - turnHistory[i - 1].points[faction]) >= LIVE) t.liveTurns++;
     });
+    (run.session.game.landmarks ?? []).forEach(l => {
+      t.landmarks[l.by === faction ? 'player' : 'rivals']++;
+      const owners = turnHistory.filter(h => h.turn >= l.turn).map(h => h.owners[l.zoneId]);
+      owners.forEach((owner, i) => {
+        if (owner !== (i === 0 ? l.by : owners[i - 1])) t.landmarks.moved++;
+      });
+    });
+    if (turnHistory.length > 1 && turnHistory[turnHistory.length - 1].turn === RULES.maxTurns) {
+      const [before, after] = turnHistory.slice(-2).map(({ points }) => [...MAJOR_POWERS].sort((a, b) => points[b] - points[a]));
+      t.lastTurns.played++;
+      if (before.indexOf(faction) !== after.indexOf(faction)) t.lastTurns.place++;
+      if (before[0] !== after[0]) t.lastTurns.leader++;
+    }
 
     // Only turns that were played to the end. A match can stop in the middle of one.
     const byTurn = new Map<number, GameEvt[]>();
@@ -401,6 +457,11 @@ const roundRow = (t: Tally): (string | number)[] => [
   Math.round(t.boughtAnswers / matches), Math.round(t.boughtCampaigns / matches),
 ];
 
+const landmarkRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, each(t.landmarks.player), each(t.landmarks.rivals), each(t.landmarks.moved), percent(t.liveTurns, t.lateTurns),
+  percent(t.lastTurns.place, t.lastTurns.played), percent(t.lastTurns.leader, t.lastTurns.played), t.lastTurns.played,
+];
+
 const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 
 const planRow = (t: Tally): (string | number)[] => [
@@ -419,8 +480,16 @@ const attackRow = (t: Tally): (string | number)[] => {
   const came = (t.attacks.won ?? 0) + (t.attacks.beaten ?? 0);
   return [t.faction, t.bot, of('announced'), of('paid'), of('caught'), STAYED.filter(([fate]) => t.attacks[fate]).map(([fate, words]) => `${words} ${of(fate)}`).join(', ') || 'none',
     (came / matches).toFixed(2), percent(t.attacks.won ?? 0, came),
-    Object.entries(t.answersGiven).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / matches).toFixed(2)}`).join(', ') || 'none'];
+    Object.entries(t.answersGiven).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / matches).toFixed(2)}`).join(', ') || 'none',
+    `${each(t.counters.raised)} / ${each(t.counters.answered)} / ${each(t.counters.ignored)}`];
 };
+
+const saidRow = (t: Tally): (string | number)[] => [
+  t.faction, t.bot, ...['hegemonic', 'economic', 'diplomatic', 'military', 'scientific', 'nobel_peace', 'nothing'].map(id => {
+    const row = t.said[id];
+    return row ? `${row.n}: ${percent(row.by, row.n)} / ${percent(row.won, row.n)}` : '-';
+  }),
+];
 
 /** Early wins of each power: how many, the earliest turn and the median turn. */
 const turnRow = (t: Tally): (string | number)[] => [
@@ -446,7 +515,7 @@ const agendaRows = (tallies: Tally[]): (string | number)[][] => {
 };
 
 /** Runs one faction and player in its own process, so the table uses every core. */
-const runInChild = (faction: FactionId, bot: BotName): Promise<Tally> =>
+const runInChild = (faction: FactionId, bot: PlayerName): Promise<Tally> =>
   new Promise((resolve, reject) => {
     const runner = fileURLToPath(new URL('../node_modules/vite-node/vite-node.mjs', import.meta.url));
     const child = spawn(process.execPath, [
@@ -465,7 +534,7 @@ const runInChild = (faction: FactionId, bot: BotName): Promise<Tally> =>
 
 const main = async (): Promise<void> => {
   const started = performance.now();
-  const jobs = players.flatMap(bot => MAJOR_POWERS.map(faction => ({ faction, bot })));
+  const jobs = players.flatMap(bot => MAJOR_POWERS.filter(f => option('powers')?.split(',').includes(f) ?? true).map(faction => ({ faction, bot })));
   const tallies: Tally[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -489,15 +558,21 @@ const main = async (): Promise<void> => {
   console.log('Standoffs, own orders and ventures, per match.\n');
   table(['Faction', 'Player', 'Not decided on points', 'Standoffs', 'Longest, in turns', 'Turns at DEFCON 2 or worse', 'Own orders given', 'Joint ventures of the player',
     'Answers of the player', 'Economy paid for answers', 'Economy paid for campaigns'], tallies.map(roundRow));
+  console.log('Landmarks per match, and how much moves late.\n');
+  table(['Faction', 'Player', 'Built by the player', 'By rivals', 'Changed hands', `Turns from T8 that move the player's points by ${LIVE} or more`,
+    'Last turn changes the place of the player', 'And who is first', 'Matches that reach it'], tallies.map(landmarkRow));
   console.log('The opening, ambitions, treaties and unrest, per match. "Said" is an early win by the goal its winner had declared.\n');
   table(['Faction', 'Player', 'Median lead on T3', 'Below five zones on T3-5', 'Ambitions, player / rivals', 'Early wins, anybody', 'Sessions called, player / rivals',
     'Treaties signed / renewed / run out for the player', 'Deals offered to the player / signed / between rivals', 'Sanctions by rivals', 'Zones that grew restless', 'Votes won there',
     'Frozen zones held open by an armed icebreaker of a rival, in turns'], tallies.map(planRow));
   console.log('Attacks announced on the player, and what became of them, per match.\n');
-  table(['Faction', 'Player', 'Announced', 'Paid off', 'Bluff called', 'Stayed at home by themselves', 'Came', 'Of those, took the zone', 'Answers of the player'],
+  table(['Faction', 'Player', 'Announced', 'Paid off', 'Bluff called', 'Stayed at home by themselves', 'Came', 'Of those, took the zone', 'Answers of the player',
+    'Countermoves of rivals: raised / answered / ignored'],
     tallies.map(attackRow));
   console.log('Early wins by winner: share of matches, the earliest turn and the median turn.\n');
   table(['Faction', 'Player', ...MAJOR_POWERS], tallies.map(turnRow));
+  console.log('What the player declared: how often, matches won by that goal, and won at all.\n');
+  table(['Faction', 'Player', 'Hegemonic', 'Economic', 'Diplomatic', 'Military', 'Scientific', 'Arctic Peace', 'Nothing'], tallies.map(saidRow));
   console.log('What a rival does in one turn, by hidden agenda.\n');
   table(['Rival, agenda', 'Turns', ...DEED_NAMES], agendaRows(tallies));
 
@@ -509,5 +584,5 @@ const main = async (): Promise<void> => {
 };
 
 const only = option('only')?.split(':');
-if (only) console.log(JSON.stringify(runSet(only[1] as FactionId, only[0] as BotName)));
+if (only) console.log(JSON.stringify(runSet(only[1] as FactionId, only[0] as PlayerName)));
 else await main();

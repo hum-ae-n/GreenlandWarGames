@@ -9,6 +9,7 @@ import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import { useLate } from '../news/late';
+import { More } from '../feedback/More';
 import { FIRM } from './firm';
 import { slate } from './slate';
 import { inPlain, lastMove, moveText } from './view';
@@ -59,7 +60,7 @@ export const OddsBoard: React.FC<{ session: GameSession }> = ({ session }) => {
     <section className="odds-board" aria-label="The odds">
       <header className="odds-board__head">
         <h2>The odds</h2>
-        <p title={FIRM.about}>{FIRM.name}: boats, and an opinion</p>
+        <p>{FIRM.name}: boats, and an opinion</p>
       </header>
       <ol>
         {rows.map(row => {
@@ -73,13 +74,13 @@ export const OddsBoard: React.FC<{ session: GameSession }> = ({ session }) => {
                 <em>{(move === 'shorter' || move === 'longer') && <Icon name={move === 'shorter' ? 'chevronUp' : 'chevronDown'} size={14} />}{moveText({ move, was: before?.text ?? null })}</em>
               </span>
               <Line quotes={quotes} faction={row.faction} name={name} top={top} />
-              <b title={inPlain(row)}>{row.text}</b>
+              <b>{row.text}<span className="sign__sr">. {inPlain(row)}</span></b>
             </li>
           );
         })}
       </ol>
-      <p className="odds-board__key">Shorter odds are better. The lines show the match so far, dotted is an even share.</p>
       {remark && <blockquote>{remark}</blockquote>}
+      <More about="the odds"><p className="odds-board__key">{inPlain(rows.find(r => r.faction === game.playerFaction)!)} The lines show the match so far, dotted is an even share. {FIRM.about}</p></More>
     </section>
   );
 };

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
 import type { LeaderId } from '../../components/PixelArt';
 import { Icon } from '../../ui/Icon';
+import { More } from './LevelPoints';
 import './Credits.css';
 
 /** Everybody who can speak in the game. */
@@ -27,6 +28,7 @@ export const CAST: { id: LeaderId; from: string }[] = [
 ];
 
 export const Credits: React.FC<{ onBack(): void }> = ({ onBack }) => {
+  const [open, setOpen] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
 
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
@@ -42,18 +44,18 @@ export const Credits: React.FC<{ onBack(): void }> = ({ onBack }) => {
           <a href="https://www.airl.io" target="_blank" rel="noopener noreferrer">airl.io</a>
           <a href="https://github.com/hum-ae-n/GreenlandWarGames" target="_blank" rel="noopener noreferrer">GitHub</a>
         </p>
-        <h3>You will hear from</h3>
+        <h3>You will hear from<More open={open} onToggle={() => setOpen(!open)} about="the cast" /></h3>
         <ul>
           {CAST.map(({ id, from }) => (
             <li key={id}>
               <PixelPortrait leader={id} size={56} />
               <strong>{LEADER_NAMES[id]}</strong>
-              <span>{from}</span>
+              {open && <span>{from}</span>}
             </li>
           ))}
         </ul>
-        <p className="credits-cast-note">Leaders as of December 2026. The ice is allowed to change. They are not.</p>
-        <p className="credits-legal">© 2026 Kaipability Ltd. All Rights Reserved. This is a game, not real life.</p>
+        {open && <p className="credits-cast-note">Leaders as of December 2026. The ice is allowed to change. They are not.</p>}
+        <p className="credits-legal">© 2026 Kaipability Ltd. All Rights Reserved. A game, not real life. We checked.</p>
       </div>
     </div>
   );

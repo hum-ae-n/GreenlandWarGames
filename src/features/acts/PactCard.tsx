@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
-import { pactParts } from '../../game/acts';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { PACT, pactParts } from '../../game/acts';
 import type { GameSession } from '../../game/session';
 import type { FactionId } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
@@ -17,12 +18,13 @@ export interface PactCardProps {
   onDone: () => void;
 }
 
-/** Who stands together against whom, why, what it does and how it ends. Waits until it has been read. */
+/** Who stands together against whom, and the one number that matters. Why, and how it ends, is behind "More". Waits until it has been read. */
 export const PactCard: React.FC<PactCardProps> = ({ session, onDone }) => {
   const { game } = session;
   const root = useFocusTrap();
   const id = useId();
   const over = useRef(false);
+  const [more, setMore] = useState(false);
   const parts = pactParts(game);
   const finish = (): void => {
     if (over.current) return;
@@ -39,17 +41,16 @@ export const PactCard: React.FC<PactCardProps> = ({ session, onDone }) => {
 
   const { pact } = game;
   if (!parts || !pact) return null;
-  const you = pact.against === game.playerFaction;
-  const member = (faction: FactionId, i: number): React.ReactNode => (
-    <li key={faction} style={{ '--power': factionColor(faction), '--i': i } as React.CSSProperties}>
+  const them = pact.against === game.playerFaction ? 'you' : game.factions[pact.against].shortName;
+  const member = (faction: FactionId, i: number): ReactNode => (
+    <li key={faction} style={{ '--power': factionColor(faction), '--i': i } as CSSProperties}>
       <Emblem faction={faction} size={72} />
       <b>{game.factions[faction].shortName}</b>
       <i className="act-line" aria-hidden="true" />
     </li>
   );
-  const facts: [IconName, string, string][] = [
-    ['crown', 'Why', parts.cause], ['swords', 'What it does', parts.effect], ['dove', 'How it ends', parts.end],
-  ];
+  const facts: [IconName, string, string][] = [['crown', 'Why', parts.cause], ['swords', 'What it does', parts.effect], ['dove', 'How it ends', parts.end]];
+  const press = (run: () => void) => (event: MouseEvent): void => { event.stopPropagation(); run(); };
 
   return (
     <div
@@ -58,24 +59,23 @@ export const PactCard: React.FC<PactCardProps> = ({ session, onDone }) => {
     >
       <ActPicture act={3} still />
       <div className="act-pact__body">
-        <h2 id={`${id}-title`}>{you ? 'A pact against you' : `A pact against ${game.factions[pact.against].shortName}`}</h2>
+        <h2 id={`${id}-title`}>A pact against {them}</h2>
         <div className="act-sides">
           <ul aria-label="Members">{pact.members.map(member)}</ul>
-          <div className="act-target" style={{ '--power': factionColor(pact.against) } as React.CSSProperties}>
+          <div className="act-target" style={{ '--power': factionColor(pact.against) } as CSSProperties}>
             <Emblem faction={pact.against} size={104} />
-            <b>{game.factions[pact.against].shortName}</b>
           </div>
         </div>
-        <dl id={`${id}-text`} className="act-facts">
-          {facts.map(([icon, name, text], i) => (
-            <div key={name} style={{ '--i': i } as React.CSSProperties}>
-              <Icon name={icon} size={24} />
-              <dt>{name}</dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
-        </dl>
-        <button type="button" className="act-go" onClick={event => { event.stopPropagation(); finish(); }}>Go on</button>
+        <p id={`${id}-text`} className="act-gist"><Icon name="swords" size={24} /><span><b>+{PACT.bonus}</b> support in every campaign against {them}</span></p>
+        {more && (
+          <dl className="act-facts">
+            {facts.map(([icon, name, text]) => <div key={name}><Icon name={icon} size={24} /><dt>{name}</dt><dd>{text}</dd></div>)}
+          </dl>
+        )}
+        <div className="act-buttons">
+          {!more && <button type="button" className="act-go" data-keeps onClick={press(() => setMore(true))}>More</button>}
+          <button type="button" className="act-go" onClick={press(finish)}>Continue</button>
+        </div>
       </div>
     </div>
   );

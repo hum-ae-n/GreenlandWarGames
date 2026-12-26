@@ -6,6 +6,7 @@
  */
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { penOf } from '../map/util';
 import { BattleReportModal } from '../../components/BattleReportModal';
 import type { Climate } from './battlePlan';
 import type { BattleReport } from '../../game/events';
@@ -56,7 +57,7 @@ const Strip = ({ battle, name, weather = climate }: { battle: BattleReport; name
   // The size on screen, and the size it is drawn at.
   const [w, h, zoom] = small ? [364, 312, 1.5] : [858, 430, 2];
   useEffect(() => {
-    const ctx = canvas.current?.getContext('2d');
+    const ctx = canvas.current && penOf(canvas.current);
     if (!ctx) return;
     const attackers = lineUp(battle, 'attacker');
     const defenders = lineUp(battle, 'defender');

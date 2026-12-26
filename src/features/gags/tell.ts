@@ -1,5 +1,7 @@
 // Which joke belongs to which turn. Nothing is stored: who speaks and what follows is worked out from the match itself.
 import type { GameEvt } from '../../game/events';
+import { landmarksOf } from '../../game/landmarks';
+import { AMBITIONS, ambitionOf } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import type { FactionId } from '../../types/game';
 import { FIRST_TURN } from '.';
@@ -39,6 +41,13 @@ const badNews = ({ game }: GameSession, events: GameEvt[], turn: number): Set<Fa
 /** The event that started a thread, and how many of its lines have had their turn since. */
 const startOf = (thread: Thread, log: GameEvt[], turn: number, round: number): { memory: Memory; stage: number } | null => {
   if (!thread.starts) return null;
+  if (thread.after) {
+    // Which of its kind this one is, is only known while the log goes back to where the first could have happened.
+    if (log[0] && log[0].turn >= AMBITIONS.fromTurn) return null;
+    const all = log.flatMap(evt => thread.starts!(evt) ?? []);
+    const stage = all.findIndex(m => m.turn === turn - thread.after!);
+    return stage < 0 ? null : { memory: all[stage], stage };
+  }
   let memory: Memory | null = null;
   for (const evt of log) if ((memory = thread.starts(evt))) break;
   if (!memory) return null;
@@ -76,12 +85,12 @@ export const tellGag = (session: GameSession, events: GameEvt[]): Gag | null => 
     if (bad.size > 0 && (!butt || butt === me || bad.has(butt) || start?.memory.other === me)) return null;
     const lines = thread.lines[start ? start.stage : round];
     if (!lines) return null;
-    const text = lines[(seed + Math.floor(seed / 8)) % lines.length](namesFor(start?.memory ?? { turn, who: me }, me));
+    const text = lines[(seed + Math.floor(seed / 8)) % lines.length](namesFor({ ...start?.memory ?? { turn, who: me }, goal: ambitionOf(game, me)?.id, total: landmarksOf(game).filter(l => l.turn <= turn).length }, me));
     // Names at the start of a sentence, wherever the sentence stands.
     return { id: `${thread.id}:${start ? start.stage : round}`, text: capital(text).replace(/([.!?] )([a-z])/g, (_, end: string, letter: string) => end + letter.toUpperCase()) };
   };
   // What has happened in this match comes first, and a joke with a day of its own before the others.
-  const [own, shared] = [EARNED.filter(t => t.every), EARNED.filter(t => !t.every)];
+  const [own, shared] = [EARNED.filter(t => t.every || t.after), EARNED.filter(t => !t.every && !t.after)];
   for (const thread of own) {
     const gag = say(thread);
     if (gag) return gag;

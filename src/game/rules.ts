@@ -7,7 +7,7 @@ import { actionsPerTurn } from './modifiers';
 
 export type ZoneActionId =
   | 'claim' | 'explore' | 'fortify' | 'extract' | 'toll' | 'negotiate'
-  | 'invest' | 'pressure' | 'patrol' | 'intel';
+  | 'invest' | 'pressure' | 'patrol' | 'intel' | 'landmark';
 
 /** The four powers that build grand projects and contest zones. Kept here because this file needs nothing but the match modifiers. */
 export const MAJOR_FACTIONS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
@@ -42,7 +42,18 @@ export const RULES = {
     pressure: { ap: 1, ip: 20 },
     patrol: { ap: 1, eo: 15 },
     intel: { ap: 1, ip: 10 },
+    landmark: { ap: 1, eo: 90 },
   } satisfies Record<ZoneActionId, ActionCost>,
+  /**
+   * The same kind of order again in the same turn costs this share of its usual price more for each one before it, whoever gives it.
+   * Claims, campaigns and answers to votes have prices of their own that rise.
+   */
+  repeats: { build_unit: 0.5, propose_treaty: 0.5, negotiate: 0.5, arctic_council_motion: 0.5, propose_deal: 0.5 },
+  /**
+   * Large, useless buildings that count for whoever holds their zone. The first costs what zoneActionCosts says, each one a power
+   * has built makes its next one `dearer`, and none costs more than `most`, which a full treasury can pay.
+   */
+  landmarks: { fromTurn: 4, dearer: 60, most: 270, points: 14 },
   policyAp: 1,
   dealAp: 1,
   sanctionAp: 1,
@@ -70,11 +81,11 @@ export const RULES = {
     hegemonicTurns: 2,
     economicIncome: 160,
     economicTurns: 3,
-    diplomaticTreaties: 9,
+    diplomaticTreaties: 10,
     diplomaticTurns: 3,
     militaryRivalShare: 0.3,
     militaryTurns: 4,
-    scientificLegitimacy: 88,
+    scientificLegitimacy: 93,
     peaceTurns: 4,
     /** How many final-tier technologies the scientific goal needs. */
     scientificTechs: 2,
@@ -85,10 +96,10 @@ export const RULES = {
      * Only the threshold differs. Read the numbers of a power with endOf.
      */
     own: {
-      usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 4 },
-      russia: { goal: 'military', militaryRivalShare: 0.39 },
-      china: { goal: 'economic', economicIncome: 139 },
-      eu: { goal: 'diplomatic', diplomaticTreaties: 7 },
+      usa: { goal: 'scientific', scientificTechs: 1, scientificTurns: 6 },
+      russia: { goal: 'military', militaryRivalShare: 0.35 },
+      china: { goal: 'economic', economicIncome: 155 },
+      eu: { goal: 'diplomatic', diplomaticTreaties: 9 },
     },
   },
   /** Chances are percentages per turn. */
@@ -240,17 +251,22 @@ export const AMBITIONS = {
    * What declaring a goal takes off it: a little of the threshold, and one turn of holding it. The turns never go below two,
    * because then somebody could win without a countdown.
    */
-  eases: { turns: 1, fewestTurns: 2, zones: 2, income: 5, treaties: 1, share: 0.07, legitimacy: 5 },
+  eases: { turns: 1, fewestTurns: 2, zones: 2, income: 20, treaties: 1, share: 0.07, legitimacy: 5 },
   /**
    * Whoever has declared Arctic Peace is taken at its word: whatever calms its relations with another great power, an order or a quiet
-   * turn, counts this many times. What heats them up counts as ever.
+   * turn, counts this many times. What heats them up counts as ever. The further from its rivals a power starts, the more its
+   * handshake is worth: nobody films the one that everybody expected.
    */
-  peaceTalks: 1.5,
+  peaceTalks: { usa: 2, russia: 2, china: 1.4, eu: 2 },
   /** What the three steps pay, each once: a third of the way, two thirds, and the day the clock starts. */
   steps: [{ influencePoints: 20 }, { economicOutput: 40 }, { influencePoints: 25 }],
   /** Support that each campaign order brings on top against a power whose declared goal is on the clock. */
   exposed: 10,
 } as const;
+
+/** How many times a calming step counts for this power once it has declared Arctic Peace. */
+export const peaceTalksOf = (faction: FactionId): number =>
+  (AMBITIONS.peaceTalks as Partial<Record<FactionId, number>>)[faction] ?? 1;
 
 export const ambitionOf = (state: Pick<GameState, 'ambitions'>, faction: FactionId): Ambition | undefined => state.ambitions?.[faction];
 
@@ -326,7 +342,7 @@ declare module '../types/game' {
     actionPoints?: Partial<Record<FactionId, number>>;
     /** Keys of once-per-turn actions already used, cleared at the start of each turn. */
     usedThisTurn?: string[];
-    /** What an order of this turn really cost, by the same key, where the price depends on the purse. Cleared with it. */
+    /** What an order of this turn really cost, by the same key, where the price depends on the purse or on what came before. Cleared with it. */
     paidThisTurn?: Record<string, ActionCost>;
     /** Zones the player has promised to leave alone, to whom, and the last turn of it. */
     promises?: { zoneId: string; to: FactionId; untilTurn: number }[];
@@ -388,6 +404,68 @@ export const wasUsed = (state: GameState, key: string): boolean => (state.usedTh
 export const markUsed = (state: GameState, key: string): void => {
   (state.usedThisTurn ??= []).push(key);
 };
+
+/** Keeps the bill of an order. Afterwards nobody can tell from the next price what this one cost. */
+export const keepBill = (state: GameState, key: string, cost: ActionCost): void => {
+  (state.paidThisTurn ??= {})[key] = cost;
+};
+
+/** The orders that get dearer when a power gives them again in the same turn. */
+export type RepeatKind = keyof typeof RULES.repeats;
+
+const isRepeatKind = (kind: string): kind is RepeatKind => Object.prototype.hasOwnProperty.call(RULES.repeats, kind);
+
+/** How the key of an order of this kind begins, and what one of them is called. */
+const REPEATED: Record<RepeatKind, { key: string; noun: string; quip: string }> = {
+  build_unit: { key: 'build_unit', noun: 'unit', quip: 'overtime included' },
+  propose_treaty: { key: 'propose_treaty', noun: 'treaty', quip: 'ink included' },
+  negotiate: { key: 'zone_negotiate', noun: 'round of talks', quip: 'same biscuits' },
+  arctic_council_motion: { key: 'arctic_council_motion', noun: 'motion', quip: 'the interpreters insist' },
+  propose_deal: { key: 'deal_', noun: 'deal', quip: 'lawyers included' },
+};
+
+/** How many orders of this kind the power has given this turn. Kinds: 'build_unit', 'propose_treaty', 'negotiate', 'arctic_council_motion', 'propose_deal'. */
+export const repeatsOf = (state: GameState, faction: FactionId, kind: string): number => {
+  if (!isRepeatKind(kind)) return 0;
+  const start = `${faction}:${REPEATED[kind].key}`;
+  return (state.usedThisTurn ?? []).filter(key => key.startsWith(start)).length;
+};
+
+/** What the next order of this kind costs, in shares of its usual price. */
+const repeatFactor = (state: GameState, faction: FactionId, kind: string): number =>
+  (isRepeatKind(kind) ? 1 + RULES.repeats[kind] * repeatsOf(state, faction, kind) : 1);
+
+/** The usual price of an order, raised for each one of its kind that the power has already given this turn. An action is an action. */
+export const repeatPrice = (state: GameState, faction: FactionId, kind: string, usual: ActionCost): ActionCost => {
+  const factor = repeatFactor(state, faction, kind);
+  if (factor === 1) return usual;
+  return {
+    ...usual,
+    ...(usual.ip ? { ip: Math.round(usual.ip * factor) } : {}),
+    ...(usual.eo ? { eo: Math.round(usual.eo * factor) } : {}),
+  };
+};
+
+const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+
+/** Why the next order of this kind is dearer than the last one. Null for the first of a turn. */
+export const repeatNote = (state: GameState, faction: FactionId, kind: string): string | null => {
+  const factor = repeatFactor(state, faction, kind);
+  if (!isRepeatKind(kind) || factor === 1) return null;
+  const { noun, quip } = REPEATED[kind];
+  const price = factor === 1.5 ? 'half as dear again' : factor === 2 ? 'twice the price' : `${factor} times the price`;
+  return `${ORDINALS[repeatsOf(state, faction, kind)] ?? 'Another'} ${noun} today: ${price}, ${quip}.`;
+};
+
+/** canPay for an order that may be a repetition. The refusal then says why the price is what it is. */
+export const canRepeat = (state: GameState, faction: FactionId, kind: string, cost: ActionCost): Check => {
+  const check = canPay(state, faction, cost);
+  const note = check.ok || apOf(state, faction) < cost.ap ? null : repeatNote(state, faction, kind);
+  return note ? { ok: false, reason: `${check.reason} ${note}` } : check;
+};
+
+/** What an order of this turn really cost, by its key. */
+export const billOf = (state: GameState, key: string): ActionCost | undefined => state.paidThisTurn?.[key];
 
 /** Zones beyond those a great power runs for free. */
 export const zonesTooMany = (state: GameState, faction: FactionId): number =>

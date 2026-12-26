@@ -34,6 +34,8 @@ const dutyOf = (session: GameSession): GameCommand[] => {
     case 'purely_scientific': return open[0] && !tech.currentResearch
       ? Object.values(TECH_TREE).filter(t => t.cost.turnsToResearch <= 2).map((t): GameCommand => ({ type: 'start_research', techId: t.id })) : [];
     case 'twenty_seven_jumpers': return [
+      // Three orders about friends and money: whoever has read them does not declare for an army.
+      { type: 'declare_ambition', ambition: 'diplomatic' },
       ...(open[0] && game.turn >= 14 ? (['canada', 'norway', 'denmark', 'nato'] as const).map(f => policy('propose_treaty', f)) : []),
       policy('shipping_investment'),
     ];

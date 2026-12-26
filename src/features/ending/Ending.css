@@ -100,7 +100,7 @@
   flex-direction: column;
   background: #0a1322;
   border-left: 3px solid var(--lead);
-  animation: ending-sheet 0.7s var(--ease) both;
+  animation: ending-sheet 0.3s var(--ease) both;
 }
 .ending-scroll {
   flex: 1;
@@ -245,6 +245,14 @@
 /* A tall phone: a little higher, so that the flag under the score board is seen as well. */
 @media (max-aspect-ratio: 1/2) {
   .ending[data-type='points'] { --rise: -23%; }
+}
+
+/* A short phone: the result needs the room more than the picture does. */
+@media (max-aspect-ratio: 1/1) and (max-height: 720px) {
+  .ending { --sheet-top: 27%; --lift: -7%; }
+  .ending[data-type='points'] { --lift: 0%; }
+  .ending[data-phase='result'] .ending-picture { transform: translateY(calc(var(--rise) + var(--lift))); }
+  .ending-scroll { padding-top: 14px; }
 }
 
 /* The narrowest phones: the three buttons still share one row. */

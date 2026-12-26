@@ -109,15 +109,15 @@ export const MilitaryPanel = ({
 
   return (
     <section className={`mil-panel${aimed ? ' mil-panel--aimed' : ''}`} aria-label="Military">
-      <header className="mil-head">
-        <div>
-          <p><b>{ready}</b> of {units.length} units ready</p>
-          <p>{readinessNote(game, me)}</p>
-        </div>
-        {onClose && <button className="mil-close" onClick={onClose} aria-label="Close military panel">×</button>}
-      </header>
+      {onClose && (
+        <header className="mil-head">
+          <button className="mil-close" onClick={onClose} aria-label="Close military panel">×</button>
+        </header>
+      )}
       <details className="mil-more mil-readiness">
-        <summary>What changes readiness</summary>
+        <summary title={readinessNote(game, me)}>
+          <b>{ready}</b> of {units.length} units ready, fighting at {readinessPercent(game.factions[me].resources.militaryReadiness)}%
+        </summary>
         <ul>
           <li>At 50% units fight at full strength. At 100% they fight at {readinessPercent(100)}%, at 0% at {readinessPercent(0)}%.</li>
           <li>Up: {RAISES}. Some technologies and stories help too.</li>
@@ -131,7 +131,7 @@ export const MilitaryPanel = ({
               <button onClick={() => { setTab('plan'); pick(b.zoneId); }}>
                 {b.by === me
                   ? `Blockading ${game.zones[b.zoneId].name}, ${b.turnsLeft} left`
-                  : `${game.zones[b.zoneId].name} is blockaded: -${b.drain} economy a turn`}
+                  : `${game.zones[b.zoneId].name} blockaded: -${b.drain} economy`}
               </button>
             </li>
           ))}

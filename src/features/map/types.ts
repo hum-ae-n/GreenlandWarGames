@@ -15,6 +15,8 @@ export type MapEffect =
   | { kind: 'support'; zoneId: string; faction: FactionId; from: number; to: number }
   /** A zone changes hands by a vote. */
   | { kind: 'vote'; zoneId: string; faction: FactionId; previousOwner: FactionId | null }
+  /** The landmark that this power has just built here. Which one, and what it is worth, is in the state. */
+  | { kind: 'landmark'; zoneId: string; faction: FactionId }
   | { kind: 'project'; zoneId: string; faction: FactionId; paid: number; stages: number; status: EventData['project']['status'] };
 
 /** A finished turn, or a battle the player has just ordered. */
@@ -28,7 +30,7 @@ export interface PlayTurnOptions {
 }
 
 export interface MapHandle {
-  /** Resolves when the camera arrives. */
+  /** Goes to a zone. Does nothing when that zone is open and in view already. Resolves when the camera arrives. */
   focusZone(zoneId: string, options?: { zoom?: number; durationMs?: number }): Promise<void>;
   /** Fits the whole map. */
   resetCamera(options?: { durationMs?: number }): Promise<void>;
@@ -52,6 +54,19 @@ export interface MapHandle {
   nextBeat(): void;
   /** Runs the film about four times as fast until it is called with false. */
   setFast(fast: boolean): void;
+  /**
+   * For a sheet over the lower part of the map. Call it once the map has its new size in the page: the camera keeps the
+   * picture in place and then shows `zoneId`, else the next step, else the zone it was looking at, or the whole board where
+   * that is still readable. Null brings the old view back, unless a zone was asked for in the meantime.
+   */
+  peek(on: { zoneId: string | null } | null, options?: { durationMs?: number }): void;
+  /** How far something from outside covers the upper edge of the map, in pixels. The board is framed below it. */
+  setCover(top: number): void;
+  /**
+   * What a card over the map covers from its right or its lower edge, in pixels. The map keeps its size: its buttons step
+   * aside and the open zone moves into the middle of what is free. Call it before the browser draws the card.
+   */
+  setRoom(room: { right: number; bottom: number }): void;
   /** Opens photo mode. Does nothing while a film plays or a battle's result is still secret. */
   openPhoto(): void;
 }
@@ -113,6 +128,7 @@ export interface SupportMark {
 
 export interface LivingMapProps {
   gameState: GameState;
+  /** The open zone. The camera flies there, and back when it is closed, unless the player has moved the map in between. */
   selectedZone: string | null;
   onZoneSelect: (zoneId: string | null) => void;
   /** Zones to mark as legal targets while the player is planning. */

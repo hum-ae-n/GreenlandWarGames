@@ -1,9 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { battleLine } from '../../src/app/battleLine';
 import { endingLine } from '../../src/app/endingLine';
-import { aboutLine, automaticLine, crisisLine, greetingFor, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
+import { aboutLine, automaticLine, crisisLine, forgetLines, inThirdPerson, loadLateLines, spokenZone, talkTo } from '../../src/app/leaderLines';
 import type { Moment } from '../../src/app/moments';
 import { spokenCrisis } from '../../src/features/news/crisisNames';
+import { landmarkInfo } from '../../src/game/landmarks';
 import { isUntraced } from '../../src/features/news/newsworthy';
 import { READINGS } from '../../src/features/ending/reading';
 import { sampleOf } from '../../src/features/ending/samples';
@@ -11,14 +12,16 @@ import { voiceBlip } from '../../src/audio/voice';
 import { LEADER_FACTIONS, LEADER_NAMES } from '../../src/components/PixelArt';
 import type { LeaderId } from '../../src/components/PixelArt';
 import { ZONES } from '../../src/data/zones';
-import { LATE_LINES } from '../../src/features/leaders/lateLines';
+import { BATTLE_ANYONE, BATTLE_LINES } from '../../src/features/leaders/battleWords';
+import { CRISIS_ANYONE, CRISIS_LINES, LAST_CALLS, LATE_LINES } from '../../src/features/leaders/lateLines';
+import { punch, wordsIn } from '../../src/features/feedback/punch';
 import { LINES as EARLY_LINES } from '../../src/features/leaders/lines';
 import { portraitShapes } from '../../src/features/leaders/portrait';
 import type { Mood } from '../../src/features/leaders/portrait';
 import { runCommand } from '../../src/game/commands';
 import type { BattleReport, GameEvt } from '../../src/game/events';
 import { GRAND_PROJECTS } from '../../src/game/grandProjects';
-import { OPENINGS, STANCE, TALK } from '../../src/game/leaders';
+import { STANCE, TALK } from '../../src/game/leaders';
 import { createSession } from '../../src/game/session';
 import type { GameSession } from '../../src/game/session';
 import { endName } from '../../src/game/victory';
@@ -60,6 +63,8 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
     const zone = e.zoneId ? ZONES[e.zoneId]?.name : undefined;
     switch (e.kind) {
       case 'reaction': return [e.data.cause, ...(game.grandProjects ?? []).filter(p => p.owner === me).map(p => projectName(p.id))];
+      case 'zone_action': return e.data.actionId === 'landmark' ? [e.title] : [];
+      case 'income': return (game.landmarks ?? []).filter(l => l.by === me && l.turn === e.turn).map(l => landmarkInfo(l.id).name);
       case 'project': return [projectName(e.data.projectId)];
       case 'goal': return [endName(e.data.endType)];
       case 'deal': return mine ? [e.data.dealName] : [];
@@ -69,7 +74,7 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
       case 'battle': return mine ? [ZONES[e.data.zoneId].name] : [];
       case 'capture': return zone && (mine || e.data.previousOwner === me) ? [zone] : [];
       case 'flashpoint': return zone ? [zone] : [];
-      case 'world': return e.data.eventId === 'ambition_declared' && e.actor !== me ? [e.title] : e.data.eventId === 'emergency_session' && mine && e.target
+      case 'world': return e.data.eventId.startsWith('counter_') ? [endName(game.ambitions![me]!.id)] : e.data.eventId === 'ambition_declared' && e.actor !== me ? [e.title] : e.data.eventId === 'emergency_session' && mine && e.target
         ? [endName(game.ambitions?.[e.target]?.id ?? 'hegemonic')] : [];
       default: return [];
     }
@@ -77,7 +82,7 @@ const namesIn = ({ game }: GameSession, events: GameEvt[], me: FactionId): strin
 const projectName = (id: string): string => GRAND_PROJECTS.find(p => p.id === id)!.name;
 
 beforeAll(loadLateLines);
-beforeEach(() => { greetingFor('usa'); });
+beforeEach(() => { forgetLines(); });
 
 describe('the words', () => {
   const pools = LEADERS.flatMap(id => Object.entries(LINES[id]).map(([cause, lines]) => ({ id, cause, lines: lines! })));
@@ -85,7 +90,7 @@ describe('the words', () => {
   it('name their cause in every single line, and no line stands twice', () => {
     const all = [
       ...pools.flatMap(p => p.lines), ...Object.values(TALK).flatMap(t => [...t!.slight, ...t!.favour, ...t!.agenda]),
-      ...Object.values(STANCE).flatMap(s => Object.values(s!).flat()), ...Object.values(OPENINGS).flat(),
+      ...Object.values(STANCE).flatMap(s => Object.values(s!).flat()),
     ] as string[];
     all.forEach(line => expect(line, line).toMatch(/\{[xX]\}/));
     expect(new Set(all).size).toBe(all.length);
@@ -97,12 +102,18 @@ describe('the words', () => {
       deed: 'You took the Northern Sea Route East, which we wanted',
     };
     const kind = (cause: string): string => cause === 'angry' || cause === 'pleased' ? 'deed'
-      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing', 'declares', 'delayed', 'notice', 'expired'].includes(cause) ? 'deal'
+      : ['torn', 'quit', 'treaty', 'hit', 'hitting', 'closing', 'declares', 'delayed', 'counters', 'countered', 'notice', 'expired'].includes(cause) ? 'deal'
         : ['raced', 'outraced'].includes(cause) ? 'project' : 'zone';
     pools.forEach(({ cause, lines }) => lines.forEach(line => {
       const full = line.replace(/\{[xX]\}/g, longest[kind(cause)]);
       expect(words(full), full).toBeLessThanOrEqual(25);
     }));
+  });
+
+  it('say at most 15 words in one breath, and the rest behind "More"', () => {
+    const all = (o: unknown): string[] => (typeof o === 'string' ? [o] : Object.values(o as object).flatMap(all));
+    [LINES, LATE_LINES, CRISIS_LINES, CRISIS_ANYONE, LAST_CALLS, BATTLE_LINES, BATTLE_ANYONE].flatMap(all).forEach(line =>
+      expect(wordsIn(punch(line.replace(/\{[xXy]\}/g, 'Svalbard'), 15).front), line).toBeLessThanOrEqual(15));
   });
 
   it('say zones the way people do', () => {
@@ -146,7 +157,7 @@ describe('automatic lines', () => {
     let spoken = 0;
     let turns = 0;
     for (const faction of POWERS) for (let seed = 1; seed <= 10; seed++) {
-      greetingFor(faction);
+      forgetLines();
       const said = new Set<string>();
       let last = 1;
       playMatch(faction, seed, 'competent', { onTurn: session => {

@@ -27,6 +27,7 @@ const PATHS = {
   economic: 'M4 19V9M10 19V5M16 19v-7M22 19H2',
   military: 'M12 3l8 3v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Z',
   covert: 'M2 12c5-7 15-7 20 0-5 7-15 7-20 0ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  landmark: 'M3 21h18M5 21v-9M9.700 21v-9M14.300 21v-9M19 21v-9M3 12h18M4 12a8 7 0 0 1 16 0M12 5V2',
   close: 'M5 5l14 14M19 5 5 19',
   chevron: 'M6 9l6 6 6-6',
 } as const;

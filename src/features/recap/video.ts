@@ -61,8 +61,8 @@ export const recordVideo = (record: MatchRecord, onProgress: (share: number) => 
     const beats = scriptOf(record, 'clip');
     const total = lengthOf(beats);
     const film = new Film(record, beats);
-    const canvas = makeCanvas(W, H);
-    const ctx = canvas.getContext('2d', { alpha: false })!;
+    const canvas = makeCanvas(W, H, 'screen', false);
+    const ctx = canvas.getContext('2d')!;
     film.resize(W, H, 1, H * 0.06);
     // Everything slow happens before the first frame.
     while (film.prepare(Infinity)) { /* paints */ }

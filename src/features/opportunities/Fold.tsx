@@ -21,15 +21,17 @@ export interface FoldProps {
   open?: boolean;
   /** The marker the guide looks for. */
   guide?: string;
+  /** The id of the offer inside. Whoever leads to an offer finds it by this, never by its words. */
+  offer?: string;
   children: ReactNode;
 }
 
 /** One line that says how something stands. The whole card is one press away. */
-export const Fold: React.FC<FoldProps> = ({ icon, mark, title, note, badge, accent, urgent, open: first = false, guide, children }) => {
+export const Fold: React.FC<FoldProps> = ({ icon, mark, title, note, badge, accent, urgent, open: first = false, guide, offer, children }) => {
   const [open, setOpen] = useState(first);
   const id = useId();
   return (
-    <div className={`fold${open ? ' is-open' : ''}${urgent ? ' is-urgent' : ''}`} data-guide={guide} style={accent ? { '--fold': accent } as CSSProperties : undefined}>
+    <div className={`fold${open ? ' is-open' : ''}${urgent ? ' is-urgent' : ''}`} data-guide={guide} data-offer={offer} style={accent ? { '--fold': accent } as CSSProperties : undefined}>
       <button type="button" className="fold__head" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         {mark ?? <Icon name={icon} size={20} />}
         <span className="fold__copy">

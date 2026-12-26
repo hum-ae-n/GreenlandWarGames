@@ -2,7 +2,7 @@ import type { Camera } from './camera';
 import type { Scene } from './scene';
 import { drawBoard, drawSurroundings, worldTransform } from './staticLayer';
 import type { Shown } from './types';
-import { makeCanvas } from './util';
+import { makeCanvas, sizeCanvas } from './util';
 
 /** Half the size of what the picture covers, in world units: every zone, and the sea routes as far as anybody looks. */
 const HALF_X = 780;
@@ -45,10 +45,7 @@ export class BoardPicture {
     this.show = show;
     const w = Math.round(HALF_X * 2 * scale);
     const h = Math.round(HALF_Y * 2 * scale);
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-    }
+    sizeCanvas(this.canvas, w, h);
     const ctx = this.canvas.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);

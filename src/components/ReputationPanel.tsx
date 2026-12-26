@@ -69,7 +69,6 @@ export const ReputationPanel: React.FC<{ gameState: GameState }> = ({ gameState 
         </div>
         <div>
           <h2>{reputationTitle(reputation.overallReputation)}</h2>
-          <p>Every order you give changes one or more of these. All six make up your overall name.</p>
         </div>
       </header>
 

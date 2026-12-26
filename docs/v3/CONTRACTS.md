@@ -1458,7 +1458,7 @@ Six streams build against these: **duel**, **powers**, **acts**, **hud**, **fina
 | `src/game/stories.ts` (in the tree) | acts | `stepStories`, `askPlayer` | `turns.ts`, `ai.ts` |
 | `easeCampaigns` in `src/game/support.ts` (in the tree) | duel | Takes support from every campaign against one power | the order `ice_convoy` |
 | `src/game/signatures.ts` | powers | The order and the weakness of each power, and their numbers | `actions.ts`, New Game |
-| `src/features/acts/index.ts` | acts | `ActCard`, `PactCard` | integrator |
+| `src/features/acts/index.ts` | acts | `PactCard` (and `ActCard` until round 10, now a scene) | integrator |
 | `src/features/map/PhotoMode.tsx`, `src/features/shortcuts/index.ts` | stage | Photo mode, shortcuts and their list | integrator |
 
 ### Order of a turn
@@ -1715,7 +1715,7 @@ export const FinishBanner: React.FC<{ session: GameSession; compact?: boolean; d
   onShowZone(zoneId: string): void; onOpen(panel: NonNullable<FinishHelp['panel']>): void }>;
 /** The panel in which the player declares an ambition. Lazy. */
 export const AmbitionPanel: React.FC<PanelProps>;
-/** The full-screen card of `final_countdown`, like `ActCard`. Lazy. */
+/** The full-screen card of `final_countdown`, like `PactCard`. Lazy. */
 export const CountdownCard: React.FC<{ session: GameSession; onDone: () => void }>;
 ```
 
@@ -2003,6 +2003,8 @@ export interface Countermove {
   threat: string;
   zoneId?: string;
   target?: FactionId;
+  /** What it is about, as it stands inside a sentence: "Norway", "your laboratory". */
+  about: string;
 }
 /** The one that waits for an answer, or null. Pure. */
 export const counterOf: (state: GameState) => Countermove | null;
@@ -2045,3 +2047,228 @@ Both in `rules.ts`, there from the first step on (0 and null until the rule is i
 - Diplomat, 200 matches a row: competent player 35-60% for each power, 35-60% not decided on points, 0.4 projects or more, zone count unchanged on 65% of turns or less from turn 8. Observer 55-80%, Commander 25-45%. Passive and claiming players under 5%.
 - From turn 7 on, 24 matches a power, the three ambitions in turn: one order of the line a turn wins 15-45% on Diplomat, whoever repeats the order of the goal as often as the turn allows no more than 70%, on Commander no more than 50%. The line does better than any legal order.
 - At most three screens after a turn, at most two on 85% of turns.
+
+### As built (round 9)
+
+Everything above holds, with these changes and additions.
+
+**Countermoves.** `Countermove` also has `about`, for sentences such as "Answer China about Norway". Twelve moves, two for each goal, in `COUNTERS`: how often, how hard, and the two prices. `on: false` takes a move out. How many and how often on each level is `COUNTER_PACE`. A move is raised only when the purse allows both answers, never beside an ultimatum or under a rival's countdown, and never against a goal that is out of reach already. The offer has the options `first` and `second`. In `counter_settled` the player is the `actor` after an answer and the rival after silence: the newsrooms, leaders and jokes go by that and never by wording. New optional fields: `counters`, `counterCuts` and `counterDebts`. The titles in `WORDS` have a twin in `features/news/offers.ts`.
+
+**The next step.** 'given' is read from the log of the turn, so undo takes it back and a reload keeps it. For 'answer' the price names both answers. Nothing in `src/game` may import `nextStep.ts`, and nothing drawn on the first turn either: use `useStep(session)` from `features/goals`, which fetches the line, its words and its mark together from turn 5 on (at once in a scenario or a match opened later).
+
+**The way to an offer.** `openOffer(offerId)` for code of the first turn, `leadToOffer(offerId, optionId?)` for late code. Open the Actions section first. The cards carry `data-offer`, their answers `data-option`, the button of the line `data-opens`, and the line `data-state`. `sayOnce` in `features/goals/once.ts` decides whether the alert, the line or the goal names an order that all three want to name.
+
+**Repeats.** `RULES.repeats` holds the share that each repetition adds. The count is read from `usedThisTurn`, so there is no new field for it. `keepBill` and `billOf` remember what an order of this turn really cost. `dealCost(state, actor, type)` is the price of a trade deal today. `AMBITIONS.peaceTalks` is a table by power, read with `peaceTalksOf`.
+
+**Events.** An offer that signs a treaty emits the same `policy` event as a signature of the player's own. A treaty that ends between two others emits a `deal` event (importance 1), which only the whole log shows. A new unit from a countermove emits `build`. `tests/proof/logAgainstMap.test.ts` rebuilds the map from the log alone.
+
+**The map.** `MapHandle.peek` frames a zone in what a sheet leaves free, `setCover` says how far the goals line lies over the upper edge. `GameLayout` finds that line by `.gt--compact`. `--sheet-room` is the height of the sheet.
+
+**Late files.** The briefing is fetched with the first order or turn, no longer when the match opens. Advisor tips that cannot be due on turn 1 live in `features/leaders/lateTips.ts`.
+
+**Browser scripts.** `round9-desk.cjs` (offers and the four states), `round9-phone.cjs` (map marks, sheets, slip, levels), `round9-saves.cjs` (four saves of round 8, next to it) and `round9-proof.cjs` (answer times, transitions, contrast).
+
+## 12. Round 10 interfaces
+
+Six streams, one for each wish of the owner: **pictures** (REQ-063), **door** (REQ-064 and the pages before a match), **walkthrough** (REQ-065), **scenes** (REQ-066), **words** (REQ-067) and **place** (REQ-068). They build at the same time in the same tree.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator. New fields on `GameState` are optional and declared in the owner's file with `declare module`; old saves lack them and must play on. Nobody uses `git stash`, `git checkout`, `git reset` or a commit while others build.
+
+### Who owns what
+
+| Place | Owner |
+|---|---|
+| `src/features/map` except the files of place; the drawing files of `src/features/title` (`stage.ts`, `PixelStage.tsx`, `scene.ts`, `ship.ts`, `sky.ts`, `ice.ts`, `props.ts`, `vignettes.ts`, `lettering.ts`, `Logo.tsx`); `src/features/recap`; `src/features/zone/battle*.ts`, `BattleStage.*`; `src/features/juice`; `src/features/ending/kit.ts`; `src/components/PixelArt.tsx`, `BattleReportModal.*`; for the layout on phones `src/app/Dialog.*`, `Playback.*`, `MatchRules.*`, `src/components/EconomicsPanel.*`, `TechPanel.*`, `MilitaryPanel*`, `ReputationPanel.*`, `AudioControls.*`, `src/features/career`, `contracts`, `save`, `src/features/leaders/LeaderStage.*`, `RivalDossier.*` | pictures |
+| `src/features/coplay` *(new)*; `src/features/title/TitleScreen.*`, `NewGame.*`, `LevelPoints.*`, `ModifierPicker.*`, `Daily.*`, `Scenarios.*`, `Credits.*`, `types.ts`, `index.ts`, `arrowKeys.ts`, `starting.ts`, `saved.ts`; `src/components/Tutorial.*`; only the texts for the player in `src/game/difficulty.ts` and `signatures.ts`; `tests/title`, `tests/coplay` *(new)* | door |
+| `src/features/guide`; `src/features/shortcuts`; `src/app/GameLayout.*`, `TopBar.*`, `CommandBar.*`, `hud.ts`, `tutorialSeen.ts`; `src/game/support.ts`; `tests/goals/guide.test.ts`, `tests/support`, `tests/shortcuts`, `tests/shell/hud.test.ts` | walkthrough |
+| `src/features/scenes` *(new)*, `intro`, `acts`; `src/features/finish/CountdownCard.tsx`, `countdown.css`; `src/features/ending` except `kit.ts`; `src/app/store.ts`, `moments.ts`, `ModalHost.tsx`, `slots.tsx`, `music.ts`, `usePlayback.ts`, `MatchEnd.tsx`; `src/features/settings`; `src/audio`; `tests/app`, `tests/acts`, `tests/ending`, `tests/scenes` *(new)* | scenes |
+| `src/features/goals`, `briefing`, `opportunities`, `projects`, `odds`, `news`, `gags`, `feedback`, `scenario`, `finish` except the two files above; `src/features/leaders/*.ts` except `portrait.ts`; `src/components/CrisisModal.*`, `LeaderDialog.tsx`, `Advisor.*`, `ActionPanel.*`, `Dashboard.tsx`, `ObjectivesPanel.*`; `src/app/prompts.*`, `advisorTips.ts`, `leaderLines.ts`, `LeaderDialog.css`, `Dashboard.css`; `src/game/goals.ts`, `nextStep.ts`, `drama.ts` (texts), `actions.ts` (texts); `tests/goals` except `guide.test.ts`, `tests/spine`, `briefing`, `crises`, `news`, `gags`, `odds`, `leaders`, `tests/shell/goal-press.test.ts`, `breach.test.ts` | words |
+| `src/features/place` *(new)*; `src/features/map/engine.ts`, `camera.ts`, `input.ts`, `director.ts`, `LivingMap.tsx`, `LivingMap.css`, `types.ts`, `index.ts`, `MapLegend.tsx`; `src/features/zone/ZoneActionBar.*`, `OrderBits.*`, `OutlookBits.*`, `OrderIcon.tsx`, `outlook.ts`, `useOrder.ts`, `dev.*`; `src/app/MapStage.*`; `src/data/zoneFacts.ts`; `tests/map/camera.test.ts`, `tests/hud`, `tests/place` *(new)* | place |
+
+A file in no row belongs to nobody: say in your report what it needs. A new browser script is called `docs/v3/qa/round10-<stream>.cjs`. Preview ports: pictures 4201, door 4202, walkthrough 4203, scenes 4204, words 4205, place 4206.
+
+### `src/features/map/util.ts` (owner: pictures, the very first step)
+
+```ts
+/** 'memory': sprites, tiles, caches, everything that is drawn once and copied. 'screen': a canvas on the page that is redrawn all the time. */
+export type CanvasUse = 'memory' | 'screen';
+/** Whole-number size, at least 1x1. Its pen is asked for at once, so the choice made here holds for every later getContext('2d'). */
+export const makeCanvas: (w: number, h: number, use?: CanvasUse /* 'memory' */, alpha?: boolean /* true */) => HTMLCanvasElement;
+/** The pen of a canvas that React made. Call it before anything else asks for one. */
+export const penOf: (canvas: HTMLCanvasElement, use?: CanvasUse /* 'screen' */, alpha?: boolean) => CanvasRenderingContext2D | null;
+/** Calls back when pictures may be gone: a restored context, the tab in view again, the page back from the browser's cache. Returns a function that ends it. */
+export const onPicturesLost: (canvases: readonly HTMLCanvasElement[], redraw: () => void) => () => void;
+```
+
+What 'screen' means for a device is decided here and nowhere else, by measurement. `?pictures=memory` and `?pictures=card` in the address force one or the other.
+
+### `src/features/scenes/index.ts` (owner: scenes)
+
+One new kind of moment, `{ kind: 'scene'; scene: SceneSpec }`. It goes through the queue of `app/store.ts` like every window. At most one scene for each End turn and one for each order; when several are due the rarest wins and the others are dropped, not kept for later. Each kind comes once a match, except a new act. Which ones have been seen is kept in `cardsSeen`. The opening plays before the match through `features/intro`, whose `Intro` keeps its props, so `App.tsx` stays as it is.
+
+### `TutorialProps` (owner: door)
+
+```ts
+interface TutorialProps {
+  onComplete: () => void;
+  /** In a match: the walkthrough starts over on this map. */
+  onReplayGuide?: () => void;
+  /** On the title: a practice match with the walkthrough. */
+  onPractice?: () => void;
+}
+```
+
+`ModalHost` (scenes) passes the first in every running match, guided or not, and the second when there is no match.
+
+### Marks for the walkthrough
+
+`data-guide` on the real control. There already: `end-turn`, `actions`, `offers`, `projects`, `contest`, `map`, `goals`, `claim`, `crisis`. New:
+
+| Mark | On | Owner |
+|---|---|---|
+| `points`, `resources`, `tension`, `standing` | the action pips, the row of resources, the nuclear alert, the place in the race | walkthrough |
+| `zone-card` | the card of the chosen zone. `claim` stays on its order | place |
+| `briefing`, `continue` | the briefing and the slip, and the button that leaves them | words |
+| `policy` | the first order in the list of actions that can be given now and needs no target chosen first | words |
+
+### Fixed names
+
+The accessible name of a control is one of these, letter for letter, and does not change from turn to turn. What changes goes into `aria-description` or beside it. The prompt of REQ-064 names them, and the walkthrough looks for them.
+
+| Where | Names |
+|---|---|
+| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let Claude play, Settings, Credits |
+| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander |
+| Match | End turn, Undo, World, Actions, Military, Log, More |
+| The question before a turn ends | End turn, Keep playing |
+| Map | each zone: its name, a comma, its holder, then anything else. Zoom in, Zoom out, Show the whole map |
+| Zone card | the names of `ZONE_ACTION_NAMES`, Win support, Answer the campaign, Plan operation, More orders, Fewer orders, Close zone |
+| Crisis | the label of each answer, then Confirm answer; Decide later. An answer is always chosen first and then confirmed |
+| Goals | Choose, Declare it, "More about" and the subject |
+| Windows | Continue leaves every window that asks nothing. Skip ends a scene or a film |
+
+The button of a zone lies on its hexagon, so that a click on the middle of the button is a click on the zone. A control that cannot be used says so with `disabled` or `aria-disabled` and gives the reason in its description.
+
+### Limits
+
+- Words, by `qa/round10-words.cjs` at 412x915: at most 150 new ones before the first order, 500 until turn 4. Shares: title and new game 55, opening 25, map and top bar 25, walkthrough 12 a step, zone card 35, any window of the first three turns 30 in view.
+- Upright phones from 360 to 430 px: nothing cut off, covered or wider than the screen, controls at least 40 px, type at least 11.
+- The first turn of a match stays under 445 KB (433 now), the title under 80 (75 now). Everything that is not needed for the first picture loads late. No new package.
+- Reduced motion everywhere: no travel, no flashes, one still picture.
+- At most three screens after a turn, at most two on 85% of turns, scenes included.
+- No rule changes except the one in `support.ts` for guided matches, so the balance of round 9 holds.
+
+### As built (round 10)
+
+Everything above holds, with these changes and additions.
+
+**Pictures.** `penSettings` in `features/map/util.ts` is the one place that decides where a picture lives: everything drawn once and copied in ordinary memory, and on Android the canvases redrawn every frame as well. The same file has `watchSize(box, fit)`, which also notices a new device pixel ratio, `sizeCanvas(canvas, w, h)` and `picturesFrom(search)`. A 2D canvas must never cancel `contextlost`: that would forbid the return. `tests/pictures` fails when a file makes a canvas by itself or a component with a canvas asks for its own pen; the dev pages use `penOf` too.
+
+**Scenes.** `Settings.scenes` is 'on', 'first' or 'off'. `intro` stays as a stored value, and old settings with `intro: 'off'` load as `scenes: 'off'`. The moment `act` and the component `ActCard` are gone; `CardKind` is 'pact' or 'countdown'. A `Presenter` gets a third argument, `staged`, when a scene takes the place of the film of an order. For scripts: `.cutscene[data-scene]`, button "Skip". Seen scenes stand in `game.cardsSeen` as `scene:<kind>`, `scene:act_2` and `scene:act_3`. When no scene has told the rule of a new act (scenes off, instant speed, or something rarer on the same turn), the briefing has it as a note, and such a turn is never only a slip while scenes are off. A new scene: name it in `types.ts`, notice it in `choose.ts`, write a file in `kinds/`, list it in `scenes.ts`.
+
+**A new match** opens on the map. The rival's greeting is a line in the opening scene (`features/intro/words.ts`). `forgetLines()` in `app/leaderLines.ts` replaces `greetingFor` and `OPENINGS`: it lets everything be said again. The longer greeting of a scenario stands behind "More" on its card.
+
+**Walkthrough.** `GuideProps` is `{ session, scene: 'map' | 'film' | 'briefing' | 'none', onShowZone, onFindZone }`. `useGuideOn(session)` says whether its code is worth fetching. The stored progress has an `edition`: whoever finished or refused the older cards is offered this walkthrough once. `TitleScreenProps` therefore has two questions, `firstVisit` (chooses the level Observer) and `offerGuide` (ticks "Show me how"). `GUIDED_CAMPAIGNS_FROM` in `game/support.ts` is 6. Invasions are not covered by it.
+
+**Place.** `MapHandle.setRoom({ right, bottom })` says what a card covers. The map flies by itself when `selectedZone` changes, except to a target in the planner, so nobody calls `focusZone` for a new choice. `ZoneActionBar` takes `full`, `onFull` and `handle`. `ZONE_LINES` in `data/zoneFacts.ts` are the short lines, `ZONE_FACTS` the long ones behind "More orders". Every map button carries `data-zone`.
+
+**Words.** Shared from `features/feedback`: `More` and `MoreButton` (class `.tell-more`), `Price`, `Sign` and `effectOf` in `Signs.tsx`, `punch(text, words)`. The budget of a page is `WORDS` in `features/briefing/front.ts`. New optional fields: `GameState.lostGoal`, `NextStep.instead`, `NextStep.lost`, `CrisisEvent.short`.
+
+**Let Claude play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
+
+**Browser scripts.** `round10-words` (reading), `round10-door` (plays by the names in the prompt alone), `round10-walkthrough`, `round10-scenes`, `round10-place`, `round10-pictures` and `round10-goal`. In `helpers.cjs`, `open({ scenes: 'on' })` plays scenes and endings, and `allOrders(page)` opens the whole list of a zone.
+
+## 13. Round 11 interfaces
+
+The last round. Five streams build at the same time in the same tree: **landmarks** (rules and balance), **evenings** (the line, the goals, the countermoves), **map** (pictures, landmarks on the board, the map on phones, frame times), **stage** (the card of a place, the landmark for the player's eyes, briefing, texts) and **guide** (walkthrough, prompt, new game, crisis, resume).
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator, and so does everything in `docs`. The integrator also has the last word on numbers. New fields on `GameState` are optional and declared in the owner's file with `declare module`; old saves lack them and must play on. Nobody uses `git stash`, `git checkout`, `git reset` or a commit while others build. Simulate in a copy, as in section 9.
+
+### Who owns what
+
+| Place | Owner |
+|---|---|
+| `src/game` except the files named below; `src/data` except `zoneFacts.ts`; `scripts/sim.ts`; `tests/landmarks` *(new)*, `engine`, `rules`, `rivals`, `military`, `commands`, `contracts`, `proof`, `projects`, `modifiers`, `scenarios`, `undo`, `world`, `ice`, `tech`, `acts` | landmarks |
+| `src/game/nextStep.ts`, `countermoves.ts`, `ambitions.ts`, `goals.ts`, `finishLine.ts`, `support.ts`, `threats.ts`, `ultimatum.ts`; `src/features/goals`, `finish`; `src/components/ObjectivesPanel.*`; `tests/goals` except `guide.test.ts`, `tests/spine`, `countermoves`, `ambitions`, `support`, `ultimatum`, `tests/hud/race.test.ts`, `tests/shell/goal-press.test.ts` | evenings |
+| `src/features/map`; `src/features/landmarks/art.ts` *(new)*; `src/features/place/paint.ts`, `scenes.ts`, `Vignette.tsx`; `src/features/settings`; `src/app/MapStage.*`; `tests/map`, `tests/pictures`, `tests/place/places.test.ts`, `tests/feedback/settings.test.ts` | map |
+| `src/features/landmarks` except `art.ts` *(new)*; `src/features/place` except the three files above; `src/features/zone`, `projects`, `briefing`, `feedback`, `news`, `gags`, `leaders`, `recap`, `ending`, `scenes`, `odds`, `opportunities`; `src/app/GameLayout.*`, `TopBar.*`, `CommandBar.*`, `hud.ts`, `advisorTips.ts`, `leaderLines.ts`, `Dashboard.css`; `src/components/Dashboard.tsx`, `Advisor.*`, `BattleReportModal.*`; `src/game/drama.ts` (texts only); `src/data/zoneFacts.ts`; `tests/place` except `places.test.ts`, `tests/briefing`, `news`, `gags`, `leaders`, `recap`, `ending`, `scenes`, `odds`, `hud` except `race.test.ts`, `tests/shell/hud.test.ts`, `breach.test.ts` | stage |
+| `src/features/guide`, `coplay`, `title`, `shortcuts`; `src/components/CrisisModal.*`, `ActionPanel.*`, `Tutorial.*`; `src/app/store.ts`, `moments.ts`, `ModalHost.tsx`; `tests/goals/guide.test.ts`, `tests/coplay`, `title`, `app`, `crises`, `shortcuts` | guide |
+
+A file in no row belongs to nobody: say in your report what it needs. A new browser script is written to a scratch folder and handed to the integrator, who puts it at `docs/v3/qa/round11-<stream>.cjs`. Preview ports: landmarks 4211, evenings 4212, map 4213, stage 4214, guide 4215.
+
+### `src/game/landmarks.ts` (owner: landmarks, the very first step)
+
+A landmark is large, useless, dear and worth points. It stands in a zone of the builder, and its points belong to whoever holds that zone. Each one a power builds makes its next one dearer.
+
+```ts
+export interface LandmarkInfo {
+  id: LandmarkId;
+  /** "Northernmost Opera House". */
+  name: string;
+  /** At most 9 words, a joke. */
+  line: string;
+}
+/** At least eight kinds. The ids are fixed, because pictures are drawn for them. */
+export type LandmarkId = 'opera' | 'sauna' | 'museum' | 'lighthouse' | 'arch' | 'airport' | 'statue' | 'clock';
+export const LANDMARKS: readonly LandmarkInfo[];
+
+/** One that stands. At most one in a zone. */
+export interface Landmark { id: LandmarkId; zoneId: string; by: FactionId; turn: number }
+declare module '../types/game' { interface GameState { landmarks?: Landmark[] } }
+
+export const landmarksOf: (state: GameState) => readonly Landmark[];
+export const landmarkIn: (state: GameState, zoneId: string) => Landmark | undefined;
+/** What this power would build next. The same answer until it is built. */
+export const nextLandmark: (state: GameState, faction: FactionId) => LandmarkInfo;
+export const landmarkCost: (state: GameState, faction: FactionId) => ActionCost;
+/** The points that one landmark is worth to the holder of its zone. */
+export const landmarkWorth: (state: GameState, zoneId: string) => number;
+export const landmarkPoints: (state: GameState, faction: FactionId) => number;
+/** Zones where this power could build one now if it can pay, the best first. */
+export const landmarkSites: (state: GameState, faction: FactionId) => string[];
+```
+
+- **The order** is a zone action: `ZoneActionId` gains `'landmark'`, so it is `{ type: 'zone_action', actionId: 'landmark', zoneId }`, with `previewCommand`, undo, the log and the replay as for every other. `ZONE_ACTION_NAMES.landmark` is **"Build landmark"**, a fixed name. The event is of kind `zone_action` with `data.actionId: 'landmark'`.
+- **Points:** `PointSource` gains `'landmarks'`.
+- The first step also puts these names into every table that `tsc` then asks for in files of this stream. evenings adds the row in `goals.ts` and `VictoryRace.tsx`, stage the one in `place/orders.ts`.
+- First numbers, to be tuned: from turn 4, 1 action, 90 economy and 45 more for each one this power has built, 14 points, one a turn.
+
+### `src/features/landmarks/art.ts` (owner: map, the very first step)
+
+```ts
+/** Paints a landmark with whole pixels, its foot at the middle of the lower edge. `size` is 16 (map) or 32 (cards and scenes). */
+export const drawLandmark: (ctx: CanvasRenderingContext2D, id: LandmarkId, x: number, y: number, size: 16 | 32, look?: { winter?: boolean; owner?: FactionId }) => void;
+```
+
+### Fixed names that change
+
+- New game: the button is called "Start as USA", "Start as Russia", "Start as China", "Start as EU". That is what stands on it.
+- New on the zone card: "Build landmark".
+
+### Limits
+
+- Words: before the first order 150, until turn 4 400 (308 to 360 now). Landmarks open on turn 4, so nothing about them is said earlier. A window from turn 4 on 45 words in view.
+- The first turn of a match stays under 450 KB (442 now), the title under 80 (76 now). Texts and pictures of landmarks load late.
+- The other limits of section 12 hold.
+
+### As built (round 11)
+
+Everything above holds, with these changes and additions.
+
+**Landmarks.** `RULES.landmarks` is `{ fromTurn: 4, dearer: 60, most: 270, points: 14 }`, on a first price of 90. More in `game/landmarks.ts`: `landmarkInfo(id)`, `landmarkStake(state, zoneId)` (the points that change hands with the zone as it stands, 0 without a landmark; `landmarkWorth` gives 14 either way), `landmarkProblem` (the refusal as a sentence, or null), `raiseLandmark` (rules only) and `withFreshLandmark(state)`: the match with the landmark of this turn in the player's points, for tables on the screen and never for rules. The event carries `data.landmark`. A rival's intent has kind 'invest' and a move that begins with `landmark|`. Constants for tuning are named in `ai.ts` (`VANITY`, `TROPHY`, `PLOTTING`) and `rivalMind.ts` (`ENVY`).
+
+**On the board.** `MapEffect` has `{ kind: 'landmark', zoneId, faction }`, played by `app/orderEffects.ts`. `PlaceMoment.landmark`, `Scene.landmarkOf(zoneId)`. Pictures and effect load late and are asked for from turn 3 on. Below a hexagon radius of 50 px the board is calm: one sign for each zone, decided in `map/signs.ts`.
+
+**Pictures.** `Settings.pictures` is 'auto', 'memory' or 'card'. `penSettings` stays the one place that decides, the address goes before the setting, and `picturesNow()` says what is in use.
+
+**Scenes.** The kind 'landmark' is the last in `SCENE_KINDS`. After a turn the card of a pact or a countdown gives way when two questions are waiting (`afterTurn` in `app/store.ts`).
+
+**The line and the goals.** `NextStep.brim` says what is wasted tonight and what to buy with it. `AmbitionChoice.tight` is a warning of at most five words. `lastNightOf(session)` in `features/goals/tonight.ts`. `CounterId` has six more, `GameState.counters` also `told` and `whys`, `GameState.clockDates` the turns a clock was set for. `doorProblem(state, faction, zoneId)` in `support.ts` keeps a zone shut for `DOOR_SHUT` turns, for claims and campaigns alike.
+
+**The note after a quiet turn** has one line, `.slip__line`. `.slip__hook` is there only after "More about this turn". `SLIP_WORDS` is gone, `NOTE_WORDS` is 12. `GameState.heard` remembers how the last turn was told.
+
+**Walkthrough.** `placeInTurn(shapes, view, target, avoid, never)` and `covers(...)` in `guide/place.ts`, `GuideCard.holds` for a zone that has to stay in sight. The card reads the hexagon from `data-view`, `--x` and `--y` of the map.
+
+**Late parts.** `features/projects` hands out `FlashpointCard` and `ProjectDone` as late parts and `preloadProjects()`, called from turn 3 on with `preloadLandmarks()`.
+
+**Browser scripts.** `round11-guide` takes the place of `round10-walkthrough`. `round11-match` plays a whole match with landmarks, all three picture modes and a reload after a quiet turn.

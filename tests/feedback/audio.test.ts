@@ -151,6 +151,35 @@ describe('title theme and cues', () => {
     expect(FakeAudioContext.last.starts).toBeGreaterThan(before);
   });
 
+  it('plays the noises of a scene until they are taken back, and none while muted', async () => {
+    const { getChiptuneEngine, updateSettings } = await load();
+    const engine = getChiptuneEngine();
+    engine.start();
+    const before = FakeAudioContext.last.starts;
+    const stop = engine.playScene([{ at: 0, dur: 1, vol: 0.1, freq: 220 }, { at: 2, dur: 1, vol: 0.1, freq: 330 }]);
+    expect(FakeAudioContext.last.starts).toBe(before + 2);
+    stop();
+    expect(() => stop()).not.toThrow();
+    updateSettings({ muted: true });
+    engine.playScene([{ at: 0, dur: 1, vol: 0.1, freq: 220 }])();
+    expect(FakeAudioContext.last.starts).toBe(before + 2);
+    expectSafeTimes();
+  });
+
+  it('carries the match song on after a scene instead of starting it again', async () => {
+    const { getChiptuneEngine } = await load();
+    const engine = getChiptuneEngine();
+    const place = () => { const { currentSection, currentSectionBeat } = engine as unknown as { currentSection: number; currentSectionBeat: number }; return [currentSection, currentSectionBeat]; };
+    engine.start();
+    run(20);
+    const [section, beat] = place();
+    expect(section + beat).toBeGreaterThan(16);
+    engine.playCue([{ at: 0, dur: 1, vol: 0.1, freq: 220 }], 3, true);
+    expect(place()).toEqual([section, beat - (beat % 16)]);
+    engine.playCue([{ at: 0, dur: 1, vol: 0.1, freq: 220 }], 3);
+    expect(place()).toEqual([0, 0]);
+  });
+
   it('leaves an ending cleanly: silence until then, and the next song from its beginning', async () => {
     const { getChiptuneEngine } = await load();
     const { endingMusic, leaveEndingMusic, skipEndingMusic } = await import('../../src/app/music');

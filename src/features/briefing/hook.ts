@@ -26,6 +26,8 @@ export interface Hook {
   tone: 'bad' | 'warn' | 'good';
   icon: IconName;
   title: string;
+  /** The same in at most eight words or so, for the front of the page. Missing when the title is short already. */
+  short?: string;
   text: string;
   /** Where to look, when there is a place. */
   zoneId?: string;
@@ -62,7 +64,7 @@ const attacks = ({ game }: GameSession): Candidate[] =>
   threatsTo(game, game.playerFaction).filter(t => t.level === 'danger').map((threat, i) => ({
     key: `attack:${threat.zoneId}`, weight: 100 - i, once: true,
     kind: 'attack', tone: 'bad', icon: 'threat', zoneId: threat.zoneId,
-    title: plain(threat.reason),
+    title: plain(threat.reason), short: `${game.factions[threat.by].shortName} may attack ${game.zones[threat.zoneId].name}`,
     again: `${game.zones[threat.zoneId].name} is in danger: ${game.factions[threat.by].shortName} may attack`,
     text: 'An attack may come when you end this turn. You have this turn to answer.',
   }));
@@ -78,7 +80,7 @@ const votes = ({ game }: GameSession): Candidate[] => {
     return {
       ...base, key: `vote:${c.by}:${c.zoneId}`, weight: (now ? 94 : 72) - i / 10, once: now, tone: 'bad', zoneId: c.zoneId,
       title: now ? `${zone} could vote for ${rival} when this turn ends` : `${zone} could vote for ${rival} next turn`,
-      again: now ? `${rival} may win ${zone} over this turn` : undefined,
+      again: now ? `${rival} may win ${zone} over this turn` : undefined, short: `${rival} may win ${zone}${now ? ' tonight' : ''}`,
       text: checkAnswer(game, me, c.zoneId).ok ? `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. An answer from the zone takes ${SUPPORT.answer} off.`
         : `Support is ${Math.round(c.support)} of ${SUPPORT.needed}.`,
     };
@@ -89,6 +91,7 @@ const votes = ({ game }: GameSession): Candidate[] => {
     return {
       ...base, key: `vote:${c.zoneId}`, weight: 81 - i / 10, once: true, tone: 'good', zoneId: c.zoneId,
       title: done ? `${zone} votes for you when this turn ends` : `One more order, and ${zone} votes for you`,
+      short: done ? `${zone} votes for you tonight` : `One more order wins ${zone}`,
       text: done ? 'Support is complete. Nothing can stop the count.'
         : checkCampaign(game, me, c.zoneId).ok ? `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. The zone votes when this turn ends.`
           : `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. It fades without an order.`,
@@ -120,7 +123,7 @@ const heldZones = (game: GameState, faction: string): number =>
 /** Somebody is within three turns of winning early. A clock that runs comes before everything, and a rival's before the player's own. */
 const finishes = (_: GameSession, lines: FinishLine[]): Candidate[] => lines.map((line, i): Candidate => ({
   key: `finish:${line.faction}:${line.type}`, weight: (line.running ? 120 : line.mine ? 94 : 110) - i - (line.mine ? 5 : 0), once: true,
-  kind: 'finish', tone: line.mine ? 'good' : 'bad', icon: 'crown', title: line.title, text: line.text,
+  kind: 'finish', tone: line.mine ? 'good' : 'bad', icon: 'crown', title: line.title, short: line.title.split(':')[0], text: line.text,
   ...(line.help.find(help => help.zoneId) ? { zoneId: line.help.find(help => help.zoneId)!.zoneId } : {}),
 }));
 
@@ -140,6 +143,7 @@ const nearWins = (session: GameSession, lines: FinishLine[]): Candidate[] => {
       ...base, key: `last:${faction}:${last.type}`, weight: 93 - order / 10, once: true,
       title: mine ? `One more turn and you win: ${last.name}` : `${name} is one turn from winning: ${last.name}`,
       again: mine ? `Hold on: ${last.name} is yours after this turn` : `Stop ${name} now, or it wins: ${last.name}`,
+      short: mine ? 'One more turn and you win' : `${name} is one turn from winning`,
       text: mine ? `${last.detail}. Hold it.` : `${last.detail}. ${last.counter}`,
     }];
     const { hegemonicZones, diplomaticTreaties } = needOf(game, faction);
@@ -186,6 +190,7 @@ const contests = ({ game }: GameSession): Candidate[] => openFlashpoints(game).m
     key: `contest:${contest.id}`, weight: left === 1 ? 86 : 52, once: left === 1,
     kind: 'contest', tone: mine ? 'good' : 'warn', icon: 'flag', zoneId: contest.zoneId,
     title: left === 1 ? `The contest for ${zone} is settled this turn` : `${count(left, 'turn')} left in the contest for ${zone}`,
+    ...(left === 1 ? { short: `Last call in ${zone}` } : {}),
     text: `${stand}. The prize: ${contest.prize}.`,
   };
 });
@@ -199,11 +204,12 @@ const projects = ({ game }: GameSession): Candidate[] => grandProjectViews(game)
   if (rival && rival.paid === info.stages - 1) rows.push({
     ...base, key: `rival-project:${info.id}`, weight: 79, tone: 'bad',
     title: `${game.factions[rival.faction].shortName} is one stage from the ${grandProjectName(info.id)}`,
+    short: `${game.factions[rival.faction].shortName} nearly has the ${grandProjectName(info.id)}`,
     text: yours > 0 ? `You have paid ${yours} of ${info.stages}. Only the first to finish keeps it.` : `The first to finish keeps it, with ${info.points} points.`,
   });
   if (yours > 0 && info.stages - yours <= time) rows.push(yours === info.stages - 1 ? {
     ...base, key: `project:${info.id}`, weight: 77, tone: 'good',
-    title: `One more stage and the ${grandProjectName(info.id)} is yours`, text: info.reward,
+    title: `One more stage and the ${grandProjectName(info.id)} is yours`, short: `One stage to the ${grandProjectName(info.id)}`, text: info.reward,
   } : {
     ...base, key: `project:${info.id}`, weight: 42, tone: 'good',
     title: `${count(info.stages - yours, 'stage')} to go on the ${grandProjectName(info.id)}`, text: info.reward,
@@ -217,7 +223,7 @@ const offers = ({ game }: GameSession): Candidate[] => (game.opportunities ?? []
   return [{
     key: `offer:${offer.id}`, weight: last ? 74 : 46, once: true,
     kind: 'opportunity', tone: last ? 'warn' : 'good', icon: 'opportunity', zoneId: offer.zoneId,
-    title: last ? `Last chance: ${offer.title}` : `On your desk: ${offer.title}`,
+    title: last ? `Last chance: ${offer.title}` : `On your desk: ${offer.title}`, short: offer.title,
     text: last ? 'The offer is gone when you end this turn.' : 'The offer waits under Actions, but not for long.',
   }];
 });
@@ -241,7 +247,7 @@ const intents = ({ game }: GameSession): Candidate[] => MAJOR_POWERS.filter(f =>
   return [{
     key: `intent:${faction}`, weight: (atMe ? 68 : intent.detail === 'exact' ? 57 : 47) - order / 10,
     kind: 'intent', tone: atMe ? 'bad' : 'warn', icon: 'eye', zoneId: intent.zoneId,
-    title: plain(intent.text),
+    title: plain(intent.text), short: `${game.factions[faction].shortName} ${intent.zoneId ? `is eyeing ${game.zones[intent.zoneId].name}` : 'is up to something'}`,
     text: intent.detail === 'exact' ? 'It will happen when this turn ends, unless something changes its mind.'
       : `Intelligence on ${game.factions[faction].shortName} would tell you more.`,
   }];
@@ -254,6 +260,7 @@ const endingDeals = ({ game, economy }: GameSession): Candidate[] => economy.tra
     return {
       key: `deal:${deal.id}`, weight: 62, once: true, kind: 'deal', tone: 'warn', icon: 'handshake',
       // Deals already carry the partner in their name.
+      short: `Your deal with ${partner} is running out`,
       title: `Your ${deal.name.includes(partner) ? deal.name : `${deal.name} with ${partner}`} is about to end`,
       text: 'It pays one last time when you end this turn. After that you can propose it again.',
     };
@@ -333,6 +340,6 @@ export const forwardHook = (session: GameSession, beside = false): Hook => {
     .filter(c => !(beside && c.kind === 'finish'))
     .filter(c => c.once || parityOf(c.key) === beat)
     .sort((a, b) => b.weight - a.weight);
-  const { kind, tone, icon, title, again, text, zoneId } = best;
-  return { kind, tone, icon, title: again && beat ? again : title, text, ...(zoneId ? { zoneId } : {}) };
+  const { kind, tone, icon, title, short, again, text, zoneId } = best;
+  return { kind, tone, icon, title: again && beat ? again : title, ...(short ? { short } : {}), text, ...(zoneId ? { zoneId } : {}) };
 };

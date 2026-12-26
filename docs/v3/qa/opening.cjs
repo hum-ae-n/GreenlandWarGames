@@ -1,10 +1,9 @@
-// The first minutes of a new player: title, new game, intro, greeting and the guided start.
+// The first minutes of a new player: title, new game, opening scene and the bare map. The walkthrough itself is played by round11-guide.cjs.
 // Run: node docs/v3/qa/opening.cjs [width] [height] [folder for screenshots]
 const { open, turnOf, clearDialogs, pressEndTurn, saved } = require('./helpers.cjs');
 
 const [width = 1440, height = 900] = process.argv.slice(2, 4).map(Number);
 const shots = process.argv[4];
-const touch = width < 768 || height < 500;
 
 (async () => {
   const { browser, page, problems, requests } = await open({ width, height, instant: false, firstVisit: true });
@@ -18,7 +17,6 @@ const touch = width < 768 || height < 500;
     if (!ok) problems.push(`${what} ${extra}`);
   };
   const card = page.locator('.guide__card.is-ready');
-  const step = () => card.getAttribute('aria-label', { timeout: 8000 }).catch(() => null);
   /** What the guide's card or ring covers although it should not. */
   const inTheWay = () => page.evaluate(() => {
     const box = document.querySelector('.guide__card')?.getBoundingClientRect();
@@ -60,78 +58,31 @@ const touch = width < 768 || height < 500;
     // Intro
     await page.locator('.intro').waitFor();
     const since = Date.now();
-    for (const [wait, name] of [[2200, 'ice'], [5200, 'rivals'], [6200, 'stakes']]) {
+    for (const [wait, name] of [[1400, 'ice'], [2500, 'stakes'], [2400, 'rival']]) {
       await page.waitForTimeout(wait);
       if (await page.locator('.intro').count()) await shot(`intro-${name}`);
     }
     await page.locator('.shell').waitFor({ timeout: 20000 });
-    check('the intro ends by itself', true, `${Date.now() - since} ms`);
-    await page.locator('.leader').waitFor();
-    check('a leader greets, and nothing else opens', (await page.locator('.dlg').count()) === 1);
-    await page.waitForTimeout(900);
-    await shot('greeting');
+    const lasted = Date.now() - since;
+    check('the opening scene ends by itself within 9 s', lasted < 9000, `${lasted} ms`);
+    await page.waitForTimeout(1200);
+    check('no window opens before the first order', (await page.locator('.dlg').count()) === 0);
     const { game } = await saved(page);
     check('difficulty and guide reach the match', game.difficulty === 'observer' && game.guided === true, `${game.difficulty}, ${game.guided}`);
-    await clearDialogs(page, problems);
 
-    // Guide
-    check('How to play stays closed in a guided match', (await page.locator('.dlg').count()) === 0);
+    // Walkthrough
     await card.waitFor();
     await page.waitForTimeout(400);
-    await shot('guide-claim');
-    check('step 1 is on show', /step 1 /.test(await step()), await step());
-    await card.getByRole('button', { name: 'Take me there' }).click();
-    await page.locator('.zone-bar').waitFor();
-    await page.locator('.guide__card h3', { hasText: 'Now choose Claim' }).waitFor({ timeout: 8000 });
-    await page.waitForTimeout(700);
-    await shot('guide-claim-order');
+    await shot('guide');
     check('the card leaves the controls free', (await inTheWay()) === '', await inTheWay());
-    await page.locator('.zone-order:enabled', { hasText: 'Claim' }).click();
-    await page.locator('.guide__card h3', { hasText: 'End the turn' }).waitFor({ timeout: 8000 });
-    await page.waitForTimeout(500);
-    await shot('guide-end-turn');
-    check('End turn stays free', (await inTheWay()) === '', await inTheWay());
-    await pressEndTurn(page);
-    await page.locator('.playback').waitFor();
-    check('the guide steps aside for the film', (await page.locator('.guide__card').count()) === 0);
-    await page.keyboard.press('Escape');
-    await clearDialogs(page, problems);
-    await page.locator('.guide__card h3', { hasText: 'What a rival did' }).waitFor({ timeout: 8000 });
-    await page.waitForTimeout(500);
-    await shot('guide-rival');
-    await page.locator('.guide__card').getByRole('button', { name: /Take me there|Got it/ }).first().click();
-    await page.locator('.guide__card h3', { hasText: 'Your turn again' }).waitFor({ timeout: 8000 });
-    await pressEndTurn(page);
-    await page.locator('.playback').waitFor();
-    await page.keyboard.press('Escape');
-    // The guided start brings a mild crisis at the end of turn 2.
-    await page.locator('.briefing__continue').waitFor();
-    await page.waitForTimeout(1300);
-    await page.locator('.briefing__continue').click();
-    await page.locator('.crisis-choice').first().waitFor({ timeout: 8000 });
-    await page.waitForTimeout(500);
-    await shot('crisis');
-    const later = page.locator('.crisis-later:enabled');
-    check('the crisis can be put off', (await later.count()) === 1);
-    if (await later.count()) {
-      await later.click();
-      // "Not yet" has no page of its own: the slip over the map says what it cost.
-      await page.locator('.dlg').waitFor({ state: 'detached', timeout: 4000 });
-      check('a crisis that was put off stays closed this turn', (await page.locator('.dlg').count()) === 0);
-      await page.locator('.guide__card h3', { hasText: 'still open' }).waitFor({ timeout: 8000 });
-      await page.waitForTimeout(400);
-      await shot('crisis-later');
-      await page.locator('.guide__card').getByRole('button', { name: 'Show me' }).click();
-      await page.locator('.crisis-choice').first().waitFor({ timeout: 4000 });
-      check('and can be answered after all', true);
-    }
-    await clearDialogs(page, problems);
-    await page.locator('.guide__card h3', { hasText: 'Choose a goal' }).waitFor({ timeout: 8000 });
+    await card.getByRole('button', { name: 'Skip guide' }).click();
     await page.waitForTimeout(400);
-    await shot('guide-goal');
-    await page.locator('.guide__card').getByRole('button', { name: /Show me|Got it/ }).first().click();
-    if (touch) await page.locator('.gt-strip').first().click().catch(() => undefined);
-    check('turn 3', (await turnOf(page)) === 3);
+    check('Skip guide ends it', (await page.getByRole('button', { name: 'Skip guide' }).count()) === 0);
+    await pressEndTurn(page);
+    await page.locator('.playback').waitFor();
+    await page.keyboard.press('Escape');
+    await clearDialogs(page, problems);
+    check('turn 2', (await turnOf(page)) === 2);
 
     // Leaving, and coming back
     await page.reload();

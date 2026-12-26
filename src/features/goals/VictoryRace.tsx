@@ -11,6 +11,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import { FactionIcon } from '../../components/PixelArt';
 import type { FactionIconId } from '../../components/PixelArt';
 import type { FactionId } from '../../types/game';
+import { More } from '../feedback/More';
 import { CountUp } from '../juice';
 import './race.css';
 
@@ -24,6 +25,7 @@ const SOURCES: Record<PointSource, { name: string; said: string; strength: strin
   standing: { name: 'Influence and legitimacy', said: 'influence and legitimacy', strength: '55%' },
   treaties: { name: 'Treaties', said: 'treaties', strength: '75%' },
   projects: { name: 'Projects', said: 'grand projects', strength: '40%' },
+  landmarks: { name: 'Landmarks', said: 'landmarks', strength: '85%' },
   contests: { name: 'Contests', said: 'contested zones', strength: '65%' },
 };
 
@@ -155,6 +157,7 @@ const Lane: React.FC<{ line: RaceRow; session: GameSession; arrived: boolean }> 
       {pending !== 0 && (
         <span className="race__now">{now} now, <b className={pending > 0 ? 'is-up' : 'is-down'}>{signed(pending)}</b> from this turn's orders</span>
       )}
+      <More about={me ? 'your points' : `the points of ${name}`} small className="race__more">
       <span className="race__why">
         {parts.map(({ source, points: n }) => (
           <span key={source}><i style={{ '--strength': SOURCES[source].strength } as CSSProperties} />{SOURCES[source].name} {n}</span>
@@ -167,6 +170,7 @@ const Lane: React.FC<{ line: RaceRow; session: GameSession; arrived: boolean }> 
           {!me && close && <em> {early.counter}</em>}
         </span>
       )}
+      </More>
     </li>
   );
 };
@@ -190,11 +194,11 @@ export const VictoryRace: React.FC<{ session: GameSession }> = ({ session }) => 
   const list = useGlide(rows.map(row => row.faction).join());
   return (
     <section className="race" aria-label="The race to win">
-      <p className="race__head"><strong>{title}</strong><span>{text}</span></p>
+      <p className="race__head"><strong>{title}</strong></p>
       <ol ref={list}>
         {rows.map(line => <Lane key={line.faction} line={line} session={session} arrived={arrived} />)}
       </ol>
-      <p className="race__note">The most points after turn {RULES.maxTurns} win, unless someone completes one of the goals below first.</p>
+      <More about="the race"><p className="race__note">{text} The most points after turn {RULES.maxTurns} win, unless someone completes one of the goals below first.</p></More>
     </section>
   );
 };

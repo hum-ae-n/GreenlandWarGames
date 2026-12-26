@@ -4,15 +4,15 @@ const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:4173';
 /** The order of the cards on the new-game screen. */
 const POWERS = ['usa', 'russia', 'china', 'eu'];
-const KEYS = { settings: 'arctic_dominion_settings', tutorial: 'arctic_dominion_tutorial_seen', guide: 'arctic_dominion_guide' };
+const KEYS = { settings: 'arctic_dominion_settings', guide: 'arctic_dominion_guide' };
 
 /**
  * A page that writes down everything that goes wrong on it. `firstVisit` leaves the browser empty, as a new player has it:
  * the intro then plays in full and the guide is on. Otherwise both are off.
  * `briefing: 'full'` opens the whole briefing after every turn, so that a script can count on it. Players have 'auto': after a
- * quiet turn no window opens, only the slip (`.slip`).
+ * quiet turn no window opens, only the slip (`.slip`). `scenes: 'on'` plays the cut scenes and endings, which players have.
  */
-const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, firstVisit = false, briefing = 'full', init } = {}) => {
+const open = async ({ width = 1366, height = 768, instant = true, speed = instant ? 'instant' : null, firstVisit = false, briefing = 'full', scenes = 'off', init } = {}) => {
   // The default autoplay policy is what players get, so no audio flags here.
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height } });
@@ -28,12 +28,11 @@ const open = async ({ width = 1366, height = 768, instant = true, speed = instan
     requests.push(r.url());
     if (/^https?:/.test(r.url()) && !r.url().startsWith(URL)) problems.push(`request to another site: ${r.url()}`);
   });
-  if (!firstVisit) await page.addInitScript(({ speed, briefing, KEYS }) => {
+  if (!firstVisit) await page.addInitScript(({ speed, briefing, scenes, KEYS }) => {
     if (!localStorage.getItem(KEYS.settings))
-      localStorage.setItem(KEYS.settings, JSON.stringify(speed ? { speed, confirmEndTurn: false, briefing, intro: 'off' } : { briefing, intro: 'off' }));
-    localStorage.setItem(KEYS.tutorial, 'true');
-    if (!localStorage.getItem(KEYS.guide)) localStorage.setItem(KEYS.guide, JSON.stringify({ seen: true, tips: [], progress: null }));
-  }, { speed, briefing, KEYS });
+      localStorage.setItem(KEYS.settings, JSON.stringify(speed ? { speed, confirmEndTurn: false, briefing, scenes, intro: 'off' } : { briefing, scenes, intro: 'off' }));
+    if (!localStorage.getItem(KEYS.guide)) localStorage.setItem(KEYS.guide, JSON.stringify({ seen: true, edition: 2, tips: [], progress: null }));
+  }, { speed, briefing, scenes, KEYS });
   if (init) await init(page);
   await page.goto(URL);
   return { browser, page, problems, requests };
@@ -54,7 +53,7 @@ const isOver = page => page.locator('.ending').count().then(n => n > 0);
 
 /** Closes the full-screen card of a new act or a pact, if one is up. Returns its name. */
 const passCard = async page => {
-  const card = page.locator('.act-card, .act-pact, .cd').first();
+  const card = page.locator('.cutscene, .act-pact, .cd').first();
   if (!await card.count()) return null;
   const name = (await card.locator('h2').first().innerText().catch(() => 'card')).trim();
   await page.keyboard.press('Enter');
@@ -78,7 +77,7 @@ const clearDialogs = async (page, problems) => {
     if (count === 0 && i === 0) {
       // The card of an act is fetched when it is first needed, a moment after the screen of the match is there.
       await page.waitForTimeout(600);
-      if (await page.locator('.act-card, .act-pact, .cd').count()) continue;
+      if (await page.locator('.cutscene, .act-pact, .cd').count()) continue;
       count = await page.locator('.dlg').count();
     }
     if (count > 1) problems.push(`${count} dialogs open at once`);
@@ -114,7 +113,7 @@ const endTurn = async (page, problems) => {
   const before = await turnOf(page);
   await page.locator('.endturn__btn').click({ timeout: 5000 });
   await page.waitForFunction(
-    turn => document.querySelector('.ending') || document.querySelector('.dlg, .act-card, .act-pact, .cd')
+    turn => document.querySelector('.ending') || document.querySelector('.dlg, .cutscene, .act-pact, .cd')
       || (!document.querySelector('.playback') && !document.querySelector('.topbar__date')?.textContent.includes(`Turn ${turn} `)),
     before,
     { timeout: 45000 },
@@ -143,4 +142,10 @@ const resume = async (page, { reload = true } = {}) => {
 const selectZone = (page, name) =>
   page.locator('.living-map__zones button', { hasText: name }).first().evaluate(b => b.click());
 
-module.exports = { URL, TURN_MS, open, start, turnOf, isOver, passCard, slipText, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };
+/** The card of a zone shows the best one or two orders. This opens the whole list. */
+const allOrders = async page => {
+  const more = page.locator('.zone-bar').getByRole('button', { name: 'More orders', exact: true });
+  if (await more.count()) await more.click();
+};
+
+module.exports = { URL, allOrders, TURN_MS, open, start, turnOf, isOver, passCard, slipText, clearDialogs, endTurn, pressEndTurn, saved, resume, selectZone };

@@ -251,9 +251,9 @@ export const Playback: React.FC<{ game: GameState; what: Presentation; controls:
             </p>
           )}
         </div>
-        <button className="ui-btn playback__skip" onClick={controls.skipAll} title="Skip all (Escape)">
+        <button className="ui-btn playback__skip" onClick={controls.skipAll} title="Skip (Escape)">
           <Icon name="skip" size={16} />
-          Skip all
+          Skip
         </button>
       </div>
     </div>

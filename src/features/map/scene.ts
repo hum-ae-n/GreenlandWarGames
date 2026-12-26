@@ -1,4 +1,5 @@
 import type { FactionId, GameState, MapZone, MilitaryUnitState } from '../../types/game';
+import type { LandmarkId } from '../../game/landmarks';
 import type { UnitType } from '../../game/military';
 import { isBlocked } from '../../game/rules';
 import { canSee } from '../../game/visibility';
@@ -27,6 +28,8 @@ export interface ZoneView {
   visible: boolean;
   /** Closed by weather. */
   blocked: boolean;
+  /** The large, useless building that stands here. */
+  landmark: LandmarkId | null;
 }
 
 /**
@@ -50,6 +53,11 @@ export class Scene {
   /** Sea routes that have opened, but whose moment in the film is still to come. */
   readonly unopened = new Set<string>();
 
+  /** Landmarks that are just going up: their effect draws them. */
+  readonly rising = new Set<string>();
+  /** Landmarks whose moment in the film has come, although the rest of their zone is still held. */
+  readonly raised = new Set<string>();
+
   /** The whole map stays on this older state: a battle is over whose result the player has yet to see. */
   private curtain: GameState | null = null;
 
@@ -62,6 +70,7 @@ export class Scene {
     this.state = next;
     // Whatever was held back is old news once the match has moved on.
     this.curtain = null;
+    this.raised.clear();
   }
 
   get veiled(): boolean {
@@ -81,6 +90,8 @@ export class Scene {
     this.held.clear();
     this.iceFrom = null;
     this.unopened.clear();
+    this.rising.clear();
+    this.raised.clear();
   }
 
   /** The state that the ice and the sea routes on show belong to. */
@@ -100,6 +111,12 @@ export class Scene {
   ownerOf(id: string): FactionId | null {
     const o = this.owners.get(id);
     return o !== undefined ? o : (this.source(id).zones[id]?.controller ?? null);
+  }
+
+  /** Everybody can see it. That is all it is for. */
+  landmarkOf(id: string): LandmarkId | null {
+    if (this.rising.has(id)) return null;
+    return (this.raised.has(id) ? this.state : this.source(id)).landmarks?.find(l => l.zoneId === id)?.id ?? null;
   }
 
   private unitsIn(id: string): MilitaryUnitState[] {
@@ -141,6 +158,7 @@ export class Scene {
         : 0,
       visible: this.isVisible(geo),
       blocked: isBlocked(this.source(geo.id), geo.id),
+      landmark: this.landmarkOf(geo.id),
     };
   }
 

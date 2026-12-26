@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ADVISORS, adviceFor } from '../app/advisorTips';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { ADVISORS, adviceFor, spokenTip } from '../app/advisorTips';
 import { lateWords } from '../app/leaderLines';
+import { MoreButton } from '../features/feedback/More';
+import { punch } from '../features/feedback/punch';
 import { useLate } from '../features/news/late';
 import type { GameSession } from '../game/session';
-import { useMediaQuery } from '../ui/useMediaQuery';
 import { Icon } from '../ui/Icon';
 import { LEADER_NAMES, PixelPortrait } from './PixelArt';
 import './Advisor.css';
@@ -11,22 +12,19 @@ import './Advisor.css';
 interface AdvisorProps {
   session: GameSession;
   selectedZone: string | null;
-  startOpen: boolean;
-  /** The column above has no room for the counsel. It folds, unless the player opened it on this turn. Dashboard.css does the folding. */
-  full?: boolean;
   onShowZone: (zoneId: string) => void;
 }
 
-/** Counsel on what matters most right now. Sits in the page, so it never covers the map. */
-export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOpen, full = false, onShowZone }) => {
+/** Words in one breath. */
+const BREATH = 14;
+
+/** Counsel on what matters most right now: one line, and what to do about it behind "More". Sits in the page, so it never covers the map. */
+export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, onShowZone }) => {
   const { game } = session;
-  /** Closed by hand stays closed. Opened by hand it stays for that turn, and then the column decides again. */
-  const [chosen, choose] = useState<{ open: boolean; turn: number } | null>(null);
-  const byHand = chosen && (!chosen.open || chosen.turn === game.turn) ? chosen.open : null;
-  // The goals and the standings above come first where there is not enough height for everything.
-  const roomy = useMediaQuery('(min-height: 860px)');
-  const unfolded = byHand ?? (startOpen && roomy);
-  const open = unfolded && (byHand === true || !full);
+  /** Opened by hand it stays for that turn. */
+  const [openOn, setOpenOn] = useState(0);
+  const open = openOn === game.turn;
+  const id = useId();
   const [index, setIndex] = useState(0);
   // Told again, and better, once the late words have arrived.
   const words = useLate(lateWords);
@@ -40,38 +38,34 @@ export const Advisor: React.FC<AdvisorProps> = ({ session, selectedZone, startOp
   const at = index % tips.length;
   const tip = tips[at];
   const { zoneId } = tip;
+  const { front, rest } = useMemo(() => punch(spokenTip(session, tip), BREATH), [session, tip]);
 
   return (
-    <section className={`advisor advisor--${tip.tone}${byHand ? ' is-by-hand' : ''}`} aria-label="Advisor">
-      <button className="advisor__head" onClick={() => choose({ open: !open, turn: game.turn })} aria-expanded={open}>
-        <PixelPortrait leader={leader} size={36} />
-        <span>
-          <strong>{LEADER_NAMES[leader]}</strong>
-          {unfolded && <small className="advisor__title">{title}</small>}
-          <small className={`advisor__short${unfolded ? ' is-spare' : ''}`}>{tip.message}</small>
-        </span>
-        <Icon name={open ? 'chevronDown' : 'chevronUp'} />
-      </button>
-      {unfolded && (
-        <div className="advisor__body">
-          <div className="advisor__tip" key={tip.id}>
-            <p>{tip.message}</p>
-            <p className="advisor__next">{tip.next}</p>
-          </div>
+    <section className={`advisor advisor--${tip.tone}${open ? ' is-open is-by-hand' : ''}`} aria-label="Advisor">
+      <div className="advisor__head">
+        <PixelPortrait leader={leader} size={40} />
+        <p className="advisor__short" key={tip.id}>{front}</p>
+        <MoreButton about="this advice" open={open} onToggle={() => setOpenOn(open ? 0 : game.turn)} controls={id} small />
+      </div>
+      {open && (
+        <div className="advisor__body" id={id}>
+          <p className="advisor__who"><strong>{LEADER_NAMES[leader]}</strong> {title}</p>
+          {rest && <p>{rest}</p>}
+          {front !== tip.next && <p className="advisor__next">{tip.next}</p>}
           <div className="advisor__foot">
             {zoneId && (
-              <button className="advisor__show" onClick={() => onShowZone(zoneId)}>
+              <button type="button" className="advisor__show" onClick={() => onShowZone(zoneId)} aria-label={`Show ${game.zones[zoneId].name} on the map`}>
                 <Icon name="locate" size={16} />
                 Show
               </button>
             )}
             {tips.length > 1 && (
               <div className="advisor__nav">
-                <button onClick={() => setIndex((at + tips.length - 1) % tips.length)} aria-label="Previous advice">
+                <button type="button" onClick={() => setIndex((at + tips.length - 1) % tips.length)} aria-label="Previous advice">
                   <Icon name="chevronLeft" />
                 </button>
-                <span>{at + 1} of {tips.length}</span>
-                <button onClick={() => setIndex((at + 1) % tips.length)} aria-label="Next advice">
+                <span>{at + 1}/{tips.length}</span>
+                <button type="button" onClick={() => setIndex((at + 1) % tips.length)} aria-label="Next advice">
                   <Icon name="chevronRight" />
                 </button>
               </div>

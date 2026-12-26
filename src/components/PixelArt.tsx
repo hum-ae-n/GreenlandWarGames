@@ -45,6 +45,14 @@ export const LEADER_NAMES: Record<LeaderId, string> = {
   nielsen: 'Jens-Frederik Nielsen',
 };
 
+/** Where the last word of the full name is not the name people use. */
+const SHORT_NAMES: Partial<Record<LeaderId, string>> = {
+  xi: 'Xi', kim: 'Kim', eu_president: 'von der Leyen', nato_chief: 'NATO', indigenous_elder: LEADER_NAMES.indigenous_elder,
+};
+
+/** One name, for a caption or in a sentence: "Putin", "Xi". */
+export const shortNameOf = (leader: LeaderId): string => SHORT_NAMES[leader] ?? LEADER_NAMES[leader].split(' ').pop()!;
+
 export const LEADER_FACTIONS: Record<LeaderId, string> = {
   trump: 'usa',
   putin: 'russia',

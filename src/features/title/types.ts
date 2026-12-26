@@ -33,6 +33,8 @@ export interface TitleScreenProps {
   onContinue(): Promise<string | null>;
   onStart(match: NewMatch): void;
   onOpenPanel(panel: TitlePanel): void;
-  /** True on the first visit: the guided start is then ticked. */
+  /** Nobody has played in this browser yet: the gentlest level is then chosen. */
   firstVisit: boolean;
+  /** The walkthrough has not been seen or refused here: it is then ticked. */
+  offerGuide: boolean;
 }

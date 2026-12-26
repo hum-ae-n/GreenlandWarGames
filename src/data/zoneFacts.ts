@@ -1,5 +1,41 @@
+/** What a place is, in at most eight words, for its card on the map. The same rule as below: a fact with a source, or plainly a joke. */
+export const ZONE_LINES: Readonly<Record<string, string>> = {
+  north_pole: 'South in every direction. Diplomats hate it.',
+  lomonosov_ridge: 'Three claimants, one ridge, no comment.',
+
+  murmansk: 'Runs on a war footing. Lunch included.',
+  kara: 'Eight nuclear icebreakers. No small talk.',
+  laptev: 'Huge, frozen, never invited to summits.',
+  east_siberian: 'Four ships waited two weeks. Book early.',
+  chukchi_ru: 'Neighbours met after eight years. Governments: busy.',
+  nsr_west: 'Wanted: 80 million tonnes. Got: 40-odd.',
+  nsr_east: 'Open forty days in 2026. Bring snacks.',
+
+  alaska: 'Three icebreakers. One took the summer off.',
+  beaufort_us: 'Sixty blocks for sale. Five sold.',
+  bering_us: 'Tunnel to Russia announced. Shovel not included.',
+
+  beaufort_ca: 'Drilling: banned. Thinking about drilling: funded.',
+  canadian_archipelago: 'C$40 billion promised. Snow delays the invoice.',
+  nwp_west: 'One ship got stuck, returned, did it twice.',
+  nwp_east: 'New icebreakers due 2030. Ice asked to wait.',
+
+  greenland_north: 'American base, 57,000 neighbours, one firm no.',
+  greenland_south: 'A mine with a plan and no permit.',
+  greenland_east: 'New American base coming. When? Good question.',
+
+  svalbard: 'Treaty of 1920: open to all. All came.',
+  barents_no: "Europe's gas, with a side of cod.",
+  norwegian_sea: 'Rigs, herring, no Peace Prize for asking.',
+  giuk_gap: 'Iceland is the I. Submarines bring the gap.',
+  fram_strait: 'Icebergs leave daily. No customs form.',
+
+  high_arctic_west: 'Winter ice tied its record low. Awkward.',
+  high_arctic_east: 'Four research ships. Two followed, for research.',
+};
+
 /**
- * One dry line for each zone, shown under its name. Every fact is one that docs/v3/GEOPOLITICS.md has a source for.
+ * One dry line for each zone, the text behind "More orders". Every fact is one that docs/v3/GEOPOLITICS.md has a source for.
  * A line without a fact behind it is a plain joke that claims nothing about the real world.
  */
 export const ZONE_FACTS: Readonly<Record<string, string>> = {
@@ -15,7 +51,7 @@ export const ZONE_FACTS: Readonly<Record<string, string>> = {
   nsr_east: 'Open for forty days in 2026. Plan your holiday accordingly.',
 
   alaska: 'America has three polar icebreakers. One spent the 2026 season being broken.',
-  beaufort_us: 'Sixty blocks for sale. Five sold.',
+  beaufort_us: 'Sixty blocks for sale, five sold. The big oil companies sent their regrets.',
   bering_us: 'A tunnel to Russia is always about to be announced.',
 
   beaufort_ca: 'Oil drilling is banned. There is now a budget for thinking about it.',

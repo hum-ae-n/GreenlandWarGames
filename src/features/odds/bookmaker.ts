@@ -5,14 +5,15 @@ import type { GameEvt } from '../../game/events';
 import { grandProjectName } from '../../game/goals';
 import { lateDeeds, quoteFor, quotesOf } from '../../game/odds';
 import type { Odds, Quote } from '../../game/odds';
-import { RULES } from '../../game/rules';
+import { RULES, ambitionOf } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import { MAJOR_POWERS, endName } from '../../game/victory';
 import type { FactionId } from '../../types/game';
 import { nameOf, plural, several, upper } from '../ending/words';
+import { counterRival, counterStep } from '../news/counter';
 import { mayReport } from '../news/newsworthy';
 import { ultimatumStep } from '../news/ultimatum';
-import { REMARKS } from './remarks';
+import { IDLE_STORY, REMARKS } from './remarks';
 import type { Cause } from './remarks';
 import { lastMove } from './view';
 
@@ -33,7 +34,7 @@ const LEAP = 12;
 /** Percent below which nothing has moved. */
 const STILL = 3;
 
-/** So few orders in three turns are the reason for long odds, whatever else happened. */
+/** So few orders in three turns are the reason for long odds. Every second time something else may come first. */
 const IDLE = 3;
 
 const isGreat = (id: unknown): id is FactionId => MAJOR_POWERS.includes(id as FactionId);
@@ -151,8 +152,14 @@ export const reasonsFor = (session: GameSession): Reason[] => {
   if (quotes.length === 1) return [{ cause: 'opening', facts: {}, weight: 200 }];
 
   const reasons = [...inEvents(session, known(turn), known(turn - 1)), ...secondThoughts(quotes, me)];
+  // A rival got its way against the player's goal. Only worth a word when the slate has noticed as well.
+  const own = lastMove(quotes, me)!;
+  const goal = ambitionOf(game, me);
+  const setback = known(turn).find(evt => counterStep(evt, me) === 'ignored');
+  const by = setback && counterRival(setback, me);
+  if (by && goal && own.move === 'longer') reasons.push({ cause: 'setback', weight: 88, facts: { x: by, p: endName(goal.id), was: own.before!.text, now: own.now.text } });
   const { orders, turns } = lateDeeds(session);
-  if (turns === 3 && orders <= IDLE) reasons.push({ cause: 'idle', facts: { n: orders === 0 ? 'Not one order' : several(orders, 'order') }, weight: 68 });
+  if (turns === 3 && orders <= IDLE) reasons.push({ cause: 'idle', facts: { n: orders === 0 ? 'Not one order' : several(orders, 'order') }, weight: turn % 2 ? 68 : 48 });
   if (turn === RULES.maxTurns - 1) reasons.push({ cause: 'last', facts: {}, weight: 89 });
   const shifts = MAJOR_POWERS.map(faction => {
     const { now, before } = lastMove(quotes, faction)!;
@@ -168,16 +175,16 @@ export const reasonsFor = (session: GameSession): Reason[] => {
   }
   const rivals = shifts.filter(s => s.faction !== me);
   const [first, second] = [...rivals].sort((a, b) => Math.abs(b.percent) - Math.abs(a.percent));
-  const own = shifts.find(s => s.faction === me)!;
-  const n = plural(Math.abs(own.points), 'point');
-  if (mine >= STILL && own.points >= LEAP) reasons.push({ cause: 'gain_mine', weight: 52, facts: { n } });
-  if (mine <= -STILL && own.points <= -LEAP) reasons.push({ cause: 'loss_mine', weight: 53, facts: { n } });
+  const { points } = shifts.find(s => s.faction === me)!;
+  const n = plural(Math.abs(points), 'point');
+  if (mine >= STILL && points >= LEAP) reasons.push({ cause: 'gain_mine', weight: 52, facts: { n } });
+  if (mine <= -STILL && points <= -LEAP) reasons.push({ cause: 'loss_mine', weight: 53, facts: { n } });
   if (mine <= 0 && first.percent >= STILL && first.points >= LEAP)
     reasons.push({ cause: 'gain_theirs', weight: 50, facts: { x: first.faction, y: second.faction, n: plural(first.points, 'point') } });
   if (mine >= 0 && first.percent <= -STILL && first.points <= -LEAP)
     reasons.push({ cause: 'loss_theirs', weight: 50, facts: { x: first.faction, n: plural(-first.points, 'point') } });
   // Something can always be said, and it need not mean anything. That is the trade.
-  const still = lastMove(quotes, me)!.move === 'same';
+  const still = own.move === 'same';
   reasons.push({ cause: still ? 'flat' : 'adrift', weight: still ? 43 : 20, facts: {} });
   return reasons.sort((a, b) => b.weight - a.weight);
 };
@@ -193,6 +200,13 @@ const fill = (line: string, { x, y, zone, ...rest }: Facts): string => {
   return upper(text);
 };
 
+/** That hardly any orders came is said once in a match. After that he watches the birds, one chapter at a time. */
+const idleLine = (memory: ReturnType<typeof memoryOf>): ReturnType<typeof freshLine> => {
+  if (!memory.used.some(id => id.startsWith('odds.idle.'))) return freshLine(memory, 'odds.idle', REMARKS.idle);
+  const next = IDLE_STORY.findIndex((_, i) => !memory.used.includes(`odds.gulls.${i}`));
+  return next < 0 ? null : { line: IDLE_STORY[next], id: `odds.gulls.${next}` };
+};
+
 /** What he says about the last finished turn. Null when he has used up everything that fits, which has yet to happen. */
 export const remarkFor = (session: GameSession): string | null => {
   const reasons = reasonsFor(session);
@@ -204,7 +218,7 @@ export const remarkFor = (session: GameSession): string | null => {
   const turn = game.turnHistory![game.turnHistory!.length - 1].turn;
   const said = keep(memory, `odds:${turn}:${cause}:${Object.values(facts).join(',')}`, () => {
     for (const reason of reasons) {
-      const pick = freshLine(memory, `odds.${reason.cause}`, REMARKS[reason.cause]);
+      const pick = reason.cause === 'idle' ? idleLine(memory) : freshLine(memory, `odds.${reason.cause}`, REMARKS[reason.cause]);
       if (!pick) continue;
       remember(memory, pick.id);
       return fill(pick.line, reason.facts);

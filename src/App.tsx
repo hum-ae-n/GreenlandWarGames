@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from './app/ErrorBoundary';
 import { menuMusic } from './app/music';
-import { declineGuide, guideSeen } from './features/guide/progress';
+import { declineGuide, guideSeen, hasPlayed } from './features/guide/progress';
 import { introLength } from './features/intro/introLength';
 import { useSettings } from './features/settings/settingsStore';
 import { TitleScreen, readSavedMatch } from './features/title';
@@ -48,7 +48,7 @@ const Screens: React.FC = () => {
 
   const onStart = useCallback((next: NewMatch) => {
     importGame().catch(() => undefined);
-    // A daily operation or a scenario says nothing about whether the player wants to be shown around.
+    // Only for whoever took the tick away. A daily operation or a scenario says nothing about being shown around.
     if (!next.guided && !next.daily && !next.scenario) declineGuide();
     const length = introLength();
     if (!length) {
@@ -77,7 +77,8 @@ const Screens: React.FC = () => {
       {stage === 'title' && (
         <TitleScreen
           saved={saved}
-          firstVisit={!guideSeen()}
+          firstVisit={!hasPlayed()}
+          offerGuide={!guideSeen()}
           onContinue={onContinue}
           onStart={onStart}
           onOpenPanel={onOpenPanel}

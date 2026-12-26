@@ -23,6 +23,7 @@ import {
 } from './rivalMind';
 import type { ChangeOfMind, Intent, IntentKind, Memory, Reaction, Temper } from './rivalMind';
 import { breakersNeeded, icebreakersOf, isLockedFor } from './ice';
+import { landmarkSites, landmarkStake, nextLandmark } from './landmarks';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { RULES, apOf, isBlocked, needOf } from './rules';
@@ -150,9 +151,9 @@ const USUAL_NOISE = 14;
 const WARLIKE = 0.2;
 /**
  * Rivals plan against the player more often than they march, since a warned attack comes late and may come to nothing.
- * A few zones added to the starting ones pass without comment. Each one after that gives them more reason to.
+ * A few zones added to the starting ones pass without comment. Each one after that gives them more reason to, and so does each landmark.
  */
-const PLOTTING = { base: 4.1, tolerated: 2, perZone: 0.5, most: 6 };
+const PLOTTING = { base: 4.1, tolerated: 2, perZone: 0.5, perLandmark: 0.5, most: 7 };
 /** What the ground next to one of the player's zones is worth on top to a rival that is planning something. Plans need somebody standing there. */
 const GATHERING = 26;
 /** Every similar order in the last two turns makes another one this much less attractive. */
@@ -263,7 +264,8 @@ const pickFocus = (state: GameState, profile: AIProfile): Focus => {
 const plottingFactor = (state: GameState): number => {
   const player = state.playerFaction;
   const gained = ownZones(state, player).filter(z => ZONES[z.id].controller !== player).length;
-  return Math.min(PLOTTING.most, PLOTTING.base + PLOTTING.perZone * Math.max(0, gained - PLOTTING.tolerated));
+  return Math.min(PLOTTING.most, PLOTTING.base + PLOTTING.perZone * Math.max(0, gained - PLOTTING.tolerated)
+    + PLOTTING.perLandmark * ownZones(state, player).filter(z => landmarkStake(state, z.id) > 0).length);
 };
 
 const grudgesOf = (state: GameState, me: FactionId): FactionId[] => [...new Set([
@@ -322,13 +324,13 @@ const kindIn = (state: GameState, me: FactionId, zoneId: string, kind: IntentKin
 
 const ZONE_KINDS: Record<ZoneActionId, IntentKind> = {
   claim: 'expand', explore: 'invest', extract: 'consolidate', toll: 'consolidate', fortify: 'fortify', negotiate: 'court',
-  invest: 'invest', pressure: 'pressure', patrol: 'pressure', intel: 'consolidate',
+  invest: 'invest', pressure: 'pressure', patrol: 'pressure', intel: 'consolidate', landmark: 'invest',
 };
 
 /** Orders that count towards winning a contested zone. */
 const PRESENCE: readonly ZoneActionId[] = ['claim', 'fortify', 'patrol', 'invest'];
 
-const zoneWords = (state: GameState, action: ZoneActionId, zone: MapZone): string => {
+const zoneWords = (state: GameState, me: FactionId, action: ZoneActionId, zone: MapZone): string => {
   const owner = zone.controller ? nameFor(state, zone.controller) : '';
   switch (action) {
     case 'claim': return `claim ${zone.name}`;
@@ -341,6 +343,7 @@ const zoneWords = (state: GameState, action: ZoneActionId, zone: MapZone): strin
     case 'pressure': return `put pressure on ${owner} over ${zone.name}`;
     case 'patrol': return `send patrol ships through ${zone.name}`;
     case 'intel': return '';
+    case 'landmark': return `build the ${nextLandmark(state, me).name} in ${zone.name}`;
   }
 };
 
@@ -350,6 +353,12 @@ const spite = (state: GameState, mood: Mood, target: FactionId): number =>
 
 /** Empty zones go to whoever asks first, so in the first turns everybody would rather plant a flag than write a speech. */
 export const FLAGS = { untilTurn: 3, score: 20 };
+
+/** Building something large and useless: only with money to spare, and the more of it there is, the better the drawings look. */
+const VANITY = { base: 19, perEconomy: 0.12, kept: 30 } as const;
+
+/** What the points of a landmark add to the wish for the zone it stands in, for each kind of order. */
+const TROPHY = { war: 1.3, campaign: 1.3, answer: 0.5 } as const;
 
 const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
   const { me, profile } = mood;
@@ -395,6 +404,14 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
           + spite(state, mood, owner!) + prizeIn(state, me, zone.id) * 0.7 : 0, 'military'];
       case 'intel':
         return [2, 'military'];
+      case 'landmark': {
+        // One place is enough to think about, and the one it has told the world about is where it stays.
+        const sites = landmarkSites(state, me);
+        const shown = state.rivalMinds?.[me]?.intent;
+        const site = shown?.move?.startsWith('landmark|') && sites.includes(shown.zoneId!) ? shown.zoneId : sites[0];
+        const left = res.economicOutput - zoneActionCost(state, me, 'landmark').eo!;
+        return [zone.id === site && left >= VANITY.kept && MAJORS.includes(me) ? VANITY.base + left * VANITY.perEconomy : 0, 'economic'];
+      }
     }
   };
 
@@ -408,7 +425,7 @@ const zoneIdeas = (state: GameState, mood: Mood): Idea[] => {
           key: action, score, focus, zoneId,
           kind: PRESENCE.includes(action) ? kindIn(state, me, zoneId, ZONE_KINDS[action]) : ZONE_KINDS[action],
           ...(zone.controller && zone.controller !== me ? { target: zone.controller } : {}),
-          ...(action === 'intel' ? {} : { words: zoneWords(state, action, zone) }),
+          ...(action === 'intel' ? {} : { words: zoneWords(state, me, action, zone) }),
           run: () => {
             if (action === 'claim') mood.claims++;
             performZoneAction(state, me, action, zoneId);
@@ -710,6 +727,7 @@ const warIdeas = (state: GameState, mood: Mood): Idea[] => {
         + spite(state, mood, target)
         + (wantsBack(state, me, zoneId) ? 10 : 0)
         + prizeIn(state, me, zoneId)
+        + landmarkStake(state, zoneId) * TROPHY.war
         // Diplomats rather let the other side fire first.
         - (profile.personality === 'diplomatic' && !mood.grudges.includes(target) ? 10 : 0)
         - mood.attacks * 14;
@@ -916,7 +934,7 @@ const VOTES = {
   /** Several campaigns at once stay unfinished, and two powers in one zone spoil it for each other. */
   spread: 6, crowded: 6,
   /** Pulling down whoever is first. */
-  leader: 26, foresight: 1.3,
+  leader: 45, foresight: 1.3,
   /** Doors that stand open. */
   restless: 8,
   /** Nobody starts without the means for the second order. */
@@ -950,7 +968,7 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
     const ahead = campaignsIn(state, o.zoneId).some(c => c.by !== me && c.support > o.support);
     return {
       key: 'campaign', kind: 'campaign', focus: 'diplomatic', zoneId: o.zoneId, target: o.against,
-      score: (VOTES.base + zoneValue(zone) * VOTES.value) * drive + o.support * VOTES.momentum
+      score: (VOTES.base + zoneValue(zone) * VOTES.value + landmarkStake(state, o.zoneId) * TROPHY.campaign) * drive + o.support * VOTES.momentum
         + (o.orders === 1 ? VOTES.lastStep : 0) + (wantsBack(state, me, o.zoneId) ? 6 : 0)
         + (leaderOf(state) === o.against ? VOTES.leader * (mood.looksAhead ? VOTES.foresight : 1) : 0) + (isRestless(state, o.zoneId) ? VOTES.restless : 0)
         - (o.support === 0 ? others * VOTES.spread + (purse < VOTES.reserve ? VOTES.unprepared : 0) : 0) - (ahead ? VOTES.crowded : 0)
@@ -964,7 +982,7 @@ const campaignIdeas = (state: GameState, mood: Mood): Idea[] => {
     const [first] = campaignsIn(state, zoneId);
     return {
       key: 'answer_campaign', kind: 'fortify', focus: 'diplomatic', zoneId, target: first.by,
-      score: VOTES.answer + zoneValue(state.zones[zoneId]) * VOTES.answerValue + first.support * VOTES.answerSupport
+      score: VOTES.answer + zoneValue(state.zones[zoneId]) * VOTES.answerValue + landmarkStake(state, zoneId) * TROPHY.answer + first.support * VOTES.answerSupport
         + (earliestVote(state, first) <= state.turn + 1 ? VOTES.lastChance : 0) - pain(answerCost(state, me, zoneId)),
       words: `answer ${ownerFor(state, first.by)} campaign in ${state.zones[zoneId].name}`,
       run: () => answerCampaigns(state, me, zoneId),
@@ -994,7 +1012,7 @@ const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target
 
 /** The player will hear of it: it is aimed at them, it happens before their eyes, or the whole Arctic talks about it. */
 const makesNews = (state: GameState, idea: Idea): boolean =>
-  !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim'
+  !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim' || idea.key === 'landmark'
     || idea.key === 'campaign' || idea.key === 'answer_campaign' || idea.key === 'green_standard'
     || idea.key.startsWith('war_') || idea.key === 'propose_treaty'
     || (!!idea.zoneId && canSee(state, state.playerFaction, idea.zoneId)));

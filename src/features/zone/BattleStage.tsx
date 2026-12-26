@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { BattleReport } from '../../game/events';
 import { factionColor } from '../../ui/factionVisuals';
+import { onPicturesLost, penOf, sizeCanvas, watchSize } from '../map/util';
 import { useSettings } from '../settings/settingsStore';
 import { FREEZE, MOST_SHOWN, SURPRISE_MS } from './battlePlan';
 import type { BattlePlan, Fighter, Terrain } from './battlePlan';
@@ -65,7 +66,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   useEffect(() => {
     const node = canvas.current;
-    const ctx = node?.getContext('2d');
+    const ctx = node && penOf(node);
     if (!node || !ctx) return;
     let paint: Painter | null = null;
     let dpr = 1;
@@ -76,8 +77,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (clientWidth === 0 || clientHeight === 0) return;
       const zoom = zoomFor(clientWidth);
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      node.width = Math.round(clientWidth * dpr);
-      node.height = Math.round(clientHeight * dpr);
+      if (!sizeCanvas(node, clientWidth * dpr, clientHeight * dpr) && paint) return;
       keep = room.current && stampRoom(room.current, dpr);
       paint = createStage({
         w: Math.ceil(clientWidth / zoom), h: Math.ceil(clientHeight / zoom), terrain, seed: seedOf(battle.zoneId),
@@ -150,12 +150,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       draw();
     };
 
-    const observer = new ResizeObserver(() => {
+    fit();
+    const unwatch = watchSize(node, () => {
       fit();
       draw();
     });
-    fit();
-    observer.observe(node);
+    const unlose = onPicturesLost([node], draw);
     if (still) {
       // Late enough for the smoke of the last blow to stand.
       clock.current = plan.end + 900;
@@ -167,7 +167,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     }
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
+      unwatch();
+      unlose();
     };
   }, [battle, attackers, defenders, plan, terrain, still, speed, shake, flashes]);
 

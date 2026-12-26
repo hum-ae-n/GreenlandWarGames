@@ -85,18 +85,56 @@
 }
 
 .topbar__stats {
+  position: relative;
   display: flex;
-  gap: 18px;
+  gap: 10px;
 }
 
 .stat-chip {
-  position: relative;
   display: grid;
   grid-template-columns: auto auto;
+  align-content: center;
   align-items: center;
   gap: 0 7px;
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-small);
+  color: var(--text);
+  font: inherit;
   line-height: 1.2;
+  text-align: left;
+  cursor: help;
 }
+
+.stat-chip:hover { background: var(--bg-raised); }
+.stat-chip.is-open { background: var(--bg-raised); box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* One line about the number that was pressed, right under the bar. */
+.stat-chip__about {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-over);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, 100%);
+  padding: 8px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--text-dim);
+  font-size: var(--text-m);
+  line-height: 1.35;
+  animation: about-in var(--dur-fast) ease-out;
+}
+.stat-chip__about b { color: var(--text); font-weight: 600; }
+
+@keyframes about-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .stat-chip__about { animation: none; } }
+.calm .stat-chip__about { animation: none; }
 
 .stat-chip > svg {
   grid-row: span 2;
@@ -147,6 +185,17 @@
 }
 
 .stat-chip .juice-delta.juice-delta.is-still { animation-name: juice-fade; }
+ 
+/* The treasury has reached its limit: a word and a brim over the number, so that it does not hang on the colour. */
+.stat-chip.is-full > svg, .stat-chip.is-full .stat-chip__value { color: var(--warn); }
+.stat-chip.is-full .stat-chip__numbers { padding-inline: 4px; background: color-mix(in srgb, var(--warn) 14%, transparent); border-top: 2px solid var(--warn); border-radius: 0 0 4px 4px; }
+.stat-chip small.stat-chip__full { color: var(--warn); font: 800 var(--text-xs)/1.15 var(--font-ui); text-transform: uppercase; }
+.stat-full { display: flex; align-items: center; gap: 12px; border-color: var(--warn); }
+.stat-full button {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px 0 12px; font: 700 var(--text-m)/1 var(--font-ui);
+  color: var(--bg-deep); background: var(--warn); border: 0; border-radius: var(--radius); cursor: pointer;
+}
+.stat-full button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .topbar__nuclear {
   --tone: var(--text-dim);
@@ -296,7 +345,7 @@
 
 @media (max-width: 1420px) {
   .topbar { gap: 14px; }
-  .topbar__stats { gap: 14px; }
+  .topbar__stats { gap: 6px; }
 }
 
 @media (max-width: 1219px) {
@@ -308,11 +357,11 @@
 
 /* Tablets */
 .topbar--small { gap: 16px; }
-.topbar--small .topbar__stats { gap: 16px; }
+.topbar--small .topbar__stats { gap: 8px; }
 
 @media (max-width: 899px) {
   .topbar--small { gap: 12px; }
-  .topbar--small .topbar__stats { gap: 12px; }
+  .topbar--small .topbar__stats { gap: 4px; }
   .topbar--small .topbar__names { display: none; }
   .topbar--small .topbar__me { padding: 0 8px; }
   .topbar--small .topbar__date { grid-template-columns: auto; }
@@ -354,12 +403,13 @@
     order: 1;
     grid-column: 1 / -1;
     justify-content: space-between;
-    gap: 4px;
-    padding: 4px 12px;
+    gap: 0;
+    padding: 0 6px;
     background: var(--bg-deep);
   }
 
-  .stat-chip { gap: 0 5px; }
+  .stat-chip { gap: 0 4px; min-height: 40px; padding: 0 3px; }
+  .stat-chip__about { right: 6px; left: 6px; width: auto; max-width: none; }
   .stat-chip__value { font-size: var(--text-m); }
 }
 

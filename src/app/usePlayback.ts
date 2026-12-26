@@ -32,7 +32,7 @@ export const usePlayback = (mapRef: RefObject<MapHandle>): PlaybackControls => {
   }), [mapRef]);
 
   useEffect(() => {
-    setPresenter(async (events, what) => {
+    setPresenter(async (events, what, staged) => {
       const map = mapRef.current;
       // Without the map, as after it failed, playback ends at once and the briefing tells what happened.
       // The same goes for speed 'instant'.
@@ -40,7 +40,8 @@ export const usePlayback = (mapRef: RefObject<MapHandle>): PlaybackControls => {
       if (!map) return what === 'order';
       const state = getAppState().session?.game;
       if (what === 'order' && state) map.veil(state);
-      if (getSettings().speed === 'instant') return what === 'order';
+      // A cut scene has the stage: the veil is all it needs from the map.
+      if (staged || getSettings().speed === 'instant') return what === 'order';
       if (what === 'order') playSound('move');
       const controller = new AbortController();
       running.current = controller;

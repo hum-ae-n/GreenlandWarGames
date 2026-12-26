@@ -12,6 +12,8 @@ import type { UnitType } from '../military';
 import { applyDecision } from '../reputation';
 import type { DecisionType } from '../reputation';
 import { chance, nextId } from '../rng';
+import { applyCounter, counterProblem, describeCounter } from '../countermoves';
+import type { CounterEffect } from '../countermoves';
 import { RULES } from '../rules';
 import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { callOff, planOf } from '../threats';
@@ -54,6 +56,8 @@ export type OfferEffect =
   | { kind: 'withdraw'; zoneIds: string[] }
   /** The answers to an ultimatum. */
   | UltimatumEffect
+  /** What a rival's move against the goal undoes, and what an answer saves. */
+  | CounterEffect
   | { kind: 'gamble'; chance: number; win: OfferEffect[]; lose: OfferEffect[] };
 
 const RICHNESS_CAP = 10;
@@ -140,6 +144,17 @@ const describeEffect = (state: GameState, effect: OfferEffect): string => {
     case 'stand_firm':
     case 'call_bluff':
       return describeUltimatum(state, effect);
+    case 'fend':
+    case 'lose_treaty':
+    case 'cut_income':
+    case 'lose_stream':
+    case 'arm':
+    case 'wear':
+    case 'walkout':
+    case 'delay':
+    case 'smear':
+    case 'estrange':
+      return describeCounter(state, effect);
     case 'withdraw':
       return `you hand back ${joinList(effect.zoneIds.map(id => state.zones[id].name))}`;
     case 'gamble':
@@ -156,6 +171,15 @@ export const hurts = (effect: OfferEffect): boolean => {
     case 'gain': return !effect.who && Object.values(effect.delta).some(n => n < 0);
     case 'tension': return effect.change > 0;
     case 'withdraw': return true;
+    case 'lose_treaty':
+    case 'cut_income':
+    case 'lose_stream':
+    case 'arm':
+    case 'wear':
+    case 'walkout':
+    case 'delay':
+    case 'smear':
+    case 'estrange': return true;
     case 'gamble': return effect.lose.some(hurts);
     default: return false;
   }
@@ -213,6 +237,17 @@ export const effectProblem = (state: GameState, effect: OfferEffect): string | n
     case 'stand_firm':
     case 'call_bluff':
       return ultimatumProblem(state, effect);
+    case 'fend':
+    case 'lose_treaty':
+    case 'cut_income':
+    case 'lose_stream':
+    case 'arm':
+    case 'wear':
+    case 'walkout':
+    case 'delay':
+    case 'smear':
+    case 'estrange':
+      return counterProblem(state, effect);
     case 'gamble':
       return [...effect.win, ...effect.lose].map(e => effectProblem(state, e)).find(p => p !== null) ?? null;
     default:
@@ -290,7 +325,13 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
       return `a new ${UNIT_SPECS[effect.unitType].name} joins you in ${state.zones[effect.zoneId].name}`;
     case 'treaty':
       signTreaty(state, me, effect.with, effect.name);
-      if (state.playerReputation) applyDecision(state.playerReputation, 'treaty_signed', 0.5);
+      // A signature like any other: goals, news and reputation read it from the event.
+      emit(state, {
+        kind: 'policy', actor: me, target: effect.with, importance: 2,
+        title: `${shortName(state, me)} and ${shortName(state, effect.with)} sign the ${effect.name}`,
+        text: signingText(state, me, effect.with, effect.name),
+        data: { actionId: 'propose_treaty', accepted: true },
+      });
       return `${shortName(state, effect.with)} signs the ${effect.name}`;
     case 'income':
       addProject(state, { kind: 'port', name: effect.name, owner: me, turnsLeft: effect.turns });
@@ -380,6 +421,17 @@ const applyEffect = (state: GameState, effect: OfferEffect): string => {
     case 'stand_firm':
     case 'call_bluff':
       return answerUltimatum(state, effect);
+    case 'fend':
+    case 'lose_treaty':
+    case 'cut_income':
+    case 'lose_stream':
+    case 'arm':
+    case 'wear':
+    case 'walkout':
+    case 'delay':
+    case 'smear':
+    case 'estrange':
+      return applyCounter(state, effect);
     case 'gamble': {
       const won = chance(state, effect.chance);
       const parts = (won ? effect.win : effect.lose).map(e => applyEffect(state, e)).filter(Boolean);

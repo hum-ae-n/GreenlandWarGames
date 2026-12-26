@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { MapLooks } from './MapLooks';
+import { PictureMode } from './PictureMode';
+import { Segments } from './Segments';
 import { updateSettings, useSettings } from './settingsStore';
 import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
@@ -63,9 +65,9 @@ const SPEEDS: { value: Settings['speed']; label: string }[] = [
   { value: 'instant', label: 'Instant' },
 ];
 
-const INTROS: { value: Settings['intro']; label: string }[] = [
-  { value: 'auto', label: 'Short' },
-  { value: 'full', label: 'Full' },
+const SCENES: { value: Settings['scenes']; label: string }[] = [
+  { value: 'on', label: 'On' },
+  { value: 'first', label: 'First time only' },
   { value: 'off', label: 'Off' },
 ];
 
@@ -73,32 +75,6 @@ const BRIEFINGS: { value: Settings['briefing']; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
   { value: 'full', label: 'Always in full' },
 ];
-
-/** One choice out of a few, side by side. */
-function Segments<T extends string>({ name, title, help, options, value, onPick }: {
-  name: string; title: string; help: string; options: { value: T; label: string }[]; value: T; onPick: (value: T) => void;
-}) {
-  return (
-    <fieldset className="set-row set-speed">
-      <legend className="set-title">{title}</legend>
-      <div className="set-segments">
-        {options.map(option => (
-          <label key={option.value} className={value === option.value ? 'set-picked' : undefined}>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onPick(option.value)}
-            />
-            {option.label}
-          </label>
-        ))}
-      </div>
-      <p className="set-help">{help}</p>
-    </fieldset>
-  );
-}
 
 /** Comfort and sound choices. Content only: the dialog frame belongs to the caller. */
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
@@ -118,15 +94,16 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           help="Lets bright flashes mark explosions and alarms." />
         <Segments name="set-speed" title="Animation speed" options={SPEEDS} value={settings.speed}
           onPick={speed => updateSettings({ speed })}
-          help="Sets how quickly turns and effects play out; instant skips them, and the opening scene." />
-        <Segments name="set-intro" title="Opening scene" options={INTROS} value={settings.intro}
-          onPick={intro => updateSettings({ intro })}
-          help="Plays before a new match. Short shows it in full the first time, then a few seconds of it." />
+          help="Sets how quickly turns and effects play out; instant skips them, and every cut scene." />
+        <Segments name="set-scenes" title="Cut scenes" options={SCENES} value={settings.scenes}
+          onPick={scenes => updateSettings({ scenes, intro: scenes === 'off' ? 'off' : 'auto' })}
+          help="A few seconds for the big moments. Any key or tap ends one." />
       </fieldset>
 
       <fieldset className="set-group">
         <legend>Map</legend>
         <MapLooks value={settings.mapStyle} onPick={mapStyle => updateSettings({ mapStyle })} />
+        <PictureMode value={settings.pictures} onPick={pictures => updateSettings({ pictures })} />
       </fieldset>
 
       <fieldset className="set-group">

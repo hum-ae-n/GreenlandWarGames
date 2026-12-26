@@ -33,9 +33,9 @@ export const isNewWarning = (game: GameState, { task, mark }: TrayGoal): boolean
   return turns.get(mark) === game.turn;
 };
 
-/** The first turn on which the choice of an ambition is open: the goal that asks for it says that it is new. */
+/** The choice of an ambition is open. It holds on every turn until the choice is made, because nobody has made it by not looking. */
 export const isNewChoice = (turn: number, { span, place }: TrayGoal): boolean =>
-  span === 'match' && place === 'ambition' && turn === AMBITIONS.fromTurn;
+  span === 'match' && place === 'ambition' && turn >= AMBITIONS.fromTurn;
 
 /** A panel or a section in which a goal is carried out. */
 export type GoalPlace = 'actions' | 'tech' | 'economy' | 'ambition';

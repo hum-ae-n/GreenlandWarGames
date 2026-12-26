@@ -66,6 +66,12 @@
   animation: photo-help 6s linear forwards;
 }
 
+.photo__touch { display: none; }
+@media (pointer: coarse) {
+  .photo__keys { display: none; }
+  .photo__touch { display: inline; }
+}
+
 .photo__caption { position: absolute; left: 0; bottom: 0; width: 100%; }
 
 .photo__print-slot { position: absolute; right: 16px; bottom: 46px; }

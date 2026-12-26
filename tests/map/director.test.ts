@@ -50,6 +50,10 @@ class FakeStage implements MapStage {
     return Promise.resolve();
   }
 
+  rest(): Promise<void> {
+    return Promise.resolve();
+  }
+
   playEffect(effect: RichEffect, scale: number): Promise<void> {
     this.effects.push(effect);
     return this.playFor(effectMs(effect) * scale);

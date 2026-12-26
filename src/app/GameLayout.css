@@ -215,9 +215,22 @@
   .shell--compact:not(.is-presenting):has(> .shell__sheet) > .stage { margin-right: min(58%, 460px); }
 }
 
+/*
+ * Upright, the map ends where the sheet begins (`--sheet-room` is the height of the sheet) and shows the zone that matters
+ * there. The sheet leaves it a strip that holds a zone and its name. Choosing a target needs more of the sheet.
+ */
 @media (min-height: 501px) {
-  .shell--compact:not(.is-presenting):has(.mil-panel--aimed) > .stage { align-self: start; height: 24%; }
-  .shell--compact:has(.mil-panel--aimed) > .shell__sheet { height: 76%; max-height: 76%; }
+  .shell--compact > .shell__sheet { max-height: calc(100% - clamp(132px, 27%, 200px)); }
+  .shell--compact:not(.is-presenting):has(> .shell__sheet) > .stage { margin-bottom: var(--sheet-room, 0px); }
+  .shell--compact > .shell__sheet:has(.mil-panel--aimed) { height: 76%; max-height: 76%; }
+  /* The strip is for looking. The buttons of the map come back with its full size. */
+  .shell--compact:has(> .shell__sheet) .living-map__zoom { visibility: hidden; }
+}
+.shell--compact:has(> .shell__sheet) .map-legend { visibility: hidden; }
+
+/* On its side a phone has its width to spare and no height: the goals stand beside the board instead of on its corner. */
+@media (max-height: 500px) {
+  .shell--compact > .gt--compact:not(.is-open) { width: min(248px, calc(100% - 16px - var(--bar-right, 0px))); }
 }
 
 /*

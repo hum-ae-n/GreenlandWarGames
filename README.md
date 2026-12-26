@@ -6,20 +6,22 @@
 
 ## What's new in v3
 
-*The play link has v3 once this branch is merged into `main` and deployed.*
+*The play link has v3 up to its eighth round. What is marked "new" below is finished on the development branch and comes with the next merge into `main`.*
 
 - **End Turn is a film.** The camera follows each rival's move, battle and vote on a new animated polar map. One briefing with front-page news follows.
-- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line always names the next order.
+- **Every choice counts.** 3 action points a turn, honest odds, and goals that you or a rival can win by. One line names the order that brings yours closer. New: it asks for one order a turn, and a rival turns up to spoil your goal.
 - **Something is always at stake.** Rivals send ultimatums, and mean most of them. A boat owner in Nuuk changes your odds after every turn.
 - **Rivals have faces.** They have plans, secrets and a memory, and show their next move on the map.
 - **Four powers that play differently**, each with an order of its own and a weakness, on three difficulty levels.
 - **More to play for:** three acts, grand projects, contested zones, stories in chapters, pacts, and zones won or lost by a vote.
 - **Endings worth watching.** Animated endings, a film of your match, and a picture or video to share.
+- **New: something to spend it on.** From turn 4 every power can build landmarks: large, useless and dear, worth points to whoever holds the zone. A Strategic Sauna, for example.
+- **New: easier to get into.** A walkthrough on the real screen, half the reading, cut scenes, a map that flies to the zone you tap, and a prompt with which Claude plays the match for you while you watch.
 - **Reasons to come back:** four short scenarios, a daily operation, 20 modifiers, 38 career achievements, three looks for the map and a ladder.
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
 
-Still open: tested only in Chromium, the sound has not been checked by ear, and most matches are decided on points. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
+Still open: pictures with holes on some Android phones. Try Settings, Pictures, Safe (new). The same crisis can come up twice in one match, and the EU has too easy a way to win. Tested only in Chromium, by scripts: nobody has checked the sound by ear or tried the prompt with the real extension. Details are in the [audit](docs/v3/AUDIT.md) and the [changelog](docs/v3/CHANGELOG.md).
 
 ---
 
@@ -89,7 +91,8 @@ military brinkmanship.
 ### Before the match
 - **Animated title and intro**, drawn in code and different for each power
 - **Three difficulty levels**, with everything they change written on the screen
-- **Guided first turns** on the real map: skip them or replay them at any time
+- **Show me**: a walkthrough in ten steps on the real screen. Skip it or replay it at any time
+- **Let Claude play**: a prompt for the Claude browser extension, made from the real names of the buttons
 
 ### Rivals with faces
 - **A cast in office**: the leaders of December 2026, as pixels, as satire. Greenland speaks for itself, and it has notes
@@ -100,11 +103,14 @@ military brinkmanship.
 ### Things to play for
 - **7 grand projects**, paid in stages. The first power to finish one owns it
 - **Contested zones** with a date and a prize
+- **Eight landmarks** from turn 4 on, each one dearer than the last. The points go with the zone, whoever paid
 - **Three acts**: the rules change on turns 7 and 15, for you and your rivals alike
 - **Campaigns and votes**: win over the people of a stronger power's zone, or answer a campaign against yours
 - **Pacts**: rivals can join against whoever is far ahead, and there are three ways out
 - **Stories in chapters**, the future of Greenland among them, that remember what you chose
 - **An ambition**: from turn 7 every great power says what it wants to win by, and is held to it
+- **Countermoves**: a rival works against the goal you declared. There are two ways to answer, both cost something, and silence sets the goal back
+- **The same order again** in one turn costs half as much more each time, for you and for your rivals: units, treaties, talks, motions and trade deals
 - **One countdown** when somebody is about to win early, with the orders that would stop it
 - **Three goals** always open, and a race view that compares every power's way to win
 
@@ -193,10 +199,10 @@ military brinkmanship.
 ### Victory Conditions
 
 1. **Arctic Hegemony** - Control 9 zones for 2 turns in a row
-2. **Economic Leadership** - Earn at least 160 economy a turn (China 126), more than any other major power, for 3 turns in a row
-3. **Grand Alliance** - Sign 9 treaties during the match (the EU 7) and hold them for 3 turns
-4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 40%) for 4 turns
-5. **Climate Science Leadership** - Complete 2 final-tier technologies (the USA 1, held for 4 turns) with legitimacy at 85 or more
+2. **Economic Leadership** - Earn at least 160 economy a turn (China 155), more than any other major power, for 3 turns in a row
+3. **Grand Alliance** - Sign 10 treaties during the match (the EU 9) and hold them for 3 turns
+4. **Military Supremacy** - Keep both of your strongest rivals below 30% of your forces (Russia 34%) for 4 turns
+5. **Climate Science Leadership** - Complete 2 final-tier technologies with legitimacy at 93 or more, for 2 turns (the USA 1, for 6 turns)
 6. **Arctic Peace** - Stay at cooperation with every major power for 4 turns
 7. **Arctic Leadership** - Have the most points of the major powers after turn 20
 
@@ -391,6 +397,8 @@ GreenlandWarGames/
 │  ► Trade deals provide steady income - diversify your partners              │
 │                                                                             │
 │  ► Sanctions hurt but damage your reputation - use sparingly                │
+│                                                                             │
+│  ► Three different orders beat one order three times: repeats cost more     │
 │                                                                             │
 │  ► Research Tier 1 techs early for cumulative bonuses                       │
 │                                                                             │

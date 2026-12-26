@@ -37,7 +37,10 @@ const run = async (width, height, guided) => {
     look();
   });
   // The first claim, the way the guide leads there.
-  if (guided) await page.getByRole('button', { name: 'Take me there' }).click();
+  if (guided) for (const name of ['Next', 'Show me']) {
+    await page.locator('.guide__card.is-ready').getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(800);
+  }
   else await selectZone(page, 'Fram Strait');
   await page.waitForTimeout(1200);
   await page.locator('.zone-order:enabled', { hasText: 'Claim' }).first().click({ timeout: 5000 }).catch(e => problems.push(e.message.split('\n')[0]));

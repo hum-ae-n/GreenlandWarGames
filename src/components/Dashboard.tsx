@@ -7,7 +7,8 @@ import { trayGoals } from '../game/goals';
 import { finishLinesOf } from '../game/finishLine';
 import { MAJOR_POWERS } from '../game/victory';
 import { FACTIONS } from '../data/factions';
-import { AlertSlot, GoalTray, alertsFor } from '../features/goals';
+import { More } from '../features/feedback/More';
+import { AlertSlot, GoalTray, alertsFor, useStep } from '../features/goals';
 import type { GoalPlace } from '../features/goals';
 import { openPanel, useApp } from '../app/store';
 import { factionColor } from '../ui/factionVisuals';
@@ -20,8 +21,6 @@ interface DashboardProps {
   onRival: (faction: FactionId) => void;
   onShowZone: (zoneId: string) => void;
   onOpenOffers: () => void;
-  /** True while the column is so full that the advisor under it has folded. */
-  onFull?: (full: boolean) => void;
 }
 
 const openRace = (): void => openPanel('objectives');
@@ -46,14 +45,12 @@ const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? String(n) : '±
 
 /**
  * How much is put away before the column has to scroll, in fine steps, so that little room is given away for
- * nothing. The advisor under it gives way first. Each entry lists every step taken so far. Dashboard.css says what each one does.
+ * nothing. Each entry lists every step taken so far. Dashboard.css says what each one does.
  */
 const STEPS = Array.from({ length: 9 }, (_, taken) => Array.from({ length: taken }, (_, i) => i + 1).join(' '));
 
-/** Puts one thing away at a time until the rest of the column fits under the table. Tells whether the advisor had to fold. */
-const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>, onFull?: (full: boolean) => void): void => {
-  const tell = useRef(onFull);
-  tell.current = onFull;
+/** Puts one thing away at a time until the rest of the column fits under the table. */
+const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLElement>): void => {
   // After every render, because every order may change what there is to say.
   useLayoutEffect(() => {
     const [frame, body] = [root.current, rest.current];
@@ -71,7 +68,8 @@ const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLEl
         const withThem = step.replace(' 3', '');
         if (withThem !== step && !fits(withThem)) frame.dataset.fit = step;
       }
-      tell.current?.(frame.dataset.fit !== '');
+      // What fits needs no bar. Otherwise one would flash up with every shower of sparks.
+      body.style.overflowY = step === undefined ? '' : 'hidden';
     };
     fit();
     let waiting = 0;
@@ -79,7 +77,8 @@ const useFit = (root: React.RefObject<HTMLElement>, rest: React.RefObject<HTMLEl
       cancelAnimationFrame(waiting);
       waiting = requestAnimationFrame(fit);
     });
-    [frame, ...body.children].forEach(element => observer.observe(element));
+    // The body too: an alert above it that grows takes its height, and nothing else would tell.
+    [frame, body, ...body.children].forEach(element => observer.observe(element));
     return () => {
       cancelAnimationFrame(waiting);
       observer.disconnect();
@@ -118,16 +117,18 @@ const Power: React.FC<{ row: PowerRow; relation?: RelationView; onRival: (factio
 };
 
 /** How the match stands. The four great powers and what is urgent never move; only what lies below them scrolls. */
-export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZone, onOpenOffers, onFull }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZone, onOpenOffers }) => {
   const { game } = session;
   const root = useRef<HTMLDivElement>(null);
   const rest = useRef<HTMLDivElement>(null);
-  useFit(root, rest, onFull);
+  useFit(root, rest);
   const openPlace = (place: GoalPlace): void => (place === 'actions' ? onOpenOffers() : openPanel(place));
   // A reward should land where it can be seen, not behind the briefing.
   const covered = useApp(app => app.presenting !== null || app.moment !== null || app.panel !== null);
   const [now, soon] = useMemo(() => trayGoals(session), [session]);
-  const alerts = useMemo(() => alertsFor(session, now, soon), [session, now, soon]);
+  // The offer that the line leads to needs no alert as well.
+  const order = useStep(session).step?.order;
+  const alerts = useMemo(() => alertsFor(session, now, soon, order), [session, now, soon, order]);
   // A countdown is the one thing that may shout.
   const near = finishLinesOf(session).length > 0;
   const relations = relationsOf(game);
@@ -151,10 +152,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
           ))}
         </ol>
         {pact && (
-          <p className={`world__pact${pact.onYou ? ' is-on-you' : ''}`} title={pact.full}>
-            <Icon name="handshake" size={16} />
-            <span>{pact.text}</span>
-          </p>
+          <details className={`world__pact${pact.onYou ? ' is-on-you' : ''}`}>
+            <summary><Icon name="handshake" size={16} /><span>{pact.text}</span><Icon name="chevronDown" size={14} /></summary>
+            <p>{pact.full}</p>
+          </details>
         )}
       </section>
 
@@ -165,7 +166,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
 
         {nuclear.step > 0 && !nuclearGoal && (
           <details className={`world__fold world__nuclear level-${Math.min(4, nuclear.step + 1)}`} key={game.nuclearReadiness}>
-            <summary title={`${nuclear.label}: ${nuclear.cause}`}>
+            <summary>
               <Icon name="nuclear" size={16} />
               <strong>{nuclear.label}</strong>
               <span>{nuclear.short}</span>
@@ -174,12 +175,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
           </details>
         )}
 
-        <section className="world__climate" title="Less ice opens more water, and too little ends the match for everyone">
+        <section className="world__climate">
           <h2><Icon name="ice" size={16} />Sea ice</h2>
           <div className="world__ice-bar">
             <i style={{ transform: `scaleX(${game.globalIceExtent / 100})` }} />
           </div>
           <span>{Math.round(game.globalIceExtent)}%</span>
+          <More about="the sea ice" small><p>Less ice opens more water, and too little ends the match for everyone.</p></More>
         </section>
 
         {worst && (

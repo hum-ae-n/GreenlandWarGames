@@ -20,7 +20,7 @@ export interface OpportunityOption {
   cost: ActionCost;
   /** The same as data. What `detail` says is what these do. */
   effects: OfferEffect[];
-  /** Set on an answer that ends a story. */
+  /** Set on an answer that ends a story, or a rival's move against the goal. */
   end?: StoryEnd;
 }
 
@@ -52,14 +52,14 @@ export interface Opportunity {
   options: OpportunityOption[];
   /** Who held the zone when the offer was made. It lapses when that changes. */
   holder?: FactionId | null;
-  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty, trade deal or ultimatum, or business with a pact. */
+  /** What it is, when it is not an ordinary offer: a chapter of a story, a rival's treaty, trade deal, ultimatum or move against the goal, or business with a pact. */
   kind?: OfferKind;
   story?: StoryMark;
   /** What silence brings. Without it nothing happens. */
   silence?: { text: string; effects: OfferEffect[]; end?: StoryEnd };
 }
 
-export type OfferKind = 'story' | 'treaty' | 'pact' | 'deal' | 'ultimatum';
+export type OfferKind = 'story' | 'treaty' | 'pact' | 'deal' | 'ultimatum' | 'counter';
 
 /** What the match remembers of its stories. */
 export interface StoryMemory {
@@ -114,6 +114,8 @@ const MIN_ANSWERS = 2;
 /** Why the offer no longer makes sense, or null while it does: its reason has gone, or too few answers are left. */
 const overtaken = (state: GameState, offer: Opportunity): string | null => {
   if (zoneChanged(state, offer)) return `${state.zones[offer.zoneId!].name} has changed hands.`;
+  // A countermove is over when there is nothing left that it could undo. A single answer is still an answer.
+  if (offer.kind === 'counter') return offer.silence!.effects.map(e => effectProblem(state, e)).find(p => p !== null) ?? null;
   const reason = OFFER_TEMPLATES.find(t => t.id === offer.templateId)?.over?.(state, offer);
   if (reason) return reason;
   // A story goes on with whatever answers are left.
@@ -133,6 +135,16 @@ export const checkOpportunity = (state: GameState, opportunityId: string, option
 
 const remember = (state: GameState, offer: Opportunity, answer: string): void => {
   if (offer.story && state.stories) (state.stories.told[offer.story.id] ??= []).push(answer);
+};
+
+/** How a countermove went. An answer is the player's news, silence is the rival's. */
+const finishCounter = (state: GameState, offer: Opportunity, end: StoryEnd | undefined, result: string): void => {
+  const me = state.playerFaction;
+  const answered = end?.id === 'answered';
+  if (end) emit(state, {
+    kind: 'world', actor: answered ? me : offer.partner!, target: answered ? offer.partner : me, importance: answered ? 1 : 2, zoneId: offer.zoneId,
+    title: end.title, text: [end.text, result].filter(Boolean).join(' '), data: { eventId: 'counter_settled' },
+  });
 };
 
 const finishStory = (state: GameState, offer: Opportunity, end: StoryEnd | undefined): void => {
@@ -166,11 +178,12 @@ export const takeOpportunity = (state: GameState, opportunityId: string, optionI
     kind: 'opportunity', actor: state.playerFaction, importance: 2,
     zoneId: offer.zoneId, target: offer.partner,
     title: `${offer.title}: ${option.label.charAt(0).toLowerCase()}${option.label.slice(1)}`,
-    text: `${sentence(result)}${price ? ` It cost ${price}.` : ''}`.trim(),
+    text: `${sentence(result)}${offer.kind === 'counter' && option.end ? ` ${option.end.text}` : ''}${price ? ` It cost ${price}.` : ''}`.trim(),
     data: { opportunityId: offer.id, status: 'taken' },
   });
   state.eventQueue = [...state.eventQueue, ...consequences];
   finishStory(state, offer, option.end);
+  if (offer.kind === 'counter') finishCounter(state, offer, option.end, '');
 };
 
 const EXPIRED = 'Nobody waits for ever.';
@@ -185,7 +198,9 @@ const lapse = (state: GameState, reasonFor: (offer: Opportunity) => string | nul
   state.opportunities = open.filter(o => !over.some(row => row.offer === o));
   if (state.outcome) return;
   over.forEach(({ offer, reason }) => {
-    const { silence } = offer;
+    const counter = offer.kind === 'counter';
+    // A move that has been overtaken undoes nothing.
+    const silence = counter && reason !== EXPIRED ? undefined : offer.silence;
     const queue = state.eventQueue ?? [];
     state.eventQueue = [];
     const result = silence ? sentence(applyEffects(state, silence.effects)) : '';
@@ -195,12 +210,13 @@ const lapse = (state: GameState, reasonFor: (offer: Opportunity) => string | nul
       kind: 'opportunity', actor: 'world', zoneId: offer.zoneId, target: state.playerFaction,
       ...(offer.kind === 'story' ? { importance: 2 as const } : {}),
       title: `Offer lapsed: ${offer.title}`,
-      text: silence ? [reason === EXPIRED ? silence.text : reason, result].filter(Boolean).join(' ') : reason,
+      text: counter && silence ? result : silence ? [reason === EXPIRED ? silence.text : reason, result].filter(Boolean).join(' ') : reason,
       data: { opportunityId: offer.id, status: 'expired' },
     });
     state.eventQueue = [...state.eventQueue, ...consequences];
     remember(state, offer, SILENT);
     finishStory(state, offer, silence?.end);
+    if (counter) finishCounter(state, offer, silence?.end, result);
   });
 };
 

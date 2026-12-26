@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-export const ENTRANCE_MS = 1200;
+export const ENTRANCE_MS = 700;
 /** The numbers are on the page by now, so they may start to count. */
-const COUNT_MS = 420;
+const COUNT_MS = 260;
 
 const LEAVE_ALONE = ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'F5', 'F11', 'F12'];
 

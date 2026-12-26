@@ -9,6 +9,7 @@ import type { MapEngine } from './engine';
 import { CAPTION_H, captionOf, drawCaption, takePhoto } from './photo';
 import { SHOW_ALL } from './types';
 import type { Shown } from './types';
+import { onPicturesLost, penOf, sizeCanvas, watchSize } from './util';
 import './PhotoMode.css';
 
 export interface PhotoModeProps {
@@ -36,15 +37,17 @@ const Caption: React.FC<{ gameState: GameState }> = ({ gameState }) => {
     const draw = (): void => {
       const ratio = window.devicePixelRatio || 1;
       const w = canvas.clientWidth;
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(CAPTION_H * ratio);
-      const ctx = canvas.getContext('2d');
+      const ctx = penOf(canvas, 'memory');
+      sizeCanvas(canvas, w * ratio, CAPTION_H * ratio);
       ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (ctx) drawCaption(ctx, w, 0, caption);
     };
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-    return () => observer.disconnect();
+    const unwatch = watchSize(canvas, draw);
+    const unlose = onPicturesLost([canvas], draw);
+    return () => {
+      unwatch();
+      unlose();
+    };
   }, [caption]);
 
   return (
@@ -141,7 +144,10 @@ export const PhotoMode: React.FC<PhotoModeProps> = ({ engine, gameState, onClose
         </button>
       </div>
 
-      <p className="photo__help">Move: drag or arrow keys. Zoom: wheel, pinch, + and -.</p>
+      <p className="photo__help">
+        <span className="photo__keys">Move: drag or arrow keys. Zoom: wheel, + and -.</span>
+        <span className="photo__touch">Drag to move, pinch to zoom.</span>
+      </p>
 
       <div className="photo__print-slot" role="status">
         {failed && <p className="photo__failed">The picture could not be made. Try again with a smaller window.</p>}

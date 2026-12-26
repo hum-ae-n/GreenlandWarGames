@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', storage);
 vi.stubGlobal('window', { localStorage: storage });
 
 const { updateSettings } = await import('../../src/features/settings/settingsStore');
+const { sceneKey } = await import('../../src/features/scenes');
 const { oneScene } = await import('../../src/features/briefing/results');
 const { isQuietTurn } = await import('../../src/features/briefing/quiet');
 const store = await import('../../src/app/store');
@@ -45,21 +46,25 @@ const begin = (change: (session: GameSession) => void = () => undefined, seed = 
 beforeEach(() => {
   setPresenter(null);
   // Every turn has its briefing here. What the quiet ones do instead has tests of its own below.
-  updateSettings({ briefing: 'full' });
+  // Cut scenes are off, except where they are what is tested.
+  updateSettings({ briefing: 'full', scenes: 'off' });
 });
 
 describe('after End Turn (ISS-173)', () => {
-  it('opens one briefing, after the card of an act or a pact, and nothing but decisions behind it', () => {
+  it('opens one briefing, after a scene or a card, and nothing but decisions behind it', () => {
+    updateSettings({ scenes: 'on' });
     begin();
     const cards: string[] = [];
     for (let i = 0; i < 25 && getAppState().screen === 'playing'; i++) {
       dispatch({ type: 'end_turn' });
       if (getAppState().session!.game.outcome) break;
       let kinds = queued();
-      if (['act', 'pact', 'countdown'].includes(kinds[0])) {
-        cards.push(`${kinds[0]} ${getAppState().session!.game.turn}`);
-        // The leaders keep quiet on such a turn, and the card does not come twice.
-        expect(getAppState().queue[0]).not.toHaveProperty('leaderLine');
+      if (['scene', 'pact', 'countdown'].includes(kinds[0])) {
+        const { moment } = getAppState();
+        const name = moment?.kind === 'scene' ? sceneKey(moment.scene) : kinds[0];
+        cards.push(`${name} ${getAppState().session!.game.turn}`);
+        // The leaders keep quiet when a new act or a card opens, and nothing of the kind comes twice.
+        if (name !== 'scene:ambition' && !/scene:(route|broken|battle|tension|signed|zone)/.test(name)) expect(getAppState().queue[0]).not.toHaveProperty('leaderLine');
         closeMoment();
         kinds = queued();
       }
@@ -72,24 +77,24 @@ describe('after End Turn (ISS-173)', () => {
       while (getAppState().moment) closeMoment();
     }
     expect(getAppState().screen).toBe('over');
-    expect(cards).toEqual(expect.arrayContaining(['act 7', 'act 15']));
+    // Act III can lose its place to a rarer scene of the same turn. No kind of scene comes twice; a pact can be formed anew.
+    const scenes = cards.map(c => c.split(' ')[0]).filter(name => name.startsWith('scene:'));
+    expect(new Set(scenes).size).toBe(scenes.length);
+    expect(cards).toEqual(expect.arrayContaining(['scene:act_2 7']));
   });
 
-  it('shows the card of an act once, also after a reload', () => {
+  it('shows the scene of an act once, and none after a reload', () => {
+    updateSettings({ scenes: 'on' });
     begin(({ game }) => { game.turn = 6; });
     while (getAppState().moment) closeMoment();
     dispatch({ type: 'end_turn' });
-    expect(queued().slice(0, 2)).toEqual(['act', 'briefing']);
-    // Closed the tab before looking at it: it comes back. After it has been closed it does not.
-    loadSession(structuredClone(getAppState().session!));
-    closePanel();
-    expect(queued()[0]).toBe('act');
-    closeMoment();
+    expect(queued()[0]).toBe('scene');
+    expect(getAppState().moment).toMatchObject({ scene: { kind: 'act', act: 2 } });
+    // The tab was closed in the middle of it. It was seconds long, and it is over.
     loadSession(structuredClone(getAppState().session!));
     closePanel();
     expect(queued()[0]).toBe('briefing');
-    const kept = [...storage.data.values()].some(text => text.includes('card:act_2'));
-    expect(kept).toBe(true);
+    expect([...storage.data.values()].some(text => text.includes('scene:act_2'))).toBe(true);
   });
 
   it('waits for the film, then shows the briefing', async () => {
@@ -223,7 +228,7 @@ describe('a quiet turn (ISS-262)', () => {
     expect(getAppState()).toMatchObject({ slip: null, moment: null });
   });
 
-  it('is told in full when the player prefers that, after a reload, and at the start of a guided match', () => {
+  it('is told in full when the player prefers that, and at the start of a guided match', () => {
     const seed = quietStart();
     updateSettings({ briefing: 'full' });
     begin(undefined, seed);
@@ -231,15 +236,78 @@ describe('a quiet turn (ISS-262)', () => {
     expect(queued()).toEqual(['briefing']);
 
     updateSettings({ briefing: 'auto' });
-    begin(undefined, seed);
-    dispatch({ type: 'end_turn' });
-    loadSession(structuredClone(getAppState().session!));
-    closePanel();
-    expect(getAppState()).toMatchObject({ slip: null, moment: { kind: 'briefing', resumed: true } });
-
     begin(session => { session.game.guided = true; }, seed);
     dispatch({ type: 'end_turn' });
     expect(queued()[0]).toBe('briefing');
+  });
+});
+
+describe('a reload (ISS-372)', () => {
+  const reload = (): void => {
+    const kept = JSON.parse(JSON.stringify(getAppState().session!)) as GameSession;
+    quit();
+    loadSession(kept);
+  };
+
+  it('brings back the note of a quiet turn, not the whole briefing', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    reload();
+    expect(queued()).toEqual([]);
+    expect(getAppState().slip).toMatchObject({ key: 'slip:1' });
+    expect(getAppState().slip?.turn?.events.length).toBeGreaterThan(0);
+  });
+
+  it('opens nothing once the note or the briefing has been closed', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    dismissSlip();
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null, queue: [] });
+
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    closeMoment();
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null, queue: [] });
+  });
+
+  it('does not bring the note back over an order that has put it away', () => {
+    updateSettings({ briefing: 'auto' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    const zoneId = Object.keys(getAppState().session!.game.zones).find(id =>
+      runCommand(getAppState().session!, { type: 'zone_action', actionId: 'claim', zoneId: id }).ok)!;
+    dispatch({ type: 'zone_action', actionId: 'claim', zoneId });
+    reload();
+    expect(getAppState()).toMatchObject({ slip: null, moment: null });
+  });
+
+  it('keeps a briefing that was not read, and reads an older save as before', () => {
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    reload();
+    expect(getAppState().moment).toMatchObject({ kind: 'briefing', resumed: true });
+    closeMoment();
+    const old = structuredClone(getAppState().session!);
+    delete old.game.heard;
+    loadSession(old);
+    expect(getAppState().moment).toMatchObject({ kind: 'briefing', resumed: true });
+  });
+
+  it('asks a question that is still open, and nothing else once the turn has been read', () => {
+    updateSettings({ briefing: 'full' });
+    begin(undefined, quietStart());
+    dispatch({ type: 'end_turn' });
+    closeMoment();
+    const open = structuredClone(getAppState().session!);
+    open.game.activeCrisis = structuredClone(CRISIS);
+    loadSession(open);
+    expect(queued()).toEqual(['crisis']);
   });
 });
 
@@ -361,14 +429,13 @@ describe('rivals with faces', () => {
 });
 
 describe('a new match', () => {
-  it('leaves How to play closed when the guide is on, and opens it when it is not', () => {
+  it('opens on the map, with the guide or without', () => {
     startMatch('usa', 5, { guided: true });
     expect(getAppState()).toMatchObject({ panel: null, screen: 'playing' });
     expect(getAppState().session!.game.guided).toBe(true);
     startMatch('usa', 5);
-    expect(getAppState().panel).toBe('help');
-    closePanel();
-    expect(queued()).toEqual(['act', 'leader']);
+    expect(getAppState().panel).toBeNull();
+    expect(queued()).toEqual([]);
   });
 
   it('starts at the chosen level', () => {

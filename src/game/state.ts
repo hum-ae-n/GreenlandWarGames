@@ -8,9 +8,10 @@ import { nuclearHeat, readinessFor, tensionHeat, tensionPercent } from './drama'
 import { flashpointPoints } from './flashpoints';
 import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
+import { landmarkPoints } from './landmarks';
 import { treatyWorth } from './modifiers';
 import { newSeed, seedRng } from './rng';
-import { AMBITIONS, MAJOR_FACTIONS, RULES, ambitionOf, refreshActionPoints } from './rules';
+import { MAJOR_FACTIONS, RULES, ambitionOf, peaceTalksOf, refreshActionPoints } from './rules';
 
 const STARTING_ICE = 75;
 
@@ -189,9 +190,10 @@ const LEVEL_NAMES: Record<TensionLevel, string> = {
   conflict: 'open conflict',
 };
 
-/** Two great powers of which one has declared that it wants to win by peace. */
-const isPeaceTalk = (state: GameState, a: FactionId, b: FactionId): boolean =>
-  MAJOR_FACTIONS.includes(a) && MAJOR_FACTIONS.includes(b) && [a, b].some(f => ambitionOf(state, f)?.id === 'nobel_peace');
+/** How many times a calming step between these two counts: more than once when one of two great powers has declared that it wants to win by peace. */
+const peaceFactor = (state: GameState, a: FactionId, b: FactionId): number =>
+  (MAJOR_FACTIONS.includes(a) && MAJOR_FACTIONS.includes(b)
+    ? Math.max(1, ...[a, b].filter(f => ambitionOf(state, f)?.id === 'nobel_peace').map(peaceTalksOf)) : 1);
 
 /**
  * Changes tension and moves the level when it passes 0 or 100. The end of one level is the middle of the next,
@@ -206,7 +208,7 @@ export const updateTension = (
 ): void => {
   const relation = getTensionBetween(state, f1, f2);
   if (!relation || !change) return;
-  const step = change < 0 && isPeaceTalk(state, f1, f2) ? change * AMBITIONS.peaceTalks : change;
+  const step = change < 0 ? change * peaceFactor(state, f1, f2) : change;
 
   const from = relation.tensionLevel;
   const index = TENSION_LEVELS.indexOf(from);
@@ -285,21 +287,6 @@ export const setZoneController = (state: GameState, zoneId: string, owner: Facti
   if (owner) state.factions[owner].controlledZones.push(zoneId);
 };
 
-export const getZoneControl = (state: GameState): Record<FactionId, number> => {
-  const control: Record<FactionId, number> = {} as Record<FactionId, number>;
-  const factionIds = Object.keys(FACTIONS) as FactionId[];
-
-  factionIds.forEach(f => { control[f] = 0; });
-
-  Object.values(state.zones).forEach(zone => {
-    if (zone.controller) {
-      control[zone.controller]++;
-    }
-  });
-
-  return control;
-};
-
 /** Treaties this faction has signed during the match, leaving out partners it is now in crisis with. */
 export const newTreaties = (state: GameState, faction: FactionId): number =>
   state.relations.reduce((total, r) => {
@@ -328,7 +315,7 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
   points += factionData.resources.legitimacy * 0.3;
 
   points += newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints);
-  points += projectPoints(state, faction) + flashpointPoints(state, faction);
+  points += projectPoints(state, faction) + landmarkPoints(state, faction) + flashpointPoints(state, faction);
 
   return Math.round(points);
 };

@@ -5,14 +5,15 @@ import { getSettings, subscribeSettings } from '../settings/settingsStore';
 import { Ambient } from './ambient';
 import { Backdrop } from './backdrop';
 import { BoardPicture } from './boardPicture';
-import { Camera } from './camera';
-import type { View } from './camera';
+import { Camera, NO_PADS, Visit, affordable, joined } from './camera';
+import type { Kept, Pads, View } from './camera';
 import { createFx } from './effects';
 import type { Fx, RichEffect } from './effects';
 import { FlashLimit } from './fxKit';
 import { Board } from './geometry';
 import { attachInput, moveByKey } from './input';
 import { drawLabels, isBusy } from './labels';
+import { prepareArt } from './landmarkArt';
 import { loadLook } from './looks';
 import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
@@ -25,7 +26,7 @@ import type { MapStyleId } from './styles';
 import type { PlayTurnOptions } from './types';
 import { SHOW_ALL } from './types';
 import type { Shown } from './types';
-import { clamp, makeCanvas } from './util';
+import { clamp, makeCanvas, onPicturesLost, sizeCanvas, watchSize } from './util';
 
 interface Running {
   fx: Fx;
@@ -61,6 +62,10 @@ export interface EngineCallbacks {
 
 /** Quiet scenery runs at half rate; camera moves and effects get every frame. */
 const AMBIENT_MS = 32;
+/** On a slow machine nobody watches the floes while something happens on the map. */
+const AMBIENT_FILM_MS = 260;
+/** Effects are pictures of a second or two. On a phone they do with fewer pixels than the names. */
+const EFFECT_SCALE = 1.5;
 /** On a slow machine: how long the camera must rest before the picture is drawn anew, and the least time between redraws on the way. */
 const SETTLE_MS = 130;
 const REDRAW_MS = 900;
@@ -73,6 +78,27 @@ const BOARD_Y = 530;
 const READY_MS = 250;
 /** Pictures over the whole map are drawn at this share of the size and scaled up. */
 const WIDE_SCALE = 0.4;
+/** A sheet takes the lower part of a phone, and the map moves over in this long. */
+const PEEK_MS = 240;
+/** The flight to a zone, and from one to the next: longer for a longer way. */
+const VISIT_MS: [number, number] = [350, 450];
+/** No frame takes a flight further than this. */
+const FLIGHT_STEP_MS = 48;
+/** A card that grows or shrinks by less than this, in pixels, does not move the picture. */
+const SETTLED = 24;
+/** From this size on the whole board can still be read in what a sheet leaves. */
+const PEEK_WHOLE = 0.3;
+/** The buttons of the map give way to an open card here. Pinching works all the same. */
+const LOW_PHONE = '(max-width: 767px) and (min-height: 501px) and (max-height: 700px)';
+/** Room between a control and the board. */
+const CLEAR = 4;
+
+interface Peek {
+  zoneId: string | null;
+  back: Kept;
+  /** Somebody asked for another place while the sheet was up. It wins over `back`. */
+  then: { zoneId: string | null; zoom?: number } | null;
+}
 
 /** Owns the canvases and the one animation loop of the map. */
 export class MapEngine {
@@ -101,6 +127,25 @@ export class MapEngine {
   private fxBox = '';
   /** What photo mode shows. Null outside it. */
   private photo: Shown | null = null;
+  /** While a sheet covers the lower part of the map. */
+  private peeking: Peek | null = null;
+  /** How far something that is not part of the map lies over its upper edge, such as the goals of a phone. */
+  private cover = 0;
+  /** The zone that is open, and the way back from it. */
+  private visit = new Visit(this.camera);
+  /** A finger has stopped the flight. Nothing takes it up again before the next zone is chosen. */
+  private halted = false;
+  /** A flight to a zone that is about to be opened, and the view it began from. */
+  private lead: { zoneId: string; from: Kept } | null = null;
+  /** Where the flight back is going. Whoever opens a zone before it is there comes from that view, and not from half way. */
+  private homing: Kept | null = null;
+  /** On the way to a zone or back. A phone does not wait until it has been slow for a while to take the one picture for that. */
+  private flight = false;
+  private phone = false;
+  /** What the controls take, without regard to what the whole board can afford. */
+  private taken: Pads = NO_PADS;
+  /** The view the buttons of the zones were placed for. */
+  private buttonsAt = '';
   /** The camera to go back to after photo mode. The zoom is a share of the one that fits the map. */
   private beforePhoto: View | null = null;
   private marks: MarkState = NO_MARKS;
@@ -114,6 +159,8 @@ export class MapEngine {
   private board = new BoardPicture();
   /** What is on show was drawn on the move and is not sharp. */
   private rough = false;
+  /** A redraw under the one picture, a layer in each frame. `view` is what they all show. */
+  private staged: { step: number; rough: boolean; view: Camera } | null = null;
   private director: Director;
   private flashes = new FlashLimit();
   private shakeNow = 0;
@@ -133,7 +180,7 @@ export class MapEngine {
     this.backdrop = new Backdrop(stage, this.ambient);
     [this.base, this.live, this.names, this.fx] = ['base', 'live', 'names', 'fx'].map(name => {
       if (name === 'live') stage.appendChild(this.ambient.sky);
-      const c = makeCanvas(1, 1);
+      const c = makeCanvas(1, 1, 'screen');
       c.className = `living-map__canvas living-map__canvas--${name}`;
       c.setAttribute('aria-hidden', 'true');
       stage.appendChild(c);
@@ -142,11 +189,11 @@ export class MapEngine {
       return ctx;
     });
     this.fx.canvas.style.display = 'none';
-    const flat = makeCanvas(1, 1);
+    const flat = makeCanvas(1, 1, 'screen', false);
     flat.className = 'living-map__flat';
     flat.setAttribute('aria-hidden', 'true');
     stage.insertBefore(flat, this.fx.canvas);
-    this.flat = flat.getContext('2d', { alpha: false })!;
+    this.flat = flat.getContext('2d')!;
     this.director = new Director(this, {
       onFilm: setFilm,
       onPlaying: cb.onPlaying,
@@ -155,12 +202,12 @@ export class MapEngine {
     Ambient.prepare();
     this.backdrop.refresh(this.scene, false);
 
-    const observer = new ResizeObserver(() => this.resize());
-    observer.observe(root);
     const visibility = (): void => (document.hidden ? this.sleep() : this.wake());
     document.addEventListener('visibilitychange', visibility);
     this.cleanups.push(
-      () => observer.disconnect(),
+      // Another size, or another number of device pixels to each of the page.
+      watchSize(root, () => this.resize()),
+      onPicturesLost([...this.layers, this.flat].map(l => l.canvas), () => this.repaint()),
       () => document.removeEventListener('visibilitychange', visibility),
       subscribeSettings(() => {
         this.dress();
@@ -170,11 +217,26 @@ export class MapEngine {
       attachInput(root, {
         camera: this.camera,
         locked: () => this.director.busy,
-        moved: () => this.wake(),
+        touched: () => {
+          this.camera.stop();
+          this.halted = true;
+        },
+        moved: () => {
+          // What photo mode does to the camera is undone when it closes.
+          if (!this.photo) this.took();
+          this.wake();
+        },
         tap: (x, y) => {
           if (!this.photo) cb.onTap(this.zoneAt(x, y));
         },
         doubleTap: (x, y) => {
+          // The first of the two taps has opened the zone, and the camera is on its way there. Twice is not twice as much.
+          if (this.visit.held) {
+            this.halted = false;
+            this.aimVisit();
+            return;
+          }
+          this.took();
           this.camera.smoothZoom(1.9, x, y);
           this.wake();
         },
@@ -184,6 +246,13 @@ export class MapEngine {
     );
     this.resize();
     this.dress();
+    this.wantArt();
+  }
+
+  /** The pictures of the landmarks come late. The board and the legend are drawn again when they are here. */
+  private wantArt(): void {
+    const { turn, landmarks = [] } = this.scene.state;
+    prepareArt(turn, landmarks.length > 0, () => { if (!this.dead) this.ownersChanged(); });
   }
 
   /** The look asked for last. */
@@ -233,14 +302,35 @@ export class MapEngine {
     this.scene.busy = isBusy(this.scene);
     this.backdrop.refresh(this.scene, true);
     this.ambient.schedule(this.scene);
+    this.wantArt();
     this.touch();
   }
 
   setMarks(patch: Partial<MarkState>): void {
+    const next = this.marks.next[0];
     this.namesDirty = true;
     this.marks = { ...this.marks, ...patch };
     this.liveDirty = true;
     this.wake();
+    if (this.peeking && !this.peeking.zoneId && this.marks.next[0] !== next) void this.aimPeek();
+  }
+
+  /** The browser may have thrown pictures away: everything is painted again, from the ground up. */
+  private repaint(): void {
+    if (this.dead) return;
+    const old = this.backdrop;
+    this.backdrop = new Backdrop(this.stage, this.ambient);
+    this.backdrop.refresh(this.scene, false);
+    old.destroy();
+    // The sky belongs to both of them, and the old one has taken it along.
+    this.stage.insertBefore(this.ambient.sky, this.live.canvas);
+    this.board.forget();
+    this.unflatten();
+    this.fxBox = '';
+    this.lastLive = 0;
+    this.place();
+    this.touch();
+    if (!document.hidden) this.render(performance.now(), 0, true);
   }
 
   hover(id: string | null): void {
@@ -313,10 +403,7 @@ export class MapEngine {
     const { canvas } = this.flat;
     const w = Math.round((cam.w + m.x * 2) * scale);
     const h = Math.round((cam.h + m.y * 2) * scale);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    sizeCanvas(canvas, w, h);
     this.flat.setTransform(scale, 0, 0, scale, 0, 0);
     this.flat.fillStyle = this.scene.look.deep;
     this.flat.fillRect(0, 0, w, h);
@@ -340,22 +427,180 @@ export class MapEngine {
 
   // ---- camera ----
 
-  private resize(): void {
+  /** What the controls over the map take from its edges. Only small screens have to give way to them. */
+  private controls(w: number, h: number): Pads {
+    if (this.peeking || this.root.classList.contains('is-photo') || !window.matchMedia('(max-width: 767px), (max-height: 500px)').matches) {
+      return NO_PADS;
+    }
+    const want = { ...NO_PADS, top: this.cover };
+    const buttons = this.root.querySelector<HTMLElement>('.living-map__zoom');
+    if (buttons && buttons.offsetWidth > 0) {
+      // In a row they take the lower edge, in a column the right one. An open card has pushed them inwards.
+      if (buttons.offsetWidth > buttons.offsetHeight) want.bottom = h - buttons.offsetTop - this.camera.room.bottom + CLEAR;
+      else want.right = w - buttons.offsetLeft - this.camera.room.right + CLEAR;
+    }
+    return want;
+  }
+
+  /** Everything that lies on the map now: the controls and the card. */
+  private get covered(): Pads {
+    const { room } = this.camera;
+    // A low phone has no room for the card, the zone and the buttons: see LivingMap.css.
+    const bare = room.bottom > 0 && window.matchMedia(LOW_PHONE).matches;
+    return joined(bare ? { ...this.taken, bottom: 0 } : this.taken, room);
+  }
+
+  /** What lies over the map from outside, so that the board is framed clear of it. */
+  setCover(top: number): void {
+    if (Math.abs(top - this.cover) < 1) return;
+    this.cover = top;
+    this.resize();
+  }
+
+  // ---- a zone from close by ----
+
+  /** What the card of the open zone covers. It lies on the map, and the map keeps its size. */
+  setRoom({ right, bottom }: { right: number; bottom: number }): void {
+    const { camera: cam } = this;
+    if (cam.room.right === right && cam.room.bottom === bottom) return;
+    cam.room = right || bottom ? { ...NO_PADS, right, bottom } : NO_PADS;
+    // The buttons of the map step aside, see LivingMap.css.
+    this.root.style.setProperty('--card-right', `${right}px`);
+    this.root.style.setProperty('--card-bottom', `${bottom}px`);
+    // Not a class: React writes those anew.
+    this.root.toggleAttribute('data-card', right + bottom > 0);
+    if (this.visit.zoneId && this.visit.held) this.aimVisit();
+    // Without a visit only the whole board makes room, and takes it back.
+    else if (cam.isFitted && !this.peeking && !this.photo && !this.director.busy) void this.glide(cam.home, PEEK_MS);
+  }
+
+  /** The open zone, or null when there is none. Goes there, on to the next one, or back to where the camera was. */
+  setVisit(id: string | null): void {
+    const { visit } = this;
+    if (id === visit.zoneId) return;
+    if (id) {
+      const lead = this.lead?.zoneId === id ? this.lead.from : this.peeking?.back ?? this.here;
+      // A flight to another place does not count for this one.
+      if (this.lead?.zoneId !== id) this.camera.stop();
+      this.lead = null;
+      this.halted = false;
+      visit.open(id, lead);
+      this.aimVisit();
+      return;
+    }
+    const back = visit.close();
+    if (!back) return;
+    if (this.peeking) this.peeking.back = back;
+    // After a film the camera goes home by itself.
+    else if (!this.director.busy) this.flyBack(back, VISIT_MS[1]);
+  }
+
+  private flyBack(to: Kept, ms: number): void {
+    void this.fly(this.camera.kept(to), ms);
+    this.homing = to;
+  }
+
+  /** The view the map has, or is about to have again. */
+  private get here(): Kept {
+    return this.homing ?? this.camera.keep();
+  }
+
+  /** The player moves the map: from here on the camera stays where they put it. */
+  private took(): void {
+    this.visit.took();
+    this.lead = null;
+    this.homing = null;
+  }
+
+  private fly(to: View, ms: number): Promise<void> {
+    const done = this.glide(to, ms);
+    this.flight = this.camera.gliding;
+    return done;
+  }
+
+  /** Puts the open zone into the middle of what is free. Whatever changes on the way there bends the flight, it never adds a second one. */
+  private aimVisit(cut = false, from?: number): void {
+    const { camera: cam, visit } = this;
+    const geo = this.scene.board.get(visit.zoneId);
+    if (!geo || !visit.held || this.halted || this.peeking || this.photo || this.director.busy) return;
+    const to = cam.near(geo.c, this.covered, from);
+    if (cut && !cam.gliding) {
+      cam.set(to);
+      return;
+    }
+    if (cam.steer(to, this.time)) return this.wake();
+    const way = Math.hypot((to.x - cam.x) * cam.z, (to.y - cam.y) * cam.z);
+    if (way < SETTLED && Math.abs(to.z / cam.z - 1) < 0.12) return;
+    void this.fly(to, clamp(VISIT_MS[0] + way / 6, ...VISIT_MS));
+  }
+
+  /**
+   * A sheet is about to take the lower part of the map, or has just done so: the call comes when the map has its new size
+   * in the page. What is left shows the zone that matters. Null gives the whole map back, and the view it had.
+   */
+  peek(on: { zoneId: string | null } | null, ms = PEEK_MS): void {
+    if (on) {
+      this.peeking = this.peeking
+        ? { ...this.peeking, zoneId: on.zoneId, then: null }
+        : { zoneId: on.zoneId, then: null, back: this.here };
+      this.resize(true);
+      void this.aimPeek();
+      return;
+    }
+    const peek = this.peeking;
+    if (!peek) return;
+    this.peeking = null;
+    this.resize(true);
+    const { camera: cam } = this;
+    const { back, then } = peek;
+    const open = this.visit.held ? this.visit.zoneId : null;
+    if (open && (!then || then.zoneId === open)) {
+      this.halted = false;
+      this.aimVisit();
+    } else if (!then) this.flyBack(back, ms);
+    else if (then.zoneId) {
+      void this.focusZone(then.zoneId, then.zoom, ms);
+      // The way back leads to where the map was before the sheet.
+      if (this.lead) this.lead.from = back;
+    } else void this.glide(cam.home, ms);
+  }
+
+  /** The zone that a sheet leaves in view: the one asked for, else the next step, else the one the map was looking at. */
+  private aimPeek(): Promise<void> {
+    const peek = this.peeking;
+    if (!peek) return Promise.resolve();
+    const cam = this.camera;
+    if (cam.fitZoom >= PEEK_WHOLE) return this.glide(cam.home, PEEK_MS);
+    const { board } = this.scene;
+    const seen = (p: { x: number; y: number }): number => Math.hypot(p.x - peek.back.x, p.y - peek.back.y);
+    const geo = board.get(peek.zoneId) ?? board.get(this.marks.next[0])
+      ?? [...board.zones].sort((a, b) => seen(a.c) - seen(b.c))[0];
+    if (!geo) return Promise.resolve();
+    // The arrow of the next step stands above its zone, so the middle of the picture is a little above the zone's.
+    return this.glide(cam.aim({ x: geo.c.x, y: geo.c.y - 19 }, clamp(cam.h / 235, 0.34, 0.62)), PEEK_MS);
+  }
+
+  private resize(anchor = false): void {
     const w = Math.max(1, this.root.clientWidth);
     const h = Math.max(1, this.root.clientHeight);
+    const { camera: cam } = this;
+    const same = w === cam.w && h === cam.h;
     this.dpr = clamp(window.devicePixelRatio || 1, 1, 2);
     this.fxBox = '';
     this.layers.forEach(l => {
       if (l === this.fx) return;
       // Scenery is soft and blocky, so it does not need the extra pixels.
       const scale = l === this.live ? 1 : this.dpr;
-      l.canvas.width = Math.round(w * scale);
-      l.canvas.height = Math.round(h * scale);
+      sizeCanvas(l.canvas, w * scale, h * scale);
     });
-    this.camera.resize(w, h);
+    this.phone = window.matchMedia('(pointer: coarse)').matches;
+    this.taken = this.controls(w, h);
+    cam.resize(w, h, affordable(w, h, this.taken), anchor);
+    // The open zone stays in the middle: gently when only the controls have moved.
+    if (!anchor) this.aimVisit(!same);
     this.touch();
-    // Draw now: setting the size cleared the canvases.
-    if (!document.hidden) this.render(performance.now(), 0);
+    // Draw now: a new size has cleared the canvases.
+    if (!document.hidden) this.render(performance.now(), 0, true);
   }
 
   get instant(): boolean {
@@ -389,6 +634,7 @@ export class MapEngine {
   }
 
   glide(to: View, ms: number): Promise<void> {
+    this.homing = null;
     const cut = this.instant || getSettings().reducedMotion;
     const done = this.camera.glide(to, cut ? 0 : ms, this.time);
     // The zones are the same as before, so they are not painted for this: a cut shows in the next frame by itself.
@@ -400,11 +646,35 @@ export class MapEngine {
   focusZone(id: string, zoom?: number, ms = GLIDE_MS): Promise<void> {
     const geo = this.scene.board.get(id);
     if (!geo) return Promise.resolve();
-    return this.glide({ ...geo.c, z: zoom ?? Math.max(this.camera.z, this.camera.fitZoom * 1.6) }, ms);
+    // With a sheet up, the place is remembered for when the map has its room back.
+    if (this.peeking) this.peeking.then = { zoneId: id, zoom };
+    // The open zone is being looked at already.
+    else if (id === this.visit.zoneId && this.visit.held && !this.halted) return Promise.resolve();
+    const { camera: cam } = this;
+    if (!this.peeking && !this.director.busy) {
+      this.halted = false;
+      if (id === this.visit.zoneId) this.visit.open(id);
+      // Most of the time the zone is opened a moment later. The flight is the same one then.
+      else if (!this.lead || !cam.gliding) this.lead = { zoneId: id, from: this.here };
+      else this.lead.zoneId = id;
+    }
+    return this.fly(cam.near(geo.c, this.covered, zoom), ms);
   }
 
   resetCamera(ms = GLIDE_MS): Promise<void> {
-    return this.glide({ x: 0, y: 0, z: this.camera.fitZoom }, ms);
+    if (this.peeking) this.peeking.then = { zoneId: null };
+    if (!this.director.busy) this.took();
+    return this.glide(this.camera.home, ms);
+  }
+
+  /** The film is over. The board is whole again, or shows the zone that is still open. */
+  rest(ms: number): Promise<void> {
+    const { camera: cam, visit } = this;
+    if (!visit.zoneId || this.peeking) return this.glide(cam.home, ms);
+    visit.returnTo({ x: 0, y: 0, share: 1, fitted: true });
+    this.halted = false;
+    const geo = this.scene.board.get(visit.zoneId);
+    return this.glide(geo ? cam.near(geo.c, this.covered, cam.fitZoom) : cam.home, ms);
   }
 
   /** Middle of a zone in page pixels, or null when it is off screen. */
@@ -419,6 +689,7 @@ export class MapEngine {
 
   zoomBy(factor: number): void {
     if (this.director.busy) return;
+    this.took();
     this.camera.smoothZoom(factor, this.camera.w / 2, this.camera.h / 2);
     this.wake();
   }
@@ -427,10 +698,12 @@ export class MapEngine {
   reveal(id: string): void {
     const geo = this.scene.board.get(id);
     if (!geo || this.director.busy) return;
-    const p = this.camera.toScreen(geo.c);
-    const m = 70 * this.camera.z;
-    if (p.x > m && p.y > m && p.x < this.camera.w - m && p.y < this.camera.h - m) return;
-    void this.glide({ ...geo.c, z: this.camera.z }, 260);
+    const { camera: cam } = this;
+    const p = cam.toScreen(geo.c);
+    const m = Math.min(70 * cam.z, 60);
+    const { top, right, bottom, left } = this.covered;
+    if (p.x > left + m && p.y > top + m && p.x < cam.w - right - m && p.y < cam.h - bottom - m) return;
+    void this.glide(cam.aim(geo.c, cam.z, this.covered), 260);
   }
 
   // ---- photo mode ----
@@ -594,17 +867,36 @@ export class MapEngine {
     if (this.dead) return;
     const now = performance.now();
     const dt = now - this.last;
-    this.time += dt * this.hurry * (getSettings().speed === 'fast' ? 2 : 1);
+    // Opening the card can hold up the first frame of a flight. It starts later then, instead of beginning half way.
+    this.time += (this.flight ? Math.min(dt, FLIGHT_STEP_MS) : dt) * this.hurry * (getSettings().speed === 'fast' ? 2 : 1);
     [...this.timers].filter(t => t.at <= this.time).forEach(t => t.done());
     if (dt > 0) this.pace += (Math.min(dt, 200) - this.pace) * 0.12;
     this.render(now, Math.min(60, dt));
     this.last = now;
     const resting = getSettings().reducedMotion && this.running.size === 0 && this.timers.size === 0
-      && !this.staticDirty && !this.liveDirty && !this.rough && !this.camera.busy && !this.backdrop.painting;
+      && this.buttonsAt === this.viewKey && !this.staticDirty && !this.liveDirty && !this.namesDirty && !this.staged && !this.rough && !this.camera.busy && !this.backdrop.painting;
     if (!resting && !document.hidden) this.frame = requestAnimationFrame(this.tick);
   };
 
-  private render(now: number, dt: number): void {
+  private get viewKey(): string {
+    const { x, y, z, w, h } = this.camera;
+    return `${x},${y},${z},${w},${h}`;
+  }
+
+  /** The buttons of the zones follow once the map has come to rest: see LivingMap.css for the sum. */
+  private placeButtons(): void {
+    const key = this.viewKey;
+    if (key === this.buttonsAt) return;
+    this.buttonsAt = key;
+    const { x, y, z } = this.camera;
+    const { style } = this.root;
+    style.setProperty('--view-x', x.toFixed(2));
+    style.setProperty('--view-y', y.toFixed(2));
+    style.setProperty('--view-z', z.toFixed(4));
+  }
+
+  /** `whole`: the pictures are gone or have a new size, so all of them are painted in this frame. */
+  private render(now: number, dt: number, whole = false): void {
     const s = getSettings();
     const cam = this.camera;
     cam.update(this.time, dt);
@@ -614,44 +906,95 @@ export class MapEngine {
     if (this.backdrop.painting && this.backdrop.paint(6)) this.place();
 
     // While the camera moves on a slow machine, the last picture is shifted and scaled instead of redrawn.
-    const slow = this.pace > 22;
+    this.flight = this.flight && cam.gliding;
+    if (!cam.gliding && !this.halted) this.homing = null;
+    const slow = this.pace > 22 || (this.flight && this.phone);
     this.rested = moved ? 0 : this.rested + Math.min(dt, 45);
     // A drag pauses between two pointer events; that is not its end.
     const moving = moved || (slow && (this.rested < SETTLE_MS || this.root.classList.contains('is-dragging')));
     const stale = this.drawn.z !== cam.z || this.drawn.x !== cam.x || this.drawn.y !== cam.y;
-    const redraw = this.staticDirty || (this.rough && !moving)
+    const due = this.staticDirty || (this.rough && !moving)
       || (stale && (!moving || (moved && (slow ? now - this.drawnAt > (cam.z < this.drawn.z * 0.98 ? REDRAW_ZOOM_MS : REDRAW_MS) && this.farOff : true))));
-    if (redraw) {
-      if (this.staticDirty) this.board.forget();
-      this.staticDirty = false;
-      this.namesDirty = false;
-      this.drawn = { x: cam.x, y: cam.y, z: cam.z };
-      this.rough = moved;
-      const show = this.photo ?? SHOW_ALL;
-      if (moved) this.board.draw(this.base, this.scene, cam, this.dpr, show);
-      else drawStatic(this.base, this.scene, cam, this.dpr, show);
-      this.drawNames();
-      this.drawnAt = performance.now();
-    } else if (this.namesDirty && !stale) {
-      this.namesDirty = false;
-      this.drawNames();
-    } else if (!slow && !stale && this.rested > READY_MS && this.running.size === 0) this.board.prepare(this.scene, cam, this.dpr, this.photo ?? SHOW_ALL);
-    const live = redraw || (this.liveDirty && !stale)
-      || (!stale && !s.reducedMotion && now - this.lastLive >= (slow ? AMBIENT_MS * 2.5 : AMBIENT_MS));
-    if (live) {
-      this.liveDirty = false;
-      this.lastLive = now;
-      this.ambient.draw(this.live, cam, 1, now, s.reducedMotion);
-      drawMarks(this.live, this.scene, cam, 1, now, s.reducedMotion, this.shownMarks);
-    }
+    const show = this.photo ?? SHOW_ALL;
+    if (this.staticDirty) this.board.forget();
+    if (whole || this.staticDirty) this.staged = null;
 
-    const flat = slow && moving && !this.backdrop.changing;
+    /** Every layer now shows the same view. */
+    let redrawn = false;
+    /** This frame has painted enough. What is left waits for the next one. */
+    let full = false;
+    if (!whole && this.flatView && (this.staged || due)) {
+      // The layers lie hidden under the one picture, so each of them can have a frame of its own.
+      this.staged ??= { step: 0, rough: moved, view: Object.create(cam, Object.fromEntries((['x', 'y', 'z'] as const).map(k => [k, { value: cam[k] }]))) as Camera };
+      this.staticDirty = false;
+      full = true;
+      redrawn = this.paintStep(now, show);
+    } else if (due && !whole && slow && moving && !this.backdrop.changing) {
+      // The way has just begun: this frame puts what there is into one picture, and the layers are painted under it.
+      full = true;
+    } else if (due && !whole && !stale && !moving && !this.rough) {
+      // The view is the same and only the board has changed: the zones now, names and marks in the next two frames.
+      this.staticDirty = false;
+      full = this.namesDirty = this.liveDirty = true;
+      drawStatic(this.base, this.scene, cam, this.dpr, show);
+      this.drawnAt = performance.now();
+    } else if (due) {
+      this.staged = { step: 0, rough: moved, view: cam };
+      this.staticDirty = false;
+      while (!redrawn) redrawn = this.paintStep(now, show);
+      full = true;
+    } else if (this.namesDirty && !stale && !this.liveDirty) {
+      this.namesDirty = false;
+      full = true;
+      this.drawNames();
+    } else if (!slow && !stale && !this.namesDirty && this.rested > READY_MS && this.running.size === 0) this.board.prepare(this.scene, cam, this.dpr, show);
+
+    // What answers a tap comes first, and the names after it.
+    const live = !full && !stale
+      && (this.liveDirty || (!s.reducedMotion && now - this.lastLive >= (!slow ? AMBIENT_MS : this.running.size > 0 ? AMBIENT_FILM_MS : AMBIENT_MS * 2.5)));
+    if (live) this.drawLive(cam, now);
+
+    const flat = this.staged !== null || (slow && moving && !this.backdrop.changing);
     if (!flat && this.flatView) {
       this.unflatten();
       this.place();
-    } else if (flat && (redraw || live || this.flatShort)) this.flatten();
-    if (moved || redraw || flat) this.place();
+    } else if (flat && !this.staged && (redrawn || live || this.flatShort || !this.flatView)) this.flatten();
+    if (moved || redrawn || flat) this.place();
+    if (!moved && !cam.busy && !this.root.classList.contains('is-dragging')) this.placeButtons();
     this.renderEffects(now);
+  }
+
+  /** Paints the next layer for the view that was settled at the first one. True when all three are done. */
+  private paintStep(now: number, show: Shown): boolean {
+    const { view, rough, step } = this.staged!;
+    this.staged!.step++;
+    if (step === 0) {
+      // Copying the picture of the board costs more than painting it where canvases live in memory, and there is one step a frame.
+      if (rough && view === this.camera) this.board.draw(this.base, this.scene, view, this.dpr, show);
+      else drawStatic(this.base, this.scene, view, this.dpr, show);
+      return false;
+    }
+    if (step === 1) {
+      this.namesDirty = false;
+      this.rough = rough;
+      this.drawNames(view);
+      return false;
+    }
+    this.drawLive(view, now);
+    this.staged = null;
+    this.drawn = { x: view.x, y: view.y, z: view.z };
+    this.drawnAt = performance.now();
+    // Where the camera stands, for the checks in a browser: a zone's place on screen follows from it.
+    this.root.dataset.view = `${Math.round(view.x)},${Math.round(view.y)},${view.z.toFixed(4)}`;
+    return true;
+  }
+
+  private drawLive(view: Camera, now: number): void {
+    const still = getSettings().reducedMotion;
+    this.liveDirty = false;
+    this.lastLive = now;
+    this.ambient.draw(this.live, view, 1, now, still);
+    drawMarks(this.live, this.scene, view, 1, now, still, this.shownMarks);
   }
 
   /** The drawn zones have been shifted or scaled so far that part of the board is missing, or that it is a blur. */
@@ -667,8 +1010,8 @@ export class MapEngine {
       || x + w * k < Math.min(w, b.x) - w * spare || y + h * k < Math.min(h, b.y) - h * spare;
   }
 
-  private drawNames(): void {
-    drawLabels(this.names, this.scene, this.camera, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL, this.rough);
+  private drawNames(view = this.camera): void {
+    drawLabels(this.names, this.scene, view, this.dpr, this.shownMarks, this.photo ?? SHOW_ALL, this.rough);
   }
 
   /** Keeps the effect canvas just large enough for what is playing. Returns its corner on screen and its scale. */
@@ -676,7 +1019,7 @@ export class MapEngine {
     const cam = this.camera;
     const m = 230 * cam.z;
     const wide = [...this.running].some(r => r.fx.wide);
-    const scale = wide ? WIDE_SCALE : this.dpr;
+    const scale = wide ? WIDE_SCALE : this.phone ? Math.min(EFFECT_SCALE, this.dpr) : this.dpr;
     const pts = wide ? [{ x: 0, y: 0 }, { x: cam.w, y: cam.h }] : [...this.running].flatMap(r => r.fx.area).map(p => cam.toScreen(p));
     const step = 64;
     const snap = (v: number, max: number, up: boolean): number =>
@@ -689,8 +1032,10 @@ export class MapEngine {
     const box = `${x},${y},${w},${h},${scale}`;
     if (box !== this.fxBox) {
       this.fxBox = box;
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
+      if (!sizeCanvas(canvas, w * scale, h * scale)) {
+        this.fx.setTransform(1, 0, 0, 1, 0, 0);
+        this.fx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       Object.assign(canvas.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, imageRendering: wide ? 'pixelated' : '' });
     } else {
       this.fx.setTransform(1, 0, 0, 1, 0, 0);

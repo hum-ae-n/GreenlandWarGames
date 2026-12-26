@@ -4,7 +4,7 @@ import { emit } from './events';
 import { banned } from './modifiers';
 import { chance } from './rng';
 import { diplomacyPrice, orderTension, treatyOdds } from './reputation';
-import { markUsed, onceKey, pay, RULES, wasUsed } from './rules';
+import { billOf, canRepeat, keepBill, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import {
@@ -16,8 +16,8 @@ import { ridesAlong } from './operations';
 import { signTreaty, signingText, TREATY } from './treaties';
 import { neighborsOf } from './adjacency';
 import {
-  addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
-  refuse, relationOf, sentence, shortName, signed,
+  addGarrison, adjust, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
+  refuse, relationOf, sentence, shortName, signed, verdict,
 } from './commands/effects';
 import { factionIntel } from './commands/intel';
 import { addProject, ICEBREAKER, PORT, projectsOf } from './commands/projects';
@@ -164,12 +164,12 @@ export const policiesOf = (faction: FactionId): PolicyAction[] => {
 
 export const policyById = (actionId: string): PolicyAction | undefined => GAME_ACTIONS.find(a => a.id === actionId);
 
-/** The price of a policy. With a state and a power it is what that power pays: a name for diplomacy makes talks cheaper. */
+/** The price of a policy. With a state and a power it is what that power pays: a name for diplomacy makes talks cheaper, and the second treaty of a day is dearer than the first. */
 export const policyCost = (action: PolicyAction, state?: GameState, actor?: FactionId): ActionCost => {
   const cost: ActionCost = { ap: RULES.policyAp, ...action.cost };
   if (state && actor && cost.ip && action.category === 'diplomatic' && !action.only)
     cost.ip = Math.round(cost.ip * (1 + diplomacyPrice(state, actor) / 100));
-  return cost;
+  return state && actor ? repeatPrice(state, actor, action.id, cost) : cost;
 };
 
 /** Zones of this power with a campaign against it, or with a unit of a hostile power in or next to them. */
@@ -202,6 +202,10 @@ export const nextTreaty = (state: GameState, a: FactionId, b: FactionId): string
 
 const policyKey = (actor: FactionId, action: PolicyAction, target?: FactionId, zoneId?: string): string =>
   onceKey(actor, action.id, action.needsTarget ? target ?? '' : action.needsOwnZone ? zoneId ?? '' : 'self');
+
+/** What an order of this turn really cost. Undefined when there was none. */
+export const policyBill = (state: GameState, actor: FactionId, action: PolicyAction, target?: FactionId, zoneId?: string): ActionCost | undefined =>
+  billOf(state, policyKey(actor, action, target, zoneId));
 
 export const checkPolicy = (
   state: GameState, actor: FactionId, actionId: string, target?: FactionId, zoneId?: string,
@@ -237,7 +241,7 @@ export const checkPolicy = (
     return refuse(cost, `You already have ${PORT.limit} ports paying out.`);
 
   if (wasUsed(state, policyKey(actor, action, target, zoneId))) return refuse(cost, 'Already done this turn.');
-  return affordable(state, actor, cost);
+  return verdict(cost, canRepeat(state, actor, action.id, cost));
 };
 
 /** Assumes checkPolicy passed. Pays, changes the state and emits the event. */
@@ -257,6 +261,7 @@ export const performPolicy = (
   const accepted = odds ? chance(state, odds.chance) : true;
   const paid: ActionCost = accepted ? cost : { ap: cost.ap };
   pay(state, actor, paid);
+  keepBill(state, policyKey(actor, action, target, zoneId), paid);
 
   const report = (
     title: string, text: string, gained: Partial<Resources> = {}, outcome = accepted,

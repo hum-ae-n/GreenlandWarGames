@@ -5,6 +5,7 @@ import type { FactionId, GameState, Resources } from '../types/game';
 import { stepActs } from './acts';
 import { runRivals } from './ai';
 import { stepAmbitions } from './ambitions';
+import { stepCountermoves } from './countermoves';
 import { stepCrisis } from './commands/crisis';
 import { deltaParts, joinList, shortName } from './commands/effects';
 import { stepNuclear } from './commands/nuclear';
@@ -256,9 +257,12 @@ export const resolveTurn = (session: GameSession): void => {
   measurePlans(state);
   closeOpportunities(state);
   if (!over) {
+    // A rival's move that nobody answered may have cost a zone that somebody was about to attack.
+    dropLostPlans(state);
     stepActs(state);
     offerOpportunities(state);
     stepStories(state);
+    stepCountermoves(session);
     announceCountdown(session);
   }
   stepOdds(session);

@@ -473,7 +473,15 @@ const expire = (state: GameState, term: TreatyTerm): void => {
   state.treatyTerms = state.treatyTerms!.filter(t => t !== term);
   (state.treatiesEnded ??= []).push({ between: term.between, name: term.name, turn: state.turn });
   const me = state.playerFaction;
-  if (!term.between.includes(me)) return;
+  if (!term.between.includes(me)) {
+    emit(state, {
+      kind: 'deal', actor: a, target: b, importance: 1,
+      title: `The ${term.name} between ${nameInText(state, a)} and ${nameInText(state, b)} has ended`,
+      text: 'Neither side renewed it. Each says that the other forgot.',
+      data: { dealName: term.name, status: 'expired' },
+    });
+    return;
+  }
   const partner = other(term.between, me);
   const { ended } = wordsOf(term.name);
   const pays = treatyPays(term.name);

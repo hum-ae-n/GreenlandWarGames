@@ -21,9 +21,6 @@ export interface Telling {
   leader?: LeaderLine & { about?: string; effect?: string };
 }
 
-/** Lines shown at once. What a leader says takes the place of one. */
-export const ITEMS = 3;
-
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
 
 /** The heading would only repeat the line: nearly all of its words are in it already. */

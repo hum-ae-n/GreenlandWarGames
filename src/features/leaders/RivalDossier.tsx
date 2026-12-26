@@ -1,6 +1,6 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { inThirdPerson } from '../../app/leaderLines';
-import { LEADER_NAMES, PixelPortrait } from '../../components/PixelArt';
+import { LEADER_NAMES, PixelPortrait, shortNameOf } from '../../components/PixelArt';
 import type { LeaderId, PortraitMood } from '../../components/PixelArt';
 import { nextTreaty } from '../../game/actions';
 import { clockOf } from '../../game/ambitions';
@@ -220,8 +220,7 @@ const deedsFor = (session: GameSession, faction: FactionId): Deed[] => {
 
 /** People go by their last name, offices by all of it. */
 const spokenName = (leader: LeaderId): string =>
-  // Three of the four words are the last name.
-  leader === 'eu_president' ? LEADER_NAMES[leader].split(' ').slice(1).join(' ') : ['nato_chief', 'indigenous_elder'].includes(leader) ? `the ${LEADER_NAMES[leader]}` : LEADER_NAMES[leader].split(' ').pop()!;
+  ['nato_chief', 'indigenous_elder'].includes(leader) ? `the ${LEADER_NAMES[leader]}` : shortNameOf(leader);
 
 /** One rival at a time: who leads it, what it wants, what it remembers, what it does next, and what you can do about it. */
 export const RivalDossier: React.FC<RivalDossierProps> = ({ session, dispatch, faction, onFaction, onTalk, onShowZone }) => {

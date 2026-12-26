@@ -33,7 +33,7 @@ const measure = surface => {
     const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     const size = parseFloat(getComputedStyle(e).fontSize);
     // Text for screen readers only is clipped to a dot.
-    if (own && size < 11.9 && box(e).width > 4) out.push(`text of ${size}px: ${name(e)}`);
+    if (own && !e.closest('.act-block .zone-level') && size < 11.9 && box(e).width > 4) out.push(`text of ${size}px: ${name(e)}`);
   }
   // What stays at the foot of a scroller must be the last thing to be seen there.
   for (const scroller of scrollers) {
@@ -119,9 +119,9 @@ const mapBesideSheet = () => {
     const clear = async () => {
       for (let i = 0; i < 40; i++) {
         await page.waitForTimeout(i ? TURN_MS : 500);
-        const card = page.locator('.act-card, .act-pact, .cd').first();
+        const card = page.locator('.act-pact, .cd').first();
         if (await card.count()) {
-          await look('.act-card, .act-pact, .cd', 'card');
+          await look('.act-pact, .cd', 'card');
           await passCard(page);
           continue;
         }

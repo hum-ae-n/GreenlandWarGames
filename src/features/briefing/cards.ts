@@ -8,6 +8,7 @@ import { grandProjectName } from '../../game/goals';
 import { campaignsAgainst, describeVote } from '../../game/support';
 import { RULES } from '../../game/rules';
 import { TIMEOUT_CHOICE } from '../../game/commands/crisis';
+import { movedLandmarks } from './moved';
 import { isRouteNews } from './quiet';
 import type { IconName } from '../../ui/Icon';
 
@@ -67,6 +68,11 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
   const cards: { card: BriefingCard; order: number }[] = [];
   const add = (order: number, card: BriefingCard): void => { cards.push({ order, card }); };
   // A rival at work on the player's own people comes before all but the battles: it can still be answered.
+  const landmarks = movedLandmarks(game, events);
+  const withIt = (zoneId: string | undefined): string => {
+    const gone = landmarks.find(l => l.zoneId === zoneId);
+    return gone ? ` The ${gone.name} ${gone.points > 0 ? 'came with it: +' : 'went with it: \u2212'}${Math.abs(gone.points)} points.` : '';
+  };
   const moved = new Set(events.filter(e => e.kind === 'support' && e.data.against === me).map(e => e.zoneId));
   for (const campaign of game.outcome ? [] : campaignsAgainst(game, me)) {
     if (!moved.has(campaign.zoneId)) continue;
@@ -82,7 +88,10 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
     switch (evt.kind) {
       case 'battle':
         if (evt.data.attacker === me || evt.data.defender === me)
-          add(0, battleCard(evt, me, id => game.factions[id].shortName));
+          {
+            const card = battleCard(evt, me, id => game.factions[id].shortName);
+            add(0, evt.data.captured ? { ...card, text: `${card.text}${withIt(evt.zoneId ?? evt.data.zoneId)}` } : card);
+          }
         break;
       case 'capture': {
         if (!evt.data.peaceful || (evt.actor !== me && evt.data.previousOwner !== me)) break;
@@ -90,7 +99,7 @@ export const cardsFor = ({ game }: GameSession, events: GameEvt[]): BriefingCard
         const won = evt.actor === me;
         add(0, {
           id: evt.id, tone: won ? 'good' : 'bad', icon: 'flag', label: `Vote, ${zone}`,
-          title: won ? `${zone} votes to join you` : `${zone} votes to leave you`, text: evt.text,
+          title: won ? `${zone} votes to join you` : `${zone} votes to leave you`, text: `${evt.text}${withIt(evt.zoneId)}`,
         });
         break;
       }
@@ -187,7 +196,10 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
       case 'income': return evt.actor === me;
       case 'deal': return evt.data.status !== 'signed' && (evt.actor === me || evt.target === me);
       case 'opportunity': return evt.data.status === 'offered';
-      case 'world': return evt.target === me && !hasCard(evt.data.eventId) && !isRouteNews(evt);
+      case 'world':
+        // The rule of a new act, when no scene has told it: they can be switched off, and a battle on the same turn goes first.
+        if (evt.data.eventId.startsWith('act_')) return !game.cardsSeen?.includes(`scene:${evt.data.eventId}`);
+        return evt.target === me && !hasCard(evt.data.eventId) && !isRouteNews(evt);
       // A zone lost or won without a battle, for example in a crisis.
       case 'capture': return (evt.actor === me || evt.target === me) && !fought.has(evt.zoneId) && !evt.data.peaceful;
       case 'support': return evt.data.status === 'answered' && evt.data.by === me;
@@ -203,6 +215,6 @@ export const notesFor = ({ game }: GameSession, events: GameEvt[]): Note[] => {
     .map(({ evt }) => ({
       id: evt.id, icon: NOTE_ICONS[evt.kind] ?? 'news',
       title: evt.kind === 'opportunity' ? `New offer: ${evt.title}` : evt.title,
-      ...(evt.kind === 'intent' || evt.kind === 'reaction' ? { text: evt.text } : {}),
+      ...(evt.kind === 'intent' || evt.kind === 'reaction' || (evt.kind === 'world' && evt.data.eventId.startsWith('act_')) ? { text: evt.text } : {}),
     }))];
 };

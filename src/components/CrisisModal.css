@@ -19,13 +19,10 @@
 @keyframes crisis-sweep { to { transform: translateX(100%); } }
 .crisis-head h2 { font: 800 clamp(21px, 5vw, 28px)/1.15 var(--font-ui); color: var(--text); text-wrap: balance; animation: crisis-rise 420ms both cubic-bezier(.2, 1, .3, 1); }
 @keyframes crisis-rise { from { opacity: 0; transform: translateY(14px); } }
-.crisis-urgency {
-  display: inline-block; margin-bottom: 8px; padding: 2px 9px; border-radius: 4px;
-  font-weight: 700; font-size: 12px; color: var(--bg-deep); background: var(--crisis-tone);
-}
-.crisis-immediate .crisis-urgency { animation: crisis-blink 900ms 4 steps(2, jump-none); }
-@keyframes crisis-blink { from { opacity: 1; } to { opacity: .45; } }
-.crisis-where { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px !important; color: var(--text-dim); }
+/* Beside the title and not in its first line, where it would lie on the second. */
+.crisis-head h2:has(> .act-emblem) { display: flex; align-items: center; gap: 10px; }
+.crisis-head .crisis-text { margin-top: 6px; font-size: 17px; line-height: 1.35; text-wrap: pretty; }
+.crisis-where { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-dim); }
 
 .crisis-head-clock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 .crisis-clock { display: grid; justify-items: center; gap: 2px; font: 700 13px/1.2 var(--font-ui); color: var(--text); white-space: nowrap; }
@@ -40,19 +37,21 @@
 .crisis-clock-last svg { animation: crisis-throb 900ms 4 ease-in-out; }
 @keyframes crisis-throb { 50% { transform: scale(1.08); } }
 
-.crisis-timeout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
-.crisis-timeout .crisis-effects-label { flex: 1 0 100%; font-weight: 700; color: var(--text); }
-.crisis-timeout-text { flex: 1 0 100%; color: var(--text-dim); }
+.crisis-more > .tell-more { margin-left: -8px; }
+.crisis-story { display: grid; gap: 8px; animation: crisis-rise 260ms ease-out; }
+.crisis-timeout { display: grid; justify-items: start; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.crisis-timeout-text { color: var(--text-dim); }
+.crisis-refusal { color: var(--warn); font-weight: 600; }
 
 /* Always in reach, however long the answers are. */
 .crisis-foot {
-  position: sticky; bottom: 0; z-index: var(--z-raised); display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px;
+  position: sticky; bottom: 0; z-index: var(--z-raised); display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px;
   margin: 0 -20px -20px; padding: 12px 20px max(14px, var(--safe-bottom));
   background: var(--bg-panel); border-top: 1px solid var(--line);
 }
 .crisis-foot > :only-child { grid-column: 1 / -1; }
 .crisis-later {
-  display: grid; align-content: center; gap: 2px; min-height: 48px; padding: 6px 12px; font: 13px/1.25 var(--font-ui); text-align: center;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 10px; min-height: 48px; padding: 4px 12px; font: 13px/1.25 var(--font-ui); text-align: center;
   color: var(--text-dim); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
   transition: border-color var(--dur-fast), transform var(--dur-fast);
 }
@@ -63,9 +62,8 @@
 .crisis-later:disabled { cursor: not-allowed; border-style: dashed; }
 .crisis-later:disabled strong { color: var(--text-dim); }
 
-.crisis-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 20px 20px; }
+.crisis-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 20px 20px; }
 .crisis-text { color: var(--text); max-width: 62ch; }
-.crisis-cause { padding: 10px 12px; background: var(--bg-deep); border-radius: 6px; }
 
 .crisis-choices { display: flex; flex-direction: column; gap: 8px; }
 .crisis-choice {
@@ -84,18 +82,29 @@
 .crisis-choice:has(input:focus-visible), .crisis-choice:focus-visible, .crisis-primary:focus-visible, .crisis-launch:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
-.crisis-choice-on { border-color: var(--crisis-tone); background: color-mix(in srgb, var(--crisis-tone) 16%, var(--bg-raised)); }
-.crisis-choice-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.crisis-choice strong { font-size: 15px; }
-.crisis-odds { flex: none; font: 700 13px var(--font-mono); color: var(--crisis-tone); }
-.crisis-odds-sure { font: 600 13px var(--font-ui); color: var(--text-dim); }
-.crisis-choice-text { font-size: 14px; color: var(--text-dim); }
-.crisis-effects { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.crisis-choice-on { border-color: var(--crisis-tone); background: color-mix(in srgb, var(--crisis-tone) 22%, var(--bg-raised)); box-shadow: inset 0 0 0 2px var(--crisis-tone); }
+/* Empty until this is the answer, then filled. */
+.crisis-mark {
+  display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px;
+  border: 2px solid var(--text-dim); border-radius: 50%; color: var(--bg-deep);
+}
+.crisis-choice-on .crisis-mark { border-color: var(--crisis-tone); background: var(--crisis-tone); animation: crisis-stamp 260ms cubic-bezier(.3, 1.6, .5, 1); }
+.crisis-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.crisis-choice-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.crisis-choice strong { font-size: 16px; line-height: 1.25; }
+.crisis-odds { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 700 15px/1 var(--font-mono); color: var(--crisis-tone); }
+.crisis-odds > i { width: 46px; height: 7px; overflow: hidden; background: var(--bg-deep); border-radius: 4px; }
+.crisis-odds > i > i { display: block; height: 100%; background: currentColor; }
+.crisis-choice-text { font-size: 14px; line-height: 1.4; color: var(--text-dim); animation: crisis-rise 220ms ease-out; }
+.crisis-effects { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .crisis-effects-label { font-size: 13px; color: var(--text-dim); }
+.crisis-effects-sign { display: grid; place-items: center; width: 20px; height: 20px; color: var(--bg-deep); background: var(--good); border-radius: 50%; }
+.is-fails .crisis-effects-sign { background: var(--bad); }
 .crisis-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.crisis-chip { padding: 2px 8px; font-size: 13px; font-weight: 600; background: var(--bg-deep); border-radius: 4px; color: var(--text-dim); }
+.crisis-chip { padding: 2px 8px; font-size: 14px; font-weight: 600; background: var(--bg-deep); border-radius: 4px; color: var(--text-dim); }
 .crisis-chip-good { color: var(--good); }
 .crisis-chip-bad { color: var(--bad); }
+.crisis-facts { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--text-dim); }
 
 .crisis-primary, .crisis-launch {
   min-height: 48px; padding: 10px 20px; font: 700 15px/1.2 var(--font-ui); cursor: pointer; border-radius: var(--radius);
@@ -123,7 +132,6 @@
 .crisis-answer-story { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .crisis-answer h2 { margin-top: 4px; font: 700 18px/1.3 var(--font-ui); text-wrap: balance; }
 .crisis-answer-story p { color: var(--text-dim); max-width: 52ch; }
-.crisis-answer .crisis-answer-subject { font-size: 13px; }
 .crisis-answer-good { --crisis-answer: var(--good); }
 .crisis-answer-bad { --crisis-answer: var(--bad); }
 .crisis-answer-plain { --crisis-answer: var(--accent); }
@@ -135,14 +143,15 @@
 .crisis-refused { align-items: center; padding-top: 16px; text-align: center; }
 
 .crisis-award {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; box-sizing: border-box; padding: 10px 14px 10px 10px; text-align: left;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; width: 100%; box-sizing: border-box; padding: 8px 8px 8px 10px; text-align: left;
   background: linear-gradient(100deg, color-mix(in srgb, var(--crisis-tone) 22%, var(--bg-deep)), var(--bg-deep) 70%);
   border: 1px solid color-mix(in srgb, var(--crisis-tone) 55%, var(--line)); border-radius: var(--radius);
 }
-.crisis-award-medal { display: grid; place-items: center; width: 52px; height: 52px; color: var(--crisis-tone); border: 2px solid; border-radius: 50%; background: var(--bg-deep); animation: crisis-stamp 420ms 420ms backwards cubic-bezier(.3, 1.6, .5, 1); }
-.crisis-award-copy { display: grid; font-size: 14px; line-height: 1.35; color: var(--text-dim); }
-.crisis-award-copy small { font-size: 12px; color: var(--crisis-tone); }
-.crisis-award-copy strong { font-size: 16px; color: var(--text); }
+.crisis-award-medal { display: grid; place-items: center; width: 44px; height: 44px; color: var(--crisis-tone); border: 2px solid; border-radius: 50%; background: var(--bg-deep); animation: crisis-stamp 420ms 420ms backwards cubic-bezier(.3, 1.6, .5, 1); }
+.crisis-award-name { font-size: 16px; line-height: 1.25; }
+.crisis-award > .more-box { display: contents; }
+.crisis-award > .more-box > .tell-more { margin: 0; }
+.crisis-award .more-box__body { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; color: var(--text-dim); }
 
 /* Under a battle report. How the battle ended is told there first. */
 .crisis-after { display: grid; gap: 8px; width: min(100%, 860px); margin-top: 10px; animation: crisis-rise 360ms 300ms both ease-out; }
@@ -171,7 +180,7 @@
 @keyframes crisis-turn { to { transform: rotate(360deg); } }
 .crisis-brink .crisis-nuclear-head { animation: crisis-alarm 1.6s ease-in-out infinite; }
 @keyframes crisis-alarm { 50% { box-shadow: inset 0 0 60px color-mix(in srgb, var(--bad) 55%, transparent); } }
-.standoff-clock { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-dim); }
+.standoff-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; color: var(--text-dim); }
 .standoff-clock strong { color: var(--text); }
 .standoff-clock-last { color: var(--bad); }
 .standoff-lights { display: inline-flex; flex: none; gap: 6px; }
@@ -179,7 +188,7 @@
 .standoff-lights .standoff-lit { background: var(--bad); box-shadow: 0 0 12px var(--bad); opacity: 1; animation: standoff-light 1.4s ease-in-out infinite; }
 @keyframes standoff-light { 50% { opacity: .55; } }
 .standoff-war { color: var(--bad); }
-.crisis-choice-calm { border-color: var(--good); }
+.crisis-choice-back { border-color: var(--good); }
 .crisis-choice-strike strong { color: var(--bad); }
 .crisis-arming { align-items: stretch; text-align: center; }
 .crisis-arming h3 { font-size: 20px; color: var(--bad); }
@@ -205,44 +214,32 @@
 .crisis-notice-discovery { --crisis-tone: var(--good); }
 .crisis-notice-environment { --crisis-tone: var(--accent); }
 
-/* Small phones: the answers come first, and each one opens up when it is picked. */
+/* Small phones */
 @media (max-width: 480px) {
-  .crisis-award { grid-template-columns: auto minmax(0, 1fr); }
-  .crisis-award > .crisis-chips { grid-column: 2; }
-  .crisis-head { padding: 12px 14px 8px; }
+  .crisis-award > .crisis-chips { grid-row: 2; grid-column: 2; }
+  .crisis-head { padding: 14px 14px 8px; }
   .crisis-body { gap: 8px; padding: 2px 14px 14px; }
   .crisis-foot { grid-template-columns: 1fr 1fr; margin: 0 -14px -14px; padding: 8px 14px max(8px, var(--safe-bottom)); }
-  .crisis-foot .crisis-primary { min-height: 48px; padding: 6px 8px; font-size: 14px; }
+  .crisis-foot .crisis-primary { padding: 6px 8px; }
   .crisis-later { padding: 4px 6px; }
-  .crisis-head h2 { font-size: 19px; }
-  .crisis-choice:has(input):not(.crisis-choice-on) .crisis-effects-sure { display: none; }
+  .crisis-head h2 { font-size: 21px; }
   .crisis-clock svg { width: 60px; height: 60px; }
-  .crisis-clock { font-size: 12px; }
-  .crisis-urgency { margin-bottom: 4px; }
-  .crisis-text { font-size: 14px; line-height: 1.4; }
-  .crisis-choice:has(input) { gap: 4px; padding: 9px 11px; }
-  .crisis-choice:has(input):not(.crisis-choice-on) .crisis-choice-text { display: none; }
-  .crisis-chip { padding: 1px 6px; }
+  .crisis-choice { padding: 11px 12px; }
 }
 
-/* A phone on its side: the story on the left, the answers beside it, the orders below both. */
+/* A phone on its side: the question on the left, the answers beside it, the buttons below both. */
 @media (max-height: 500px) and (min-width: 620px) {
-  .crisis-card:has(.crisis-foot) {
-    display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 0.72fr) minmax(0, 1fr); column-gap: 12px;
-  }
+  .crisis-card:has(.crisis-foot) { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 0.72fr) minmax(0, 1fr); column-gap: 12px; }
   .crisis-card:has(.crisis-foot) > .crisis-body { display: contents; }
-  .crisis-card:has(.crisis-foot) > .crisis-head { padding: 10px 0 4px 14px; background: none; }
+  .crisis-card:has(.crisis-foot) > .crisis-head { grid-area: 1 / 1; padding: 10px 0 4px 14px; background: none; }
   .crisis-head::after { display: none; }
   .crisis-head h2 { font-size: 18px; }
-  .crisis-urgency { margin-bottom: 4px; }
+  .crisis-head .crisis-text { font-size: 15px; }
   .crisis-clock svg { width: 52px; height: 52px; }
-  .crisis-clock { font-size: 12px; }
-  .crisis-card:has(.crisis-foot) .crisis-text { padding-left: 14px; font-size: 14px; line-height: 1.35; }
-  .crisis-timeout { align-content: start; gap: 2px 6px; margin-left: 14px !important; padding: 6px 0 10px; }
-  .crisis-card:has(.crisis-foot) .crisis-choices { grid-area: 1 / 2 / 4 / 3; gap: 6px; padding: 10px 14px 10px 0; }
-  .crisis-choice { gap: 2px; padding: 7px 10px; line-height: 1.3; }
-  .crisis-choice:has(input):not(.crisis-choice-on) .crisis-choice-text { display: none; }
-  .crisis-chip { padding: 0 6px; }
+  .crisis-nuclear-head .crisis-trefoil { width: 40px; height: 40px; }
+  .crisis-card:has(.crisis-foot) .crisis-choices { grid-area: 1 / 2 / 3 / 3; align-self: start; gap: 6px; padding: 10px 14px 10px 0; }
+  .crisis-more, .crisis-told, .standoff-clock, .crisis-refusal { grid-column: 1; align-self: start; margin-left: 14px !important; }
+  .crisis-choice { gap: 3px; padding: 7px 10px; line-height: 1.3; }
   .crisis-foot { grid-column: 1 / -1; margin: 0; padding: 6px 14px max(6px, var(--safe-bottom)); }
   .crisis-foot .crisis-primary { min-height: 44px; padding: 6px 10px; }
   .crisis-later { min-height: 44px; padding: 2px 10px; }

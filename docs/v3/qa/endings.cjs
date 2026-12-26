@@ -7,7 +7,7 @@ const shots = process.argv[4];
 const CAREER = 'arctic_dominion_career';
 
 (async () => {
-  const { browser, page, problems } = await open({ width, height, instant: false });
+  const { browser, page, problems } = await open({ width, height, instant: false, scenes: 'on' });
   const shot = name => (shots ? page.screenshot({ path: `${shots}/${width}-${name}.jpg`, type: 'jpeg', quality: 70 }) : undefined);
   const step = async (name, run) => {
     try {
@@ -193,6 +193,7 @@ const CAREER = 'arctic_dominion_career';
   await step('three modifiers, kept in the rematch', async () => {
     await toTitle();
     await page.locator('.title-item--main:not(.title-item--continue)').click();
+    await page.locator('.pick-twists').click();
     await page.locator('.pick-mods').waitFor();
     for (let i = 0; i < 3; i++) await page.locator('.pick-mod[aria-pressed=false][aria-disabled=false]').first().click();
     await page.waitForTimeout(300);

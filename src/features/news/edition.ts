@@ -1,9 +1,12 @@
 // One edition per finished turn: which events made the news, who tells them and in which words.
 // Everything here is a pure function of the match seed, the turn and that turn's events.
 import type { GameEvt } from '../../game/events';
+import { ambitionOf } from '../../game/rules';
+import type { AmbitionId } from '../../game/rules';
 import type { GameSession } from '../../game/session';
 import type { FactionId, GameState } from '../../types/game';
 import { factionColor } from '../../ui/factionVisuals';
+import { counterStep } from './counter';
 import { late } from './late';
 import { newsKindOf, newsName, newsWeight } from './newsworthy';
 import type { Owners } from './newsworthy';
@@ -64,6 +67,8 @@ export interface EditionInput {
   /** Who held each zone at the end of the turn. */
   owners: Owners;
   zoneName: (zoneId: string) => string | undefined;
+  /** What the player has declared. A rival's move against it is told by what it is about. */
+  goal?: AmbitionId;
 }
 
 /** What a proof says over a story. A private decision has only a private title, so nobody quotes that. */
@@ -77,8 +82,12 @@ export const buildEdition = (input: EditionInput): Edition => {
   if (!words) void press.load();
   // A battle that ended with the zone changing hands is one story, told by the capture.
   const taken = new Set(events.filter(e => e.kind === 'capture').map(e => `${e.actor}:${e.zoneId}`));
+  // An answer to a rival's move is told by how it ended. The decision behind it stands right before that in the log.
+  const told = new Set(events.flatMap((e, i) => (counterStep(e, player) === 'answered'
+    ? events.slice(0, i).filter(x => x.kind === 'opportunity' && x.target === e.target).slice(-1).map(x => x.id) : [])));
   const ranked = events
     .flatMap((evt, order) => {
+      if (told.has(evt.id)) return [];
       // A campaign that has just been won is told by its vote.
       if (evt.kind === 'support' && taken.has(`${evt.actor}:${evt.zoneId}`)) return [];
       if (evt.kind === 'battle' && evt.data.captured && taken.has(`${evt.actor}:${evt.zoneId}`)) return [];
@@ -87,13 +96,15 @@ export const buildEdition = (input: EditionInput): Edition => {
     })
     .sort((a, b) => b.weight - a.weight || a.order - b.order);
 
-  const used = new Map<NewsKind, number>();
+  const used = new Map<NewsKind | 'counter', number>();
   const stories: Story[] = [];
   let echoes: Story[] = [];
   for (const { evt, kind } of ranked) {
-    const place = used.get(kind) ?? 0;
+    // A move against the player's goal has a place of its own beside the other news of the world.
+    const column = counterStep(evt, player) ? 'counter' : kind;
+    const place = used.get(column) ?? 0;
     if (place >= placesFor(kind) || stories.length >= MAX_STORIES) continue;
-    used.set(kind, place + 1);
+    used.set(column, place + 1);
     // The warning itself is addressed to the player and only true for one turn.
     const text = evt.kind === 'threat'
       ? `${newsName(evt.data.by)} has ${ultimatumStep(evt) ? 'made a demand, and has moved forces next to' : 'moved forces next to'} ${(evt.zoneId && zoneName(evt.zoneId)) || 'the High Arctic'}.` : evt.text;
@@ -152,5 +163,6 @@ export const editionFor = ({ game }: GameSession, turn: number): Edition => {
     player: game.playerFaction,
     owners: record?.owners ?? Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller])),
     zoneName: id => game.zones[id]?.name,
+    goal: ambitionOf(game, game.playerFaction)?.id,
   });
 };

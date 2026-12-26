@@ -4,15 +4,18 @@ import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
 import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
+import { landmarkCost, landmarkIn, landmarkProblem, landmarkWorth, nextLandmark, raiseLandmark } from './landmarks';
+import type { LandmarkId } from './landmarks';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
-import { isBlocked, markUsed, onceKey, pay, RULES, wasUsed, zoneUpkeep } from './rules';
+import { canRepeat, isBlocked, keepBill, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed, zoneUpkeep } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import type { CommandPreview } from './session';
 import { setZoneController, updateTension } from './state';
+import { doorProblem } from './support';
 import {
-  addGarrison, adjust, affordable, costDelta, describeDelta, describeTension, garrisonOf, isHostile,
-  mergeDelta, refuse, relationOf, sentence, shortName, signed,
+  addGarrison, adjust, costDelta, describeDelta, describeTension, garrisonOf, isHostile,
+  mergeDelta, refuse, relationOf, sentence, shortName, signed, verdict,
 } from './commands/effects';
 import { zoneIntel } from './commands/intel';
 import { addProject, VENTURE, ventureIn, venturePrice } from './commands/projects';
@@ -25,7 +28,7 @@ declare module '../types/game' {
 }
 
 export const ZONE_ACTION_IDS: ZoneActionId[] = [
-  'claim', 'explore', 'extract', 'toll', 'fortify', 'negotiate', 'invest', 'pressure', 'patrol', 'intel',
+  'claim', 'explore', 'extract', 'toll', 'fortify', 'negotiate', 'invest', 'pressure', 'patrol', 'intel', 'landmark',
 ];
 
 export const ZONE_ACTION_NAMES: Record<ZoneActionId, string> = {
@@ -39,6 +42,7 @@ export const ZONE_ACTION_NAMES: Record<ZoneActionId, string> = {
   pressure: 'Pressure',
   patrol: 'Navigation patrol',
   intel: 'Intelligence',
+  landmark: 'Build landmark',
 };
 
 const RICHNESS_CAP = 10;
@@ -56,12 +60,13 @@ export const CLAIM = { plainZones: RULES.realm.freeZones, step: 10 } as const;
 const heldBy = (state: GameState, faction: FactionId): number =>
   Object.values(state.zones).filter(z => z.controller === faction).length;
 
-/** What the order costs this power now. A joint venture depends on what it has running, a claim on how much it holds. */
+/** What the order costs this power now. A joint venture depends on what it has running, a claim on how much it holds, talks on how many there were today. */
 export const zoneActionCost = (state: GameState, actor: FactionId, actionId: ZoneActionId): ActionCost => {
+  if (actionId === 'landmark') return landmarkCost(state, actor);
   const cost: ActionCost = RULES.zoneActionCosts[actionId];
   if (actionId === 'claim')
     return { ...cost, ip: (cost.ip ?? 0) + Math.max(0, heldBy(state, actor) - CLAIM.plainZones) * CLAIM.step };
-  return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : cost;
+  return actionId === 'invest' ? { ...cost, eo: venturePrice(state, actor, cost.eo ?? 0) } : repeatPrice(state, actor, actionId, cost);
 };
 
 const usedKey = (actor: FactionId, actionId: ZoneActionId, zoneId: string): string =>
@@ -114,8 +119,11 @@ export const relevantZoneActions = (state: GameState, actor: FactionId, zoneId: 
   const zone = state.zones[zoneId];
   if (!zone) return [];
   if (!zone.controller) return ['claim', 'explore', 'intel'];
-  if (zone.controller === actor)
-    return zone.type === 'chokepoint' ? ['extract', 'toll', 'fortify', 'explore'] : ['extract', 'fortify', 'explore'];
+  if (zone.controller === actor) return [
+    'extract', ...(zone.type === 'chokepoint' ? ['toll'] as const : []), 'fortify', 'explore',
+    // Not a word about them before their time, and none where one stands already.
+    ...(state.turn >= RULES.landmarks.fromTurn && !landmarkIn(state, zoneId) ? ['landmark'] as const : []),
+  ];
   return isHostile(relationOf(state, actor, zone.controller))
     ? ['intel', 'pressure', 'patrol', 'negotiate', 'invest']
     : ['intel', 'negotiate', 'invest', 'pressure', 'patrol'];
@@ -131,6 +139,7 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
       if (own) return `You already hold ${zone.name}.`;
       if (owner) return `${shortName(state, owner)} already holds ${zone.name}.`;
       if (isBlocked(state, zone.id)) return `${zone.name} is closed by weather.`;
+      if (doorProblem(state, actor, zone.id)) return doorProblem(state, actor, zone.id);
       if (!inReach(state, actor, zone.id)) return OUT_OF_REACH;
       return ICE.stops.claims && isLockedFor(state, actor, zone.id) ? iceView(state, actor, zone.id).text : null;
     case 'explore':
@@ -161,6 +170,8 @@ const legality = (state: GameState, actor: FactionId, actionId: ZoneActionId, zo
       return isHostile(relation) ? null : 'Only against a rival at confrontation or worse.';
     case 'intel':
       return own ? 'You already know your own zone.' : null;
+    case 'landmark':
+      return landmarkProblem(state, actor, zone.id);
   }
 };
 
@@ -182,7 +193,7 @@ export const checkZoneAction = (
   const problem = legality(state, actor, actionId, zone);
   if (problem) return refuse(cost, problem);
   if (wasUsed(state, usedKey(actor, actionId, zoneId))) return refuse(cost, 'Already done here this turn.');
-  return affordable(state, actor, cost);
+  return verdict(cost, canRepeat(state, actor, actionId, cost));
 };
 
 /** The factions a claim annoys: neighbours and anyone with a unit in the zone. */
@@ -210,13 +221,14 @@ export const performZoneAction = (
   const cost = zoneActionCost(state, actor, actionId);
   const importance = actor === state.playerFaction ? 2 : 1;
   pay(state, actor, cost);
+  keepBill(state, usedKey(actor, actionId, zoneId), cost);
   markUsed(state, usedKey(actor, actionId, zoneId));
 
-  const report = (title: string, text: string, gained: Partial<Resources> = {}): void => {
+  const report = (title: string, text: string, gained: Partial<Resources> = {}, more: { landmark?: LandmarkId } = {}): void => {
     emit(state, {
       kind: 'zone_action', actor, zoneId, importance, title, text,
       target: owner && owner !== actor ? owner : undefined,
-      data: { actionId, delta: mergeDelta(costDelta(cost), gained) },
+      data: { actionId, delta: mergeDelta(costDelta(cost), gained), ...more },
     });
   };
   const annoy = (other: FactionId, change: number): string => {
@@ -315,6 +327,12 @@ export const performZoneAction = (
       });
       break;
     }
+    case 'landmark': {
+      const { id, name: building, line } = raiseLandmark(state, actor, zoneId);
+      report(`${name} opens the ${building} in ${zone.name}`,
+        `${line} ${landmarkWorth(state, zoneId)} points for whoever holds the zone.`, {}, { landmark: id });
+      break;
+    }
   }
 };
 
@@ -355,5 +373,7 @@ export const describeZoneAction = (
       return `+4 readiness, +2 legitimacy. ${step(8)} tension`;
     case 'intel':
       return 'Shows units, resources and the likely next step';
+    case 'landmark':
+      return `${nextLandmark(state, actor).name}: +${landmarkWorth(state, zoneId)} points for whoever holds this zone. The next one costs more`;
   }
 };

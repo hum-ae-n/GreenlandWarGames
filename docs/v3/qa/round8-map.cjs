@@ -13,7 +13,7 @@ const CAREER = {
 
 const settings = async page => {
   const direct = page.getByRole('button', { name: 'Settings', exact: true });
-  if (!await direct.count() || !await direct.first().isVisible()) await page.getByRole('button', { name: /^(More|Menu)/ }).first().click();
+  if (!await direct.count() || !await direct.first().isVisible()) await page.getByRole('button', { name: /^(More|Menu)$/ }).first().click();
   await direct.first().click();
   await page.locator('.set-looks').waitFor();
 };

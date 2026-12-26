@@ -1,0 +1,81 @@
+/* A place at a glance. On a phone it takes the lower third of the screen, elsewhere it floats beside the zone. */
+.place { display: grid; gap: 6px; padding: 8px 10px 10px; }
+
+.place__top { position: relative; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; align-items: center; }
+.place__picture {
+  display: block; width: 128px; height: 88px; background: #16304c; image-rendering: pixelated;
+  border: 2px solid var(--zone-owner); border-radius: 4px;
+}
+.place__what { display: grid; gap: 3px; min-width: 0; padding-right: 34px; }
+.place .zone-name { font-size: 16px; line-height: 1.15; }
+.place__line { margin: 0; font: italic 13px/1.25 var(--font-ui); color: var(--text-dim); text-wrap: pretty; }
+/* What somebody has put there takes the place of the joke: it is one. */
+.place__landmark { display: flex; gap: 5px; margin: 0; color: var(--accent); font: 600 13px/1.25 var(--font-ui); }
+.place__landmark svg { flex: none; margin-top: 1px; }
+.place__landmark b { white-space: nowrap; }
+.place__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.place__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 10px; margin-right: -34px; font-size: 14px; }
+.place .zone-stats { flex-wrap: nowrap; gap: 0 9px; }
+.place .zone-stats li { gap: 3px; font: 500 13px/1.5 var(--font-ui); white-space: nowrap; color: var(--text-dim); }
+.place .zone-stats b { color: var(--text); font-weight: 700; }
+.place__owner { display: inline-flex; align-items: center; gap: 5px; }
+.place__owner img { width: 18px; height: 18px; }
+.place .zone-close { position: absolute; top: -6px; right: -8px; margin: 0; }
+
+.place__threat {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; padding: 2px 8px 2px 4px;
+  font: 600 14px/1.25 var(--font-ui); color: var(--text-dim);
+  background: var(--bg-deep); border-left: 3px solid var(--line); border-radius: 4px;
+}
+.place__threat > span:first-of-type { flex: 1; min-width: 0; }
+.place__threat > svg { flex: none; }
+.place__threat > .zone-icon { margin-left: 5px; }
+.place__threat .pixel-portrait { background: color-mix(in srgb, var(--place-by) 35%, var(--bg-deep)); border-radius: 3px; }
+.place__threat.is-bad { color: var(--bad); border-color: var(--bad); }
+.place__threat.is-warn { color: var(--warn); border-color: var(--place-by); }
+.place__threat.is-good { color: var(--good); border-color: var(--good); }
+.place__threat.is-bad .pixel-portrait { animation: place-nudge 1.8s steps(2) infinite; }
+@keyframes place-nudge { 0%, 88% { transform: none; } 92% { transform: translateX(-1px); } 96% { transform: translateX(1px); } }
+.place__meter { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); }
+.place__meter > i { position: relative; width: 56px; height: 8px; overflow: hidden; background: var(--bg-raised); border-radius: 2px; }
+.place__meter > i > i { position: absolute; inset: 0 auto 0 0; background: var(--place-by); }
+
+.place__orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.place__orders > .place__order:first-child:nth-last-child(2) { grid-column: 1 / -1; }
+.zone-order.place__order { min-height: 58px; justify-content: center; gap: 2px; padding: 6px 8px; }
+.place__terms { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; font: 600 13px/1.35 var(--font-ui); }
+.place__effect { color: var(--good); }
+.zone-order-plan .place__effect { color: var(--text-dim); }
+.place__price { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--text); }
+.place__price b { color: var(--accent); }
+.place__coin { display: inline-flex; align-items: center; gap: 3px; }
+.zone-order:disabled .place__price { opacity: .65; }
+.place__upset { display: inline-flex; align-items: center; gap: 3px; color: var(--warn); }
+.place__upset i { width: 8px; height: 8px; border-radius: 50%; }
+.place__missing { align-self: center; margin: 0; padding: 0 4px; font: 14px/1.3 var(--font-ui); color: var(--warn); }
+.place__more {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; margin: 0; padding: 0 12px;
+  color: var(--text-dim); font: 600 14px/1 var(--font-ui); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.place__more .zone-icon { transform: rotate(180deg); }
+.place__more:hover { color: var(--text); border-color: var(--accent); }
+.place__more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* With a note in place of the second order, both share the row. */
+.place__orders > .place__order:first-child:has(+ .place__missing) { grid-column: auto; }
+
+/* A phone on its side, or a small one, has no height to spare. */
+@media (max-height: 500px), (max-width: 767px) and (max-height: 700px) {
+  .place { gap: 4px; padding: 6px 8px; }
+  .place__top { grid-template-columns: 96px minmax(0, 1fr); }
+  .place__picture { width: 96px; height: 66px; object-fit: cover; }
+  .place__threat { min-height: 30px; }
+  .zone-order.place__order { min-height: 50px; padding-block: 3px; }
+}
+@media (max-width: 379px) and (min-height: 701px) { .place__top { grid-template-columns: 112px minmax(0, 1fr); } .place__picture { width: 112px; height: 88px; object-fit: cover; } }
+
+/* The words say it. The pictures go where both would need a third line. */
+@media (max-width: 379px) { .place .zone-stats svg { display: none; } }
+
+@media (prefers-reduced-motion: reduce) { .place__threat .pixel-portrait { animation: none !important; } }
+:root.calm .place__threat .pixel-portrait { animation: none; }

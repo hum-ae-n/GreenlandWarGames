@@ -21,7 +21,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{zone} follows its heart to {who}',
-      'A warm welcome for the voters of {zone}, says {who}',
+      '{who} welcomes the voters of {zone}, by name, address and shoe size',
       '{zone} makes a wise choice, and it is {who}',
       'Every ballot in {zone} counted, most of them twice',
       'Dancing in {zone} as {who} wins the vote',
@@ -309,18 +309,18 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   goal: [
     [
       '{who} moves closer to {what}. The others move closer to each other',
-      'Can anyone stop {who}? {what} within reach',
+      '{what}: can anyone stop {who}? We rang round and got four voicemails',
       '{what}: how far has {who} come?',
       'Rivals uneasy as {who} nears {what}. One has begun to be polite',
     ],
     [
       'END GAME: {who} smells {what}',
       '{who} is this close to {what}. Place your bets',
-      'Smart money says {who} gets {what}',
+      'Smart money says {who} gets {what}. Stupid money says it louder',
     ],
     [
       '{who} is about to win {what}. The applause has been set to automatic',
-      '{what} awaits {who}, and rightly so',
+      '{what} awaits {who} at the station, in its good coat',
       'Seamstresses prepare banners: {who} nears {what}',
     ],
   ],
@@ -347,17 +347,17 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       '{who} deploys {what}. The manual follows by ship',
       '{who} adds {what} to the north. The north had not asked for one',
       '{zone} gets new neighbours: {what}',
-      '{who} confirms {what} for {zone}',
+      '{who} confirms {what} for {zone}, and asks {zone} to look surprised',
     ],
     [
-      '{who} goes shopping: {what}',
-      'Shipyards and steel rally on {what}',
+      '{who} goes shopping hungry, comes home with {what}',
+      '{what}! Shipyards rally, bathtubs nervous',
       '{what}: {who} unwraps it at once and loses the instructions',
     ],
     [
       'Proud launch: {what} joins {who}',
       '{who} strengthens peace with {what}. Peace has put on weight',
-      'Bands play in {zone} for {what}',
+      'Bands play in {zone} for {what}. They know the one tune',
     ],
   ],
   award: [
@@ -414,6 +414,27 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
       'Workers sing as {who} advances the {what}. The song has a delivery date',
     ],
   ],
+  landmark: [
+    [
+      '{who} opens the {what}. Our reporter had it to herself',
+      'What is the {what} for? {who} has promised an answer by spring',
+      '{zone} now has the {what}. It had asked for a doctor',
+      '{who} opens the {what} in {zone}. The queue is a seal',
+      'The {what}: thirty months late, says the plaque, and proud of it',
+    ],
+    [
+      'BRICKS ARE BACK! {who} sinks a fortune into the {what}',
+      'Cement up nine percent as {who} discovers its feelings',
+      'BUY VANITY: the {what} has no customers and no competitors',
+      'Gift shop at the {what} sells out. It had one mug',
+    ],
+    [
+      '{who} opens the {what}. The crowd was told where to stand, and he did',
+      '{zone} weeps with joy at the {what}. Photographs to follow, once taken',
+      'The {what} is the largest of its kind, says the only one of its kind',
+      'Critics call the {what} useless. They will be given a longer tour',
+    ],
+  ],
   monument: [
     [
       '{who} now owns the {what} at {zone}, and the bill for the ribbon',
@@ -428,7 +449,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
     ],
     [
       '{who} gives the world the {what}. The world may look at it from the road',
-      'A wonder rises in {zone}, thanks to {who}',
+      'The {what} can be seen from space, says {who}. Space has not denied it',
       'Generations will thank {who} for the {what}. The first one starts on Monday',
     ],
   ],
@@ -507,7 +528,7 @@ export const MINOR_HEADLINES: Record<Exclude<NewsKind, 'claim' | 'capture' | 'ba
   end: [
     [
       '{what}. What happens now? We have nine experts and nobody to ask them',
-      'The Arctic question is settled: {what}',
+      '{what}. The Arctic question is answered, and nobody can recall the question',
       'The struggle that changed the north: {what}',
       '{what}. For the record, we had it down as a draw',
     ],

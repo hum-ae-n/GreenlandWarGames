@@ -20,10 +20,14 @@ export type Cause =
   | 'raced' | 'outraced'
   /** Contested zones: they won the prize, or the player did. */
   | 'prize' | 'outprized'
+  /** Landmarks: they have opened one, or the player has. {x} is its name, without an article. */
+  | 'opens' | 'outshone'
   /** They are close to winning the match. */
   | 'closing'
   /** The race to the finish: they say what they mean to win by, or the player called an emergency session and it takes longer. */
   | 'declares' | 'delayed'
+  /** They work against the goal that the player declared, or the player has just answered that. {x} is the goal. */
+  | 'counters' | 'countered'
   /** Treaties with a date: the player gave notice, or nobody renewed one in time. */
   | 'notice' | 'expired'
   /** Seen from outside: the player took a zone, or lost one. */

@@ -10,7 +10,7 @@ const SCENE_OF: Record<NewsKind, SceneId> = {
   treaty: 'port', deal: 'port', sanction: 'port', blockade: 'port', venture: 'port', build: 'port', project: 'port',
   weather: 'storm',
   world: 'station', discovery: 'station', research: 'station', better: 'station', relief: 'station', answer: 'station',
-  monument: 'station', praise: 'station', campaign: 'station',
+  monument: 'station', landmark: 'flag', praise: 'station', campaign: 'station',
 };
 
 const Ship = ({ x, y, flip = false, color, className = '' }: {

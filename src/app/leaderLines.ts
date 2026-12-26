@@ -10,7 +10,7 @@ import type { Occasion } from '../features/news/occasions';
 import { slate } from '../features/odds/slate';
 import { autosaveInfo } from '../features/save/saveStore';
 import type { GameEvt } from '../game/events';
-import { OPENINGS, STANCE, TALK, getLeaderForFaction } from '../game/leaders';
+import { STANCE, TALK, getLeaderForFaction } from '../game/leaders';
 import type { CrisisTone, VoiceTopic } from '../game/leaders';
 import { rivalView } from '../game/rivalMind';
 import { apOf } from '../game/rules';
@@ -27,7 +27,8 @@ import type { LeaderTone, Moment } from './moments';
 /** Everything leaders and the advisor can only say once something has happened. */
 export const lateWords = late(() => Promise.all([
   import('../features/leaders/lines'), import('../features/leaders/lateLines'), import('../features/news/occasions'), import('../features/news/crisisNames'),
-]).then(([lines, more, { occasionsIn }, { spokenCrisis }]) => ({ ...lines, ...more, occasionsIn, spokenCrisis })));
+  import('../features/leaders/lateTips'),
+]).then(([lines, more, { occasionsIn }, { spokenCrisis }, { lateTips }]) => ({ ...lines, ...more, occasionsIn, spokenCrisis, lateTips })));
 
 /**
  * Fetches all the words that need a finished turn, the headlines and the running jokes too. The end of the first turn calls it, and so does every turn after
@@ -156,7 +157,7 @@ export const freshLine = (memory: Spoken, name: string, lines: readonly string[]
   return unheard.length > 0 ? cosmeticPick(unheard) : open.sort((a, b) => heard.indexOf(a.id) - heard.indexOf(b.id))[0];
 };
 
-const forget = (): void => {
+export const forgetLines = (): void => {
   spoken = { match: '', used: [] };
   try {
     localStorage.removeItem(KEY);
@@ -189,18 +190,6 @@ export const aboutLine = (message: string): string | undefined => subjects.get(m
 const speak = (leaderId: LeaderId, tone: LeaderTone, message: string, about: string): Moment => {
   noteSubject(message, about);
   return { key: `leader:${++lineCount}`, kind: 'leader', leaderId, tone, message };
-};
-
-const POWER_NAMES: Partial<Record<FactionId, string>> = {
-  usa: 'America', russia: 'Russia', china: 'China', eu: 'Europe',
-};
-
-/** Opens a match, so everything may be said again. */
-export const greetingFor = (faction: FactionId): Moment => {
-  forget();
-  const speaker: LeaderId = faction === 'russia' || faction === 'china' ? 'trump' : 'putin';
-  const lines = OPENINGS[faction] ?? OPENINGS.usa!;
-  return speak(speaker, 'greeting', fill(cosmeticPick(lines), POWER_NAMES[faction] ?? 'somebody new'), 'The race begins');
 };
 
 // ---------------------------------------------------------------- the two voices of Greenland
@@ -300,12 +289,13 @@ const TONES: Record<Cause, LeaderTone> = {
   elected: 'victory', outvoted: 'defeat',
   massing: 'taunt', torn: 'defeat', quit: 'negotiation', treaty: 'greeting', hit: 'defeat', hitting: 'threat',
   raced: 'victory', outraced: 'defeat', prize: 'victory', outprized: 'defeat', closing: 'victory',
+  opens: 'victory', outshone: 'taunt',
   watch: 'negotiation', fell: 'negotiation',
-  declares: 'taunt', delayed: 'threat', notice: 'defeat', expired: 'negotiation',
+  declares: 'taunt', delayed: 'threat', counters: 'taunt', countered: 'defeat', notice: 'defeat', expired: 'negotiation',
 };
 
 /** What a leader answers on the spot, before the turn has ended. */
-const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced', 'delayed', 'notice'];
+const PLAYER_DEEDS: Cause[] = ['lost', 'held', 'torn', 'hit', 'outraced', 'delayed', 'countered', 'notice'];
 
 /** Leaders who hold no power in this match and still have a view on it. */
 const guests = (): LeaderId[] => {

@@ -11,9 +11,8 @@
 .mil-warn { color: var(--warn); }
 .mil-bad { color: var(--bad); }
 
-.mil-head { display: flex; align-items: center; justify-content: space-between; }
-.mil-head p { font-size: 14px; color: var(--text-dim); }
-.mil-head b { font: 700 17px/1.2 var(--font-mono); color: var(--text); }
+.mil-head { display: flex; justify-content: flex-end; }
+.mil-readiness summary b { font: 700 17px/1.2 var(--font-mono); color: var(--text); }
 .mil-close { width: 44px; height: 44px; margin: -10px -8px -10px 0; font-size: 24px !important; color: var(--text-dim) !important; background: none; border: 0; }
 
 
@@ -82,7 +81,7 @@
 .mil-more { font-size: 14px; color: var(--text-dim); }
 .mil-more summary { min-height: 44px; line-height: 44px; cursor: pointer; }
 .mil-more li { padding: 3px 0; }
-.mil-more .mil-link { font-weight: 600 !important; }
+.mil-more .mil-link { min-width: 44px; font-weight: 600 !important; }
 
 .mil-facts { display: grid; gap: 4px; font-size: 14px; }
 
@@ -174,12 +173,14 @@
   .mil-orders { bottom: -12px; }
 }
 @media (max-width: 767px) and (min-height: 501px) {
+  .mil-panel { gap: 8px; }
+  .mil-more.mil-readiness { margin-block: -8px; }
   .mil-panel--aimed .mil-head, .mil-panel--aimed .mil-readiness { display: none; }
   .mil-panel--aimed .mil-notice:empty { display: none; }
 }
 @media (max-width: 767px) and (min-height: 501px) and (max-height: 700px) {
   .mil-panel--aimed { gap: 6px; }
-  .mil-panel--aimed .mil-tabs { display: none; }
+  .mil-panel--aimed :is(.mil-tabs, .mil-blockades) { display: none; }
   .mil-panel--aimed .mil-confirm-sheet { gap: 5px; padding-block: 6px; }
   .mil-panel--aimed .mil-confirm-sheet .mil-stance { min-height: 56px; }
 }

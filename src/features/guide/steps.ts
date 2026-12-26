@@ -1,155 +1,210 @@
-// What the guide says next. Pure: the match and the progress go in, one card comes out.
+// What the walkthrough says next. Pure: the match, the progress and what is on the screen go in, one card comes out.
+import { checkPolicy, policiesOf } from '../../game/actions';
+import { previewCommand } from '../../game/commands';
 import { openFlashpoints } from '../../game/flashpoints';
 import { grandProjectViews } from '../../game/grandProjects';
+import { landmarkSites } from '../../game/landmarks';
 import { openOpportunities } from '../../game/opportunities';
 import { rivalView } from '../../game/rivalMind';
-import { RULES, apOf, canPay } from '../../game/rules';
+import { RULES, apOf } from '../../game/rules';
 import type { GameSession } from '../../game/session';
+import { campaignsAgainst } from '../../game/support';
 import { claimableZones, threatsTo } from '../../game/threats';
 import { MAJOR_POWERS } from '../../game/victory';
-import { rivalMoves } from '../briefing/rivals';
-import { lastTurnEvents } from '../briefing/summary';
 import { TURNS_UP } from './progress';
 import type { GuideProgress, StepId } from './progress';
 
-/** Marked in the interface with data-guide. 'claim' is the order in the bar of an open zone. */
-export type GuideTarget = 'end-turn' | 'actions' | 'offers' | 'projects' | 'contest' | 'map' | 'goals' | 'claim' | 'crisis';
+/** Marked in the interface with data-guide. Guide.tsx knows a second way to find each of them. */
+export type GuideTarget =
+  | 'standing' | 'resources' | 'tension' | 'points' | 'zone' | 'claim' | 'actions' | 'policy' | 'economy' | 'end-turn'
+  | 'film' | 'briefing' | 'continue' | 'goals' | 'offers' | 'projects' | 'contest' | 'crisis';
+
+/** What has the stage. 'none' is a cut scene, a leader, a question or a panel: the walkthrough waits. */
+export type GuideScene = 'map' | 'film' | 'briefing' | 'none';
+
+/** What the player can see right now. */
+export interface GuideView {
+  scene: GuideScene;
+  /** The card of a zone offers the claim. */
+  claimOpen: boolean;
+  /** The zone whose card is open. */
+  chosen?: string | null;
+  /** The list of policies: out of sight, without an order that can be given, or with one. */
+  orders: 'closed' | 'empty' | 'ready';
+  /** The short account of a quiet turn lies over the map. */
+  slip: boolean;
+}
+
+export const PLAIN_VIEW: GuideView = { scene: 'map', claimOpen: false, orders: 'closed', slip: false };
 
 export interface GuideCard {
   id: string;
-  title: string;
-  /** At most 30 words. */
+  /** One or two short sentences: at most 12 words in a step and 15 in a tip. */
   text: string;
-  /** What it points at, the best first. Empty when there is nothing to point at. */
+  /** What the light falls on, the best first. Empty when there is nothing to point at. */
   targets: GuideTarget[];
+  /** Lit as well, without the arrow. */
+  also?: GuideTarget[];
   zoneId?: string;
-  /** A step is finished by doing it. A tip, and a step without anything to do, is read and put away. */
+  /** The zone whose hexagon the card must leave in sight: the one being claimed, or just claimed. */
+  holds?: string;
+  /** Read and put away with a tap. Everything else is finished by doing it. */
   read: boolean;
   /** 1-based, for steps only. */
   step?: number;
-  /** One line about the step that was given up on just now. */
-  farewell?: string;
 }
 
-export const STEPS: readonly StepId[] = ['claim', 'end', 'move', 'spend', 'crisis', 'goal', 'done'];
+export const MAX_WORDS = { step: 12, tip: 15 } as const;
+
+export const STEPS: readonly StepId[] = ['goal', 'claim', 'purse', 'alert', 'policy', 'end', 'film', 'briefing', 'lose', 'next', 'done'];
 /** The farewell is not something to do. */
 export const STEP_COUNT = STEPS.length - 1;
 
-type Card = Omit<GuideCard, 'id' | 'step' | 'read' | 'farewell'> & { read?: boolean };
+/** What a player learns before the first End turn. Whoever has ended two turns without it needs no lesson in it. */
+const FIRST_EVENING: readonly StepId[] = ['goal', 'claim', 'purse', 'alert', 'policy', 'end'];
 
-/** Said once, in the card after the one nobody acted on. */
+type Card = Omit<GuideCard, 'id' | 'step' | 'read'> & { read?: boolean };
+
+const DONE = 'You know everything now. Most governments start with less.';
+/** The last word goes to what the player would not do. */
 const FAREWELLS: Partial<Record<StepId, string>> = {
   claim: 'The empty zones and I will stop waiting by the phone.',
-  move: 'Fine. Your rivals can narrate themselves.',
-  crisis: 'The crisis says it can find its own way to you.',
-  goal: 'Goals withdrawn. They were going stale on the screen.',
+  policy: 'No policy, then. Historians will call it a doctrine.',
+  next: 'Goals withdrawn. They were going stale on the screen.',
 };
+/** Said for a moment after Skip. */
+export const SKIPPED = 'Fine. Your rivals can narrate themselves. How to play calls me back.';
+
+const turnsUp = ({ shown }: GuideProgress, id: string, turn: number): number => shown?.[id]?.filter(t => t < turn).length ?? 0;
 
 /** True once a card has been up on enough earlier turns. */
-const wornOut = ({ shown }: GuideProgress, id: string, turn: number): boolean =>
-  (shown?.[id]?.filter(t => t < turn).length ?? 0) >= TURNS_UP;
+const wornOut = (progress: GuideProgress, id: string, turn: number): boolean => turnsUp(progress, id, turn) >= TURNS_UP;
 
-/** The last turn of a step: the claim is bound to the start of the guide, the others to how long they were up. */
 const expired = (step: StepId, progress: GuideProgress, turn: number): boolean =>
-  wornOut(progress, step, turn) || (step === 'claim' && turn > progress.fromTurn + 1);
+  wornOut(progress, step, turn) || (FIRST_EVENING.includes(step) && turn > progress.fromTurn + 1);
 
 const worth = ({ game }: GameSession, zoneId: string): number => {
   const { shipping, oil, gas } = game.zones[zoneId].resources;
   return shipping * 2 + oil + gas;
 };
 
-/** The place the last rival move worth seeing happened, or one a rival holds. */
-const rivalAct = (session: GameSession): { text: string; zoneId?: string; name?: string } => {
-  const { game } = session;
-  const moves = rivalMoves(session, lastTurnEvents(session));
-  const shown = moves.find(m => m.main?.zoneId && game.zones[m.main.zoneId]);
-  const { main, text } = shown ?? moves[0];
-  const zoneId = shown ? main!.zoneId : undefined;
-  return { text, ...(zoneId ? { zoneId, name: game.zones[zoneId].name } : {}) };
+/** The free zone worth most, with what it really costs this power. Null when none can be claimed or paid for. */
+const freeZone = (session: GameSession): { zoneId: string; ip: number } | null => {
+  const zones = claimableZones(session.game, session.game.playerFaction).sort((a, b) => worth(session, b) - worth(session, a));
+  for (const zoneId of zones) {
+    const { ok, cost } = previewCommand(session, { type: 'zone_action', actionId: 'claim', zoneId });
+    if (ok) return { zoneId, ip: cost.ip ?? 0 };
+  }
+  return null;
 };
 
-/** The card of a step, or null when it is done or cannot be done in this match. */
-const stepCard = (step: StepId, session: GameSession, { fromTurn, looked }: GuideProgress, claimOpen: boolean): Card | null => {
+/** One of the economic orders that need neither a partner nor a zone, so that there is always a button to point at. */
+const canGivePolicy = ({ game }: GameSession): boolean => {
+  const me = game.playerFaction;
+  return policiesOf(me).some(({ id, category, needsTarget, needsOwnZone }) =>
+    category === 'economic' && !needsTarget && !needsOwnZone && checkPolicy(game, me, id).ok);
+};
+
+const did = ({ game }: GameSession, kind: 'claim' | 'policy', fromTurn: number): boolean =>
+  (game.log ?? []).some(e => e.kind === kind && e.actor === game.playerFaction && e.turn >= fromTurn);
+
+/** The first zone claimed since the walkthrough began: the flag the player has just planted. */
+const claimedSince = ({ game }: GameSession, fromTurn: number): string | undefined =>
+  (game.log ?? []).find(e => e.kind === 'claim' && e.actor === game.playerFaction && e.turn >= fromTurn)?.zoneId;
+
+/** The card of a step, or null when it is done, cannot be done now, or belongs to another moment. */
+const stepCard = (step: StepId, session: GameSession, progress: GuideProgress, view: GuideView): Card | null => {
   const { game } = session;
   const me = game.playerFaction;
+  const { fromTurn } = progress;
+  if (progress.looked.includes(step)) return null;
+  // The film and the briefing have one step each. Everything else is about the map.
+  if (step === 'film' ? view.scene !== 'film' : step === 'briefing' ? view.scene === 'film' : view.scene !== 'map') return null;
   switch (step) {
+    case 'goal':
+      return { text: `Most points after ${RULES.maxTurns} turns wins. Or sooner, rudely.`, targets: ['standing'], read: true };
     case 'claim': {
-      const claimed = (game.log ?? []).some(e => e.kind === 'claim' && e.actor === me && e.turn >= fromTurn);
-      const free = claimableZones(game, me).sort((a, b) => worth(session, b) - worth(session, a));
-      if (claimed || free.length === 0 || !canPay(game, me, RULES.zoneActionCosts.claim).ok) return null;
-      const name = game.zones[free[0]].name;
-      return claimOpen ? {
-        title: 'Now choose Claim',
-        text: `It uses 1 of your ${RULES.actionPoints} actions and ${RULES.zoneActionCosts.claim.ip} influence. Every zone brings points and income.`,
-        targets: ['claim'],
-      } : {
-        title: 'Claim a zone',
-        text: `${name} belongs to nobody. Choose it on the map, or let me take you there. A dashed outline marks every zone you can claim.`,
-        targets: ['map'], zoneId: free[0],
-      };
+      const free = did(session, 'claim', fromTurn) ? null : freeZone(session);
+      if (!free) return null;
+      return view.claimOpen
+        ? { text: `Press Claim. ${free.ip} influence, flag unrequested.`, targets: ['claim'], holds: view.chosen ?? free.zoneId }
+        : { text: `Nobody owns ${game.zones[free.zoneId].name}. Fix that.`, targets: ['zone'], zoneId: free.zoneId };
+    }
+    case 'purse':
+      return { text: 'Influence and money: you spend both. Tap any icon for its excuse.', targets: ['resources'], read: true, holds: claimedSince(session, fromTurn) };
+    case 'alert':
+      return { text: 'This is the nuclear alert. Annoy everyone at once and it climbs.', targets: ['tension'], read: true };
+    case 'policy': {
+      if (did(session, 'policy', fromTurn) || !canGivePolicy(session)) return null;
+      const left = apOf(game, me);
+      switch (view.orders) {
+        case 'closed':
+          return { text: `${left} ${left === 1 ? 'action' : 'actions'} left. Open Actions. Idle hands write memoirs.`, targets: ['actions'], also: ['points'] };
+        case 'empty':
+          return { text: 'Now try Economy, where money pretends to be a plan.', targets: ['economy'], also: ['points'] };
+        case 'ready':
+          return { text: 'Order this. It bombs nobody, which is worth a press conference.', targets: ['policy'], also: ['points'] };
+      }
+      break;
     }
     case 'end':
-      return game.turn > fromTurn ? null : {
-        title: 'End the turn',
-        text: 'You may spend your other actions first. Then end the turn, and the map shows what your rivals do.',
-        targets: ['end-turn'],
-      };
-    case 'move': {
-      if (looked.includes('move')) return null;
-      const { text, zoneId, name } = rivalAct(session);
-      return {
-        title: 'What a rival did',
-        text: zoneId ? `${text}. Choose ${name} on the map to see what stands there.` : `${text}. The Log keeps every move you know of.`,
-        targets: zoneId ? ['map'] : [], ...(zoneId ? { zoneId } : { read: true }),
-      };
+      return game.turn > fromTurn ? null
+        : { text: 'Press End turn. Your rivals have been patient, which is worrying.', targets: ['end-turn'] };
+    case 'film':
+      return { text: 'Your rivals move now. Tap for the next. Skip leaves the rest.', targets: ['film'] };
+    case 'briefing':
+      if (game.turn <= fromTurn) return null;
+      if (view.scene === 'briefing')
+        return { text: "What changed overnight. Green is good, red is somebody else's fault.", targets: ['continue'], also: ['briefing'] };
+      return view.slip
+        ? { text: 'What changed overnight, on one slip. Governments have run on less.', targets: ['briefing'], read: true }
+        : null;
+    case 'lose':
+      return { text: 'You lose by nuclear war, zero legitimacy or zero zones. Choose none.', targets: ['tension'], also: ['resources'], read: true };
+    case 'next':
+      return { text: 'Lost? Your goals hold the next good order, acting casual about it.', targets: ['goals'], read: true };
+    case 'done': {
+      const ignored = STEPS.find(s => FAREWELLS[s] && !progress.looked.includes(s) && turnsUp(progress, s, game.turn) >= TURNS_UP
+        && !(s !== 'next' && did(session, s as 'claim' | 'policy', fromTurn)));
+      return { text: (ignored && FAREWELLS[ignored]) ?? DONE, targets: [], read: true };
     }
-    case 'spend':
-      return game.turn > fromTurn + 1 ? null : {
-        title: 'Your turn again',
-        text: `You have ${apOf(game, me)} actions. Spend them on a goal, a free zone or research, then end the turn. Unused actions are lost.`,
-        targets: ['end-turn'],
-      };
-    case 'crisis':
-      // A new crisis opens by itself. This is for a player who has put it off.
-      return !game.activeCrisis || looked.includes('crisis') ? null : {
-        title: 'The crisis is still open',
-        text: 'Every answer shows what it costs and what it brings, and waiting costs more each time. Answer now, or when it comes back next turn.',
-        targets: ['crisis'], read: true,
-      };
-    case 'goal':
-      return looked.includes('goal') ? null : {
-        title: 'Choose a goal',
-        text: 'Three goals are always open: for this turn, for the next few and for the match. Choose one, and it takes you there.',
-        targets: ['goals'],
-      };
-    case 'done':
-      return looked.includes('done') ? null : {
-        title: 'The Arctic is yours to play',
-        text: 'New things introduce themselves when they first matter. Everything else is in How to play.',
-        targets: [], read: true,
-      };
   }
+  return null;
 };
 
 /** Everything a player meets later, each told once, on the first turn it matters. */
 const TIPS: { id: string; card(session: GameSession): Card | null }[] = [
   {
-    id: 'attack',
+    id: 'vote',
     card: ({ game }) => {
-      const threat = threatsTo(game, game.playerFaction).find(t => t.level === 'danger');
-      return threat ? {
-        title: 'An attack is coming',
-        text: `${game.zones[threat.zoneId].name} may be attacked when this turn ends. Fortify it, move units there, or calm things down.`,
-        targets: ['map'], zoneId: threat.zoneId,
+      const [campaign] = campaignsAgainst(game, game.playerFaction);
+      return campaign ? {
+        text: `${game.factions[campaign.by].shortName} is courting ${game.zones[campaign.zoneId].name}. Answer there, before it votes.`,
+        targets: ['zone'], zoneId: campaign.zoneId,
       } : null;
     },
   },
   {
+    id: 'attack',
+    card: ({ game }) => {
+      const threat = threatsTo(game, game.playerFaction).find(t => t.level === 'danger');
+      return threat ? {
+        text: `${game.zones[threat.zoneId].name} may be attacked tonight. Fortify, reinforce or apologise.`,
+        targets: ['zone'], zoneId: threat.zoneId,
+      } : null;
+    },
+  },
+  {
+    id: 'crisis',
+    // A new crisis opens by itself. This is for a player who has put it off.
+    card: ({ game }) => (game.activeCrisis ? {
+      text: 'The crisis is still open. Waiting costs more each turn, like most things.', targets: ['crisis'],
+    } : null),
+  },
+  {
     id: 'nuclear',
     card: ({ game }) => (game.nuclearReadiness === 'peacetime' ? null : {
-      title: 'The nuclear alert is up',
-      text: 'High tension raises it. If it comes to war, everybody loses. Treaties and talks bring it down again.',
-      targets: [],
+      text: 'The nuclear alert is up. Treaties and talks calm it. Speeches do not.', targets: ['tension'],
     }),
   },
   {
@@ -157,73 +212,63 @@ const TIPS: { id: string; card(session: GameSession): Card | null }[] = [
     card: ({ game }) => {
       const [contest] = openFlashpoints(game);
       return contest ? {
-        title: 'A zone is contested',
-        text: `Be strong in ${game.zones[contest.zoneId].name} until turn ${contest.endsTurn}. Holding it, units, patrols and fortresses score. The winner takes the prize.`,
-        targets: ['contest', 'map'], zoneId: contest.zoneId,
+        text: `${game.zones[contest.zoneId].name} carries a prize until turn ${contest.endsTurn}. Be strongest there.`,
+        targets: ['zone'], zoneId: contest.zoneId,
       } : null;
     },
   },
   {
     id: 'offer',
     card: ({ game }) => (openOpportunities(game).length === 0 ? null : {
-      title: 'An offer has come in',
-      text: 'Offers wait under Actions for a turn or two. Pick one of the answers, or let the offer pass.',
-      targets: ['offers', 'actions'],
+      text: 'An offer waits under Actions. It expires shortly before the goodwill behind it.', targets: ['offers', 'actions'],
     }),
   },
   {
     id: 'project',
-    card: ({ game }) => {
-      const open = grandProjectViews(game).filter(v => !v.state.owner);
-      return open.length === 0 ? null : {
-        title: 'Grand projects are open',
-        text: 'Pay one stage a turn, under Actions. The first power to pay them all keeps the project. The others get half their money back.',
-        targets: ['projects', 'actions'],
-      };
-    },
+    card: ({ game }) => (grandProjectViews(game).every(v => v.state.owner) ? null : {
+      text: 'Grand projects are open under Actions. First to pay every stage owns it.', targets: ['projects', 'actions'],
+    }),
   },
   {
     id: 'plan',
     card: ({ game }) => {
       const known = MAJOR_POWERS.filter(f => f !== game.playerFaction).map(f => rivalView(game, f).intent).find(i => i?.detail === 'exact' && i.zoneId);
       return known?.zoneId ? {
-        title: 'You know a rival plan',
-        text: `${known.text} Your intelligence shows you this much. Without it you know less.`,
-        targets: ['map'], zoneId: known.zoneId,
+        text: `Your spies read a rival's diary. The next entry is ${game.zones[known.zoneId].name}.`, targets: ['zone'], zoneId: known.zoneId,
       } : null;
     },
   },
   {
+    id: 'landmark',
+    // Only when it can be paid for, and can be built today.
+    card: session => (landmarkSites(session.game, session.game.playerFaction)
+      .some(zoneId => previewCommand(session, { type: 'zone_action', actionId: 'landmark', zoneId }).ok)
+      ? { text: 'You can afford a landmark. Useless, dear, and worth points. See Actions.', targets: ['actions'] }
+      : null),
+  },
+  {
     id: 'research',
     card: ({ game, tech }) => (tech.currentResearch || game.turn > RULES.maxTurns - 5 ? null : {
-      title: 'Your laboratories are idle',
-      text: 'Research costs no action, and what you learn lasts for the whole match. Open Technology to start.',
-      targets: [],
+      text: 'Your laboratories are idle. Research costs no action. The coffee is included.', targets: [],
     }),
   },
 ];
 
-/** What to show now, or null for nothing. `claimOpen` is true while the bar of a zone offers the claim. */
+/** What to show now, or null for nothing. */
 export const nextCard = (
-  session: GameSession, progress: GuideProgress, tips: readonly string[], claimOpen: boolean,
+  session: GameSession, progress: GuideProgress, tips: readonly string[], view: GuideView = PLAIN_VIEW,
 ): GuideCard | null => {
-  if (session.game.outcome || progress.left) return null;
+  if (session.game.outcome || progress.left || view.scene === 'none') return null;
   const { turn } = session.game;
-  let farewell: string | undefined;
   for (const [i, step] of STEPS.entries()) {
-    const card = stepCard(step, session, progress, claimOpen);
-    if (!card) continue;
-    if (expired(step, progress, turn)) {
-      if (progress.shown?.[step]?.includes(turn - 1)) farewell = FAREWELLS[step] ?? farewell;
-      continue;
-    }
-    return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }), ...(farewell ? { farewell } : {}) };
+    const card = expired(step, progress, turn) ? null : stepCard(step, session, progress, view);
+    if (card) return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }) };
   }
-  if (progress.tipTurn >= turn) return null;
+  if (view.scene !== 'map' || progress.tipTurn >= turn) return null;
   for (const { id, card: find } of TIPS) {
     if (tips.includes(id) || wornOut(progress, `tip:${id}`, turn)) continue;
     const card = find(session);
-    if (card) return { ...card, id: `tip:${id}`, read: true, ...(farewell ? { farewell } : {}) };
+    if (card) return { ...card, id: `tip:${id}`, read: true };
   }
   return null;
 };

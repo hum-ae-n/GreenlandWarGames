@@ -268,25 +268,5 @@ export const STANCE: Partial<Record<LeaderId, Record<TensionLevel, readonly stri
   },
 };
 
-/** The first words of a match, by the power the player leads. {x} is that power. */
-export const OPENINGS: Partial<Record<FactionId, readonly string[]>> = {
-  usa: [
-    'So {x} has found the Arctic on a map. We have lived in it for some time. Mind the step.',
-    '{X} has come north. I have cleared my calendar, and also the sea.',
-  ],
-  russia: [
-    'So, {x}. Big coast, very big. I have a bigger map, though. Let us see who colours it in.',
-    '{X}! You have the ice, I have the ideas. This is going to be good television.',
-  ],
-  china: [
-    '{X} in the Arctic? It is a long walk from the beach. I admire the shoes, though.',
-    'I hear {x} is near-Arctic now. By that rule I am near-tall. Let us see how it goes.',
-  ],
-  eu: [
-    '{X} has come north. Tell me when all of you agree on the direction.',
-    'Welcome, {x}. I count twenty-seven coats and no zones. We shall all be very polite.',
-  ],
-};
-
 /** How a leader takes the player's answer in a crisis. */
 export type CrisisTone = 'threat' | 'negotiation' | 'victory' | 'defeat';

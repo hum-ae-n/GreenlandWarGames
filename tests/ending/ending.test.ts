@@ -68,6 +68,15 @@ describe('the 18 readings', () => {
       }
     });
 
+  it('have words over the picture that fit two lines of a narrow phone, and never the same for both sides', { timeout: 60_000 }, () => {
+    const last = READINGS.map(reading => {
+      const captions = captionsOf(sampleOf(reading));
+      captions.forEach(text => expect(text.length, text).toBeLessThanOrEqual(72));
+      return captions[captions.length - 1];
+    }).filter(Boolean);
+    expect(new Set(last).size).toBe(last.length);
+  });
+
   it('explain the table whenever the points did not decide it', { timeout: 60_000 }, () => {
     for (const reading of READINGS) {
       const { game } = sampleOf(reading);
@@ -143,6 +152,22 @@ describe('the race, as the epilogue tells it', () => {
     }
   });
 
+  it('and the landmarks, whoever walks through them now', { timeout: 60_000 }, () => {
+    for (const power of POWERS) {
+      const session = match({ type: 'points', side: 'theirs' }, power);
+      const { game } = session;
+      const mine = Object.values(game.zones).find(z => z.controller === power)!;
+      const theirs = Object.values(game.zones).find(z => z.controller && z.controller !== power)!;
+      game.landmarks = [{ id: 'opera', zoneId: mine.id, by: power, turn: 5 }];
+      tales(session, 'landmarks').forEach(text => expect(text).toContain('Northernmost Opera House'));
+      game.landmarks = [...game.landmarks, { id: 'clock', zoneId: theirs.id, by: power, turn: 9 }];
+      const lost = tales(session, 'landmarks');
+      expect(lost.size).toBeGreaterThanOrEqual(2);
+      lost.forEach(text => expect(text).toContain('Grand Clock of Destiny'));
+      lost.forEach(text => expect(text).not.toMatch(NOT_FILLED));
+    }
+  });
+
   it('and the emergency sessions, about you or about whoever won in spite of them', { timeout: 60_000 }, () => {
     const session = match({ type: 'diplomatic', side: 'theirs' }, 'usa');
     session.game.sessions = { russia: 2 };
@@ -151,6 +176,30 @@ describe('the race, as the epilogue tells it', () => {
     told.forEach(text => expect(text).toMatch(/two emergency sessions.*Russia/i));
     session.game.sessions = { russia: 1, usa: 3 };
     tales(session, 'sessions').forEach(text => expect(text).toMatch(/three emergency sessions.*you|You were.*three emergency sessions/));
+  });
+
+  it('and the rivals that stood in the way of it, whether that helped or not', { timeout: 60_000 }, () => {
+    const move = (turn: number, by: FactionId): GameEvt => ({ id: `m${turn}`, turn, kind: 'world', actor: by, target: 'usa', scope: 'rival', importance: 2, title: '', text: '',
+      data: { eventId: 'counter_raised' } }) as unknown as GameEvt;
+    const seen = ([['points', 'theirs'], ['economic', 'mine']] as const).map(([type, side]) => {
+      const session = match({ type, side }, 'usa');
+      const { game } = session;
+      delete game.crisisMarks;
+      delete game.stories;
+      game.log = game.log!.filter(e => !['battle', 'capture', 'crisis_resolved'].includes(e.kind)).slice(-100);
+      Object.values(game.zones)[0].controller = 'usa';
+      expect(tales(session, 'counter').size).toBe(0);
+      game.ambitions = { usa: { id: 'economic', declaredTurn: 7, stepsDone: 3 } };
+      game.log.push(move(9, 'china'));
+      const one = tales(session, 'counter');
+      expect(one.size).toBeGreaterThanOrEqual(2);
+      one.forEach(text => expect(text).toMatch(/^On turn 9 China set out to keep you from Economic Leadership/));
+      game.log.push(move(12, 'russia'));
+      const two = [...tales(session, 'counter')];
+      expect(two.some(text => /two times, the last of them on turn 12/.test(text))).toBe(true);
+      return [...one, ...two];
+    });
+    expect(seen[0].filter(text => seen[1].includes(text))).toEqual([]);
   });
 
   it('and what was signed for ever or let go', { timeout: 60_000 }, () => {
@@ -179,11 +228,11 @@ describe('the race, as the epilogue tells it', () => {
 });
 
 describe('the music', () => {
-  it('has a piece for every reading that keeps to its scene, 8 to 14 seconds', () => {
+  it('has a piece for every reading that keeps to its scene, 7 to 8 seconds', () => {
     for (const reading of READINGS) {
       const length = lengthOf(reading.type);
-      expect(length).toBeGreaterThanOrEqual(8);
-      expect(length).toBeLessThanOrEqual(14);
+      expect(length).toBeGreaterThanOrEqual(7);
+      expect(length).toBeLessThanOrEqual(8.0001);
       const voices = endingCue(reading);
       expect(voices.length).toBeGreaterThan(4);
       for (const v of voices) {
@@ -210,9 +259,9 @@ describe('the music', () => {
     }
   });
 
-  it('leaves nuclear war three seconds of nothing at all', () => {
+  it('leaves nuclear war two seconds of nothing at all', () => {
     const voices = endingCue({ type: 'nuclear_apocalypse', side: 'fall' });
-    expect(voices.filter(v => v.at < 7 && v.at + v.dur > 3.5)).toEqual([]);
+    expect(voices.filter(v => v.at < 5 && v.at + v.dur > 2.8)).toEqual([]);
   });
 });
 
@@ -248,11 +297,18 @@ const isTrue = (session: GameSession, events: GameEvt[], claim: Claim): boolean 
       && (e.data as GameEvt<'capture'>['data']).previousOwner === claim.against && !!(e.data as GameEvt<'capture'>['data']).peaceful);
     case 'project': return game.grandProjects!.some(p => p.id === claim.projectId && p.owner === claim.by && p.finishedTurn === claim.turn)
       && game.grandProjects!.filter(p => p.owner === claim.by).length === claim.total && (done(claim.by) === 0 || done(claim.by) >= 1);
+    case 'landmarks': return (game.landmarks ?? []).filter(l => l.by === claim.by).length === claim.total && game.zones[claim.zoneId].controller === claim.holder
+      && game.landmarks!.some(l => l.by === claim.by && l.zoneId === claim.zoneId);
     case 'treaties': return newTreaties(game, claim.by) === claim.total;
     case 'ambition': return game.ambitions?.[claim.by]?.id === claim.id && events.some(e => e.kind === 'world' && e.actor === claim.by
       && e.turn === claim.turn && e.data.eventId === 'ambition_declared') && game.ambitions[claim.by]!.stepsDone === claim.steps
       && claim.won === (game.outcome!.winner === claim.by && game.outcome!.type === claim.id);
     case 'sessions': return events.filter(e => e.kind === 'world' && e.data.eventId === 'emergency_session' && e.target === claim.about).length === claim.total;
+    case 'counter': {
+      const moves = events.filter(e => e.kind === 'world' && e.data.eventId === 'counter_raised' && e.target === game.playerFaction);
+      return moves.at(-1)?.turn === claim.turn && moves.at(-1)?.actor === claim.by && (claim.total === null || claim.total === moves.length)
+        && claim.won === (game.outcome!.winner === game.playerFaction && game.outcome!.type === game.ambitions?.[game.playerFaction]?.id);
+    }
     case 'forever': return events.filter(e => e.kind === 'policy' && [e.actor, e.target].includes(game.playerFaction) && / drop the end date of /.test(e.title)).length >= claim.total;
     case 'lapsed': return events.filter(e => e.kind === 'deal' && e.actor === game.playerFaction && / has ended$/.test(e.title)).length === claim.total
       && events.filter(e => e.kind === 'policy' && e.actor === game.playerFaction && e.data.actionId === 'give_notice').length === claim.notices;

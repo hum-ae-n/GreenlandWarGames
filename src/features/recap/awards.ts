@@ -1,5 +1,6 @@
 import { FACTIONS } from '../../data/factions';
 import { projectInfo } from '../../game/grandProjects';
+import { landmarkInfo, landmarksOf } from '../../game/landmarks';
 import type { EventKind, GameEvt } from '../../game/events';
 import type { FactionId } from '../../types/game';
 import { hash } from '../map/util';
@@ -263,6 +264,18 @@ export const AWARD_KINDS: Record<string, Kind> = {
       faction: e.actor, worth: 34 + info.stages * 3, title: 'Largest pair of scissors',
       text: `${nameOf(e.actor)} finished the ${info.name} on turn ${e.turn}. ${
         quip(f, 15, 'The ribbon has its own exclusion zone.', 'It opens to the public never.', 'Only the coffee machine is behind schedule.')}`,
+    }];
+  }),
+  vanity: f => most([...landmarksOf(f.game)], l => l.by, 2).map(({ faction, items }) => ({
+    faction, worth: 46 + items.length * 5, title: 'Emptiest cloakroom',
+    text: `${nameOf(faction)} built ${items.length} landmarks. ${
+      quip(f, 16, 'All their visitors together would fit in the lift, if it worked.', 'They close at four, in case somebody comes.', 'Each has a gift shop, and it sells the same mug.')}`,
+  })),
+  housewarming: f => landmarksOf(f.game).flatMap(l => {
+    const holder = f.game.zones[l.zoneId]?.controller;
+    return !holder || holder === l.by ? [] : [{
+      faction: holder, worth: 62, title: 'Best present never given',
+      text: `${nameOf(holder)} finished with the ${landmarkInfo(l.id).name} that ${nameOf(l.by)} built on turn ${l.turn}. A thank-you card is on its way.`,
     }];
   }),
   roadworks: f => {

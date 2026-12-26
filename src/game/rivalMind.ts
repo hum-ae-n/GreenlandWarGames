@@ -8,6 +8,7 @@ import { READINESS_ORDER, callerOf } from './drama';
 import { emit } from './events';
 import type { GameEvt } from './events';
 import { eventsThisTurn } from './history';
+import { landmarkIn } from './landmarks';
 import { pick } from './rng';
 import { canSee } from './visibility';
 
@@ -217,8 +218,8 @@ const HIDDEN: Record<string, AgendaRule & { not?: FactionId }> = {
   },
   monument: {
     name: 'A monument of its own',
-    text: 'Wants to finish a grand project before anyone else, and puts it before all other plans.',
-    lean: idea => (idea.kind === 'project' ? 1.9 : idea.key === 'shipping_investment' || idea.key === 'extract' ? 1.25 : 1),
+    text: 'Wants to finish a grand project before anyone else, and puts up landmarks while it waits.',
+    lean: idea => (idea.kind === 'project' ? 1.9 : idea.key === 'landmark' ? 2 : idea.key === 'shipping_investment' || idea.key === 'extract' ? 1.25 : 1),
   },
   spoiler: {
     name: 'Nobody else first',
@@ -238,6 +239,8 @@ const ruleOf = (id: string): AgendaRule | undefined => HIDDEN[id.split(':')[0]];
 export const grudgeTarget = (mind: RivalMind | undefined): FactionId | undefined =>
   mind?.hiddenAgenda.id.startsWith('old_score:') ? mind.hiddenAgenda.id.split(':')[1] as FactionId : undefined;
 
+const ENVY = 1.25;
+
 /** How much more, or less, an idea appeals to this rival because of its agendas. 1 changes nothing. */
 export const agendaLean = (state: GameState, me: FactionId, idea: Leaning): number => {
   const mind = state.rivalMinds?.[me];
@@ -248,7 +251,9 @@ export const agendaLean = (state: GameState, me: FactionId, idea: Leaning): numb
   const score = grudgeTarget(mind);
   const vendetta = score && target === score && (isWar(idea) || isBullying(idea.key)) ? 2
     : score && target === score && isTalk(idea.key) ? 0.5 : 1;
-  return (PUBLIC[me]?.lean(known, zone, state, me) ?? 1)
+  // Somebody else's opera house looks best with one's own flag on it.
+  const envy = zone && zone.controller !== me && landmarkIn(state, zone.id) && (takesGround(idea) || isWar(idea)) ? ENVY : 1;
+  return envy * (PUBLIC[me]?.lean(known, zone, state, me) ?? 1)
     * (ruleOf(mind.hiddenAgenda.id)?.lean(known, zone, state, me) ?? 1) * vendetta;
 };
 

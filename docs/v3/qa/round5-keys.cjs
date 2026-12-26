@@ -1,6 +1,6 @@
 // A full turn with the keyboard alone: nothing here uses the pointer.
 // Start the game first: npm run build && npx vite preview --port 4173 --strictPort. Another address: URL=http://localhost:5173
-const { open, start, turnOf, passCard } = require('./helpers.cjs');
+const { open, start, turnOf } = require('./helpers.cjs');
 
 const problems = [];
 const check = (name, ok, more = '') => {
@@ -12,6 +12,9 @@ const focused = page => page.evaluate(() => {
   const el = document.activeElement;
   return !el || el === document.body ? '' : (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 90);
 });
+
+/** The keyboard is in the card of the chosen zone. */
+const inCard = page => page.evaluate(() => !!document.activeElement?.closest('.stage__zone-body'));
 
 /** Tabs until the control with the focus has a name that fits. */
 const tabTo = async (page, name, most = 60) => {
@@ -44,10 +47,8 @@ const passDialogs = async page => {
   // Normal speed, and the question about unspent points left on, as a new player has them.
   const { browser, page, problems: seen } = await open({ width: 1440, height: 900, instant: false });
   await start(page, 'usa', { difficulty: 'Observer', guided: false });
-  await page.locator('.act-card').waitFor({ timeout: 5000 });
-  check('the first act opens with its card, and a key closes it', await passCard(page) !== null);
-  await page.waitForTimeout(600);
-  check('the greeting is closed with Escape', await passDialogs(page));
+  await page.waitForTimeout(1200);
+  check('a match opens on the map, with no window in the way', await dialogs(page) === 0);
   const turn = await turnOf(page);
 
   await page.keyboard.press('?');
@@ -85,11 +86,11 @@ const passDialogs = async page => {
   await page.keyboard.press('n');
   await page.waitForTimeout(700);
   const first = await focused(page);
-  check('N selects a zone and moves the focus to its orders', /^Orders for/.test(first), first);
+  check('N selects a zone and moves the focus to its orders', first && await inCard(page), first);
   await page.keyboard.press('n');
   await page.waitForTimeout(700);
   const second = await focused(page);
-  check('N goes on to another zone', second !== first && /^Orders for/.test(second), second);
+  check('N goes on to another zone', second !== first && await inCard(page), second);
   await page.keyboard.press('Shift+N');
   await page.waitForTimeout(700);
   check('Shift+N goes back', await focused(page) === first);

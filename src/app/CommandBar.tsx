@@ -18,7 +18,7 @@ export const requestEndTurn = (pointsLeft: number): void => {
 
 /** Three a turn, and one more each from the polar research city and from a prize. */
 const ActionPips: React.FC<{ left: number; total: number }> = ({ left, total }) => (
-  <div className="pips" role="img" aria-label={`${left} of ${total} action points left`}>
+  <div className="pips" role="img" data-guide="points" aria-label={`${left} of ${total} action points left`}>
     <span className="pips__row">
       {Array.from({ length: Math.max(left, total) }, (_, i) => (
         <i key={i} className={i < left ? 'is-full' : ''} />
@@ -36,7 +36,7 @@ const UndoButton: React.FC = () => {
   return (
     <button
       type="button" className="undo" aria-disabled={off} disabled={presenting !== null}
-      title={off ? why : `Take back: ${what} (U)`} aria-label={off ? `Undo. ${why}` : `Undo: ${what}`}
+      title={off ? why : `Take back: ${what} (U)`} aria-label="Undo" aria-description={off ? why : `Takes back: ${what}`}
       onClick={() => undoOrder()}
     >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -51,6 +51,7 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
   const presenting = useApp(app => app.presenting);
   const left = apOf(session.game, session.game.playerFaction);
   const warning = useMemo(() => winsWithEndTurn(session), [session]);
+  const unused = left > 0 ? `${left} ${left === 1 ? 'action' : 'actions'} unused` : undefined;
   return (
     <div className="endturn">
       <ActionPips left={left} total={apAllowance(session.game, session.game.playerFaction)} />
@@ -58,7 +59,7 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
       <UndoButton />
       <button
         className={`endturn__btn${left === 0 ? ' is-ready' : ''}${warning ? ' is-warning' : ''}`}
-        data-guide="end-turn"
+        data-guide="end-turn" aria-label="End turn" aria-description={warning ?? unused}
         onClick={() => requestEndTurn(left)}
         disabled={presenting !== null}
       >
@@ -66,7 +67,7 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
           End turn
           {warning
             ? <small className="endturn__warning">{warning}</small>
-            : left > 0 && <small>{left} {left === 1 ? 'action' : 'actions'} unused</small>}
+            : unused && <small>{unused}</small>}
         </span>
         <Icon name="chevronRight" size={20} />
       </button>
@@ -89,7 +90,10 @@ export const CommandBar: React.FC<{ session: GameSession }> = ({ session }) => {
     <footer className="cmdbar">
       <nav className="cmdbar__panels" aria-label="Panels">
         {PANEL_BUTTONS.map(({ panel, icon, label }) => (
-          <button key={panel} className="cmdbar__btn" onClick={() => openPanel(panel)}>
+          <button
+            key={panel} className="cmdbar__btn" aria-label={label} aria-description={status[panel]}
+            data-guide={panel === 'objectives' ? 'standing' : undefined} onClick={() => openPanel(panel)}
+          >
             <Icon name={icon} size={22} />
             <span>
               <strong>{label}</strong>
@@ -115,10 +119,14 @@ const TABS: { id: SectionId; icon: IconName; label: string }[] = [
   { id: 'more', icon: 'more', label: 'More' },
 ];
 
+/** For the description of the tab. Its name stays the same whatever waits there. */
+export const offersWaiting = (count: number): string | undefined =>
+  count === 0 ? undefined : `${count} ${count === 1 ? 'opportunity' : 'opportunities'} waiting`;
+
 /** How many offers wait in the Actions section. */
 export const OfferBadge: React.FC<{ count: number }> = ({ count }) =>
   count === 0 ? null : (
-    <span key={count} className="offer-count" title={`${count} ${count === 1 ? 'opportunity' : 'opportunities'} waiting`}>
+    <span key={count} className="offer-count" title={offersWaiting(count)} aria-hidden="true">
       {count}
     </span>
   );
@@ -140,6 +148,8 @@ export const TabBar: React.FC<TabBarProps> = ({ session, offers, open, onOpen })
           key={id}
           className={open === id ? 'is-open' : ''}
           aria-expanded={open === id}
+          aria-label={label}
+          aria-description={id === 'actions' ? offersWaiting(offers) : undefined}
           data-guide={id === 'actions' ? 'actions' : undefined}
           onClick={() => onOpen(open === id ? null : id)}
         >
@@ -172,7 +182,7 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({ session, withPanels, onPick 
     <div className="more">
       {(withPanels ? [...PANEL_BUTTONS, ...TOOLS] : TOOLS).map(({ panel, icon, label }) => (
         <button
-          key={panel}
+          key={panel} aria-label={label} aria-description={status[panel]}
           onClick={() => {
             onPick();
             openPanel(panel);

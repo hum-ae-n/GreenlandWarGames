@@ -1,18 +1,19 @@
 import { actOf } from '../../game/acts';
 import type { Camera } from './camera';
 import { factionColor } from '../../ui/factionVisuals';
-import { CLOSE, LINE, LOW, nameMiddle, nameRoom, nameSize, unitRow } from './labelLayout';
+import { landmarkArt } from './landmarkArt';
+import { CLOSE, LEAST_TYPE, LINE, LOW, nameMiddle, nameRoom, nameSize, unitRow } from './labelLayout';
 import type { Look } from './looks';
 import type { MarkState } from './marks';
 import type { Scene, UnitGroup, ZoneView } from './scene';
-import { drawCount, drawDisc, drawPip, drawPlate, plateWidth } from './signDraw';
+import { drawBar, drawCount, drawDisc, drawPip, drawPlate, plateWidth } from './signDraw';
 import { PLATES, signsOf } from './signs';
 import type { ZoneSign } from './signs';
 import { drawSprite } from './sprites';
 import type { ResourceKey } from './sprites';
 import { SHOW_ALL } from './types';
 import type { Shown } from './types';
-import { clamp } from './util';
+import { clamp, textWidth } from './util';
 import { isShort, planZone } from './zonePlan';
 import type { PlanInput, ZonePlan } from './zonePlan';
 
@@ -77,7 +78,7 @@ export const outlined = (
 };
 
 /** Unit marker: sprite, count and a strength bar. */
-const drawUnit = (ctx: CanvasRenderingContext2D, g: UnitGroup, x: number, y: number, w: number): void => {
+const drawUnit = (ctx: CanvasRenderingContext2D, g: UnitGroup, x: number, y: number, w: number, calm: boolean): void => {
   const color = factionColor(g.owner);
   drawSprite(ctx, g.type, color, x, y, w);
   const bw = w * 0.72;
@@ -87,25 +88,34 @@ const drawUnit = (ctx: CanvasRenderingContext2D, g: UnitGroup, x: number, y: num
   ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
   ctx.fillStyle = g.strength > 60 ? '#5bd68a' : g.strength > 30 ? '#ffc93c' : '#ff6b61';
   ctx.fillRect(x - bw / 2, by, bw * clamp(g.strength / 100, 0.04, 1), bh);
-  if (g.count > 1) {
+  if (g.count > 1 && !calm) {
     ctx.font = `800 ${clamp(w * 0.36, 9, 16)}px ${FONT}`;
     ctx.textAlign = 'left';
     outlined(ctx, `×${g.count}`, x + w * 0.24, y - w * 0.27, '#ffffff');
   }
 };
 
-/** Shrinks until the longest line fits the hex at that height. */
-const drawName = (ctx: CanvasRenderingContext2D, { zone, owner }: ZoneView, r: number, { names: face }: Look): void => {
-  const low = r < LOW;
+/**
+ * Shrinks until the longest line fits the hex at that height. A name that would get too small is set in its short form, and if
+ * that does not fit either, only the zones that matter tonight keep theirs.
+ */
+const drawName = (ctx: CanvasRenderingContext2D, { zone, owner }: ZoneView, r: number, { names: face }: Look, matters: boolean): void => {
   const names = NAMES[zone.id];
-  const lines = low ? [names?.short ?? splitName(zone.name)[0]] : (names?.lines ?? splitName(zone.name));
-  let size = nameSize(r);
+  const short = [names?.short ?? splitName(zone.name)[0]];
+  const wanted = nameSize(r);
   const room = nameRoom(r) * (face.room ?? 1) - 3;
-  const type = (s: number) => `700 ${s}px ${face.font}`;
-  ctx.font = type(size);
-  const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
-  if (widest > room) size *= room / widest;
-  ctx.font = type(size);
+  const fit = (lines: string[]): number => wanted * Math.min(1, room / Math.max(...lines.map(l => textWidth(ctx, l, wanted, 700, face.font))));
+  let lines = r < LOW ? short : (names?.lines ?? splitName(zone.name));
+  let size = fit(lines);
+  if (size < LEAST_TYPE && lines !== short) {
+    lines = short;
+    size = fit(lines);
+  }
+  if (size < LEAST_TYPE) {
+    if (!matters) return;
+    size = LEAST_TYPE;
+  }
+  ctx.font = `700 ${size}px ${face.font}`;
   ctx.textAlign = 'center';
   lines.forEach((l, i) => {
     const y = nameMiddle(r) + (i - (lines.length - 1) / 2) * size * LINE;
@@ -151,9 +161,13 @@ export const planView = (scene: Scene, v: ZoneView, { marks, full, busy }: Aroun
   const signs = signsOf({
     id, owner: v.owner, garrison: v.garrison, visible: v.visible, blocked: v.blocked, choke: v.zone.type === 'chokepoint', ice: scene.iceIn(id),
   }, marks, me, scene.state.turn);
-  const open = !v.owner || marks.claimable.includes(id) || marks.targets.includes(id);
+  const target = marks.targets.includes(id);
+  const open = !v.owner || marks.claimable.includes(id) || target;
   return planZone({
-    signs, r, lines: nameLines(id, v.zone.name, r), full: full.has(id), busy, open, worth: open || v.owner === me, resources: richesOf(v, r), measure,
+    signs, r, lines: nameLines(id, v.zone.name, r), target, landmark: v.landmark !== null, manned: v.visible && v.groups.length > 0, busy,
+    // On a small map the neighbours of the chosen zone stay as calm as the rest.
+    full: isShort(r) ? id === marks.selected || id === marks.hovered : full.has(id),
+    open, worth: open || v.owner === me, resources: richesOf(v, r), measure,
   });
 };
 
@@ -172,26 +186,46 @@ export const byOwner = (groups: UnitGroup[]): UnitGroup[] => {
   return out;
 };
 
-const drawUnits = (ctx: CanvasRenderingContext2D, groups: UnitGroup[], { box, most }: NonNullable<ZonePlan['units']>, r: number): void => {
-  const shown = groups.slice(0, most);
-  const row = unitRow(r, box, shown.length, groups.length > most ? 'more' : shown.some(g => g.count > 1) ? 'count' : 'nothing');
+const drawUnits = (ctx: CanvasRenderingContext2D, groups: UnitGroup[], { box, most }: NonNullable<ZonePlan['units']>, r: number, calm: boolean): void => {
+  let shown = groups.slice(0, most);
+  let row = unitRow(r, box, shown.length, calm ? 'nothing' : groups.length > most ? 'more' : shown.some(g => g.count > 1) ? 'count' : 'nothing');
+  // Rather one that can be seen than two that cannot. The player's own come first.
+  if (!row && calm) {
+    shown = groups.slice(0, 1);
+    row = unitRow(r, box, 1, 'nothing');
+  }
   if (!row) return;
   const { w, y, at } = row;
-  shown.forEach((g, i) => drawUnit(ctx, g, at[i], y, w));
-  if (groups.length <= most) return;
+  shown.forEach((g, i) => drawUnit(ctx, g, at[i], y, w, calm));
+  if (calm || groups.length <= most) return;
   const more = groups.slice(most).reduce((sum, g) => sum + g.count, 0);
-  ctx.font = `800 ${clamp(r * 0.13, 8, 14)}px ${FONT}`;
+  ctx.font = `800 ${clamp(r * 0.13, LEAST_TYPE, 14)}px ${FONT}`;
   ctx.textAlign = 'left';
   outlined(ctx, `+${more}`, at[at.length - 1] + w * 0.43, y + w * 0.12, '#ffffff');
 };
 
+interface ZoneStyle {
+  show: Shown;
+  look: Look;
+  /** The units of one owner stand as one. */
+  joined: boolean;
+  /** This zone is worth its name even where there is hardly room for it. */
+  matters: boolean;
+  winter: boolean;
+  dpr: number;
+}
+
 /** One zone, with its middle at 0, 0. */
-const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, r: number, plan: ZonePlan, show: Shown, look: Look, joined: boolean): void => {
-  if (show.names) drawName(ctx, v, r, look);
+const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, r: number, plan: ZonePlan, { show, look, joined, matters, winter, dpr }: ZoneStyle): void => {
+  if (show.names) drawName(ctx, v, r, look, matters);
   if (!show.marks) return;
+  if (v.landmark && plan.landmark) {
+    const { x, y, w, h } = plan.landmark;
+    landmarkArt()?.drawBuilding(ctx, v.landmark, x, y + h / 2, w, { winter, owner: v.owner }, dpr);
+  }
   const short = isShort(r);
   // In the fog there is nothing to see, and nothing to say so on every zone.
-  if (plan.units && v.visible && v.groups.length > 0) drawUnits(ctx, joined ? byOwner(v.groups) : v.groups, plan.units, r);
+  if (plan.units && v.visible && v.groups.length > 0) drawUnits(ctx, joined || plan.calm ? byOwner(v.groups) : v.groups, plan.units, r, plan.calm);
   const icon = (key: ResourceKey, x: number, y: number, size: number, amount: number | null): void => {
     drawSprite(ctx, key, undefined, x, y, size);
     if (amount === null) return;
@@ -200,7 +234,8 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, r: number, plan: Z
     outlined(ctx, String(amount), x + size * 0.52, y + 0.5, '#ffffff');
   };
   plan.foot.forEach(f => icon(f.resource, f.x, f.y, f.size, r >= CLOSE ? v.zone.resources[f.resource] : null));
-  if (plan.plate) drawPlate(ctx, plan.plate.sign, plan.plate.box, short);
+  if (plan.plate?.bar) drawBar(ctx, plan.plate.sign, plan.plate.box);
+  else if (plan.plate) drawPlate(ctx, plan.plate.sign, plan.plate.box, short);
   plan.row.forEach(item => {
     const { y, h } = item;
     if ('resource' in item) icon(item.resource, item.x - (item.amount === null ? 0 : item.w * 0.2), y, h * 0.94, item.amount);
@@ -227,11 +262,18 @@ export const drawLabels = (
   const r = 100 * cam.z;
   const around = aroundOf(scene, marks);
   const measure: PlanInput['measure'] = (s, h, short) => plateWidth(ctx, s, h, short);
+  const me = scene.state.playerFaction;
+  const named = new Set([...marks.claimable, ...marks.targets, ...marks.next, marks.selected, marks.hovered]);
   scene.views().forEach(v => {
     const at = cam.toScreen(v.geo.c);
     if (at.x < -r || at.y < -r || at.x > cam.w + r || at.y > cam.h + r) return;
     const { x, y } = moving ? at : { x: Math.round(at.x), y: Math.round(at.y) };
     ctx.setTransform(dpr, 0, 0, dpr, x * dpr, y * dpr);
-    drawZone(ctx, v, r, planView(scene, v, around, r, measure), show, scene.look, around.busy && r < CLOSE && !around.full.has(v.geo.id));
+    const plan = planView(scene, v, around, r, measure);
+    drawZone(ctx, v, r, plan, {
+      show, look: scene.look, dpr, winter: scene.state.season === 'winter',
+      joined: around.busy && r < CLOSE && !around.full.has(v.geo.id),
+      matters: v.owner === me || plan.sign !== null || plan.plate !== null || v.landmark !== null || named.has(v.geo.id),
+    });
   });
 };

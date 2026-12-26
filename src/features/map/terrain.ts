@@ -45,7 +45,7 @@ const noise = (x: number, y: number): number => {
 
 const readMask = (): Uint8Array => {
   const canvas = makeCanvas(W, H);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const ctx = canvas.getContext('2d')!;
   ctx.setTransform(1 / CELL, 0, 0, 1 / CELL, W / 2, H / 2);
   paintLandMask(ctx);
   const px = ctx.getImageData(0, 0, W, H).data;

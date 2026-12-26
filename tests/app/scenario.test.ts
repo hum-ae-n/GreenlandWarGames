@@ -11,16 +11,13 @@ vi.stubGlobal('window', { localStorage: storage });
 const { getAppState, startMatch, loadSession, closeMoment, closePanel, dispatch } = await import('../../src/app/store');
 
 describe('starting a scenario', () => {
-  it.each(SCENARIOS)('$name opens with the card of its act and a greeting of its own', info => {
+  it.each(SCENARIOS)('$name opens on the map, with nothing in the way', info => {
     const { faction, ...options } = scenarioMatch(info);
     startMatch(faction, 5, options);
-    closePanel();
-    const { moment, queue, session } = getAppState();
+    // The opening scene has said hello already (features/intro).
+    const { session, ...app } = getAppState();
     expect(session!.game.scenario).toBe(info.id);
-    expect(moment).toMatchObject({ kind: 'act', key: `card:act_2:${info.startTurn - 1}` });
-    expect(queue).toHaveLength(1);
-    expect(queue[0]).toMatchObject({ kind: 'leader', leaderId: info.greeting.leader, message: info.greeting.text });
-    while (getAppState().moment) closeMoment();
+    expect(app).toMatchObject({ moment: null, queue: [], panel: null });
 
     // Coming back before the first order shows yesterday's news, and nothing that has to be answered.
     loadSession(structuredClone(getAppState().session!));
@@ -31,9 +28,8 @@ describe('starting a scenario', () => {
     expect(getAppState().session!.game.turn).toBe(info.startTurn + 1);
   });
 
-  it('opens an ordinary match as before', () => {
-    startMatch('eu', 5, {});
-    closePanel();
-    expect(getAppState().moment).toMatchObject({ kind: 'act', key: 'card:act_1:0' });
+  it.each([{}, { guided: true }])('opens an ordinary match in the same way: %o', options => {
+    startMatch('eu', 5, options);
+    expect(getAppState()).toMatchObject({ screen: 'playing', moment: null, queue: [], panel: null });
   });
 });

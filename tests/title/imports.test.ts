@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 const SRC = resolve(__dirname, '../../src');
 const FORBIDDEN = [/^app\/store\.ts$/, /^game\/commands\//, /^game\/victory\.ts$/, /^game\/rules\.ts$/];
 
+/** The page with the prompt quotes the rules, so it needs them. It loads when somebody goes near its button, and nothing else may bring it in. */
+const ON_REQUEST = 'features/coplay/';
+
 /** What a file really loads. Imports of types alone leave no trace in the build. */
 const importsOf = (code: string, lazily: boolean): string[] => {
   const plain = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -40,7 +43,7 @@ describe('first load', () => {
     'features/title/index.ts', 'features/intro/index.ts', 'features/intro/introLength.ts',
     'app/music.ts', 'app/titleSlots.ts', 'features/guide/progress.ts',
   ])('%s never reaches the rules or the store', entry => {
-    const bad = [...reach(entry)].filter(([name]) => FORBIDDEN.some(rule => rule.test(name)));
+    const bad = [...reach(entry)].filter(([name, way]) => FORBIDDEN.some(rule => rule.test(name)) && !way.some(step => step.startsWith(ON_REQUEST)));
     expect(bad.map(([, way]) => way.join(' -> '))).toEqual([]);
   });
 
@@ -56,6 +59,8 @@ describe('first load', () => {
     const first = [...reach('features/title/index.ts', false).keys()];
     const later = [...reach('features/title/index.ts').keys()];
     expect(later).toContain('features/title/NewGame.tsx');
+    expect(later).toContain('features/coplay/ClaudePlays.tsx');
+    expect(first.filter(file => file.startsWith(ON_REQUEST))).toEqual([]);
     for (const file of ['features/title/NewGame.tsx', 'features/title/Credits.tsx', 'components/PixelArt.tsx', 'features/title/vignettes.ts']) {
       expect(first).not.toContain(file);
     }

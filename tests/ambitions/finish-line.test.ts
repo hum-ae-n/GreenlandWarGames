@@ -4,7 +4,7 @@ import { declareAmbition } from '../../src/game/ambitions';
 import type { AmbitionId } from '../../src/game/ambitions';
 import { previewCommand, runCommand } from '../../src/game/commands';
 import { drainEvents } from '../../src/game/events';
-import { announceCountdown, finishLines, sessionCost, stepSessions } from '../../src/game/finishLine';
+import { announceCountdown, callSession, finishLines, sessionCost, stepSessions } from '../../src/game/finishLine';
 import { trackOf } from '../../src/game/history';
 import { RULES, needOf } from '../../src/game/rules';
 import { MAJOR_POWERS, evaluateEnd, updateStreaks } from '../../src/game/victory';
@@ -91,6 +91,68 @@ describe('the countdown', () => {
     trackOf(s.game).income.russia = 10;
     trackOf(s.game).streaks.russia = { economic: 2 };
     expect(finishLines(s)[0]).toMatchObject({ running: false, turnsLeft: 1, title: 'Russia is stopped, for now: Economic Leadership' });
+  });
+});
+
+describe('a clock that is pushed back (ISS-339)', () => {
+  const nextTurn = (s: ReturnType<typeof at>, session?: FactionId): void => {
+    if (session) callSession(s.game, session, 'eu');
+    updateStreaks(s);
+    announceCountdown(s);
+    drainEvents(s.game);
+    s.game.turn++;
+    s.game.usedThisTurn = [];
+  };
+  const title = (s: ReturnType<typeof at>): string => finishLines(s).find(l => l.faction === 'eu')!.title;
+
+  it('says who did it and the new date, and never "this turn" twice without a reason', () => {
+    const s = at(12);
+    declareAmbition(s, 'eu', 'economic');
+    meet(s, 'eu', 'economic');
+    drainEvents(s.game);
+    nextTurn(s);
+    while (!title(s).includes('this turn')) nextTurn(s);
+    const before = s.game.turn;
+    nextTurn(s, 'russia');
+    expect(title(s)).toBe(`Russia bought a turn. The EU now wins tonight, turn ${before + 1}: Economic Leadership`);
+    nextTurn(s, 'usa');
+    expect(title(s)).toBe(`You bought a turn. The EU now wins tonight, turn ${before + 2}: Economic Leadership`);
+    // The player's own session counts at once.
+    const { session, ok } = runCommand(s, { type: 'call_session', target: 'eu' });
+    expect(ok).toBe(true);
+    expect(title(session)).toBe(`You bought a turn. The EU now wins on turn ${before + 3}: Economic Leadership`);
+  });
+
+  it('has a reason of its own when the clock had to begin again', () => {
+    const s = at(12);
+    declareAmbition(s, 'eu', 'economic');
+    meet(s, 'eu', 'economic');
+    nextTurn(s);
+    const said = title(s);
+    trackOf(s.game).income.eu = 5;
+    nextTurn(s);
+    trackOf(s.game).income.eu = needOf(s.game, 'eu').economicIncome;
+    nextTurn(s);
+    expect(said).toMatch(/^The EU wins/);
+    expect(title(s)).toMatch(/^The clock had to start again\. The EU now wins /);
+  });
+
+  it('holds in whole matches', async () => {
+    let moved = 0;
+    for (const faction of MAJOR_POWERS) for (let seed = 21; seed <= 24; seed++) {
+      await new Promise(resolve => setTimeout(resolve));
+      let last: Record<string, string> = {};
+      playDeclared(faction, seed, s => {
+        const now: Record<string, string> = {};
+        finishLines(s).filter(l => !l.mine && l.running).forEach(l => {
+          now[l.faction + l.type] = l.title;
+          if (/bought a turn|start again/.test(l.title)) moved++;
+          if (/this turn/.test(l.title)) expect(last[l.faction + l.type] ?? '', `${faction} ${seed}, turn ${s.game.turn}: ${l.title}`).not.toMatch(/this turn|tonight/);
+        });
+        last = now;
+      });
+    }
+    expect(moved).toBeGreaterThan(0);
   });
 });
 

@@ -3,6 +3,8 @@
 import type { FactionId, GameState } from '../types/game';
 
 export interface Signature {
+  /** What it is to be this power, in at most 6 words. For the card on the new-game screen. */
+  line: string;
   /** Id of the order in GAME_ACTIONS. */
   order: string;
   orderName: string;
@@ -38,6 +40,7 @@ const W = WEAKNESS_NUMBERS;
 
 export const SIGNATURES: Partial<Record<FactionId, Signature>> = {
   usa: {
+    line: 'Friends included. Friendship billed separately.',
     order: 'carrier_group',
     orderName: 'Carrier group',
     orderText: `Your ships and aircraft reach ${N.carrier.reach} zone further, this turn and next.`,
@@ -46,6 +49,7 @@ export const SIGNATURES: Partial<Record<FactionId, Signature>> = {
     opening: 'You hold three zones, but Russia and China distrust you from day one.',
   },
   russia: {
+    line: 'Seven zones, all officially delighted.',
     order: 'ice_convoy',
     orderName: 'Ice convoy',
     orderText: `Every campaign against you loses ${N.convoy.support} support, and zones in danger get troops.`,
@@ -54,6 +58,7 @@ export const SIGNATURES: Partial<Record<FactionId, Signature>> = {
     opening: 'You hold seven zones, and others will campaign to win them from you.',
   },
   china: {
+    line: 'Near-Arctic, if you squint from Beijing.',
     order: 'silk_loan',
     orderName: 'Silk loan',
     orderText: `Turns ${N.loan.cost.eo} economy into ${N.loan.influence} influence and more support for your campaigns.`,
@@ -62,6 +67,7 @@ export const SIGNATURES: Partial<Record<FactionId, Signature>> = {
     opening: 'You hold no zone and have two ships. Claim ground beside them first.',
   },
   eu: {
+    line: 'No zones, no army, excellent forms.',
     order: 'green_standard',
     orderName: 'Green standard',
     orderText: `The other great powers earn ${N.standard.cut}% less from zones for ${N.standard.turns} turns.`,

@@ -17,7 +17,7 @@ import type { BattleReason, BattleSetup, HomeDefence, OperationStance, Operation
 import { movePrice, operationPrice, unitPrice } from './modifiers';
 import { nextId } from './rng';
 import { orderTension } from './reputation';
-import { RULES, apAllowance, apOf, canPay, isBlocked, pay, promiseProblem } from './rules';
+import { RULES, apAllowance, apOf, canPay, canRepeat, isBlocked, keepBill, markUsed, onceKey, pay, promiseProblem, repeatPrice } from './rules';
 import type { ActionCost } from './rules';
 import type { CommandPreview } from './session';
 import { getTensionBetween, setZoneController, updateTension } from './state';
@@ -926,13 +926,13 @@ export const buildPrice = (state: GameState, faction: FactionId, unitType: UnitT
 
 export const checkBuild = (state: GameState, actor: FactionId, unitType: UnitType, zoneId: string): CommandPreview => {
   const spec = UNIT_SPECS[unitType];
-  const cost: ActionCost = { ap: RULES.buildAp, eo: buildPrice(state, actor, unitType), ip: spec.costIP };
+  const cost = repeatPrice(state, actor, 'build_unit', { ap: RULES.buildAp, eo: buildPrice(state, actor, unitType), ip: spec.costIP });
   const zone = state.zones[zoneId];
   let reason: string | undefined;
   if (!zone) reason = 'Unknown zone.';
   else if (zone.controller !== actor) reason = `Units can only be built in your own zones. ${zone.name} is not yours.`;
   else if (blockadeAt(state, zoneId)) reason = `${zone.name} is blockaded. Break the blockade first.`;
-  else reason = canPay(state, actor, cost).reason;
+  else reason = canRepeat(state, actor, 'build_unit', cost).reason;
   return { ok: !reason, reason, cost };
 };
 
@@ -948,6 +948,10 @@ export const performBuild = (state: GameState, actor: FactionId, unitType: UnitT
     status: 'deployed', acted: true,
     stealthed: unitType === 'submarine',
   };
+  // One key for each unit: any number may be built in a turn, but the bill grows.
+  const key = onceKey(actor, 'build_unit', unit.id);
+  markUsed(state, key);
+  keepBill(state, key, cost);
   const reach = extraReach(state, actor);
   if (reach > 0 && ridesAlong(unit)) unit.extraReach = reach;
   state.militaryUnits.push(unit);

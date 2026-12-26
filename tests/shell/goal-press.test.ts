@@ -31,10 +31,11 @@ describe('one press on a goal', () => {
     expect(targetOf(choiceFor('eu'), false)).toEqual({ open: 'race' });
   });
 
-  it('calls the choice new on the turn it opens, and not after', () => {
+  it('keeps the choice in front on every turn from the one on which it opens', () => {
     const goal = choiceFor('russia');
     expect(isNewChoice(AMBITIONS.fromTurn, goal)).toBe(true);
-    expect(isNewChoice(AMBITIONS.fromTurn + 1, goal)).toBe(false);
+    expect(isNewChoice(AMBITIONS.fromTurn - 1, goal)).toBe(false);
+    expect(isNewChoice(AMBITIONS.fromTurn + 6, goal)).toBe(true);
     expect(isNewChoice(AMBITIONS.fromTurn, { ...goal, place: undefined })).toBe(false);
   });
 });

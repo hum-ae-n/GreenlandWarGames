@@ -1,12 +1,15 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { FactionId, GameState } from '../../types/game';
 import { ICE, SEA_ROUTES, breakersNeeded, closedSeasonLine, iceView, isRush, routeOpenedOn } from '../../game/ice';
+import { landmarkIn, landmarkInfo, landmarkWorth } from '../../game/landmarks';
 import { UNIT_SPECS } from '../../game/military';
 import { Icon } from '../../ui/Icon';
 import { factionColor } from '../../ui/factionVisuals';
 import { useSettings } from '../settings/settingsStore';
 import { MapEngine } from './engine';
 import { Board } from './geometry';
+import { LOW } from './labelLayout';
 import { MapLegend } from './MapLegend';
 import { NO_MARKS } from './marks';
 import type { MarkState } from './marks';
@@ -87,6 +90,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     [selectedZone, validTargets, claimable, threatened, intents, projects, flashpoints, supports, frontRunner, nextZones],
   );
 
+  // While targets are marked the player needs the board, so a target does not take the camera with it.
+  const visited = selectedZone && !validTargets.includes(selectedZone) ? selectedZone : null;
+  useEffect(() => engineRef.current?.setVisit(visited), [visited]);
+
   const openPhoto = useCallback(() => {
     // While a film plays, or a battle's result is still secret, the picture would not be the board.
     const allowed = (): boolean => !!engineRef.current?.photoReady;
@@ -122,6 +129,9 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     unveil: events => engineRef.current?.unveil(events),
     nextBeat: () => engineRef.current?.nextBeat(),
     setFast: fast => engineRef.current?.setFast(fast),
+    peek: (on, o) => engineRef.current?.peek(on, o?.durationMs),
+    setCover: top => engineRef.current?.setCover(top),
+    setRoom: room => engineRef.current?.setRoom(room),
     openPhoto,
   }), [openPhoto]);
 
@@ -131,6 +141,9 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
   );
   /** A battle is over whose result the player has yet to see: nothing here may give it away. */
   const veiled = engineRef.current?.scene.veiled ?? false;
+  /** Where each zone lies on the board. Zones never move. */
+  const [places] = useState(() => new Map(new Board(gameState.zones).zones.map(({ id, c }) =>
+    [id, { '--x': c.x.toFixed(1), '--y': c.y.toFixed(1) } as CSSProperties])));
   /** Every sign on the map, the same ones in the same order as the picture has them. */
   const signs = useMemo(() => {
     const marks: MarkState = { ...NO_MARKS, targets: validTargets, claimable, threatened, intents, projects, flashpoints, supports };
@@ -142,30 +155,36 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
     return new Map(new Scene(gameState, new Board(gameState.zones)).views().filter(v => v.visible).map(({ geo, groups }) => [geo.id, [...new Set(groups.map(g => g.owner))].map(owner =>
       `${ownerName(gameState, owner)}: ${groups.filter(g => g.owner === owner).map(g => `${g.count} ${UNIT_SPECS[g.type].name.toLowerCase()}`).join(', ')}`)]));
   }, [gameState]);
-  /** Weather is seen by everybody, the rest waits until the result is out. */
-  const known = (id: string): ZoneSign[] => (signs.get(id) ?? []).filter(s => !veiled || s.kind === 'storm' || s.kind === 'ice');
-  /** All there is to say about a zone besides its owner, the most important first. */
-  const linesOf = (id: string): string[] => {
-    const all = known(id).filter(s => s.kind !== 'choke');
-    const watch = veiled ? undefined : threatened.find(t => t.zoneId === id && t.level === 'watch');
-    // Ice that does not stop the player has no sign, only a line.
-    const ice = breakersNeeded(gameState, id) > 0 && !all.some(s => s.kind === 'ice') ? iceView(gameState, gameState.playerFaction, id).text : '';
-    const route = SEA_ROUTES.find(r => r.zones.includes(id) && routeOpenedOn(gameState, r.id) !== undefined);
-    const news = all.filter(s => s.kind !== 'garrison');
-    return [
-      ...(!veiled && nextZones.includes(id) ? [id === nextZones[0] ? 'Your next step is here' : 'Your next step works here too'] : []),
-      ...news.map(s => signWords(gameState, id, s)),
-      ...(watch ? [`${ownerName(gameState, watch.by)} has forces in reach, for the view`] : []),
-      ...(!veiled && claimable.includes(id) ? ['You can claim it'] : []),
-      ...(ice ? [ice] : []),
-      ...(route ? [`${route.name}, open all year: ${closedSeasonLine(gameState) ? 'open for business that pays nothing' : `shipping pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more`}${isRush(gameState, id) ? ', and everybody has noticed' : ''}`] : []),
-      // Where ships are worth something and the season says they are not.
-      ...(gameState.zones[id].resources.shipping >= 5 && closedSeasonLine(gameState) ? [closedSeasonLine(gameState)] : []),
-      ...all.filter(s => s.kind === 'garrison').map(s => signWords(gameState, id, s)),
-      ...(veiled ? [] : forces.get(id) ?? []),
-    ];
-  };
-  const tip = hovered && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
+  /** All there is to say about each zone besides its owner, the most important first. Choosing or pointing changes none of it. */
+  const lines = useMemo(() => {
+    /** Weather is seen by everybody, the rest waits until the result is out. */
+    const known = (id: string): ZoneSign[] => (signs.get(id) ?? []).filter(s => !veiled || s.kind === 'storm' || s.kind === 'ice');
+    const linesOf = (id: string): string[] => {
+      const all = known(id).filter(s => s.kind !== 'choke');
+      const watch = veiled ? undefined : threatened.find(t => t.zoneId === id && t.level === 'watch');
+      // Ice that does not stop the player has no sign, only a line.
+      const ice = breakersNeeded(gameState, id) > 0 && !all.some(s => s.kind === 'ice') ? iceView(gameState, gameState.playerFaction, id).text : '';
+      const route = SEA_ROUTES.find(r => r.zones.includes(id) && routeOpenedOn(gameState, r.id) !== undefined);
+      const news = all.filter(s => s.kind !== 'garrison');
+      const landmark = veiled ? undefined : landmarkIn(gameState, id);
+      return [
+        ...(!veiled && nextZones.includes(id) ? [id === nextZones[0] ? 'Your next step is here' : 'Your next step works here too'] : []),
+        ...news.map(s => signWords(gameState, id, s)),
+        ...(landmark ? [`${landmarkInfo(landmark.id).name}: ${landmarkWorth(gameState, id)} points for whoever holds the zone`] : []),
+        ...(watch ? [`${ownerName(gameState, watch.by)} has forces in reach, for the view`] : []),
+        ...(!veiled && claimable.includes(id) ? ['You can claim it'] : []),
+        ...(ice ? [ice] : []),
+        ...(route ? [`${route.name}, open all year: ${closedSeasonLine(gameState) ? 'open for business that pays nothing' : `shipping pays ${Math.round((ICE.routes.shipping - 1) * 100)}% more`}${isRush(gameState, id) ? ', and everybody has noticed' : ''}`] : []),
+        // Where ships are worth something and the season says they are not.
+        ...(gameState.zones[id].resources.shipping >= 5 && closedSeasonLine(gameState) ? [closedSeasonLine(gameState)] : []),
+        ...all.filter(s => s.kind === 'garrison').map(s => signWords(gameState, id, s)),
+        ...(veiled ? [] : forces.get(id) ?? []),
+      ];
+    };
+    return new Map(Object.keys(gameState.zones).map(id => [id, linesOf(id)]));
+  }, [gameState, signs, forces, veiled, threatened, claimable, nextZones]);
+  // The open zone has its card.
+  const tip = hovered && hovered !== selectedZone && !playing && !inPhoto ? gameState.zones[hovered] : undefined;
   const tipOwner = tip ? ownerOf(tip.id) : null;
 
   return (
@@ -186,7 +205,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
             <i style={{ background: factionColor(tipOwner) }} />
             {ownerName(gameState, tipOwner)}, {TYPE_NAMES[tip.type]?.toLowerCase()}
           </span>
-          {linesOf(tip.id).map(line => <em key={line}>{line}</em>)}
+          {lines.get(tip.id)?.map(line => <em key={line}>{line}</em>)}
         </div>
       )}
 
@@ -194,6 +213,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
         <MapLegend
           gameState={gameState} ownerOf={ownerOf} startOpen={legendOpen} signs={veiled ? NOTHING_KNOWN : signs}
           claimable={claimable.length > 0} watched={threatened.some(t => t.level === 'watch')} frontRunner={frontRunner} next={nextZones.length > 0}
+          calm={(engineRef.current?.camera.fitZoom ?? 1) * 100 < LOW}
         />
       )}
 
@@ -223,9 +243,10 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
 
       <ul className="living-map__zones" data-map-ui aria-label="Zones">
         {Object.values(gameState.zones).map(z => (
-          <li key={z.id}>
+          <li key={z.id} style={places.get(z.id)}>
             <button
               type="button"
+              data-zone={z.id}
               aria-pressed={selectedZone === z.id}
               onFocus={() => {
                 engineRef.current?.hover(z.id);
@@ -237,7 +258,7 @@ export const LivingMap = forwardRef<MapHandle, LivingMapProps>(function LivingMa
               {z.name}, {ownerName(gameState, ownerOf(z.id))}
               {z.type === 'chokepoint' ? ', chokepoint' : ''}
               {validTargets.includes(z.id) ? ', valid target' : ''}
-              {linesOf(z.id).map(line => `. ${line}`).join('')}
+              {lines.get(z.id)?.map(line => `. ${line}`).join('')}
             </button>
           </li>
         ))}

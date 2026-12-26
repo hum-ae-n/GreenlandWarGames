@@ -3,7 +3,8 @@
  * Screens import from here, so a moved or replaced component changes one line.
  * Anything a player may never open is loaded when it is first needed.
  */
-import { lazy } from 'react';
+import { lazy, useEffect } from 'react';
+import type { SceneProps } from '../features/scenes/Scene';
 import { preloadFinish } from '../features/finish';
 import { preloadUltimatum } from '../features/opportunities';
 
@@ -13,7 +14,7 @@ export { ToastStack } from '../features/feedback/ToastStack';
 export { NewsTicker } from '../features/news/NewsTicker';
 export { AudioControls } from './titleSlots';
 export { ActionPanel } from '../components/ActionPanel';
-export { FlashpointCard, ProjectDone } from '../features/projects';
+export { FlashpointCard, ProjectDone, preloadProjects } from '../features/projects';
 export { GoalTray } from '../features/goals';
 export { AmbitionPanel, CountdownCard } from '../features/finish';
 export { replayGuide } from '../features/guide/progress';
@@ -44,13 +45,27 @@ export const preloadBattle = (): void => {
 
 const importCards = () => import('../features/acts');
 
-/** Fetches the full-screen cards for acts, pacts and countdowns, shortly before the first of them is due. */
+const importScene = () => import('../features/scenes/Scene');
+
+/** Fetches the player of the cut scenes and their pictures. The first claim of a match can bring one. */
+export const preloadScenes = (): void => {
+  importScene().catch(() => undefined);
+};
+
+/** Fetches the full-screen cards for pacts and countdowns, shortly before the first of them is due. */
 export const preloadCards = (): void => {
   importCards().catch(() => undefined);
+  preloadScenes();
   preloadFinish();
 };
 
-export const ActCard = lazy(() => importCards().then(m => ({ default: m.ActCard })));
+/** Stands in for a scene that could not be fetched: the match goes on without it. */
+const NoScene: React.FC<SceneProps> = ({ onDone }) => {
+  useEffect(onDone, [onDone]);
+  return null;
+};
+
+export const Scene = lazy(() => importScene().then(m => ({ default: m.Scene }), () => ({ default: NoScene })));
 export const PactCard = lazy(() => importCards().then(m => ({ default: m.PactCard })));
 
 const importMatchEnd = () => import('./MatchEnd');

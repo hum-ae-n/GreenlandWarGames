@@ -1,0 +1,48 @@
+/* One rule to a line, each behind its own mark. Used on the new-game page and on the page of the daily operation. */
+.level-points {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level-points li {
+  position: relative;
+  padding-left: 13px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.level-points li::before {
+  content: '';
+  position: absolute;
+  top: 0.5em;
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}
+
+.more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--accent);
+  font: 600 14px/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.more-btn:hover { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
+.more-btn:focus-visible { outline: 3px solid #ffffff; outline-offset: -3px; }
+.more-btn svg { flex: none; transition: transform var(--dur-fast); }
+.more-btn.is-open svg { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .more-btn svg { transition: none; }
+}

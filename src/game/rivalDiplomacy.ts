@@ -2,7 +2,7 @@
 // point that they then no longer have for anything else. At most one act a turn in the whole match.
 import type { FactionId, GameState } from '../types/game';
 import { nameInText } from './acts';
-import { checkDeal, checkLiftSanction, checkSanction, dealOdds, performDeal, performLiftSanction, performSanction, TRADERS } from './commands/deals';
+import { checkDeal, checkLiftSanction, checkSanction, dealCost, dealOdds, performDeal, performLiftSanction, performSanction, TRADERS } from './commands/deals';
 import { TRADE_DEAL_TEMPLATES } from './commands/economyData';
 import { isHostile, relationOf, shortName } from './commands/effects';
 import type { OfferEffect } from './commands/offerEffects';
@@ -144,16 +144,18 @@ const LETTERS = [
 /** Everything this rival could sign with that partner now and still pay its bills. */
 const possibleDeals = ({ game, economy }: GameSession, from: FactionId, to: FactionId): TradeDealType[] =>
   OFFERED.filter(type => !runningDeals(game, economy, from).some(d => d.type === type && d.factions.includes(to))
-    && game.factions[from].resources.influencePoints >= TRADE_DEAL_TEMPLATES[type].baseCost + DIPLOMACY.keeps
+    && game.factions[from].resources.influencePoints >= (dealCost(game, from, type).ip ?? 0) + DIPLOMACY.keeps
     && checkDeal(game, economy, from, type, to).ok);
 
 /** Puts a deal on the player's desk, paid for by the rival. A refusal, or silence, gives the influence back. */
 const offerDeal = (state: GameState, from: FactionId, type: TradeDealType): void => {
   const me = state.playerFaction;
-  const { name, baseCost } = TRADE_DEAL_TEMPLATES[type];
+  const { name } = TRADE_DEAL_TEMPLATES[type];
+  const cost = dealCost(state, from, type);
+  const baseCost = cost.ip ?? 0;
   const { sweetener, odds: { least, most }, offers } = DIPLOMACY;
   markUsed(state, onceKey(from, `deal_${type}`, me));
-  pay(state, from, { ap: RULES.dealAp, ip: baseCost });
+  pay(state, from, cost);
   const them = nameInText(state, from);
   const sign: OfferEffect = { kind: 'contract', with: from, type };
   const decline: OfferEffect = { kind: 'no_contract', with: from, type, refund: baseCost };

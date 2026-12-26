@@ -7,7 +7,7 @@ export interface TurnWalk {
   seed: number;
   /** The turn that ended. */
   turn: number;
-  /** What the player had to pass before the first order, in this order. Cards of acts and pacts are left out. */
+  /** What the player had to pass before the first order, in this order, scenes and cards included. */
   screens: string[];
 }
 
@@ -22,6 +22,8 @@ interface StoreView {
 /** A player with one habit: reads what is on screen, answers or closes it, and only then gives the first order. */
 export class Walker {
   readonly turns: TurnWalk[] = [];
+  /** Scenes that came with an order. */
+  readonly orderScenes: string[] = [];
   private current: TurnWalk | null = null;
 
   constructor(
@@ -40,7 +42,7 @@ export class Walker {
       if (!moment) return null;
       const asks = moment.kind === 'crisis' ? session!.game.activeCrisis : moment.kind === 'nuclear' && session!.game.nuclearPrompt;
       if (asks) return moment;
-      if (moment.kind !== 'crisis' && moment.kind !== 'nuclear') if (!['act', 'pact', 'countdown'].includes(moment.kind)) this.see(moment.kind);
+      if (moment.kind !== 'crisis' && moment.kind !== 'nuclear') this.see(moment.kind === 'scene' ? `scene ${moment.scene.kind}` : moment.kind);
       this.close();
     }
     throw new Error('The queue never ends.');
@@ -72,6 +74,9 @@ export class Walker {
       return result;
     }
     const result = this.send(command);
+    // What an order brings counts for itself: never more than one scene.
+    const { moment } = this.look();
+    if (moment?.kind === 'scene') this.orderScenes.push(moment.scene.kind);
     this.pass();
     return result;
   }

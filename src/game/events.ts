@@ -1,6 +1,7 @@
 import type {
   FactionId, GameState, NuclearReadinessLevel, Resources, TensionLevel,
 } from '../types/game';
+import type { LandmarkId } from './landmarks';
 import type { OperationStance, OperationType, UnitType } from './military';
 import { nextId } from './rng';
 import { canSee } from './visibility';
@@ -62,7 +63,8 @@ export interface EventData {
   build: { unitId: string; unitType: UnitType };
   move: { unitIds: string[]; unitType: UnitType; path: string[] };
   battle: BattleReport;
-  zone_action: { actionId: string; delta?: Partial<Resources> };
+  /** `landmark` says which building stands there from now on. */
+  zone_action: { actionId: string; delta?: Partial<Resources>; landmark?: LandmarkId };
   policy: { actionId: string; accepted: boolean; delta?: Partial<Resources> };
   intel: { lines: string[] };
   deal: { dealId?: string; dealName: string; status: 'signed' | 'refused' | 'cancelled' | 'expired' };

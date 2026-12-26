@@ -181,7 +181,7 @@ describe('what the judge counts', () => {
 
   it('finds the way to a final technology through whichever half of a pair is in the laboratory', () => {
     const best = (half: string | null): number => {
-      const s = at('usa', end.fromTurn - 4);
+      const s = at('usa', end.fromTurn - 6);
       s.game.factions.usa.resources.legitimacy = 100;
       // Everything for one final technology but the satellites, and either half of the pair will do as a base for them.
       Object.assign(s.tech, { researched: ['intelligence_network'], currentResearch: half, researchProgress: half ? 1 : 0 });

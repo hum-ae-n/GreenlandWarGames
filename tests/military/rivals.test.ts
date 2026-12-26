@@ -185,7 +185,7 @@ describe('rival behaviour', () => {
 
   it('lets China build once it holds a zone', () => {
     let built = 0;
-    for (let seed = 1; seed <= 24; seed++) {
+    for (let seed = 1; seed <= 72; seed++) {
       const state = newGame('usa', seed);
       setZoneController(state, 'lomonosov_ridge', 'china');
       for (let i = 0; i < 6; i++) {

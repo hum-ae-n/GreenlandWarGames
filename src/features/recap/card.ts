@@ -1,5 +1,5 @@
 import { factionColor } from '../../ui/factionVisuals';
-import { hash, rgba } from '../map/util';
+import { hash, penOf, rgba } from '../map/util';
 import { BoardPainter } from './board';
 import { DEEP, DIM, GOLD, INK, SERIF, roundRect, setFont, shade, write } from './draw';
 import { drawEmblem } from './emblem';
@@ -122,9 +122,11 @@ const FRAMES: Record<FrameId, (ctx: Ctx) => void> = {
  * because everybody else plays the same match that day.
  */
 export const drawCard = (canvas: HTMLCanvasElement, record: MatchRecord, frame: FrameId = 'plain'): void => {
+  // In memory, because the file is read from it.
+  const ctx = penOf(canvas, 'memory', false)!;
+  // Setting the size also clears what an earlier drawing left in the pen.
   canvas.width = CARD_W;
   canvas.height = CARD_H;
-  const ctx = canvas.getContext('2d', { alpha: false })!;
   ctx.fillStyle = DEEP;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   const board = new BoardPainter(record);

@@ -24,6 +24,10 @@ export type AdviceKind =
   | 'countdown' | 'finish' | 'treaty'
   /** The same countdown with two turns left, and in the last turn before a rival wins. */
   | 'closer' | 'last_call'
+  /** {x} is a whole sentence: which rival works against our goal, and what happens if nobody answers. */
+  | 'counter'
+  /** The treasury is at its limit, and a landmark would use it. */
+  | 'full'
   /** Nothing declared yet, and a sentence about ships that nobody sends. */
   | 'ambition' | 'delivery'
   | 'research' | 'unarmed'
@@ -31,8 +35,10 @@ export type AdviceKind =
   | 'zone_free' | 'zone_foreign'
   | 'spent' | 'calm';
 
-/** What nobody needs in the first two turns: LATE_ADVICE in lateLines.ts, fetched when the first turn is over. */
-export type LateKind = 'late' | 'countdown' | 'closer' | 'last_call' | 'finish' | 'treaty' | 'ambition' | 'delivery';
+/** What cannot happen in the first turn: LATE_ADVICE in lateLines.ts, fetched when that turn is over. */
+export type LateKind =
+  | 'nuclear' | 'crisis' | 'danger' | 'goal' | 'contest' | 'project' | 'unarmed' | 'calm' | 'counter'
+  | 'late' | 'full' | 'countdown' | 'closer' | 'last_call' | 'finish' | 'treaty' | 'ambition' | 'delivery';
 
 export type AdvisorWords = Record<Exclude<AdviceKind, LateKind>, readonly string[]>;
 export type LateAdvice = Record<LateKind, readonly string[]>;
@@ -40,14 +46,6 @@ export type LateAdvice = Record<LateKind, readonly string[]>;
 /** Two or more ways to say each thing, taken in turn, so that no tip reads the same on two turns running. */
 export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
   burnham: {
-    nuclear: [
-      'We are at {x}. One mistake ends everything, including the tea.',
-      'We are at {x}. One mistake is enough. I ran buses, and even those had a brake.',
-    ],
-    crisis: [
-      'We are in crisis with {x}. Incidents can start on their own now, like a stag night.',
-      'A crisis with {x}. Things can go off by themselves now. Nobody lean on anything.',
-    ],
     legitimacy: [
       'Legitimacy is down to {n}%. At zero our government falls. I have seen it from close by.',
       'Only {n}% legitimacy. At zero they change the locks. I have put a box by your desk.',
@@ -61,21 +59,13 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       '{x} leads us by {n} points. Keep knocking on doors. That is all I ever did.',
       '{x} is {n} points ahead. It is not a disaster. It is a delay, and we apologise for it.',
     ],
-    danger: ['{x} I would be in when they call.', '{x} That is not a social visit.'],
     watch: ['{x} I would leave a light on.', '{x} Worth a look through the curtains.'],
-    goal: ['{x} Please do not run on the platform.', '{x} I have told nobody, so it may still work.'],
-    contest: ['{x} Turning up is half of politics.', '{x} Stand there and look local.'],
-    project: ['{x} The first tram line is the hard one.', '{x} Nobody cuts a ribbon for coming second.'],
     intent: ['{x} For once we got the letter first.', '{x} I would answer that today.'],
     expand: ['{x} There is not even a queue.', '{x} At home this takes a nine-year inquiry.', '{x} I have checked twice. No catch, only wind.'],
     research: [
       'Our laboratories are idle, and research pays off all match. They have started a newsletter.',
       'No research is running. It pays off for the rest of the match, and the crossword does not.',
       'Our laboratories are idle. Clever people, warm room, no task. That is how you get opinions.',
-    ],
-    unarmed: [
-      'We have no forces at all. Any rival can walk in. I put up a sign, but still.',
-      'No forces at all, so any rival can walk in. Some of them have very good shoes.',
     ],
     zone_free: ['{x} is free to take. I have never been able to say that about a train.', '{x} is free to take. I would go before the weekend rush.'],
     zone_foreign: ['{x} belongs to {y}. Lovely spot. They have noticed.', '{x} belongs to {y}. We can ask nicely, or ask in uniform.'],
@@ -84,21 +74,8 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'No orders left. This is how weekends were invented.',
       'That is our lot for now. Everybody mind the doors.',
     ],
-    calm: [
-      'All quiet. Good moment to fix the roof, before we find out why.',
-      'Nothing is on fire. I do not trust it, so let us build something.',
-      'A quiet turn. Do not say it out loud, or somebody will call a summit.',
-    ],
   },
   lukashenko: {
-    nuclear: [
-      'We are at {x}! They must know we do not bluff. But nobody wins this one, and I always win.',
-      'We are at {x}! Look strong and sit on your hands. Nobody wins this one.',
-    ],
-    crisis: [
-      '{x} has pushed us to the brink! I know the brink. I have a summer house there.',
-      'Crisis with {x}! Shots can start on their own now. Make them blink. Blinking is a confession.',
-    ],
     legitimacy: [
       'Legitimacy is down to {n}%. At zero our government falls. I count mine myself.',
       'Only {n}% legitimacy, and at zero we fall! Have you tried counting it again, with fewer people?',
@@ -109,21 +86,13 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     ],
     fronts: ['We face {x} at once! I would take them all, but I have a knee.', '{x}, all at once! Choose one enemy and be faithful to him.'],
     behind: ['{x} leads us by {n} points! Who counted that? Dismiss him.', '{x} is {n} points ahead. With my people counting, it would be us.'],
-    danger: ['{x} Let them come! No, wait. Do not let them.', '{x} I would meet them with the big tractor.'],
     watch: ['{x} I am staring at them.', '{x} I do not like their hats.'],
-    goal: ['{x} Announce it now, finish it later!', '{x} I have already ordered the parade.'],
-    contest: ['{x} Just stand there. I have done it since 1994.', '{x} A chair belongs to whoever does not get up.'],
-    project: ['{x} Build! The paint can dry in office.', '{x} Second place is for countries with elections.'],
     intent: ['{x} I know this from a very tired man.', '{x} My cousin heard it in the sauna.'],
     expand: ['{x} A field without a fence is an invitation!', '{x} Take it before somebody asks who said so!', '{x} No owner? In my house that means me.'],
     research: [
       'Our laboratories are idle, and research pays off all match! Quick, before they start to think.',
       'No research is running! It pays off all match, and keeps them away from the windows.',
       'Our laboratories are idle! I walked in without knocking. They hid a chess board.',
-    ],
-    unarmed: [
-      'We have no forces at all! Any rival can walk in. I would walk in.',
-      'No army at all? Any rival can walk in. Even mine could, and half of it is a band.',
     ],
     zone_free: ['{x} is free to take. So take! What is this thinking?', '{x} is free to take! It looks so lonely without a portrait.'],
     zone_foreign: ['{x} belongs to {y}. For now. Everything is for now, except me.', '{x} belongs to {y}. I looked at it. They looked back.'],
@@ -132,21 +101,8 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'No orders left! Now we play hockey, and I win.',
       'That is all for now. Everybody obeyed. I am almost moved.',
     ],
-    calm: [
-      'All quiet. Very suspicious. Build something with walls.',
-      'Nothing happens, exactly as I ordered. Use it and build for later!',
-      'It is as quiet as my election night. A good time to build for later.',
-    ],
   },
   kim: {
-    nuclear: [
-      'We are at {x}! Magnificent! But nobody wins this one! Even my generals said something!',
-      'We are at {x}! They must know that we do not bluff! Then everybody must go home, quickly!',
-    ],
-    crisis: [
-      '{x} has pushed us to the brink! The view is excellent! Make them blink!',
-      'Crisis with {x}! It can start by itself now! I did not touch anything!',
-    ],
     legitimacy: [
       'Legitimacy is down to {n}%! At zero our government falls! Mine stands at one hundred and four!',
       'Only {n}% legitimacy! At zero we fall! Has nobody told the people that they are delighted?',
@@ -160,21 +116,13 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       '{x} leads us by {n} points! This must not be printed!',
       '{x} is {n} points ahead! Our newspapers have it the right way round!',
     ],
-    danger: ['{x} They dare! Nobody told me that they dare!', '{x} Point something large at them!'],
     watch: ['{x} I have looked at it through binoculars!', '{x} I pointed at it, and everybody took notes!'],
-    goal: ['{x} The statue is half finished!', '{x} I predicted it! It will be printed tomorrow!'],
-    contest: ['{x} Stay there until they applaud!', '{x} I would win this by telephone!'],
-    project: ['{x} I would have built it in one night!', '{x} Pay! Then clap! In that order!'],
     intent: ['{x} It came to me in a dream, and in an email!', '{x} My spies are everywhere! Both of them!'],
     expand: ['{x} It has waited for us since the dawn of time!', '{x} Plant the flag! I will come and nod at it!', '{x} No owner! What a scandal! Fix it!'],
     research: [
       'Our laboratories are idle! It pays off all match! I invented three things before breakfast!',
       'No research is running! It pays off all match! I will come and point at a machine!',
       'Our laboratories are idle! Nobody is taking notes! To whom am I speaking?',
-    ],
-    unarmed: [
-      'We have no forces at all! Any rival can walk in! And what do you wave at on Sundays?',
-      'No army! Any rival can walk in! I could not sleep like that! I hardly sleep as it is!',
     ],
     zone_free: ['{x} is free to take! It asked for us by name!', '{x} is free to take! The liberation will be over by lunch!'],
     zone_foreign: ['{x} belongs to {y}! Our maps are more polite!', '{x} belongs to {y}! I refuse to pronounce it!'],
@@ -183,21 +131,8 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'No orders left! You may stop clapping. Not you. You go on!',
       'We have done all we can! It was perfect! It is always perfect!',
     ],
-    calm: [
-      'All quiet! I did that personally! Now build something tall!',
-      'Nothing is happening! Our newspapers will need nine pages for it! Build for later!',
-      'It is quiet! Too quiet! Where is the orchestra? Build for later!',
-    ],
   },
   stubb: {
-    nuclear: [
-      'We are at {x}. One mistake ends everything. Three points: stop, breathe, talk.',
-      'We are at {x}. One mistake is enough, and there is no silver medal in this one.',
-    ],
-    crisis: [
-      'We are in crisis with {x}. Incidents can start on their own now. Sauna first, then talks.',
-      'A crisis with {x}. It can go off by itself from here. I have packed the good boots.',
-    ],
     legitimacy: [
       'Legitimacy is down to {n}%. At zero our government falls. That lake is cold, even for me.',
       'Only {n}% legitimacy. At zero we are out, and nobody hands you a banana at the finish.',
@@ -208,11 +143,7 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
     ],
     fronts: ['We face {x} at once. In a triathlon you at least take them in order.', '{x}, all at once. Pick one. Nobody skis down two slopes.'],
     behind: ['{x} leads us by {n} points. Good. Nobody likes to run into the wind.', '{x} is {n} points ahead. The hill comes in the last third.'],
-    danger: ['{x} I would sleep with my skis on.', '{x} We have a long border at home. I know this.'],
     watch: ['{x} I ran past. They were stretching.', '{x} Keep one ski on.'],
-    goal: ['{x} Here people look at their watch and trip.', '{x} We have voted, narrowly, to stay calm.'],
-    contest: ['{x} Staying is an endurance sport.', '{x} Bring a thermos and do not move.'],
-    project: ['{x} Small steps, same shoes.', '{x} Silver looks lovely on other people.'],
     intent: ['{x} I read it on somebody else\'s phone.', '{x} I golf with people who know things.'],
     expand: ['{x} I ran round it this morning. Nobody.', '{x} Let us be there before the working group is.', '{x} Empty, flat and perfect for skiing.'],
     research: [
@@ -220,21 +151,12 @@ export const ADVISOR_WORDS: Partial<Record<LeaderId, AdvisorWords>> = {
       'No research is running. It pays off all match, like anything you start early and hate.',
       'Our laboratories are idle. I asked why. There is a consultation about it.',
     ],
-    unarmed: [
-      'We have no forces at all. Any rival can walk in, and all we could throw is a brochure.',
-      'No forces at all, so any rival can walk in. Where I come from we call that a short story.',
-    ],
     zone_free: ['{x} is free to take. I have my running shoes on.', '{x} is free to take. Quick, before somebody asks for a vote.'],
     zone_foreign: ['{x} belongs to {y}. I waved. They wrote it down.', '{x} belongs to {y}. Nice people. They count their boats twice.'],
     spent: [
       'We have done what we can for now. Hydrate.',
       'No orders left. Sauna.',
       'That was the interval. Resting is also training, says every tired person.',
-    ],
-    calm: [
-      'All quiet. Athletes call this the base season. A good time to build for later.',
-      'Nothing to report. In Brussels that takes four pages. Let us build for later.',
-      'All calm. Finns love this. Nobody talks, and something gets built.',
     ],
   },
 };

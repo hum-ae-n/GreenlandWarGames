@@ -1,5 +1,8 @@
 // How a newsroom speaks of an offer. The title on the player's desk is a private note, never a subject for a headline.
 
+/** A rival's move against the player's goal, by the titles in game/countermoves.ts. Only for a record that has outlived the log. */
+const COUNTER = /^(.+?) (?:courts|quotes you on|upstages you in|inspects|buys up the winter boots|holds a census in|impounds your instruments|leaks the seating plan to|undercuts|wants your|adds a formation|reads out your defence budget|stirs up|takes .+ to court|discovers culture in|hires your scientists|reviews your science|finds a scratch|tells tales to)\b/;
+
 /** [title on the desk, what it is about]. $1 is the place or the power in the title. */
 const OFFERS: readonly (readonly [RegExp, string])[] = [
   [/^A runway in (.+)$/, 'the old runway in $1'],
@@ -46,6 +49,7 @@ const OFFERS: readonly (readonly [RegExp, string])[] = [
   [/^(.+) offers you a treaty$/, 'the treaty from $1'],
   [/^(.+) offers you a trade deal$/, 'the trade offer from $1'],
   [/^Ultimatum from (.+) over .+$/, 'the ultimatum from $1'],
+  [COUNTER, 'the quarrel with $1'],
 ];
 
 /** Used for an offer this list does not know. */
@@ -65,5 +69,5 @@ const deskTitle = (title: string): string => title.split(': ')[0];
 /** "Miners want Kara Sea: sell the licence" becomes "the mining licence for Kara Sea". */
 export const offerSubject = (title: string): string => match(deskTitle(title)) ?? UNKNOWN;
 
-/** True for a line that is an offer from the player's desk, taken or not. */
-export const isOfferTitle = (title: string): boolean => match(deskTitle(title)) !== null;
+/** True for a line that is an offer from the player's desk, taken or not. A rival's move is public, and only the answer to it is not. */
+export const isOfferTitle = (title: string): boolean => (COUNTER.test(title) ? title.includes(': ') : match(deskTitle(title)) !== null);

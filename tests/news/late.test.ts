@@ -105,7 +105,7 @@ describe('a turn that ends before the words are there', () => {
 it('nothing is sent for while the first turn is still being played', async () => {
   const app = await fresh();
   let session = createSession('usa', 3);
-  app.greetingFor('usa');
+  app.forgetLines();
   app.talkTo(session.game, 'russia');
   app.adviceFor(session, 'alaska');
   app.tickerItems(session);
