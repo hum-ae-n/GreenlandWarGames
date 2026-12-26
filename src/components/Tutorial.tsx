@@ -402,7 +402,7 @@ export const Tutorial: React.FC<TutorialProps> = ({ onComplete, onReplayGuide, o
               <Icon name="play" size={26} /><strong>Show me</strong><small aria-hidden="true">{onReplayGuide ? 'on this map' : 'on a practice map'}</small>
             </button>
           )}
-          <button type="button" className="tut__claude" data-page="claude" onClick={() => setAt('claude')}><Icon name="eye" size={22} />Let Claude play</button>
+          <button type="button" className="tut__claude" data-page="claude" onClick={() => setAt('claude')}><Icon name="eye" size={22} />Let your LLM play</button>
           <div className="tut__tiles" role="group" aria-label="The rules">
             {PAGES.map(({ id, tile, icon }) => (
               <button key={id} type="button" data-page={id} onClick={() => setAt(id)}><Icon name={icon} size={28} /><span>{tile}</span></button>

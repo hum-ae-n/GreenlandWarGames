@@ -2137,8 +2137,8 @@ The accessible name of a control is one of these, letter for letter, and does no
 
 | Where | Names |
 |---|---|
-| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let Claude play, Settings, Credits |
-| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander |
+| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let your LLM play, Settings, Credits |
+| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander; "Russia as ally of USA", "No ally for USA"; each world leader by name |
 | Match | End turn, Undo, World, Actions, Military, Log, More |
 | The question before a turn ends | End turn, Keep playing |
 | Map | each zone: its name, a comma, its holder, then anything else. Zoom in, Zoom out, Show the whole map |
@@ -2174,7 +2174,7 @@ Everything above holds, with these changes and additions.
 
 **Words.** Shared from `features/feedback`: `More` and `MoreButton` (class `.tell-more`), `Price`, `Sign` and `effectOf` in `Signs.tsx`, `punch(text, words)`. The budget of a page is `WORDS` in `features/briefing/front.ts`. New optional fields: `GameState.lostGoal`, `NextStep.instead`, `NextStep.lost`, `CrisisEvent.short`.
 
-**Let Claude play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
+**Let your LLM play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
 
 **Browser scripts.** `round10-words` (reading), `round10-door` (plays by the names in the prompt alone), `round10-walkthrough`, `round10-scenes`, `round10-place`, `round10-pictures` and `round10-goal`. In `helpers.cjs`, `open({ scenes: 'on' })` plays scenes and endings, and `allOrders(page)` opens the whole list of a zone.
 

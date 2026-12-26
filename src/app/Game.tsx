@@ -32,6 +32,7 @@ const rematch = (seed: number): void => {
     modifiers: game.modifiers,
     ladderRank: game.ladderRank,
     scenario: game.scenario,
+    ally: game.ally,
     daily: seed === game.rng?.seed ? game.daily : undefined,
   });
 };

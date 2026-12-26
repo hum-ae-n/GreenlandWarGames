@@ -1,4 +1,4 @@
-// The proof that an agent can drive the game: a player that knows only the names in the prompt of "Let Claude play".
+// The proof that an agent can drive the game: a player that knows only the names in the prompt of "Let your LLM play".
 // Every control is found by its role and its accessible name, and pressed with the mouse in the middle of its box.
 // No CSS classes, no clicks from script, no hovering, no dragging, no keys.
 // Usage: URL=http://localhost:4202 node docs/v3/qa/round10-door.cjs [usa|russia|china|eu] [width] [height] [turns, 0 for a whole match] [picture]
@@ -167,7 +167,7 @@ const HOLDERS = 'Unclaimed|USA|Russia|China|EU|Canada|Greenland|Norway|NATO|Indi
   await page.goto(URL);
   await wait(1200);
   // The prompt itself, copied from its page.
-  if (!await press('Let Claude play')) say(problems, 'no "Let Claude play"');
+  if (!await press('Let your LLM play')) say(problems, 'no "Let your LLM play"');
   await wait(900);
   where = 'prompt';
   if (!await press(FACES[power], 'radio')) say(problems, `no radio button "${FACES[power]}"`);

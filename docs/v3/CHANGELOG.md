@@ -1202,3 +1202,11 @@ Nothing in the game changed in this step.
 - **Taken back:** two requirements are partial again, REQ-061 for that win rate and REQ-069 because a small realm still cannot spend its money. ISS-338 and ISS-344 are reopened in part, and 12 issues are new (ISS-389 to ISS-400).
 - **Humour:** it holds. Best: "He was counting birds. In February, in the dark, with four passports.", "Declared open, then shut. The heat was escaping." and "The first chapter is about socks. So are the second and the third." Three flat ones are ISS-400.
 - **Not checked:** the owner's phone, the sound, the real browser extension, frame times on real hardware, other browsers, and people playing.
+
+### After round 11: old faces and new friends
+
+- **World leaders:** the row of portraits from the first version is back, above the powers on the new-game screen. All eighteen are there. A tap gives the name, the office and one line that nobody approved.
+- **An ally:** each power can start with one other great power as an ally. It is the ordinary Arctic Cooperation Treaty, already signed: 8 turns, tension 5 lower, 10 points and +1 influence and +2 economy a turn for both. It counts towards a Grand Alliance and can be renewed or given notice like any other. "No ally" is the default and changes nothing. A rematch keeps the ally; scenarios, the daily operation and the ladder do not offer one.
+- In the match the ally stands in the top bar, or under World on a phone. The code is `game/ally.ts`, and the optional field is `GameState.ally`.
+- **Let your LLM play** is the new name of "Let Claude play", and the page and the prompt are worded for any LLM that can use a browser.
+- On short phones the picture of a power is lower, so that Start stays in reach.

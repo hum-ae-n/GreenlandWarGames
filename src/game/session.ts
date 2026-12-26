@@ -1,4 +1,5 @@
 import type { FactionId, GameState, SanctionType, TradeDealType } from '../types/game';
+import { applyAlly } from './ally';
 import type { AmbitionId } from './ambitions';
 import { createInitialEconomicState, openMarket } from './economics';
 import type { EconomicState } from './economics';
@@ -37,6 +38,8 @@ export interface MatchOptions {
   daily?: string;
   /** A short match with a start and three orders of its own. It wants the power and the level that belong to it. */
   scenario?: ScenarioId;
+  /** Another great power that starts with a treaty with the player. A scenario, a daily operation and the ladder have a start of their own and ignore it. */
+  ally?: FactionId;
 }
 
 export const createSession = (
@@ -53,6 +56,7 @@ export const createSession = (
   openMarket(session.game, session.economy);
   if (options.daily) session.game.daily = options.daily;
   if (options.scenario) applyScenario(session, options.scenario);
+  if (options.ally && !options.scenario && !options.daily && !options.ladderRank) applyAlly(session.game, options.ally);
   ensureMinds(session.game);
   chooseIntents(session.game);
   if (session.game.scenario) firstGoals(session);

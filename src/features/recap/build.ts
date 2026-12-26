@@ -65,7 +65,7 @@ const ownersIn = (zones: GameState['zones']): Record<string, FactionId | null> =
 /** Turn 0. Points and ice come from dealing the same match again; the match itself keeps no copy of its start. */
 const opening = (game: GameState, seed: number): RecordTurn => {
   const start = createSession(game.playerFaction, seed, {
-    difficulty: difficultyOf(game), modifiers: game.modifiers, ladderRank: game.ladderRank, scenario: game.scenario,
+    difficulty: difficultyOf(game), modifiers: game.modifiers, ladderRank: game.ladderRank, scenario: game.scenario, ally: game.ally,
   }).game;
   return {
     turn: 0, owners: packOwners(ownersIn(start.zones)),

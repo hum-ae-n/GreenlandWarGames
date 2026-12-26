@@ -600,11 +600,11 @@ These six come before everything else that is open. Evidence so far is in ISS-34
 - Canvases have whole-number sizes at any device pixel ratio. Frame times at phone size are measured before and after, and are no worse.
 - At 360, 390, 412 and 430 px upright nothing is cut off, covered, or wider than the screen, on any screen of the game.
 
-#### REQ-064: Let Claude play
+#### REQ-064: Let your LLM play
 
 **P0** · size **M** · round 10 · status: **verified** (by a script that knows only the names in the prompt; the real extension has not been tried, ISS-362)
 
-- The title and How to play open a page with a power picker, a prompt and a Copy button. A player pastes it into the Claude browser extension and watches the match being played.
+- The title and How to play open a page with a power picker, a prompt and a Copy button. A player pastes it into an LLM that can use a browser and watches the match being played.
 - The prompt names the buttons and rules that are really in the game. A test renders the real controls and fails when a name in the prompt is not among them.
 - Every control has a name that stays the same from turn to turn, and lies where a click on it lands. Nothing needs hovering or dragging.
 - A script that knows only the names in the prompt plays from the title to an ending.

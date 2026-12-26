@@ -536,3 +536,13 @@
   .pick-seed summary,
   .pick-twists { padding: 0 6px; }
 }
+
+/* Shorter phones: the picture makes room, so that the start button is in view. */
+@media (max-width: 600px) and (max-height: 860px) {
+  .pick--new .pick-art { height: 13vh; }
+}
+
+@media (max-width: 600px) and (max-height: 700px) {
+  .pick--new .pick-art { height: 44px; }
+  .pick--new .pick-body { gap: 7px; padding: 8px 12px; }
+}

@@ -15,6 +15,8 @@ export interface NewMatch {
   daily?: string;
   /** A short match with a start and orders of its own. */
   scenario?: ScenarioId;
+  /** The power to start with a treaty with. */
+  ally?: FactionId;
 }
 
 export interface SavedMatch {
