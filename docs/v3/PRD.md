@@ -586,6 +586,64 @@ Added after the playtest of round 7: weak play only feels lost at the very end.
 - A player who is losing knows it by turn 12 at the latest, together with one way back or the plain statement that there is none.
 - The ending recalls the worst odds the winner ever had. It stays a joke about forecasters: no money, no bets by the player, no real firm.
 
+### What the owner asked for (rounds 10 and 11)
+
+These six come before everything else that is open. Evidence so far is in ISS-345 to ISS-360.
+
+#### REQ-063: Whole pictures on every phone
+
+**P0** · size **M** · round 10 · status: **partial** (the ship of the title is repaired in `13a9161`; the rest of the game is not, ISS-345, ISS-346, ISS-347)
+
+- No picture has missing or stale parts on a real Android phone: title, map, battle, scenes, portraits, recap.
+- Sprites and other hidden pictures are kept in memory. The choice between memory and graphics card is made in one place, and can be changed from the address bar so that the owner can compare on the phone.
+- Everything is painted again after a lost context, when the tab comes back, and when the page returns from the browser's cache. No scene counts on an old picture still being there.
+- Canvases have whole-number sizes at any device pixel ratio. Frame times at phone size are measured before and after, and are no worse.
+- At 360, 390, 412 and 430 px upright nothing is cut off, covered, or wider than the screen, on any screen of the game.
+
+#### REQ-064: Let Claude play
+
+**P0** · size **M** · round 10 · status: **todo** (ISS-352, ISS-353, ISS-354)
+
+- The title and How to play open a page with a power picker, a prompt and a Copy button. A player pastes it into the Claude browser extension and watches the match being played.
+- The prompt names the buttons and rules that are really in the game. A test renders the real controls and fails when a name in the prompt is not among them.
+- Every control has a name that stays the same from turn to turn, and lies where a click on it lands. Nothing needs hovering or dragging.
+- A script that knows only the names in the prompt plays from the title to an ending.
+
+#### REQ-065: Show me
+
+**P0** · size **L** · round 10 · status: **partial** (the guide of REQ-013 covers three of the eight subjects, ISS-350, ISS-351)
+
+- On the first launch, and at any time from How to play, the game shows itself on the real screen: a light on the real control, one short sentence, and the player does it.
+- It covers the goal of the match, the top bar, claiming a zone, action points, a policy, ending the turn, the briefing, and tension and how you lose.
+- One press leaves it at any step. It never blocks a control that the player needs, survives a reload, and works by touch at 360 px and by keyboard.
+- Whoever follows it does not lose the zone it told them to claim before it is over.
+
+#### REQ-066: Cut scenes
+
+**P0** · size **L** · round 10 · status: **partial** (opening, battle, acts and endings have pictures; the other moments have none, and three are too long: ISS-355 to ISS-357)
+
+- Pixel scenes of 3 to 8 seconds with sound for: the opening per power, the first zone, the first battle, tension at the danger level, a sea route, a new act, a rival's ambition, a treaty signed, a treaty broken, victory, and each kind of defeat.
+- Any key, click or tap ends a scene at once. A setting turns them off. Reduced motion shows one still picture.
+- One window at a time: never two scenes in a row, never more than one a turn, and never a scene beside another window.
+- At most twelve words on the screen.
+
+#### REQ-067: Show, do not tell
+
+**P0** · size **L** · round 10, tracked in every later one · status: **todo** (ISS-358, ISS-359)
+
+- Counted by `qa/round10-words.cjs` at 412x915: at most 150 new words before the first order and 500 until turn 4 begins (359 and 998 for the USA before round 10).
+- In the first three turns no window has more than 30 words in view before the player can act.
+- A card has one short line. Numbers and icons come before sentences, and detail opens with "More". Nothing that decides an order is hidden without a number or an icon for it.
+- The jokes stay, as punchlines.
+
+#### REQ-068: Tap a hex, fly there
+
+**P0** · size **L** · round 10 · status: **partial** (phones go to the zone but never back, laptops do not move: ISS-348, ISS-349)
+
+- Choosing a zone glides the camera to it in under half a second and centres it in what the controls leave free. Closing it glides back, unless the player has moved the map in between. Reduced motion cuts instead.
+- A small card shows a pixel picture of the place, what it is in a few words, who holds it, what it yields, who threatens it, and the one or two best orders with their price.
+- It works by touch, mouse and keyboard, and from every "Show on map".
+
 ### Cinematic
 
 Stage the change, show a face, give control back. Every sequence is skippable.
@@ -698,11 +756,13 @@ There are no analytics, so evidence comes from tests, simulation and observed pl
 | Turns at the cap of economy or influence, competent play | 37-74%. After round 5: 17% at most. After round 8, 100 matches a row: 5, 7, 13 and 12%. After round 9, the same way: **28**, 5, 13 and 10% | Under 20% for each |
 | Briefings at 1366x768 that show the four powers without scrolling | After round 6: 0 of 16. After round 7: all | All |
 | Wins of a player who only presses the button of the line from turn 7 | After round 8: **84 of 96 on Diplomat, 71 of 96 on Commander** (ISS-308). After round 9: 26% on Diplomat (USA 34, Russia 22, **China 8**, EU 40), 7% on Commander. Repeated by hand: 41 and 26%. Random legal orders: 0 to 1% | More than random orders. 15-45% on Diplomat for one order a turn, no more than 70% for whoever repeats it by hand (until round 8: no more than about two thirds) |
+| Words a new player reads on a phone, before the first order / until turn 4 | After round 9: **359 / 998** as the USA, 356 / 1124 as China | 150 / 500 after round 10, less after round 11 |
+| Most words in view in one window of the first three turns | After round 9: **155** | 30 |
 | New player finishes 3 turns without help | Not measured, still true after round 9: no person outside the project has been watched | Yes, in observed play |
 
 ## 7. Delivery plan
 
-Rounds 6 to 9 were added after the audit of round 5. Their aim is the two scores that fell short: fun, and wanting one more turn.
+Rounds 6 to 9 were added after the audit of round 5, rounds 10 and 11 at the wish of the owner. Their aim is the two scores that fell short: fun, and wanting one more turn.
 
 Each round ends with a passing build, passing tests, a browser playtest on desktop and phone width, updated docs and a push. After round 1, every round must change something a player can see.
 
@@ -717,8 +777,10 @@ Each round ends with a passing build, passing tests, a browser playtest on deskt
 | 7 | A finish line | Act II asks what you want to win by, and a countdown says who is about to. Treaties end, pay and can be broken; rivals propose deals and impose sanctions. One of two technologies. Undo. A board and a briefing that fit. Balance on all three levels. | REQ-060 (P0), REQ-019 (P0), REQ-057 (P0), REQ-029 (P2), REQ-026 (P1), REQ-030 (P2), REQ-017 (P2), REQ-041 (P1), REQ-042 (P1), REQ-012 (P1), REQ-027 (P1) |
 | 8 | Something at stake every turn | One line to win by, with its next order marked on the map. A bookmaker whose odds move every turn. Rivals that make demands and mean them. Four short scenarios, map styles and daily headlines. Phones that show everything. | REQ-061 (P0), REQ-062 (P1), REQ-022 (P0), REQ-046 (P2), REQ-045 (P1), REQ-014 (P0), REQ-013 (P1), REQ-059 (P0) |
 | 9 | Polish and proof | The line carries one order a turn, and rivals work against a declared goal, so that winning takes decisions and not one button. The balance is set again for it. Then only repairs: offers that open where they should, phones, the flattest lines, a smaller first turn, the measurements that were never made, and a final audit. | REQ-061 (P0), REQ-022 (P0), REQ-012 (P1), REQ-027 (P1), REQ-006 (P0), REQ-014 (P0), REQ-059 (P0), REQ-004 (P0), REQ-009 (P0), REQ-015 (P1), REQ-036 (P1) |
+| 10 | Show me | What the owner asked for after playing on a phone: whole pictures, a map that flies to the zone, a walkthrough on the real screen, cut scenes for the big moments, a prompt that lets Claude play, and half as much to read. The choice of a goal can no longer be missed. | REQ-063 (P0), REQ-064 (P0), REQ-065 (P0), REQ-066 (P0), REQ-067 (P0), REQ-068 (P0), REQ-061 (P0), REQ-014 (P0) |
+| 11 | Polish and balance | The six again, after the playtest. Then prices that bite, countermoves that do not repeat, and a last audit. | REQ-063 to REQ-068 (P0), REQ-056 (P0), REQ-061 (P0) |
 
-All nine rounds are built. Rounds 1 to 8 are merged into `main` and live, round 9 is not. What is left is in [ISSUES.md](ISSUES.md) with "-" as its round, and the order to take it in is in [AUDIT.md](AUDIT.md).
+Rounds 1 to 9 are built. Rounds 1 to 8 are merged into `main` and live, round 9 is not. Rounds 10 and 11 were added after the owner played on a real phone, and what they asked for comes before the order in [AUDIT.md](AUDIT.md).
 
 The first plan had eight rounds. It was cut to five by building in parallel against fixed interfaces ([CONTRACTS.md](CONTRACTS.md)), so the first round joins the old rounds 1 and 2 and brings the new map forward. At the start of round 5, the last, three were put off until after v3 because they could not be finished safely: undo (REQ-017), ice that gates movement (REQ-028) and treaties as contracts (REQ-029).
 

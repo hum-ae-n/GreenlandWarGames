@@ -2,6 +2,8 @@
 
 The state of the game after round 9, the last, at commit `70630ec`. Written on 26 December 2026. Requirements are in [PRD.md](PRD.md), issues in [ISSUES.md](ISSUES.md), results per round in [CHANGELOG.md](CHANGELOG.md). Earlier versions of this audit are in the history of this file.
 
+> **Since this audit:** rounds 10 and 11 have been added at the wish of the owner, who played on a real phone. Their six wishes are REQ-063 to REQ-068 and come before the list under "Next up". Nothing in the game has changed yet. Two sentences below no longer hold: pictures on a real phone are now known to be broken (ISS-345), and round 9 is no longer the last.
+
 ## In short
 
 - **62 requirements: 51 verified, 8 done but not confirmed, 3 partial, none not started.** Of the 28 with the highest priority 23 are verified, 2 done but not confirmed and 3 partial.

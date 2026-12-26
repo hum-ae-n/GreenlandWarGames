@@ -1034,3 +1034,17 @@ What the playtest and a second look at the running game found. Nothing in the ga
 - **Humour:** still the strength of the game. Best: "The EU has sent Norway eleven identical fruit baskets. The card on each says 'You deserve better annexes'." and "Bering Strait (US) writes that the road you promised has arrived as a photograph of a road." Flattest: the remarks under the line, which come up to three times a match (ISS-342).
 - **Set right in the documents:** v3 is live. Rounds 1 to 8 were merged on 25 December, and the play link serves them, together with a repair of the ship on the title, which phones drew in pieces.
 - **Not checked:** the sound, other browsers, real phones, frame rates, and people playing.
+
+### Round 9 audit
+
+A second look before round 10. Nothing in the game changed since the final audit above, so this step checks the wishes of the owner against the running game.
+
+- **Holds up:** build and lint pass, all 1473 tests pass in a little over ten minutes. Three turns as the USA and as China at 412x915 without a page error. Round 9 is still not in `main`.
+- **From a real phone, for the first time:** the owner sees pixel pictures with rectangles missing, all over the game. The repair of `13a9161` reaches only the ship on the title. About 25 other hidden canvases have the old setting, and nothing in the game paints them again when the browser has thrown them away (ISS-345, ISS-346). It has not been reproduced here, so whatever round 10 does about it stays unconfirmed until the owner looks again.
+- **Reading, measured for the first time** with `qa/round10-words.cjs` at 412x915: 359 new words before the first order as the USA and 998 until turn 4. The longest window shows 155. The page of a new game holds 806 words and How to play 1609 on 17 pages.
+- **The map and the chosen zone:** a laptop never goes to it, and only shrinks the board. A phone goes there and does not come back (ISS-348).
+- **The guide costs a new player the zone it recommends:** claimed on turn 1, campaigned for by the EU, lost on turn 4, with no word from the guide (ISS-351).
+- **For a helper that reads the page:** the zone buttons have good names but lie on top of each other under other controls, so a click on their place misses (ISS-353).
+- **Seen again:** ISS-333 and ISS-334, the choice of a goal, in the code.
+- **New:** 16 issues, ISS-345 to ISS-360, and six requirements, REQ-063 to REQ-068. No playtest has been held since the final audit, so the scores are the same.
+- **Round 10, "Show me":** six streams, one for each wish. Interfaces, budgets and the fixed names are in [CONTRACTS.md](CONTRACTS.md), section 12. Balance waits for round 11.

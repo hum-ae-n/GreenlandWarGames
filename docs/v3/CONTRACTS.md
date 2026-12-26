@@ -2067,3 +2067,92 @@ Everything above holds, with these changes and additions.
 **Late files.** The briefing is fetched with the first order or turn, no longer when the match opens. Advisor tips that cannot be due on turn 1 live in `features/leaders/lateTips.ts`.
 
 **Browser scripts.** `round9-desk.cjs` (offers and the four states), `round9-phone.cjs` (map marks, sheets, slip, levels), `round9-saves.cjs` (four saves of round 8, next to it) and `round9-proof.cjs` (answer times, transitions, contrast).
+
+## 12. Round 10 interfaces
+
+Six streams, one for each wish of the owner: **pictures** (REQ-063), **door** (REQ-064 and the pages before a match), **walkthrough** (REQ-065), **scenes** (REQ-066), **words** (REQ-067) and **place** (REQ-068). They build at the same time in the same tree.
+
+`src/App.tsx`, `src/App.css`, `src/types/game.ts`, `src/main.tsx`, `package.json` and `index.html` belong to the integrator. New fields on `GameState` are optional and declared in the owner's file with `declare module`; old saves lack them and must play on. Nobody uses `git stash`, `git checkout`, `git reset` or a commit while others build.
+
+### Who owns what
+
+| Place | Owner |
+|---|---|
+| `src/features/map` except the files of place; the drawing files of `src/features/title` (`stage.ts`, `PixelStage.tsx`, `scene.ts`, `ship.ts`, `sky.ts`, `ice.ts`, `props.ts`, `vignettes.ts`, `lettering.ts`, `Logo.tsx`); `src/features/recap`; `src/features/zone/battle*.ts`, `BattleStage.*`; `src/features/juice`; `src/features/ending/kit.ts`; `src/components/PixelArt.tsx`, `BattleReportModal.*`; for the layout on phones `src/app/Dialog.*`, `Playback.*`, `MatchRules.*`, `src/components/EconomicsPanel.*`, `TechPanel.*`, `MilitaryPanel*`, `ReputationPanel.*`, `AudioControls.*`, `src/features/career`, `contracts`, `save`, `src/features/leaders/LeaderStage.*`, `RivalDossier.*` | pictures |
+| `src/features/coplay` *(new)*; `src/features/title/TitleScreen.*`, `NewGame.*`, `LevelPoints.*`, `ModifierPicker.*`, `Daily.*`, `Scenarios.*`, `Credits.*`, `types.ts`, `index.ts`, `arrowKeys.ts`, `starting.ts`, `saved.ts`; `src/components/Tutorial.*`; only the texts for the player in `src/game/difficulty.ts` and `signatures.ts`; `tests/title`, `tests/coplay` *(new)* | door |
+| `src/features/guide`; `src/features/shortcuts`; `src/app/GameLayout.*`, `TopBar.*`, `CommandBar.*`, `hud.ts`, `tutorialSeen.ts`; `src/game/support.ts`; `tests/goals/guide.test.ts`, `tests/support`, `tests/shortcuts`, `tests/shell/hud.test.ts` | walkthrough |
+| `src/features/scenes` *(new)*, `intro`, `acts`; `src/features/finish/CountdownCard.tsx`, `countdown.css`; `src/features/ending` except `kit.ts`; `src/app/store.ts`, `moments.ts`, `ModalHost.tsx`, `slots.tsx`, `music.ts`, `usePlayback.ts`, `MatchEnd.tsx`; `src/features/settings`; `src/audio`; `tests/app`, `tests/acts`, `tests/ending`, `tests/scenes` *(new)* | scenes |
+| `src/features/goals`, `briefing`, `opportunities`, `projects`, `odds`, `news`, `gags`, `feedback`, `scenario`, `finish` except the two files above; `src/features/leaders/*.ts` except `portrait.ts`; `src/components/CrisisModal.*`, `LeaderDialog.tsx`, `Advisor.*`, `ActionPanel.*`, `Dashboard.tsx`, `ObjectivesPanel.*`; `src/app/prompts.*`, `advisorTips.ts`, `leaderLines.ts`, `LeaderDialog.css`, `Dashboard.css`; `src/game/goals.ts`, `nextStep.ts`, `drama.ts` (texts), `actions.ts` (texts); `tests/goals` except `guide.test.ts`, `tests/spine`, `briefing`, `crises`, `news`, `gags`, `odds`, `leaders`, `tests/shell/goal-press.test.ts`, `breach.test.ts` | words |
+| `src/features/place` *(new)*; `src/features/map/engine.ts`, `camera.ts`, `input.ts`, `director.ts`, `LivingMap.tsx`, `LivingMap.css`, `types.ts`, `index.ts`, `MapLegend.tsx`; `src/features/zone/ZoneActionBar.*`, `OrderBits.*`, `OutlookBits.*`, `OrderIcon.tsx`, `outlook.ts`, `useOrder.ts`, `dev.*`; `src/app/MapStage.*`; `src/data/zoneFacts.ts`; `tests/map/camera.test.ts`, `tests/hud`, `tests/place` *(new)* | place |
+
+A file in no row belongs to nobody: say in your report what it needs. A new browser script is called `docs/v3/qa/round10-<stream>.cjs`. Preview ports: pictures 4201, door 4202, walkthrough 4203, scenes 4204, words 4205, place 4206.
+
+### `src/features/map/util.ts` (owner: pictures, the very first step)
+
+```ts
+/** 'memory': sprites, tiles, caches, everything that is drawn once and copied. 'screen': a canvas on the page that is redrawn all the time. */
+export type CanvasUse = 'memory' | 'screen';
+/** Whole-number size, at least 1x1. Its pen is asked for at once, so the choice made here holds for every later getContext('2d'). */
+export const makeCanvas: (w: number, h: number, use?: CanvasUse /* 'memory' */, alpha?: boolean /* true */) => HTMLCanvasElement;
+/** The pen of a canvas that React made. Call it before anything else asks for one. */
+export const penOf: (canvas: HTMLCanvasElement, use?: CanvasUse /* 'screen' */, alpha?: boolean) => CanvasRenderingContext2D | null;
+/** Calls back when pictures may be gone: a restored context, the tab in view again, the page back from the browser's cache. Returns a function that ends it. */
+export const onPicturesLost: (canvases: readonly HTMLCanvasElement[], redraw: () => void) => () => void;
+```
+
+What 'screen' means for a device is decided here and nowhere else, by measurement. `?pictures=memory` and `?pictures=card` in the address force one or the other.
+
+### `src/features/scenes/index.ts` (owner: scenes)
+
+One new kind of moment, `{ kind: 'scene'; scene: SceneSpec }`. It goes through the queue of `app/store.ts` like every window. At most one scene for each End turn and one for each order; when several are due the rarest wins and the others are dropped, not kept for later. Each kind comes once a match, except a new act. Which ones have been seen is kept in `cardsSeen`. The opening plays before the match through `features/intro`, whose `Intro` keeps its props, so `App.tsx` stays as it is.
+
+### `TutorialProps` (owner: door)
+
+```ts
+interface TutorialProps {
+  onComplete: () => void;
+  /** In a match: the walkthrough starts over on this map. */
+  onReplayGuide?: () => void;
+  /** On the title: a practice match with the walkthrough. */
+  onPractice?: () => void;
+}
+```
+
+`ModalHost` (scenes) passes the first in every running match, guided or not, and the second when there is no match.
+
+### Marks for the walkthrough
+
+`data-guide` on the real control. There already: `end-turn`, `actions`, `offers`, `projects`, `contest`, `map`, `goals`, `claim`, `crisis`. New:
+
+| Mark | On | Owner |
+|---|---|---|
+| `points`, `resources`, `tension`, `standing` | the action pips, the row of resources, the nuclear alert, the place in the race | walkthrough |
+| `zone-card` | the card of the chosen zone. `claim` stays on its order | place |
+| `briefing`, `continue` | the briefing and the slip, and the button that leaves them | words |
+| `policy` | the first order in the list of actions that can be given now and needs no target chosen first | words |
+
+### Fixed names
+
+The accessible name of a control is one of these, letter for letter, and does not change from turn to turn. What changes goes into `aria-description` or beside it. The prompt of REQ-064 names them, and the walkthrough looks for them.
+
+| Where | Names |
+|---|---|
+| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let Claude play, Settings, Credits |
+| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander |
+| Match | End turn, Undo, World, Actions, Military, Log, More |
+| The question before a turn ends | End turn, Keep playing |
+| Map | each zone: its name, a comma, its holder, then anything else. Zoom in, Zoom out, Show the whole map |
+| Zone card | the names of `ZONE_ACTION_NAMES`, Win support, Answer the campaign, Plan operation, More orders, Close zone |
+| Crisis | the label of each answer, then Confirm answer; Decide later |
+| Windows | Continue leaves every window that asks nothing. Skip ends a scene or a film |
+
+The button of a zone lies on its hexagon, so that a click on the middle of the button is a click on the zone. A control that cannot be used says so with `disabled` or `aria-disabled` and gives the reason in its description.
+
+### Limits
+
+- Words, by `qa/round10-words.cjs` at 412x915: at most 150 new ones before the first order, 500 until turn 4. Shares: title and new game 55, opening 25, map and top bar 25, walkthrough 12 a step, zone card 35, any window of the first three turns 30 in view.
+- Upright phones from 360 to 430 px: nothing cut off, covered or wider than the screen, controls at least 40 px, type at least 11.
+- The first turn of a match stays under 445 KB (433 now), the title under 80 (75 now). Everything that is not needed for the first picture loads late. No new package.
+- Reduced motion everywhere: no travel, no flashes, one still picture.
+- At most three screens after a turn, at most two on 85% of turns, scenes included.
+- No rule changes except the one in `support.ts` for guided matches, so the balance of round 9 holds.
