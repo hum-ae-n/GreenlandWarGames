@@ -7,7 +7,7 @@ import { tensionStep } from './drama';
 import { applyEconomicEffects, chainLoss, zoneBaseIncome, zoneIncome } from './economics';
 import { projectIncome } from './grandProjects';
 import { eventsThisTurn, trackOf } from './history';
-import { breakersNeeded, icebreakersOf, stepIce } from './ice';
+import { FLEET_PAYS, breakersNeeded, icebreakersOf, stepIce } from './ice';
 import { coolingOf, leakOf, silencePrice, upkeepOf } from './modifiers';
 import { OPERATION_SPECS, UNIT_SPECS, evenOdds, garrisonOf } from './military';
 import { INTELLIGENCE_MOST, buildPrice, garrisonGoal, tickMilitary } from './operations';
@@ -139,8 +139,6 @@ export interface TechGain {
   idle: boolean;
 }
 
-/** Icebreakers beyond this add nothing more to extraction and tolls (zoneActions.ts). */
-const ICEBREAKERS_COUNTED = 10;
 
 const amount = (n: number): string => (n > 0 && n < 0.95 ? 'Less than +1' : `+${Math.round(n)}`);
 
@@ -220,7 +218,7 @@ export const techGains = ({ game: state, economy, tech }: GameSession, techId: s
     },
     icebreakers: n => {
       const had = resources.icebreakerCapacity - (state.techs?.includes(techId) ? n : 0);
-      const counted = Math.min(ICEBREAKERS_COUNTED, had + n) - Math.min(ICEBREAKERS_COUNTED, had);
+      const counted = Math.min(FLEET_PAYS, had + n) - Math.min(FLEET_PAYS, had);
       // Winter is when it counts, and half of every match is winter.
       const locked = (have: number): number => Object.keys(state.zones).filter(id => breakersNeeded(state, id, 'winter') > have).length;
       const base = icebreakersOf(state, me) - (state.techs?.includes(techId) ? n : 0);

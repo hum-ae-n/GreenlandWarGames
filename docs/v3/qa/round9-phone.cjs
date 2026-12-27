@@ -143,7 +143,7 @@ const match = async (width, height) => {
       if (await page.locator('.act-pact, .cd').count()) { await passCard(page); continue; }
       if (!await page.locator('.dlg').count()) return;
       const dialog = page.locator('.dlg__body').first();
-      const picks = ['.briefing__continue', '.crisis-choice-calm', 'button.crisis-primary:enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn']
+      const picks = ['.briefing__continue', '.crisis-choice-calm', 'button:is(.crisis-primary, .crisis-confirm):enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn']
         .map(s => dialog.locator(s)).concat(dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing|End turn)$/ }), dialog.locator('.dlg__close'));
       for (const pick of picks) {
         if (await pick.count()) { await pick.first().click({ timeout: 4000 }).catch(() => undefined); break; }

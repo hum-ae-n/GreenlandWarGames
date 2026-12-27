@@ -4,6 +4,8 @@ import type { GameEvt } from '../../game/events';
 import { applyAlly } from '../../game/ally';
 import type { TurnSummary } from '../../game/history';
 import type { GameSession } from '../../game/session';
+import { RULES } from '../../game/rules';
+import { bestUse } from '../../game/unspent';
 import { MAJOR_POWERS, placeOf, pointParts, standings } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
 import { lastFinishedTurn, openingState } from '../news/calendar';
@@ -76,6 +78,14 @@ export const changesFor = ({ game }: GameSession): Change[] => {
     row('legitimacy', 'Legitimacy', 'legitimacy', at => at.player.legitimacy, '%'),
     row('readiness', 'Readiness', 'military', at => at.player.militaryReadiness, '%'),
   ];
+};
+
+/** Money that found no room when the turn ended, in one line with the best thing to buy now. Null when nothing worth a word was lost. */
+export const lostLine = ({ game }: GameSession, events: readonly GameEvt[]): string | null => {
+  const wasted = events.reduce((sum, evt) => sum + (evt.kind === 'income' ? evt.data.wasted ?? 0 : 0), 0);
+  if (wasted < 10 || game.outcome) return null;
+  const use = bestUse(game);
+  return `${wasted} economy lost: ${RULES.economyCap} is all you can store.${use ? ` ${use}.` : ''}`;
 };
 
 export interface PlaceRow {

@@ -29,7 +29,7 @@ Address: ${url}
 START
 1. Press ${label('newGame')}.
 2. Choose ${quoted(level)}. Untick ${label('guide')}. Press ${quoted(startLabel(faction))}.
-3. ${label('skip')} ends films and scenes. ${label('continue')} leaves windows and the note over the map.
+3. ${label('continue')} goes on, through films, windows and notes. ${label('skip')} jumps to the end.
 
 GOAL
 Meet one goal early, or have the most points after turn ${maxTurns}. Our signature goal is ${goal.name}: ${goal.howToWin}

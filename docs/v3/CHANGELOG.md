@@ -1292,3 +1292,47 @@ So satellites are neither a must nor a mistake: the differences are within what 
 **How it was checked:** build, lint and all 1922 tests pass. Whole matches in the browser with the EU at 412x915 and Russia at 1440x900, launching, jamming and offering, and four saves from round 9 to their end: no page error. The panel also at 360, 430, 844x390, 1024 and 1280, by keyboard, with reduced motion and with Pictures on Safe. Two thresholds of older tests sat exactly on the edge and were set lower (walls against an ultimatum, turns on which the forecast is compared); the reason stands beside each.
 
 **Left:** building icebreakers beyond the number that helps is still allowed. The rest of the season's money has a better use now, but nothing says so on that button.
+
+### After round 11: the second outside review
+
+An outside review gave 7.5 of 10 and named three changes and a few bugs. All are in.
+
+**Money has to bite**
+- **No further benefit:** icebreakers are refused, by name, once a power has all that open the last frozen zone and pay the full 20% (10 at the start), those on order included, and when they would be launched after the last turn. So is a naval patrol with readiness at 100. Rivals follow the same rule.
+- **A loss is said where it happens:** End turn reads "Loses 72 economy", with the best thing to buy behind it. The note and the report say what the turn lost and what to buy. The FULL chip names it too, beside the ways to Landmarks and Space.
+
+**One sequence after End turn**
+- Film, cut scene, report and question share one bar at the lower edge: dots for the steps, **Continue** always in the right corner, **Skip** beside it. Continue (Enter, Space) goes on one step, Skip (Escape) goes to the map, or to a question, which is never skipped. The right arrow or a tap on the picture is still the next beat of the film, holding is still fast.
+- **At most one page waits for the player, and it is the last.** With a question the account of the turn stands in two lines at its head. A cut scene or the card of a pact takes the place of the report, and the note over the map has the rest. A report opens for shots, a zone, a project, a standoff. Warnings are on the note, which then stays until it is put away.
+- With "Whole briefing" in Settings, and in the first three turns of the walkthrough, the report still opens every turn.
+
+| 20 turns, same script and seed, 412x915 and 1440x900 alike | Screens a turn, the film included | Most | Presses a turn | Most |
+|---|---|---|---|---|
+| USA | 1.45 to 1.30 | 3 to 2 | 1.60 to 1.35 | 4 to 3 |
+| China | 1.70 to 1.50 | 4 to 2 | 2.00 to 1.75 | 5 to 3 |
+| Russia | 1.95 to 1.60 | 4 to 3 | 2.25 to 1.85 | 6 to 4 |
+| 24 simulated matches of competent play | 2.09 to 1.69 | 4 to 3 | | |
+
+Presses are those of somebody who presses Continue the moment it is there. A quiet turn takes one, or none for whoever watches the film. "End turn anyway?" comes before the turn and is not counted: 4 to 6 times a match, as before.
+
+**One thing at a time**
+- **From turn 4** the first alert and the first goal stand open and the others are a number ("2 more goals"). The nuclear alert, the ice and the smaller powers share one line, and the news is a button in the corner of the map. **From turn 6** only the grand projects that somebody has begun or is about to win keep their row.
+- **On a phone** there is one line over the map: a countdown, the choice of a goal, the order or the danger, whichever comes first, and a number for the rest. The last two evenings are in that line too.
+- **An open zone keeps its neighbours in sight:** the camera leaves room for the whole ring beside the card. On a phone the zoom buttons step aside while a zone is open.
+- Names and units on the phone map are larger. The board itself is as wide as the screen already, so its hexagons are not.
+
+**Fixed**
+- **The points and their reasons always add up.** What is left over has a row of its own ("Small change"). The parts of the points were noted after the rewards of the evening and the points before them, which made up differences that nobody could explain.
+- **The walkthrough was broken on phones,** not only its script: after the policy the list of orders stayed open and the guide kept quiet for good. It now points at End turn over the open list. Its card about the film never showed there either.
+- The walkthrough no longer meets "End turn anyway?".
+- **The last word** of a leader: 20 new lines, most of them with the margin or the zones of this very match. The next match gets another one, also after a rematch.
+
+**Balance on Diplomat**, 200 matches a row, USA, Russia, China, EU: the competent player wins 56, 56, 49 and 50% (55, 53, 48 and 47% before). Passive stays at 1% or less.
+
+**Weight:** the first turn is 462 KB (470 before; the limit is 450, ISS-401). The frame of the film, the windows of the leaders and the list of grand projects are fetched with the first order.
+
+**How it was checked:** build, lint and all 1941 tests pass. Whole matches in the browser with the USA, China and Russia at both sizes, the EU at 412x915 and Russia at 1440x900 with landmarks, scenes and all three picture modes, the walkthrough at six sizes, by keyboard, skipped at each step and asked for later, and the four saves of round 9: no page error.
+
+**Left:** the End turn question still comes before the turn as a window. The map of an upright phone is limited by its width. Nobody has tried any of it on a real phone.
+
+For developers: `app/FlowBar.tsx`, `skipToEnd` in `app/store.ts`, `briefing/Digest.tsx`, `noBenefit` in `game/actions.ts`, `fleetNeeded` in `game/ice.ts`, `spillOf` in `app/hud.ts`. Optional new data: `wasted` on the income event.

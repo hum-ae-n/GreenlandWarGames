@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FC, MouseEvent } from 'react';
+import { FlowBar } from '../../app/FlowBar';
 import { playSound } from '../../audio/eventSounds';
 import { finishLinesOf } from '../../game/finishLine';
 import type { GameSession } from '../../game/session';
@@ -67,9 +68,9 @@ const CountdownCard: FC<{ session: GameSession; onDone: () => void }> = ({ sessi
         </div>
         <div className="cd__buttons">
           {!more && <button type="button" className="cd__go" data-keeps onClick={press(() => setMore(true))}>More</button>}
-          <button type="button" className="cd__go" onClick={press(finish)}>Continue</button>
         </div>
       </div>
+      <FlowBar className="flow--over" onGo={finish} />
     </div>
   );
 };

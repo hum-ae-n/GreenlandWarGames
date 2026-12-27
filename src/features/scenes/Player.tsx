@@ -39,6 +39,10 @@ export interface PlayerProps {
   children(part: number): ReactNode;
   /** Called once: when the time is up, or the moment the player wants to go on. */
   onDone(): void;
+  /** What ends the scene by hand, along the lower edge. Without it there is a Skip in the upper corner. */
+  bar?(finish: () => void): ReactNode;
+  /** Escape may go further than the end of the scene. True when it did. */
+  onEscape?(): boolean;
 }
 
 const isCalm = (): boolean =>
@@ -60,12 +64,12 @@ const muffleEcho = (x: number, y: number): void => {
 
 /** Plays one scene over the whole window: picture, words and sound on one clock. Any key, click or tap ends it at once. */
 export const Player: React.FC<PlayerProps> = ({
-  label, length: full, still, cuts = NO_CUTS, make, grain, sound, className = '', style, children, onDone,
+  label, length: full, still, cuts = NO_CUTS, make, grain, sound, className = '', style, children, onDone, bar: ownBar, onEscape,
 }) => {
   const root = useFocusTrap();
   const canvas = useRef<HTMLCanvasElement>(null);
   const veil = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLElement>(null);
+  const line = useRef<HTMLElement>(null);
   const over = useRef(false);
   const ran = useRef(false);
   const opened = useRef(0);
@@ -73,8 +77,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [calm] = useState(isCalm);
   const length = calm ? Math.min(full, STILL_FOR) : full;
   const [part, setPart] = useState(calm ? cuts.length : 0);
-  const latest = useRef({ make, grain, sound, onDone, cuts, still });
-  latest.current = { make, grain, sound, onDone, cuts, still };
+  const latest = useRef({ make, grain, sound, onDone, cuts, still, onEscape });
+  latest.current = { make, grain, sound, onDone, cuts, still, onEscape };
 
   const finish = useCallback((): void => {
     if (over.current) return;
@@ -103,7 +107,7 @@ export const Player: React.FC<PlayerProps> = ({
       const t = clock();
       const dark = Math.max(1 - t / FADE_IN, 1 - (length - t) / FADE_OUT);
       if (veil.current) veil.current.style.opacity = String(clamp(dark, 0, 1));
-      if (bar.current) bar.current.style.transform = `scaleX(${clamp(t / length, 0, 1)})`;
+      if (line.current) line.current.style.transform = `scaleX(${clamp(t / length, 0, 1)})`;
     });
 
     return () => {
@@ -120,7 +124,9 @@ export const Player: React.FC<PlayerProps> = ({
       event.preventDefault();
       event.stopPropagation();
       // The key that ended the turn may still be held down.
-      if (!event.repeat && performance.now() - opened.current >= GRACE_MS) finish();
+      if (event.repeat || performance.now() - opened.current < GRACE_MS) return;
+      if (event.key === 'Escape' && latest.current.onEscape?.()) return;
+      finish();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
@@ -135,7 +141,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   return (
     <div
-      ref={root} className={`cutscene ${className}${calm ? ' cutscene--still' : ''}`} style={style} data-scene
+      ref={root} className={`cutscene ${className}${ownBar ? ' cutscene--flow' : ''}${calm ? ' cutscene--still' : ''}`} style={style} data-scene
       role="dialog" aria-modal="true" aria-label={`${label} Press any key to skip.`} tabIndex={-1} onClick={onClick}
     >
       <div className="cutscene__picture" aria-hidden="true"><canvas ref={canvas} /></div>
@@ -143,9 +149,10 @@ export const Player: React.FC<PlayerProps> = ({
       <div className="cutscene__words" key={part}>{children(part)}</div>
       <div className="cutscene__veil" ref={veil} aria-hidden="true" />
       <div className="cutscene__foot">
-        <span className="cutscene__time" aria-hidden="true"><i ref={bar} /></span>
-        <button type="button" className="cutscene__skip">Skip<Icon name="skip" size={18} /></button>
+        <span className="cutscene__time" aria-hidden="true"><i ref={line} /></span>
+        {!ownBar && <button type="button" className="cutscene__skip">Skip<Icon name="skip" size={18} /></button>}
       </div>
+      {ownBar?.(finish)}
     </div>
   );
 };

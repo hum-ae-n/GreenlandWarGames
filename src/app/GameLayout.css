@@ -225,6 +225,8 @@
   .shell--compact > .shell__sheet:has(.mil-panel--aimed) { height: 76%; max-height: 76%; }
   /* The strip is for looking. The buttons of the map come back with its full size. */
   .shell--compact:has(> .shell__sheet) .living-map__zoom { visibility: hidden; }
+  /* Neither do they lie on the neighbours of the zone that is open. Two fingers do the same. */
+  .shell--compact:has(.stage__zone) .living-map__zoom { visibility: hidden; }
 }
 .shell--compact:has(> .shell__sheet) .map-legend { visibility: hidden; }
 

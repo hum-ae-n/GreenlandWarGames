@@ -26,7 +26,7 @@ describe('why the points moved', () => {
       const causes = causesOf(session);
       expect(causes.length).toBeLessThanOrEqual(3);
       causes.forEach(({ text }) => {
-        expect(text).not.toMatch(/undefined|NaN|null/);
+        expect(text).not.toMatch(/undefined|NaN|null|(up|down) 0\b/);
         expect(wordsIn(text), text).toBeLessThanOrEqual(12);
       });
       const { now, before } = lastTwo(game);
@@ -35,6 +35,16 @@ describe('why the points moved', () => {
       if (lost.length > 0) expect(causes[0]).toMatchObject({ id: 'lost' });
       if (lost.length === 1) expect(causes[0].text).toContain(game.zones[lost[0]].name);
       const change = now.points[faction] - before!.points[faction];
+      // The rows about the player add up to the change that stands above them, to the point.
+      const shown = Math.round(now.points[faction]) - Math.round(before!.points[faction]);
+      expect(causes.filter(c => !c.rival).reduce((sum, c) => sum + c.points, 0)).toBe(shown);
+      if (shown !== 0) expect(causes.some(c => !c.rival)).toBe(true);
+      causes.filter(c => !c.rival).forEach(c => {
+        expect(c.points).not.toBe(0);
+        // The words pull the same way as the number.
+        if (/ up \d/.test(c.text) && c.id !== 'rest') expect(c.points, c.text).toBeGreaterThan(0);
+        if (/ down \d/.test(c.text) && c.id !== 'rest') expect(c.points, c.text).toBeLessThan(0);
+      });
       if (Math.abs(change) < 10) return;
       big++;
       const own = causes.filter(c => !c.rival).reduce((sum, c) => sum + c.points, 0);
@@ -42,6 +52,16 @@ describe('why the points moved', () => {
     } });
     expect(big).toBeGreaterThan(60);
     expect(missed / big).toBeLessThan(0.08);
+  });
+
+  it('has an honest line for a single point (China, turn 7)', () => {
+    const session = still(0, 7);
+    const { game } = session;
+    const [before, now] = game.turnHistory!.slice(-2);
+    now.points = { ...before.points, eu: before.points.eu + 1 };
+    expect(causesOf(session).filter(c => !c.rival)).toEqual([{ id: 'rest', points: 1, text: 'Small change. Nobody has claimed it' }]);
+    now.points = { ...before.points };
+    expect(causesOf(session)).toEqual([]);
   });
 
   it('names a claim, and the influence it cost', () => {

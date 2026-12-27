@@ -37,11 +37,14 @@ export const isColdNews = (evt: GameEvt, me: string): boolean =>
   (evt.kind === 'sanction' && evt.target === me && evt.data.status === 'imposed')
   || (evt.kind === 'tension' && (evt.actor === me || evt.target === me) && (evt.data.to === 'crisis' || evt.data.to === 'conflict') && evt.data.from !== 'conflict');
 
+/** Shots at the player or by the player. Their page can give way to a scene or a question, and then the note has the line. */
+export const isShots = (evt: GameEvt, me: string): boolean => evt.kind === 'battle' && (evt.data.attacker === me || evt.data.defender === me);
+
 const inEvent = (evt: GameEvt, me: string): LoudReason | null => {
   const mine = evt.actor === me || evt.target === me;
   if (isNoteNews(evt, me)) return null;
   switch (evt.kind) {
-    case 'battle': return evt.data.attacker === me || evt.data.defender === me ? 'battle' : null;
+    case 'battle': return isShots(evt, me) ? 'battle' : null;
     case 'capture': return mine || evt.data.previousOwner === me ? 'zone' : null;
     case 'sanction': return isColdNews(evt, me) ? 'sanction' : null;
     case 'project': return evt.data.status === 'finished' || (evt.data.status === 'lost' && mine) ? 'project' : null;
@@ -84,16 +87,20 @@ export const loudReasons = ({ game }: GameSession, events: GameEvt[]): LoudReaso
 };
 
 const QUESTIONS: readonly LoudReason[] = ['crisis', 'nuclear'];
-/** Warnings. The note says them with the way out, so they never put a second window in front of a question. */
-const WARNINGS: readonly LoudReason[] = ['attack', 'sanction', 'goal', 'relations', 'trouble'];
+/**
+ * Warnings. The note says them with the way out, and then stays until the player puts it away or gives an order. The alert beside
+ * the map says them as well, so they need no window. What has a page is what cannot be undone: shots, a zone, a project, a standoff.
+ */
+const WARNINGS: readonly LoudReason[] = ['attack', 'sanction', 'goal', 'relations', 'trouble', 'last'];
+
+/** Something in this turn wants an answer from the player, so the note about it does not leave by itself. */
+export const hasWarning = (session: GameSession, events: GameEvt[]): boolean =>
+  loudReasons(session, events).some(reason => WARNINGS.includes(reason));
 
 /** Nothing in this turn needs the player's eye: a slip over the map tells it, and no window opens. */
 export const isQuietTurn = (session: GameSession, events: GameEvt[]): boolean =>
   loudReasons(session, events).length === 0;
 
-/** The only thing that stops the player is a question, which has a window of its own. The slip follows the answer, with any warning on it. */
-export const isQuietButForQuestions = (session: GameSession, events: GameEvt[]): boolean => {
-  const reasons = loudReasons(session, events);
-  const asked = reasons.some(reason => QUESTIONS.includes(reason));
-  return reasons.every(reason => QUESTIONS.includes(reason) || (asked && WARNINGS.includes(reason)));
-};
+/** The only thing that stops the player is a question, which has a window of its own. The slip tells the rest, with any warning on it. */
+export const isQuietButForQuestions = (session: GameSession, events: GameEvt[]): boolean =>
+  loudReasons(session, events).every(reason => QUESTIONS.includes(reason) || WARNINGS.includes(reason));

@@ -3,7 +3,6 @@ import type { ComponentType, ReactNode } from 'react';
 import { ACHIEVEMENTS } from '../game/drama';
 import type { GameSession } from '../game/session';
 import type { FactionId } from '../types/game';
-import { LeaderDialog } from '../components/LeaderDialog';
 import { Dialog } from './Dialog';
 import { showZone } from './hud';
 import { talkTo } from './leaderLines';
@@ -13,7 +12,7 @@ import { isCard, isDecision, isPage, pendingDecisions } from './moments';
 import type { CardKind, Moment } from './moments';
 import {
   AchievementPopup, AmbitionPanel, CountdownCard, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
-  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, SpacePanel, TechPanel,
+  LeaderDialog, NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, SpacePanel, TechPanel,
   Scene, TurnBriefing, Tutorial, preloadScenes, replayGuide,
 } from './slots';
 import {
@@ -174,9 +173,9 @@ const renderMoment = (moment: Framed, session: GameSession, next: Moment | undef
         />
       );
     case 'nuclear':
-      return <NuclearModal prompt={moment.prompt} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} />;
+      return <NuclearModal prompt={moment.prompt} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} turn={moment.turn} />;
     case 'crisis':
-      return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} />;
+      return <CrisisModal crisis={moment.crisis} session={session} dispatch={dispatch} onClose={closeMoment} told={moment.told} turn={moment.turn} />;
     case 'result':
       return <ResultPage result={moment.result} read={moment.read} onShowBattle={reviewBattle} onClose={closeMoment} />;
     case 'battle':

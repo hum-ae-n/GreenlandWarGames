@@ -75,7 +75,7 @@ const words = lines => lines.join(' ').split(/\s+/).filter(w => /\p{L}/u.test(w)
       await page.waitForTimeout(900);
       if (!await page.locator('.dlg').count()) return;
       await note(`${at}, window ${i + 1}`);
-      const main = page.locator('.dlg .ui-btn--primary:not(:disabled):visible, .dlg button.crisis-primary:not(:disabled):visible, .dlg__body button:has-text("Continue"):visible');
+      const main = page.locator('.dlg .ui-btn--primary:not(:disabled):visible, .dlg button:is(.crisis-primary, .crisis-confirm):not(:disabled):visible, .dlg__body button:has-text("Continue"):visible');
       if (await press(main)) continue;
       if (await press(page.locator('.dlg label.crisis-choice:visible, .dlg .crisis-choice-calm:visible'))) continue;
       await page.keyboard.press('Escape');

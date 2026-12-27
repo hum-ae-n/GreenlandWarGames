@@ -70,7 +70,8 @@ export interface EventData {
   deal: { dealId?: string; dealName: string; status: 'signed' | 'refused' | 'cancelled' | 'expired' };
   sanction: { sanctionId?: string; sanctionName: string; status: 'imposed' | 'lifted' };
   tension: { with: FactionId; from: TensionLevel; to: TensionLevel };
-  income: { delta: Partial<Resources> };
+  /** `wasted`: economy that found no room at the cap. Missing when none did, and in older logs. */
+  income: { delta: Partial<Resources>; wasted?: number };
   crisis: { crisisId: string };
   /** `rolled` is true when chance decided the result. Without a roll `success` is always true and means nothing. */
   crisis_resolved: { crisisId: string; choiceId: string; success: boolean; rolled?: boolean };

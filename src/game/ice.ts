@@ -89,6 +89,16 @@ const keepsOpen = (state: GameState, faction: FactionId, zoneId: string): boolea
 export const isLockedFor = (state: GameState, faction: FactionId, zoneId: string, season: Season = state.season): boolean =>
   breakersNeeded(state, zoneId, season) > icebreakersOf(state, faction) && !keepsOpen(state, faction, zoneId);
 
+/** Icebreakers that still raise what extraction and tolls pay: 2% each, and no more than this. */
+export const FLEET_PAYS = 10;
+
+/**
+ * The fleet with which nothing is left to gain: every zone opens in winter, and extraction and tolls pay all they can.
+ * One more ship would escort the others.
+ */
+export const fleetNeeded = (state: GameState): number =>
+  Math.max(FLEET_PAYS, ...Object.keys(state.zones).map(id => Math.max(breakersNeeded(state, id, 'winter'), breakersNeeded(state, id))));
+
 export interface IceView {
   level: IceLevel;
   needed: number;

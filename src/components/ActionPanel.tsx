@@ -1,6 +1,6 @@
 import { Suspense, lazy, useId, useMemo, useState } from 'react';
 import type { ActionCategory, FactionId } from '../types/game';
-import { describePolicy, nextTreaty, policiesOf, policyInForce } from '../game/actions';
+import { NO_BENEFIT, describePolicy, nextTreaty, policiesOf, policyInForce } from '../game/actions';
 import type { PolicyAction } from '../game/actions';
 import { describeCost, relationOf, signed } from '../game/commands/effects';
 import { ICEBREAKER, PORT } from '../game/commands/projects';
@@ -114,6 +114,8 @@ const PolicyRow: React.FC<RowProps> = ({ session: { game }, session, action, out
   // Why the same order costs more than it did an hour ago. One that is used up has no price at all.
   const again = outlook.ok ? repeatNote(game, player, action.id) : null;
   const usedUp = !outlook.ok && /^Already done/.test(outlook.reason ?? '');
+  /** It would burn money and do nothing, which is said in place of the price. */
+  const idle = !outlook.ok && !!outlook.reason?.startsWith(NO_BENEFIT);
   const price = [outlook.cost.ap > 0 && `${outlook.cost.ap} AP`, describeCost(outlook.cost)].filter(Boolean).join(', ');
   return (
     <li className={`act-row${action.only ? ' act-own' : ''}${outlook.ok ? '' : ' is-off'}`}>
@@ -124,9 +126,9 @@ const PolicyRow: React.FC<RowProps> = ({ session: { game }, session, action, out
         <span className="act-icon"><Icon name={ICONS[action.id] ?? 'actions'} size={22} /></span>
         <span className="act-name">{action.name}</span>
         <span className="act-numbers">
-          {usedUp ? <span className="act-used"><Icon name="check" size={15} />Done</span> : <Price cost={outlook.cost} />}
+          {usedUp ? <span className="act-used"><Icon name="check" size={15} />Done</span> : idle ? <span className="act-used is-idle">{NO_BENEFIT}</span> : <Price cost={outlook.cost} />}
           {again && <span className="act-again" role="img" aria-label="Dearer than the first one today"><Icon name="chevronUp" size={14} /></span>}
-          {!usedUp && <Effects session={session} actionId={action.id} outlook={outlook} />}
+          {!usedUp && !idle && <Effects session={session} actionId={action.id} outlook={outlook} />}
         </span>
         {!outlook.ok && !usedUp && <Icon name="lock" size={16} className="act-lock" />}
       </button>

@@ -8,6 +8,8 @@ import { withFreshLandmark } from '../game/landmarks';
 import { SPACE, jamsOn, tierOf } from '../game/orbit';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
+import type { NextStep } from '../game/nextStep';
+import { bestUse, moneyLost } from '../game/unspent';
 import { getResearchSummary } from '../game/technology';
 import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../game/victory';
@@ -177,7 +179,7 @@ export const endIsNear = (session: GameSession): boolean => {
 export const treasuryFull = (game: GameState, economy: number): boolean =>
   game.turn >= RULES.landmarks.fromTurn && !game.outcome && Math.round(economy) >= RULES.economyCap;
 
-/** What a full treasury lets run over the edge, by what the last turn brought in. */
+/** What a full treasury lets run over the edge every turn, by what the last one brought in. */
 export const treasuryWaste = (game: GameState): number => Math.max(0, Math.round(game.track?.income[game.playerFaction] ?? 0));
 
 type ZoneListener = (zoneId: string) => void;
@@ -205,6 +207,24 @@ export const endingNext = ({ game, economy }: GameSession): string | null => {
   // The last of them sets the date for all.
   const when = soon[soon.length - 1].left === 1 ? 'this turn' : 'next turn';
   return soon.length === 1 ? `Ends ${when}: ${soon[0].name}` : `${soon.length} papers end by ${when}`;
+};
+
+export interface Spill {
+  /** "39 economy is lost tonight". */
+  text: string;
+  /** "Loses 39 economy", for the button. */
+  short: string;
+  /** What to buy instead, with its price. */
+  use: string | null;
+}
+
+/** What runs over the edge when this turn ends, and the best thing to buy with it. The line to win by knows better than the general rule, once it is here. */
+export const spillOf = ({ game }: GameSession, step: NextStep | null): Spill | null => {
+  if (game.outcome || game.turn >= RULES.maxTurns) return null;
+  const brim = step?.brim;
+  if (brim) return { short: `Loses ${brim.spill} ${brim.what}`, text: `${brim.spill} ${brim.what} is lost tonight`, use: brim.order.price ? `${brim.order.label} (${brim.order.price})` : brim.order.label };
+  const lost = moneyLost(game);
+  return lost > 0 ? { short: `Loses ${lost} economy`, text: `${lost} economy is lost tonight`, use: bestUse(game) } : null;
 };
 
 /** The one-line state shown under each panel button. */

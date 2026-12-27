@@ -46,7 +46,7 @@ const compact = width < 768 || height < 500;
       await shot((label || 'dialog').replace(/\W+/g, '-'));
       if (isNew && /briefing/i.test(label ?? '')) await joke('.briefing__voice');
       await page.waitForTimeout(TURN_MS);
-      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button.crisis-primary:enabled'),
+      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button:is(.crisis-primary, .crisis-confirm):enabled'),
         dialog.locator('label.crisis-choice'), dialog.locator('.battle-continue'), dialog.locator('.gp-finale .ui-btn'), dialog.locator('.leader .ui-btn'),
         dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), dialog.locator('.dlg__close')])
         if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => undefined); break; }

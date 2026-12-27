@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 export const ENTRANCE_MS = 700;
+/** A press this soon was meant for what stood here before. */
+const GUARD_MS = 250;
 /** The numbers are on the page by now, so they may start to count. */
 const COUNT_MS = 260;
 
@@ -12,8 +14,8 @@ const isOtherControl = (target: EventTarget | null, main: HTMLElement | null): b
 };
 
 /**
- * Runs the entrance and the keys of the briefing. The first key press or click only completes the entrance.
- * After that Enter and Space continue from anywhere, except on another button, which then does its own job.
+ * Runs the entrance and the keys of the briefing. Enter, Space and the main button always go on: one press, one step. Any other
+ * key or click during the entrance only completes it, and on another button Enter and Space do that button's job.
  */
 export const useEntrance = (still: boolean, main: React.RefObject<HTMLButtonElement>, onContinue: () => void) => {
   const [done, setDone] = useState(still);
@@ -26,6 +28,7 @@ export const useEntrance = (still: boolean, main: React.RefObject<HTMLButtonElem
   next.current = onContinue;
 
   useEffect(() => {
+    const opened = performance.now();
     const finish = (): void => {
       finished.current = true;
       setDone(true);
@@ -53,7 +56,7 @@ export const useEntrance = (still: boolean, main: React.RefObject<HTMLButtonElem
         if (advances) swallow(event);
         return;
       }
-      if (!finished.current) {
+      if (!finished.current && !(advances && performance.now() - opened > GUARD_MS)) {
         swallowed.current = event.key;
         complete(event);
         return;
@@ -70,7 +73,7 @@ export const useEntrance = (still: boolean, main: React.RefObject<HTMLButtonElem
       event.preventDefault();
     };
     const onClick = (event: MouseEvent): void => {
-      if (!finished.current) complete(event);
+      if (!finished.current && !(event.target instanceof Element && main.current?.contains(event.target))) complete(event);
     };
 
     // On the window and before anything else, so the dialog around this never sees the first press.

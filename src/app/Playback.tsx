@@ -6,6 +6,8 @@ import { RULES } from '../game/rules';
 import type { FactionId, GameState } from '../types/game';
 import { Icon } from '../ui/Icon';
 import { factionColor } from '../ui/factionVisuals';
+import { FlowBar } from './FlowBar';
+import { skipToEnd } from './store';
 import type { Presentation } from './store';
 import type { PlaybackControls } from './usePlayback';
 import './Playback.css';
@@ -13,8 +15,7 @@ import './Playback.css';
 const HOLD_MS = 250;
 /** Clicks that arrive this soon after the last step were meant for the film, not for what is under it. */
 const AFTERMATH_MS = 300;
-const NEXT_KEYS = ['Enter', 'ArrowRight'];
-const FILM_KEYS = [' ', 'Escape', ...NEXT_KEYS];
+const FILM_KEYS = [' ', 'Escape', 'Enter', 'ArrowRight'];
 const WORLD_COLOR = '#d6ebff';
 
 const colorOf = (id: FactionId | 'world'): string => (id === 'world' ? WORLD_COLOR : factionColor(id));
@@ -52,9 +53,15 @@ const swallowClicks = (ms: number): void => {
   setTimeout(() => document.removeEventListener('click', halt, true), ms);
 };
 
+/** Ends the film and with it everything that would follow, up to a question or the map. */
+const skipFilm = (controls: PlaybackControls): void => {
+  skipToEnd();
+  controls.skipAll();
+};
+
 /**
- * Click, tap, Space, Enter or the right arrow: next beat. Holding the pointer or Space: fast.
- * Escape: skip everything. Keys are caught before the page sees them, because End turn may still have the focus.
+ * Enter or Space: on to the next step, like Continue. Escape: to the end, like Skip.
+ * A tap on the picture or the right arrow: the next beat of the film. Holding the pointer or Space: fast. Keys are caught before the page sees them, because End turn may still have the focus.
  */
 const useFilmInput = (controls: PlaybackControls): React.RefObject<HTMLDivElement> => {
   const root = useRef<HTMLDivElement>(null);
@@ -90,8 +97,8 @@ const useFilmInput = (controls: PlaybackControls): React.RefObject<HTMLDivElemen
       if (holding !== null) release(holding);
       keysDown.clear();
     };
-    /** The skip button answers its own keys. */
-    const onButton = (event: Event): boolean => event.target instanceof Element && event.target.closest('.playback__skip') !== null;
+    /** The buttons of the bar answer their own keys. */
+    const onButton = (event: Event): boolean => event.target instanceof Element && event.target.closest('.flow button') !== null;
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!FILM_KEYS.includes(event.key)) return;
@@ -99,15 +106,16 @@ const useFilmInput = (controls: PlaybackControls): React.RefObject<HTMLDivElemen
       halt(event);
       if (event.repeat) return;
       keysDown.add(event.key);
-      if (event.key === 'Escape') controls.skipAll();
-      else if (NEXT_KEYS.includes(event.key)) controls.next();
+      if (event.key === 'Escape') skipFilm(controls);
+      else if (event.key === 'Enter') controls.skipAll();
+      else if (event.key === 'ArrowRight') controls.next();
       else if (holding === null) press(event.key);
     };
     const onKeyUp = (event: KeyboardEvent): void => {
       // Only a key that went down here belongs to the film, not the one that ended the turn.
       if (!keysDown.delete(event.key)) return;
       halt(event);
-      if (event.key === ' ' && release(' ')) controls.next();
+      if (event.key === ' ' && release(' ')) controls.skipAll();
     };
     const onPointerDown = (event: PointerEvent): void => {
       if (event.button !== 0 || holding !== null || onButton(event)) return;
@@ -240,21 +248,19 @@ export const Playback: React.FC<{ game: GameState; what: Presentation; controls:
         style={{ '--who': colorOf(film?.faction ?? 'world') } as CSSProperties}
       >
         {film && film.dots.length > 1 && <Dots film={film} />}
-        <div className="playback__words" aria-live="polite">
-          {film && (
-            <p key={film.key} className="playback__caption">
-              {film.caption.map((part, i) => (
-                <span key={i} style={part.faction && { color: factionColor(part.faction), fontWeight: 800 }}>
-                  {i > 0 ? ' ' : ''}{part.text}
-                </span>
-              ))}
-            </p>
-          )}
-        </div>
-        <button className="ui-btn playback__skip" onClick={controls.skipAll} title="Skip (Escape)">
-          <Icon name="skip" size={16} />
-          Skip
-        </button>
+        <FlowBar onGo={controls.skipAll} onSkip={() => skipFilm(controls)}>
+          <div className="playback__words" aria-live="polite">
+            {film && (
+              <p key={film.key} className="playback__caption">
+                {film.caption.map((part, i) => (
+                  <span key={i} style={part.faction && { color: factionColor(part.faction), fontWeight: 800 }}>
+                    {i > 0 ? ' ' : ''}{part.text}
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
+        </FlowBar>
       </div>
     </div>
   );

@@ -27,9 +27,6 @@
 .slip--bad { --slip-tone: var(--bad); }
 .slip--plain { --slip-tone: var(--accent); }
 
-/* Below the strip that shows the news. */
-.shell:has(.stage__ticker) .slip { margin-top: 38px; }
-
 .slip p, .slip h2 { margin: 0; }
 
 .slip__head { flex: none; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 0 0 10px; }
@@ -116,15 +113,10 @@
 /* Opened by hand it may lie over the orders below, until it is closed. */
 .shell--compact .slip.is-open { z-index: var(--z-panel); max-height: calc(100% - 76px); }
 
-/* The line of a countdown and a reward stand under the goals, and the slip under both. */
-@media (min-height: 501px) {
-  .shell--compact:has(.gt--compact > :is(.gt-finish, .gt-paid, .gt-choice)) .slip { margin-top: 124px; max-height: calc(100% - 136px); }
-  .shell--compact:has(.gt--compact > .gt-finish):has(.gt--compact > :is(.gt-paid, .gt-choice)) .slip,
-  .shell--compact:has(.gt--compact > .gt-paid):has(.gt--compact > .gt-choice) .slip { margin-top: 176px; max-height: calc(100% - 188px); }
-  /* And under the line about the last night. */
-  .shell--compact:has(.gt--compact > .gt-night) .slip { translate: 0 34px; }
-  .shell--compact:has(.gt--compact > .gt-night) .slip.is-open { max-height: calc(100% - 110px); }
-}
+/* Upright there is a map to be seen under it: the rows about the player, and one line of news. The rest is behind "More". */
+@media (min-height: 501px) { .shell--compact .slip:not(.is-open) :is(.is-rival, .slip__news ~ .slip__news) { display: none; } }
+/* The line that a reward has under the goals. */
+@media (min-height: 501px) { .shell--compact:has(.gt--compact > .gt-paid) .slip { margin-top: 124px; max-height: calc(100% - 136px); } }
 
 .calm .slip { animation: none; }
 @media (prefers-reduced-motion: reduce) { .slip { animation: none; } }

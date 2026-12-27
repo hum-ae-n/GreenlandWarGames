@@ -139,9 +139,13 @@ const FinishedCard: React.FC<Pick<CardProps, 'session' | 'view' | 'onShowZone'>>
 };
 
 /** The rest is one press away, so that the policies stay in view. */
+/** Three turns after the first of them opened. */
+const SEEN_FROM = 6;
 const FIRST_ROWS = 2;
 
-export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string) => void }> = ({
+export type ProjectCardsProps = PanelProps & { onShowZone?: (zoneId: string) => void };
+
+export const ProjectCards: React.FC<ProjectCardsProps> = ({
   session, dispatch, onShowZone,
 }) => {
   const { game } = session;
@@ -172,7 +176,10 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
   // A race about to be lost comes first, then what the player has begun.
   const heat = ({ info, yours, rival }: GrandProjectView): number => (rival && info.stages - rival.paid === 1 ? 100 : 0) + yours * 10 + (rival?.paid ?? 0);
   const open = views.filter(v => !v.state.owner).sort((a, b) => heat(b) - heat(a));
-  const listed = all ? open : open.slice(0, FIRST_ROWS);
+  // Once they have been seen, only what the player has begun or is about to lose keeps its row.
+  const front = game.turn >= SEEN_FROM ? open.filter(v => heat(v) >= 10) : open;
+  const listed = all ? open : front.slice(0, FIRST_ROWS);
+  const behind = open.length - listed.length;
   const done = views.filter(v => v.state.owner);
   const wave = nextWaveTurn(game);
   const grant = game.projectGrants?.[game.playerFaction] ?? 0;
@@ -224,9 +231,9 @@ export const ProjectCards: React.FC<PanelProps & { onShowZone?: (zoneId: string)
           );
         })}
       </div>
-      {open.length > FIRST_ROWS && (
+      {(all ? open.length > front.slice(0, FIRST_ROWS).length : behind > 0) && (
         <button type="button" className="gp-more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Fewer' : `${open.length - FIRST_ROWS} more ${open.length - FIRST_ROWS === 1 ? 'project' : 'projects'}`}
+          {all ? 'Fewer' : `${behind}${listed.length > 0 ? ' more' : ' open'} ${behind === 1 ? 'project' : 'projects'}`}
         </button>
       )}
       {done.map(view => <FinishedCard key={view.info.id} session={session} view={view} onShowZone={onShowZone} />)}

@@ -6,6 +6,7 @@ import type { MapHandle } from '../features/map/types';
 import { finishLinesOf } from '../game/finishLine';
 import type { GameSession } from '../game/session';
 import type { Threat } from '../game/threats';
+import { Icon } from '../ui/Icon';
 import { useDragHandle } from '../ui/useDragHandle';
 import { useSideOrders } from '../ui/useMediaQuery';
 import { MapErrorBoundary } from './ErrorBoundary';
@@ -29,6 +30,8 @@ interface MapStageProps {
   compact: boolean;
   /** A 26 px strip above the map. */
   ticker?: ReactNode;
+  /** Brings that strip back when it is folded. */
+  onNews?: () => void;
   /** What the card of the open zone covers from the bottom and the right of the stage, for messages that float over the map. */
   onBarSize: (size: BarInset) => void;
 }
@@ -43,7 +46,7 @@ const NO_INSET: BarInset = { bottom: 0, right: 0 };
 export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
   {
     session, selectedZone, onZoneSelect, validTargets, claimable, threatened, onPlanOperation,
-    showZoneBar, compact, ticker, onBarSize,
+    showZoneBar, compact, ticker, onNews, onBarSize,
   },
   mapRef,
 ) {
@@ -135,6 +138,7 @@ export const MapStage = forwardRef<MapHandle, MapStageProps>(function MapStage(
       {ticker && <div className="stage__ticker">{ticker}</div>}
 
       <div className="stage__field">
+        {onNews && <button type="button" className="stage__news" onClick={onNews}><Icon name="news" size={16} />News</button>}
         <div className="stage__map" data-guide="map">
           <MapErrorBoundary
             key={attempt}

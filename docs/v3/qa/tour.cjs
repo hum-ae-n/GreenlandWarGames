@@ -25,7 +25,7 @@ const faction = process.argv[5] || 'usa';
       const key = text.slice(0, 40);
       if (!seen.has(key)) { seen.add(key); await shot(`${tag}-dlg`); console.log(`[${tag} dlg]`, text); }
       const d = page.locator('.dlg__body').first();
-      for (const pick of [d.locator('.crisis-choice-calm'), d.locator('button.crisis-primary:enabled'), d.locator('label.crisis-choice'), d.locator('.battle-continue'), d.locator('.leader .ui-btn'), d.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), d.locator('.dlg__close')]) {
+      for (const pick of [d.locator('.crisis-choice-calm'), d.locator('button:is(.crisis-primary, .crisis-confirm):enabled'), d.locator('label.crisis-choice'), d.locator('.battle-continue'), d.locator('.leader .ui-btn'), d.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), d.locator('.dlg__close')]) {
         if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => {}); break; }
       }
     }

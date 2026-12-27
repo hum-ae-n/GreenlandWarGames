@@ -30,9 +30,8 @@ import { MapStage } from './MapStage';
 import type { BarInset } from './MapStage';
 import { MatchRulesList } from './MatchRules';
 import { getsDialog } from './moments';
-import { Playback } from './Playback';
 import {
-  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
+  ActionPanel, FlashpointCard, GoalTray, Guide, MilitaryPanel, NewsTicker, Playback, ToastStack, TurnLog, TurnSlip, preloadMatchEnd,
   preloadAnswers, preloadBattle, preloadCards, preloadDialogs, preloadProjects,
 } from './slots';
 import { dismissSlip, dispatch, openBriefing, openDossier, openFrontPage, openPanel, undoOrder, useApp } from './store';
@@ -59,6 +58,7 @@ const SECTION_TITLES: Record<SectionId, string> = {
 const NO_TARGETS: string[] = [];
 const NO_EVENTS: GameEvt[] = [];
 const FOLLOW_MS = 500;
+const NEWS_TURNS = 3;
 /** Two turns before the first act that has a card. */
 const CARDS_FROM = ACT_STARTS[2] - 2;
 
@@ -169,6 +169,9 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const { game } = session;
   const tickerRoom = useTickerRoom();
   const compact = useCompact();
+  /** The strip with the news runs through the first turns. After that it is a button, unless the player has opened it. */
+  const [news, setNews] = useState<boolean | null>(null);
+  const newsOpen = news ?? game.turn <= NEWS_TURNS;
   const narrow = useNarrow();
   const presenting = useApp(app => app.presenting);
   const lastEvents = useApp(app => app.lastEvents);
@@ -188,7 +191,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   const pending = useBattlePending();
   const told = useRef(session);
   if (!pending) told.current = session;
-  const news = useMemo(
+  const messages = useMemo(
     () => (presenting || pending ? NO_EVENTS : lastEvents.filter(evt => !getsDialog(evt, game.playerFaction))),
     [presenting, pending, lastEvents, game.playerFaction],
   );
@@ -220,6 +223,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
     if (!underway) return;
     preloadDialogs();
     preloadAnswers();
+    preloadProjects();
   }, [underway]);
   const cardsNear = game.turn >= CARDS_FROM;
   useEffect(() => {
@@ -229,7 +233,6 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   useEffect(() => {
     if (!landmarksNear) return;
     preloadLandmarks();
-    preloadProjects();
   }, [landmarksNear]);
   useEffect(() => {
     if (endIsNear(session)) preloadMatchEnd();
@@ -429,7 +432,13 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         showZoneBar={zoneBar}
         compact={compact}
         // The strip would tell the turn's news before the map does.
-        ticker={tickerRoom && !presenting ? <NewsTicker session={session} /> : undefined}
+        ticker={tickerRoom && !presenting && newsOpen ? (
+          <>
+            <NewsTicker session={session} />
+            <button type="button" className="stage__news-off" aria-label="Fold the news" title="Fold the news" onClick={() => setNews(false)}><Icon name="close" size={14} /></button>
+          </>
+        ) : undefined}
+        onNews={tickerRoom && !presenting && !newsOpen ? () => setNews(true) : undefined}
         onBarSize={setBar}
       />
 
@@ -491,10 +500,10 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
         </Suspense>
       )}
       <TurnVoice session={session} hold={presenting !== null} />
-      {presenting && <Playback game={game} what={presenting} controls={playback} />}
+      {presenting && <Suspense fallback={null}><Playback game={game} what={presenting} controls={playback} /></Suspense>}
       <div className={`shell__toasts${presenting ? ' is-away' : ''}`}>
         {/* A new turn starts clean: what the last orders did is old news by then. */}
-        <ToastStack key={game.turn} events={news} notice={notice} />
+        <ToastStack key={game.turn} events={messages} notice={notice} />
       </div>
       {guided && (
         <Suspense fallback={null}>

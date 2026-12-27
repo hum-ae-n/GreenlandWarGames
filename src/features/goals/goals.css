@@ -163,3 +163,15 @@ button.gt-goal:active { transform: translateY(1px); }
 .calm .gt * { animation: none !important; transition: none !important; }
 
 @media (max-width: 767px), (max-height: 500px) { .gt-goal.is-folded { min-height: var(--touch); } .gt-entry > .tell-more { min-width: var(--touch); min-height: var(--touch); } }
+
+/* How many goals wait behind the first. */
+.gt-others { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 28px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius-small); color: var(--text-dim); font: 600 var(--text-s)/1.2 var(--font-ui); cursor: pointer; }
+.gt-others:hover { background: var(--bg-raised); color: var(--text); }
+.gt-others:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Under a countdown there is one line on a phone: who is about to win, and beside it how much else there is. */
+.gt-one { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 4px; }
+.gt-one > .gt-finish { min-width: 0; }
+.gt-one .gt-strip { grid-template-columns: auto auto; height: 100%; }
+.gt-one .gt-strip > :is(svg:first-child, span:not(.gt-alerts)) { display: none; }
+@media (max-width: 767px) { .gt-others { min-height: var(--touch); } }

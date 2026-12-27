@@ -50,9 +50,9 @@ export interface Kept {
   fitted: boolean;
 }
 
-/** From close by a zone and the ring around it take about this much room, in world units. */
-const NEAR_W = 460;
-const NEAR_H = 420;
+/** A zone and the whole ring around it, in world units: five half widths and three heights, with a finger of air. */
+const NEAR_W = 510;
+const NEAR_H = 535;
 /** A visited zone is never smaller than this, however little room there is, and never larger than it has to be. */
 const NEAR_LEAST = 0.55;
 const NEAR_MOST = 1.15;

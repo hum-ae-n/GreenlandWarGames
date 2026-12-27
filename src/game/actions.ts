@@ -16,6 +16,7 @@ import { ridesAlong } from './operations';
 import { exposureOf } from './orbit';
 import { signTreaty, signingText, TREATY } from './treaties';
 import { neighborsOf } from './adjacency';
+import { fleetNeeded, icebreakersOf } from './ice';
 import {
   addGarrison, adjust, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
   refuse, relationOf, sentence, shortName, signed, verdict,
@@ -208,6 +209,23 @@ const policyKey = (actor: FactionId, action: PolicyAction, target?: FactionId, z
 export const policyBill = (state: GameState, actor: FactionId, action: PolicyAction, target?: FactionId, zoneId?: string): ActionCost | undefined =>
   billOf(state, policyKey(actor, action, target, zoneId));
 
+/** How the reason begins when an order would only burn money. The list of orders says it on the button. */
+export const NO_BENEFIT = 'No further benefit';
+
+/** Why this order would bring this power nothing at all any more, or null. The same for everybody, so no rival wastes its money on it either. */
+const noBenefit = (state: GameState, actor: FactionId, actionId: string): string | null => {
+  if (actionId === 'icebreaker_construction') {
+    const enough = fleetNeeded(state);
+    const have = icebreakersOf(state, actor);
+    const coming = projectsOf(state, actor).filter(p => p.kind === 'icebreaker').length * ICEBREAKER.capacity;
+    if (have + coming >= enough) return `${enough} icebreakers do all there is to do. ${coming > 0 ? `You have ${have}, and ${coming} are coming` : `You have ${have}`}.`;
+    if (state.turn + ICEBREAKER.turns > RULES.maxTurns) return `They would be launched after turn ${RULES.maxTurns}.`;
+  }
+  // A patrol is only good for readiness. The tension comes free.
+  if (actionId === 'naval_patrol' && state.factions[actor].resources.militaryReadiness >= 100) return 'Your readiness is full.';
+  return null;
+};
+
 export const checkPolicy = (
   state: GameState, actor: FactionId, actionId: string, target?: FactionId, zoneId?: string,
 ): CommandPreview => {
@@ -242,6 +260,8 @@ export const checkPolicy = (
     return refuse(cost, `You already have ${PORT.limit} ports paying out.`);
 
   if (wasUsed(state, policyKey(actor, action, target, zoneId))) return refuse(cost, 'Already done this turn.');
+  const idle = noBenefit(state, actor, actionId);
+  if (idle) return refuse(cost, `${NO_BENEFIT}. ${idle}`);
   return verdict(cost, canRepeat(state, actor, action.id, cost));
 };
 

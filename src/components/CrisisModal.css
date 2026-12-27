@@ -43,18 +43,13 @@
 .crisis-timeout-text { color: var(--text-dim); }
 .crisis-refusal { color: var(--warn); font-weight: 600; }
 
-/* Always in reach, however long the answers are. */
-.crisis-foot {
-  position: sticky; bottom: 0; z-index: var(--z-raised); display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px;
-  margin: 0 -20px -20px; padding: 12px 20px max(14px, var(--safe-bottom));
-  background: var(--bg-panel); border-top: 1px solid var(--line);
-}
-.crisis-foot > :only-child { grid-column: 1 / -1; }
+/* The other way to answer stands in the bar, beside the button that confirms (app/FlowBar). */
 .crisis-later {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 10px; min-height: 48px; padding: 4px 12px; font: 13px/1.25 var(--font-ui); text-align: center;
   color: var(--text-dim); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
   transition: border-color var(--dur-fast), transform var(--dur-fast);
 }
+.crisis-bar .flow__say { justify-content: flex-end; }
 .crisis-later strong { font-size: 15px; color: var(--text); }
 .crisis-later:not(:disabled):hover { border-color: var(--crisis-tone); }
 .crisis-later:not(:disabled):active { transform: scale(.98); }
@@ -122,12 +117,6 @@
 .crisis-answer > * { animation: crisis-rise 360ms both ease-out; }
 .crisis-answer > :nth-child(2) { animation-delay: 260ms; }
 .crisis-answer > :nth-child(3) { animation-delay: 440ms; }
-/* In reach at once, whatever else is still on its way in. */
-.crisis-answer > .crisis-answer-foot {
-  position: sticky; bottom: 0; z-index: var(--z-raised); align-self: stretch; display: grid; justify-items: center;
-  margin: 0 -20px -20px; padding: 10px 20px 18px; background: var(--bg-panel); animation: none;
-}
-.crisis-answer-foot .crisis-primary { min-width: 180px; }
 .crisis-answer-read, .crisis-answer-read * { animation: none !important; }
 .crisis-answer-story { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .crisis-answer h2 { margin-top: 4px; font: 700 18px/1.3 var(--font-ui); text-wrap: balance; }
@@ -219,8 +208,6 @@
   .crisis-award > .crisis-chips { grid-row: 2; grid-column: 2; }
   .crisis-head { padding: 14px 14px 8px; }
   .crisis-body { gap: 8px; padding: 2px 14px 14px; }
-  .crisis-foot { grid-template-columns: 1fr 1fr; margin: 0 -14px -14px; padding: 8px 14px max(8px, var(--safe-bottom)); }
-  .crisis-foot .crisis-primary { padding: 6px 8px; }
   .crisis-later { padding: 4px 6px; }
   .crisis-head h2 { font-size: 21px; }
   .crisis-clock svg { width: 60px; height: 60px; }
@@ -229,22 +216,23 @@
 
 /* A phone on its side: the question on the left, the answers beside it, the buttons below both. */
 @media (max-height: 500px) and (min-width: 620px) {
-  .crisis-card:has(.crisis-foot) { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 0.72fr) minmax(0, 1fr); column-gap: 12px; }
-  .crisis-card:has(.crisis-foot) > .crisis-body { display: contents; }
-  .crisis-card:has(.crisis-foot) > .crisis-head { grid-area: 1 / 1; padding: 10px 0 4px 14px; background: none; }
+  .crisis-card:has(.crisis-choices) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 0.72fr) minmax(0, 1fr); column-gap: 12px; }
+  .crisis-card:has(.crisis-choices) > .crisis-body { display: contents; }
+  .crisis-card:has(.crisis-choices) > .crisis-head { grid-area: 1 / 1; padding: 10px 0 4px 14px; background: none; }
   .crisis-head::after { display: none; }
   .crisis-head h2 { font-size: 18px; }
   .crisis-head .crisis-text { font-size: 15px; }
   .crisis-clock svg { width: 52px; height: 52px; }
   .crisis-nuclear-head .crisis-trefoil { width: 40px; height: 40px; }
-  .crisis-card:has(.crisis-foot) .crisis-choices { grid-area: 1 / 2 / 3 / 3; align-self: start; gap: 6px; padding: 10px 14px 10px 0; }
+  .crisis-card:has(.crisis-choices) .crisis-choices { grid-area: 1 / 2 / 3 / 3; align-self: start; gap: 6px; padding: 10px 14px 10px 0; }
   .crisis-more, .crisis-told, .standoff-clock, .crisis-refusal { grid-column: 1; align-self: start; margin-left: 14px !important; }
   .crisis-choice { gap: 3px; padding: 7px 10px; line-height: 1.3; }
-  .crisis-foot { grid-column: 1 / -1; margin: 0; padding: 6px 14px max(6px, var(--safe-bottom)); }
-  .crisis-foot .crisis-primary { min-height: 44px; padding: 6px 10px; }
   .crisis-later { min-height: 44px; padding: 2px 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .crisis-after, .crisis-card, .crisis-card *, .crisis-head::after, .crisis-medal { animation: none !important; transition: none !important; }
 }
+
+.crisis-card > .digest { margin: 0; border-radius: 0; padding: 9px 20px; }
+@media (max-height: 500px) and (min-width: 620px) { .crisis-card > .digest { display: none; } }

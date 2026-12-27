@@ -3,7 +3,7 @@ import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
-import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
+import { FLEET_PAYS, ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
 import { landmarkCost, landmarkIn, landmarkProblem, landmarkWorth, nextLandmark, raiseLandmark } from './landmarks';
 import type { LandmarkId } from './landmarks';
 import { banned } from './modifiers';
@@ -101,7 +101,7 @@ const OUT_OF_REACH = 'You need a neighbouring zone or a unit there first. Treaty
 
 /** Icebreakers raise what a frozen sea yields: 2% each, at most 20%. */
 const iceBonus = (state: GameState, faction: FactionId): number =>
-  1 + Math.min(0.2, state.factions[faction].resources.icebreakerCapacity * 0.02);
+  1 + Math.min(FLEET_PAYS, state.factions[faction].resources.icebreakerCapacity) * 0.02;
 
 /** What extracting or collecting tolls would pay right now, and whether the zone is still recovering. */
 export const zoneYield = (

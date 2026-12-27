@@ -81,6 +81,8 @@ export interface AppState {
   slip: Slip | null;
   /** Pages the player has turned since the last End Turn or order. */
   pages: number;
+  /** A finished turn is being told: the film, at most one scene, and one page or question at the end. One bar leads through all of it. */
+  flow: boolean;
   lastLineTurn: number;
   /** The turn whose front page the news panel opens on. */
   newsTurn: number;
@@ -110,6 +112,8 @@ const FIRST_LINE_TURN = 1;
 export const MAX_PAGES = 3;
 /** After the account of the turn and its question, how a throw of the dice fell is told by the slip. Shots fired and rewards still get a page. */
 const ENOUGH_PAGES = 2;
+/** After the film one more screen is enough: a scene, a page or a question. */
+const ONE_MORE = 1;
 /** The first turns of a guided match show the whole briefing, so that the player learns what is in it. */
 const GUIDED_BRIEFINGS = 3;
 
@@ -125,6 +129,7 @@ const freshMatch = {
   queue: [] as Moment[],
   slip: null as Slip | null,
   pages: 0,
+  flow: false,
   lastLineTurn: FIRST_LINE_TURN,
   newsTurn: 0,
   dossierOf: null,
@@ -151,8 +156,8 @@ const settled = (next: AppState): AppState => {
     const isNew = !('read' in moment && moment.read);
     return { ...next, moment, queue, pages: next.pages + Number(isNew) };
   }
-  if (next.session?.game.outcome) return { ...next, screen: 'over' };
-  return next;
+  if (next.session?.game.outcome) return { ...next, flow: false, screen: 'over' };
+  return next.flow ? { ...next, flow: false } : next;
 };
 
 const update = (patch: Partial<AppState>): void => set(settled({ ...state, ...patch }));
@@ -289,13 +294,16 @@ const present = (session: GameSession, events: GameEvt[], what: Presentation, st
 const lineOf = (line: Moment | null): LeaderLine | undefined =>
   line?.kind === 'leader' ? { leaderId: line.leaderId, message: line.message, tone: line.tone } : undefined;
 
+/** The player wants, or in the first lessons gets, the whole briefing after every turn. */
+const wantsPage = ({ game }: GameSession): boolean =>
+  getSettings().briefing !== 'auto' || (!!game.guided && lastFinishedTurn(game) <= GUIDED_BRIEFINGS);
+
 /**
  * Whether the slip will do. The guide's first turns, and players who want it that way, always get the whole briefing.
  * A new act alone needs none: its scene has told the rule, and the log keeps the long version. Without the scene the briefing does.
  */
 const isSlipTurn = (session: GameSession, events: GameEvt[]): boolean =>
-  getSettings().briefing === 'auto'
-  && !(session.game.guided && lastFinishedTurn(session.game) <= GUIDED_BRIEFINGS)
+  !wantsPage(session)
   && !(actIn(events) && !sceneWanted('act'))
   && isQuietButForQuestions(session, events);
 
@@ -308,24 +316,40 @@ let takenBack = new Set<string>();
 const sceneOf = (before: GameSession, session: GameSession, command: GameCommand, events: GameEvt[]): SceneSpec | null =>
   (isAnswer(command) ? null : sceneAfter(before, session, events, kind => sceneWanted(kind) && !takenBack.has(`scene:${kind}`)));
 
-/** These may be the third thing between End turn and the next order. The others give way to a briefing with a question behind it. */
+/** These may come between the film and a question. The others give way to it. */
 const WORTH_A_PAGE: readonly SceneSpec['kind'][] = ['battle', 'tension', 'act'];
 
 /** Puts a scene in front of what is waiting, as long as nobody has to turn too many pages for it. */
 const withScene = (stage: Stage, scene: SceneSpec | null, session: GameSession): Stage => {
   if (!scene) return stage;
-  const room = WORTH_A_PAGE.includes(scene.kind) ? MAX_PAGES : ENOUGH_PAGES;
-  if (stage.queue.length + Number(stage.moment !== null) >= room) return stage;
+  const whole = wantsPage(session);
+  const waits = stage.queue.filter(moment => whole || moment.kind !== 'briefing').length + Number(stage.moment !== null);
+  if (waits >= (WORTH_A_PAGE.includes(scene.kind) ? ENOUGH_PAGES : ONE_MORE) + Number(whole)) return stage;
   // A new act matters more than a clock, which has the banner beside the map and the first line of the briefing.
-  const queue = scene.kind === 'act' ? stage.queue.filter(moment => !isCard(moment)) : stage.queue;
-  if (queue.some(isCard)) return stage;
+  const kept = scene.kind === 'act' ? stage.queue.filter(moment => !isCard(moment)) : stage.queue;
+  if (kept.some(isCard)) return stage;
+  // The scene has the place of the report, which the slip then gives.
+  const report = whole ? undefined : kept.find(moment => moment.kind === 'briefing');
+  if (report?.kind === 'briefing') {
+    session.game.heard = { turn: lastFinishedTurn(session.game), by: 'slip' };
+    stage = { ...stage, slip: slipOf(session, report.events, report.leaderLine) };
+  }
+  const queue = kept.filter(moment => moment !== report);
   const key = sceneKey(scene);
   // Remembered from the start, so that a reload does not bring it back.
   session.game.cardsSeen = [...(session.game.cardsSeen ?? []), key];
   return { ...stage, queue: enqueue(queue, [{ key, kind: 'scene', scene }]) };
 };
 
-/** After a turn: the card of a pact or a countdown, the briefing and any decision, and nothing else. A quiet turn has only the slip. */
+/** The first question also tells what the turn brought. */
+const withAccount = (decisions: Moment[], events: GameEvt[]): Moment[] =>
+  decisions.map((moment, i) => (i === 0 && isDecision(moment) ? { ...moment, turn: events } as Moment : moment));
+
+/**
+ * After a turn one page waits for the player, and it is the last: a question if there is one, with the account of the turn at
+ * its head, otherwise the card of a pact or a countdown, otherwise the briefing. A quiet turn has none. What did not get the
+ * page is told by the slip. Whoever wants the whole briefing every time has it in front of the question.
+ */
 const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null): Stage => {
   const { game } = session;
   const leaderLine = lineOf(line);
@@ -333,11 +357,12 @@ const afterTurn = (session: GameSession, events: GameEvt[], line: Moment | null)
   const waiting = game.outcome ? state.queue.filter(m => !isDecision(m)) : state.queue;
   const decisions = pendingDecisions(session).filter(moment => !isWaiting(moment.key));
   const base = { moment: state.moment, pages: 0 };
-  const quiet = !game.outcome && isSlipTurn(session, events);
-  game.heard = { turn: lastFinishedTurn(game), by: quiet ? 'slip' : 'page' };
-  // The account of the turn tells of a pact and of a clock as well, so with two questions waiting the card gives way.
-  const card = decisions.length + Number(!quiet) >= ENOUGH_PAGES ? null : cardOf(session);
-  if (quiet) return { ...base, slip: slipOf(session, events, leaderLine), queue: enqueue(waiting, [...(card ? [card] : []), ...decisions]) };
+  const whole = wantsPage(session);
+  // The account of the turn tells of a pact and of a clock as well, so with a question waiting the card gives way.
+  const card = decisions.length + Number(whole) >= (whole ? ENOUGH_PAGES : 1) ? null : cardOf(session);
+  const told = !game.outcome && (isSlipTurn(session, events) || (!whole && (decisions.length > 0 || card !== null)));
+  game.heard = { turn: lastFinishedTurn(game), by: told ? 'slip' : 'page' };
+  if (told) return { ...base, slip: slipOf(session, events, leaderLine), queue: enqueue(waiting, [...(card ? [card] : []), ...withAccount(decisions, events)]) };
   const briefing = briefingOf(session, leaderLine ? { leaderLine } : {});
   return { ...base, slip: null, queue: enqueue(waiting, [...(card ? [card] : []), ...(briefing ? [briefing] : []), ...decisions]) };
 };
@@ -419,6 +444,7 @@ export const dispatch = (command: GameCommand): CommandResult => {
     lastEvents: events,
     notice: null,
     presenting,
+    flow: endsTurn || state.flow,
     panel: urgent || endsTurn || session.game.outcome ? null : state.panel,
     ...stage,
     lastLineTurn: line ? session.game.turn : state.lastLineTurn,
@@ -540,6 +566,27 @@ export const closeMoment = (): void => {
     m => m.key === open.key || !state.queue.some(waiting => waiting.key === m.key),
   );
   update({ moment: null, queue: enqueue(state.queue, unanswered) });
+};
+
+/**
+ * To the end of what is being told: straight to a question that needs an answer, or to the map, where the slip has the rest.
+ * Nothing is lost by it, and a question is never skipped. False when no turn is being told.
+ */
+export const skipToEnd = (): boolean => {
+  const { session, moment, queue, flow } = state;
+  if (!session || !flow || (moment && isDecision(moment))) return false;
+  const waiting = [...(moment ? [moment] : []), ...queue];
+  // Shown counts from the start, so that a reload does not bring back what was skipped.
+  waiting.filter(isCard).forEach(card => noteSeen(session, card.key));
+  const briefing = waiting.find(m => m.kind === 'briefing');
+  const left = waiting.filter(m => isDecision(m) || m.kind === 'result');
+  if (briefing?.kind === 'briefing') {
+    session.game.heard = { turn: lastFinishedTurn(session.game), by: 'slip' };
+    save(session);
+  }
+  const slip = state.slip ?? (briefing?.kind === 'briefing' && !session.game.outcome ? slipOf(session, briefing.events, briefing.leaderLine) : null);
+  update({ moment: null, queue: left, slip });
+  return true;
 };
 
 /** Shows a moment the player asked for, such as talking to a leader. */

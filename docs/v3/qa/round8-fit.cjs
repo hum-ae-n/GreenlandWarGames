@@ -129,7 +129,7 @@ const mapBesideSheet = () => {
         const dialog = page.locator('.dlg__body').first();
         const kind = await dialog.getAttribute('aria-label').catch(() => 'dialog');
         await look('.dlg__body', kind);
-        const picks = ['.briefing__continue', '.crisis-choice-calm', 'button.crisis-primary:enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn']
+        const picks = ['.briefing__continue', '.crisis-choice-calm', 'button:is(.crisis-primary, .crisis-confirm):enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn']
           .map(s => dialog.locator(s)).concat(dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), dialog.locator('.dlg__close'));
         for (const pick of picks) {
           if (await pick.count()) { await pick.first().click({ timeout: 4000 }).catch(() => undefined); break; }

@@ -58,20 +58,9 @@ const VoteButtons: React.FC<VoteButtonsProps> = ({ alert, asked, onAsk, onShowZo
   );
 };
 
-/** What the others behind the first line are, in a few words. */
-const othersOf = ({ kind, others = [] }: HudAlert): string => {
-  const n = others.length;
-  switch (kind) {
-    case 'vote': return `${n} more ${n === 1 ? 'zone' : 'zones'}`;
-    case 'attack': return `${n} more under threat`;
-    case 'offer': return `${n} more ${n === 1 ? 'offer ends' : 'offers end'}`;
-    default: return `${n} more like it`;
-  }
-};
+type Fold = 'why' | 'rest';
 
-type Fold = 'why' | 'others' | 'rest';
-
-/** One place for everything urgent: the first in full, what is like it behind one word, and the rest behind another. */
+/** One place for everything urgent: the first in full, and how many more there are. Under a countdown only the number, because that is the first. */
 export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, quiet = false, onShowZone, onOpenOffers }) => {
   // One at a time, and closed again when a new turn begins.
   const [opened, setOpened] = useState<{ fold: Fold; turn: number } | null>(null);
@@ -99,43 +88,38 @@ export const AlertSlot: React.FC<AlertSlotProps> = ({ alerts, turn, quiet = fals
   };
   const verb = ({ kind, offerId }: HudAlert): string => (kind === 'offer' ? 'View' : kind === 'crisis' || offerId ? 'Answer' : 'Show');
   const { others = [], more } = first;
-  const listed = open === 'others' ? others : open === 'rest' ? rest.flatMap(alert => [alert, ...(alert.others ?? [])]) : [];
+  const behind = [...others, ...rest.flatMap(alert => [alert, ...(alert.others ?? [])])];
+  const waiting = quiet ? [first, ...behind] : behind;
+  const listed = open === 'rest' ? waiting : [];
 
   return (
     <section className={`alerts${quiet ? ' is-quiet' : ''}`} aria-label="Alerts">
-      <div
-        key={first.id} role={first.last ? 'alert' : undefined}
-        className={`alert is-${first.kind}${first.last ? ' is-last' : ''}`}
-        style={first.vote && { '--rival': factionColor(first.vote.by) } as React.CSSProperties}
-      >
-        <Icon name={LOOKS[first.kind].icon} size={18} />
-        <p>
-          <span className="alert__sr">{LOOKS[first.kind].label}. </span>
-          <strong>{first.title}</strong>
-          <small>{first.text}</small>
-        </p>
-        {open === 'why' && <p className="alert__why">{more}</p>}
-        {first.vote ? <VoteButtons alert={first} asked={open === 'why'} onAsk={toggle('why')} onShowZone={onShowZone} />
-          : <button type="button" data-guide={first.kind === 'crisis' ? 'crisis' : undefined} onClick={() => act(first)}>{verb(first)}</button>}
-      </div>
-      {(others.length > 0 || rest.length > 0) && (
+      {!quiet && (
+        <div
+          key={first.id} role={first.last ? 'alert' : undefined}
+          className={`alert is-${first.kind}${first.last ? ' is-last' : ''}`}
+          style={first.vote && { '--rival': factionColor(first.vote.by) } as React.CSSProperties}
+        >
+          <Icon name={LOOKS[first.kind].icon} size={18} />
+          <p>
+            <span className="alert__sr">{LOOKS[first.kind].label}. </span>
+            <strong>{first.title}</strong>
+            <small>{first.text}</small>
+          </p>
+          {open === 'why' && <p className="alert__why">{more}</p>}
+          {first.vote ? <VoteButtons alert={first} asked={open === 'why'} onAsk={toggle('why')} onShowZone={onShowZone} />
+            : <button type="button" data-guide={first.kind === 'crisis' ? 'crisis' : undefined} onClick={() => act(first)}>{verb(first)}</button>}
+        </div>
+      )}
+      {waiting.length > 0 && (
         <div className="alerts__folds">
-          {others.length > 0 && (
-            <button type="button" className={`alerts__count is-${first.kind}`} aria-expanded={open === 'others'} onClick={toggle('others')}>
-              {othersOf(first)}<Icon name={open === 'others' ? 'chevronUp' : 'chevronDown'} size={16} />
-            </button>
-          )}
-          {rest.length > 0 && (
-            <button type="button" className="alerts__count" aria-expanded={open === 'rest'} onClick={toggle('rest')}>
-              {others.length === 0 && (
-                <span className="alerts__kinds" aria-hidden="true">
-                  {rest.map(({ id, kind }) => <i key={id} className={`is-${kind}`}><Icon name={LOOKS[kind].icon} size={14} /></i>)}
-                </span>
-              )}
-              {`${rest.length} more ${rest.length === 1 ? 'alert' : 'alerts'}`}
-              <Icon name={open === 'rest' ? 'chevronUp' : 'chevronDown'} size={16} />
-            </button>
-          )}
+          <button type="button" className={`alerts__count${first.last && quiet ? ' is-last' : ''}`} aria-expanded={open === 'rest'} onClick={toggle('rest')}>
+            <span className="alerts__kinds" aria-hidden="true">
+              {[...new Set(waiting.map(({ kind }) => kind))].map(kind => <i key={kind} className={`is-${kind}`}><Icon name={LOOKS[kind].icon} size={14} /></i>)}
+            </span>
+            {`${waiting.length}${quiet ? '' : ' more'} ${waiting.length === 1 ? 'alert' : 'alerts'}`}
+            <Icon name={open === 'rest' ? 'chevronUp' : 'chevronDown'} size={16} />
+          </button>
         </div>
       )}
       {listed.length > 0 && (

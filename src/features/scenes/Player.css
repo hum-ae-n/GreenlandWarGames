@@ -39,9 +39,13 @@
 @keyframes cutscene-rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes cutscene-in { from { opacity: 0; transform: translateX(-40px); } }
 
+.cutscene--flow { --bar: calc(var(--flow) + var(--safe-bottom)); }
+.cutscene--flow::before { height: clamp(16px, 5vh, 56px); }
+.cutscene--flow .cutscene__low { padding-bottom: calc(var(--bar) + clamp(16px, 4vh, 40px)); }
+
 /* A phone on its side */
 @media (max-height: 500px) {
-  .cutscene { --bar: 10px; }
+  .cutscene:not(.cutscene--flow) { --bar: 10px; }
   .cutscene__head { font-size: clamp(28px, 5vw, 46px); }
   .cutscene__line { margin-top: 8px; font-size: 18px; }
   .cutscene__tag { margin-bottom: 8px; font-size: 16px; }

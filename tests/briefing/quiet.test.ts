@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardsFor } from '../../src/features/briefing/cards';
-import { TROUBLE, isColdNews, isNoteNews, isQuietButForQuestions, isQuietTurn, loudReasons } from '../../src/features/briefing/quiet';
+import { TROUBLE, hasWarning, isColdNews, isNoteNews, isQuietButForQuestions, isQuietTurn, loudReasons } from '../../src/features/briefing/quiet';
 import type { LoudReason } from '../../src/features/briefing/quiet';
 import type { EventData, EventKind, GameEvt } from '../../src/game/events';
 import { createSession } from '../../src/game/session';
@@ -75,9 +75,14 @@ describe('what makes a turn worth a window', () => {
     expect(isQuietTurn(asked, [])).toBe(false);
     expect(isQuietButForQuestions(asked, [])).toBe(true);
     expect(isQuietButForQuestions(asked, [evt('battle', fight)])).toBe(false);
-    // A warning alone has the page. Next to a question it is on the note, so that nobody passes two windows for it.
+    // A warning has no page of its own: the note says it with the way out, and stays until it is put away.
     const sanctions = evt('sanction', { sanctionName: 's', status: 'imposed' }, { target: 'usa' });
-    expect(isQuietButForQuestions(calm(), [sanctions])).toBe(false);
+    expect(isQuietButForQuestions(calm(), [sanctions])).toBe(true);
+    expect(isQuietTurn(calm(), [sanctions])).toBe(false);
+    expect(hasWarning(calm(), [sanctions])).toBe(true);
+    expect(hasWarning(calm(), [])).toBe(false);
+    // Shots cannot be undone, so they keep it.
+    expect(isQuietButForQuestions(calm(), [evt('battle', fight)])).toBe(false);
     expect(isQuietButForQuestions(asked, [sanctions])).toBe(true);
     expect(isColdNews(sanctions, 'usa')).toBe(true);
     const standoff = calm(({ game }) => { game.nuclearPrompt = { level: 'defcon2', cause: 'c' }; });

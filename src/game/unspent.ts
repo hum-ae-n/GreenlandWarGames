@@ -1,5 +1,6 @@
 // What a player who still has actions left would regret tomorrow. End turn asks about it, and a match that stands still is told of it.
 import type { FactionId, GameState } from '../types/game';
+import { checkPolicy } from './actions';
 import { priceOf } from './finishLine';
 import { grandProjectName } from './goals';
 import { checkFunding, grandProjectViews } from './grandProjects';
@@ -52,6 +53,23 @@ export const unspentOrders = (state: GameState): Unspent[] => {
   const [soonest] = options.filter(o => o !== last).sort((a, b) => a.orders - b.orders);
   if (soonest) add('campaign', `${name(soonest.zoneId)} could be won over.`, `Win support in ${name(soonest.zoneId)}`, priceOf(soonest.check.cost), soonest.zoneId);
   return found;
+};
+
+/** The best thing to do with money that finds no room, with its price: points first. Null when nothing dear enough can be ordered now. */
+export const bestUse = (state: GameState): string | null => {
+  const [dear] = unspentOrders(state).filter(({ kind }) => kind === 'project' || kind === 'landmark' || kind === 'space');
+  if (dear) return dear.order;
+  const port = checkPolicy(state, state.playerFaction, 'shipping_investment');
+  return port.ok ? `Build port facilities (${priceOf(port.cost)})` : null;
+};
+
+/** Below this a loss is not worth a word. */
+const WORTH_A_WORD = 10;
+
+/** Economy that ends the turn without a place to go, by what the last turn brought in. 0 when that is next to nothing. */
+export const moneyLost = (state: GameState): number => {
+  const over = Math.round(state.factions[state.playerFaction].resources.economicOutput + (state.track?.income[state.playerFaction] ?? 0) - RULES.economyCap);
+  return !state.outcome && over >= WORTH_A_WORD ? over : 0;
 };
 
 /** The one thing worth asking about before the turn ends, or null. A landmark and a rocket can wait, unless the treasury is full and the money runs over. */

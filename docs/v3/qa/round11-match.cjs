@@ -41,7 +41,7 @@ const PICTURES_ON = { 8: ['Safe', 'memory'], 11: ['Fast', 'card'], 13: ['Automat
       const label = `${await dialog.getAttribute('aria-label').catch(() => '')}`;
       if (label !== last) { seen.push(label); last = label; }
       if (await page.locator('.dlg').count() > 1) found.push('two windows at once');
-      const pick = ['.briefing__continue', 'button.crisis-primary:enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn', '.crisis-choice-calm', 'button:has-text("Continue")', '.dlg__close'];
+      const pick = ['.briefing__continue', 'button:is(.crisis-primary, .crisis-confirm):enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn', '.crisis-choice-calm', 'button:has-text("Continue")', '.dlg__close'];
       for (const css of pick) {
         const button = dialog.locator(css);
         if (!await button.count()) continue;
@@ -138,7 +138,7 @@ const PICTURES_ON = { 8: ['Safe', 'memory'], 11: ['Fast', 'card'], 13: ['Automat
     }
     if (await isOver(page)) break;
     if (turn >= 19) {
-      const night = await page.locator('.gt-night').first().innerText().catch(() => null);
+      const night = await page.locator('.gt-night, .gt-tonight').first().innerText().catch(() => null);
       if (!night) found.push(`turn ${turn}: not a word about tonight`);
       console.log(`  turn ${turn}, tonight: ${night?.replace(/\s+/g, ' ')}`);
       await shot(`tonight-${turn}`);

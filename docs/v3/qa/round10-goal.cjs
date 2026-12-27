@@ -81,7 +81,7 @@ const faults = selector => {
       if (words > limit) found.push(`turn ${turn}: ${words} words in "${kind}"`);
       (await page.evaluate(faults, '.dlg__body')).forEach(f => found.push(`turn ${turn}, ${kind}: ${f}`));
       const picks = [
-        '.briefing__continue', '.crisis-choice-calm', 'button.crisis-primary:enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn--primary', 'button:has-text("Continue")', '.dlg__close',
+        '.briefing__continue', '.crisis-choice-calm', 'button:is(.crisis-primary, .crisis-confirm):enabled', 'label.crisis-choice', '.battle-continue', '.gp-finale .ui-btn', '.leader .ui-btn--primary', 'button:has-text("Continue")', '.dlg__close',
       ].map(s => dialog.locator(s));
       for (const pick of picks) if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => undefined); break; }
     }

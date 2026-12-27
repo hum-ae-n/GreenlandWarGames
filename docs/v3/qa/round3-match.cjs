@@ -28,7 +28,7 @@ const tag = `${width}-m-${faction}`;
       else if (await d.locator('.battle-continue').count()) { await page.waitForTimeout(3500); await first('battle' + t, `battle-t${t}`); }
       else if (await d.locator('.gp-finale').count()) await first('finale' + t, `gp-finale-t${t}`);
       else await first(label, label.replace(/\W+/g, '-') || 'dialog');
-      for (const pick of [d.getByRole('button', { name: /Open a back channel/ }), d.getByRole('button', { name: /Hold this level/ }), d.locator('.briefing__continue'), d.locator('button.crisis-primary:enabled'), d.locator('label.crisis-choice'), d.locator('.battle-continue'),
+      for (const pick of [d.getByRole('button', { name: /Open a back channel/ }), d.getByRole('button', { name: /Hold this level/ }), d.locator('.briefing__continue'), d.locator('button:is(.crisis-primary, .crisis-confirm):enabled'), d.locator('label.crisis-choice'), d.locator('.battle-continue'),
         d.locator('.gp-finale .ui-btn'), d.locator('.leader .ui-btn'), d.getByRole('button', { name: /^(Continue|Skip|Keep playing|Accept)$/ }), d.locator('.dlg__close')]) {
         if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => undefined); break; }
       }

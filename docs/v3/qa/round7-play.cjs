@@ -46,7 +46,7 @@ const phone = width < 768 || height < 500;
       const name = `${await dialog.getAttribute('aria-label').catch(() => '')} ${await dialog.locator('h2').first().innerText().catch(() => '')}`;
       if (!told.has(name)) { told.add(name); names.push(name); count++; }
       await page.waitForTimeout(TURN_MS);
-      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button.crisis-primary:enabled'),
+      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button:is(.crisis-primary, .crisis-confirm):enabled'),
         dialog.locator('label.crisis-choice'), dialog.locator('.battle-continue'), dialog.locator('.gp-finale .ui-btn'), dialog.locator('.leader .ui-btn'),
         dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), dialog.locator('.dlg__close')])
         if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => undefined); break; }
