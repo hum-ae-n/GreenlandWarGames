@@ -6,6 +6,8 @@ export interface InputHost {
   locked(): boolean;
   /** A finger or the button is down: whatever moves by itself stops here. */
   touched(): void;
+  /** The last finger is up again, after a tap has been answered. */
+  released(): void;
   /** Called whenever the user moves the camera, so the next frame redraws. */
   moved(): void;
   tap(x: number, y: number): void;
@@ -122,7 +124,10 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
       host.moved();
       return;
     }
-    if (e.type === 'pointercancel' || host.locked()) return;
+    if (e.type === 'pointercancel' || host.locked()) {
+      host.released();
+      return;
+    }
     const p = at(e);
     if (e.timeStamp - lastTap.at < DOUBLE_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24) {
       lastTap.at = -1e9;
@@ -131,6 +136,7 @@ export const attachInput = (el: HTMLElement, host: InputHost): (() => void) => {
       lastTap = { at: e.timeStamp, x: p.x, y: p.y };
       host.tap(p.x, p.y);
     }
+    host.released();
   };
 
   const wheel = (e: WheelEvent): void => {

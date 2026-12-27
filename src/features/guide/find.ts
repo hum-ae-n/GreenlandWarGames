@@ -56,7 +56,10 @@ export const zoneBox = (game: GameState, zoneId: string): Box | null => {
   const [cx, cy, zoom] = (map?.dataset.view ?? '').split(',').map(Number);
   if (!map || !zone || !(zoom > 0)) return null;
   const on = map.getBoundingClientRect();
-  const at = hexToWorld(zone.hex);
+  // At an angle, after the drone shot, the map writes on the button of each zone where that has gone.
+  const { style } = map.querySelector<HTMLElement>(`[data-zone="${zoneId}"]`)?.parentElement ?? {};
+  const [px, py] = ['--x', '--y'].map(name => parseFloat(style?.getPropertyValue(name) ?? ''));
+  const at = Number.isNaN(px + py) ? hexToWorld(zone.hex) : { x: px, y: py };
   const x = on.left + on.width / 2 + (at.x - cx) * zoom;
   const y = on.top + on.height / 2 + (at.y - cy) * zoom;
   const box = { left: x - HEX * zoom, top: y - (HEX_H * zoom) / 2, width: 2 * HEX * zoom, height: HEX_H * zoom };

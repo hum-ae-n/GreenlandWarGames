@@ -1252,3 +1252,11 @@ An outside review gave 7 of 10 and named three changes. All three are in.
 **Missed or left:** the words of the new crises add about 14 KB, so the first turn is over its limit of 450 KB (ISS-401). The answers to the older crises are as safe as before.
 
 For developers: `game/crisisKit.ts` (what a crisis is made of), `game/moreCrises.ts`, `game/unspent.ts`, `briefing/why.ts`, `goals/reach.ts`, `app/freshSeed.ts`. Optional new fields: `TurnSummary.parts` and `CrisisMarks.answers`. Saves without them load.
+
+### After round 11: the drone shot
+
+- **Open a zone and the camera circles it.** After the zoom it drops through a thin cloud to a low angle, sweeps half a circle around the hexagon in about two seconds and comes to rest with the map leaning back a little. The hexagon stays in the middle. Closing the zone brings the flat map back.
+- Names, units and landmarks stay upright. A tap hits the hexagon that is seen under the finger, at any angle.
+- **It never makes anybody wait:** any tap, key, wheel or drag ends it, and another zone can be chosen in the middle of it.
+- **Settings > Motion > Drone shot** switches it off. It is also off with reduced motion (here or on the device), with instant animations and with Pictures on Safe. A device that cannot keep up stops trying after two.
+- For developers: the sums are in `map/orbit.ts`, the pictures in `map/shotView.ts`, the rest in `map/engine.ts` under "the drone shot". `data-shot` on `.living-map` tells the phase. The sheet is painted once behind the cloud; a frame of the sweep only moves pictures.

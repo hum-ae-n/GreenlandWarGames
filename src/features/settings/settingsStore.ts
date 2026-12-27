@@ -6,6 +6,8 @@ import type { Pictures } from '../map/util';
 export interface Settings {
   reducedMotion: boolean;
   shake: boolean;
+  /** After the flight to a zone the camera circles it once. See features/map/orbit. */
+  droneShot: boolean;
   flashes: boolean;
   speed: 'normal' | 'fast' | 'instant';
   /** 0-100. */
@@ -32,6 +34,7 @@ export interface Settings {
 const defaults = (): Settings => ({
   reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
   shake: true,
+  droneShot: true,
   flashes: true,
   speed: 'normal',
   musicVolume: 30,

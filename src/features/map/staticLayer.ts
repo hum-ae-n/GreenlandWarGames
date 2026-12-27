@@ -7,7 +7,7 @@ import type { ZoneGeo } from './geometry';
 import { drawPackIce, drawRoutes } from './iceLook';
 import { PLACE_NAMES } from './land';
 import { USUAL } from './looks';
-import type { Look } from './looks';
+import type { Lettering, Look } from './looks';
 import type { Scene, ZoneView } from './scene';
 import type { Shown } from './types';
 import { clamp, hash, mix, rgba, TAU } from './util';
@@ -38,7 +38,7 @@ export const strokeEdges = (ctx: CanvasRenderingContext2D, geo: ZoneGeo, edges: 
 export const outerEdges = (scene: Scene, geo: ZoneGeo, owner = scene.ownerOf(geo.id)): number[] =>
   geo.across.flatMap((n, i) => (n !== null && scene.ownerOf(n) === owner ? [] : [i]));
 
-const drawGraticule = (ctx: CanvasRenderingContext2D, px: number, grid: string): void => {
+export const drawGraticule = (ctx: CanvasRenderingContext2D, px: number, grid: string): void => {
   ctx.strokeStyle = grid;
   ctx.lineWidth = px;
   [260, 520, 780, 1040].forEach((r, i) => {
@@ -57,25 +57,34 @@ const drawGraticule = (ctx: CanvasRenderingContext2D, px: number, grid: string):
   ctx.stroke();
 };
 
-const drawPlaces = (ctx: CanvasRenderingContext2D, z: number, { places }: Look): void => {
-  places.draw?.(ctx, 1 / z);
+/** The names of countries that are large enough to read on a map of this size. */
+export const placesOn = ({ places }: Look, z: number): Lettering[] => [...PLACE_NAMES, ...places.extra].filter(({ size }) => size * z >= 9);
+
+/** One of them, around 0, 0, in world units. */
+export const drawPlace = (ctx: CanvasRenderingContext2D, p: Lettering, z: number, { places }: Look): void => {
+  const { size } = p;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  [...PLACE_NAMES, ...places.extra].forEach(p => {
-    const { size } = p;
-    if (size * z < 9) return;
+  ctx.save();
+  ctx.rotate(p.angle ?? 0);
+  ctx.font = `${places.style} ${size}px ${places.font}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.32}px`;
+  // A dark edge all round keeps them readable on snow and on dark water alike.
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = places.edge;
+  ctx.lineWidth = Math.max(size * 0.2, 2.6 / z);
+  ctx.strokeText(p.text, 0, 0);
+  ctx.fillStyle = places.fill;
+  ctx.fillText(p.text, 0, 0);
+  ctx.restore();
+};
+
+const drawPlaces = (ctx: CanvasRenderingContext2D, z: number, look: Look): void => {
+  look.places.draw?.(ctx, 1 / z);
+  placesOn(look, z).forEach(p => {
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(p.angle ?? 0);
-    ctx.font = `${places.style} ${size}px ${places.font}`;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.32}px`;
-    // A dark edge all round keeps them readable on snow and on dark water alike.
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = places.edge;
-    ctx.lineWidth = Math.max(size * 0.2, 2.6 / z);
-    ctx.strokeText(p.text, 0, 0);
-    ctx.fillStyle = places.fill;
-    ctx.fillText(p.text, 0, 0);
+    drawPlace(ctx, p, z, look);
     ctx.restore();
   });
 };

@@ -250,6 +250,39 @@ const drawZone = (ctx: CanvasRenderingContext2D, v: ZoneView, r: number, plan: Z
 const isPlate = (s: ZoneSign): boolean => PLATES.includes(s.kind);
 
 /**
+ * Where the lines at the foot of a zone begin: plates and resources, in pixels below its middle. Null when there are none, or
+ * when a building stands among them.
+ */
+export const footOf = ({ plate, row, foot, landmark }: Pick<ZonePlan, 'plate' | 'row' | 'foot' | 'landmark'>): number | null => {
+  const tops = [...(plate ? [plate.box.y - plate.box.h / 2] : []), ...row.map(i => i.y - i.h / 2), ...foot.map(f => f.y - f.size / 2)];
+  if (tops.length === 0) return null;
+  const top = Math.min(...tops) - 1;
+  return top <= 0 || (landmark && landmark.y + landmark.h / 2 > top + 1.5) ? null : top;
+};
+
+/**
+ * Paints the names, units and signs of one zone around 0, 0 of the pen, for a map on which a hexagon has the radius `r`.
+ * What comes back is where its foot begins.
+ */
+export const zonePainter = (
+  scene: Scene, marks: MarkState, r: number, dpr: number, show: Shown,
+): ((ctx: CanvasRenderingContext2D, v: ZoneView) => number | null) => {
+  const around = aroundOf(scene, marks);
+  const me = scene.state.playerFaction;
+  const named = new Set([...marks.claimable, ...marks.targets, ...marks.next, marks.selected, marks.hovered]);
+  return (ctx, v) => {
+    ctx.textBaseline = 'middle';
+    const plan = planView(scene, v, around, r, (s, h, short) => plateWidth(ctx, s, h, short));
+    drawZone(ctx, v, r, plan, {
+      show, look: scene.look, dpr, winter: scene.state.season === 'winter',
+      joined: around.busy && r < CLOSE && !around.full.has(v.geo.id),
+      matters: v.owner === me || plan.sign !== null || plan.plate !== null || v.landmark !== null || named.has(v.geo.id),
+    });
+    return footOf(plan);
+  };
+};
+
+/**
  * Names, units and signs, in screen pixels so that they stay crisp and readable at every zoom. `moving`: the camera is on
  * its way, so they follow it to the fraction of a pixel. At rest whole pixels keep the letters sharp.
  */
@@ -258,22 +291,13 @@ export const drawLabels = (
 ): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.textBaseline = 'middle';
   const r = 100 * cam.z;
-  const around = aroundOf(scene, marks);
-  const measure: PlanInput['measure'] = (s, h, short) => plateWidth(ctx, s, h, short);
-  const me = scene.state.playerFaction;
-  const named = new Set([...marks.claimable, ...marks.targets, ...marks.next, marks.selected, marks.hovered]);
+  const paint = zonePainter(scene, marks, r, dpr, show);
   scene.views().forEach(v => {
     const at = cam.toScreen(v.geo.c);
     if (at.x < -r || at.y < -r || at.x > cam.w + r || at.y > cam.h + r) return;
     const { x, y } = moving ? at : { x: Math.round(at.x), y: Math.round(at.y) };
     ctx.setTransform(dpr, 0, 0, dpr, x * dpr, y * dpr);
-    const plan = planView(scene, v, around, r, measure);
-    drawZone(ctx, v, r, plan, {
-      show, look: scene.look, dpr, winter: scene.state.season === 'winter',
-      joined: around.busy && r < CLOSE && !around.full.has(v.geo.id),
-      matters: v.owner === me || plan.sign !== null || plan.plate !== null || v.landmark !== null || named.has(v.geo.id),
-    });
+    paint(ctx, v);
   });
 };

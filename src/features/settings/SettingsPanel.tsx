@@ -7,7 +7,7 @@ import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
 import './SettingsPanel.css';
 
-type ToggleKey = 'reducedMotion' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn' | 'shortcuts';
+type ToggleKey = 'reducedMotion' | 'droneShot' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn' | 'shortcuts';
 type VolumeKey = 'musicVolume' | 'sfxVolume';
 
 function Toggle({ field, title, help, settings }: { field: ToggleKey; title: string; help: string; settings: Settings }) {
@@ -88,6 +88,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <legend>Motion</legend>
         <Toggle field="reducedMotion" title="Reduced motion" settings={settings}
           help="Calms camera moves, sliding panels and other animation." />
+        <Toggle field="droneShot" title="Drone shot" settings={settings}
+          help="Circles a zone once when you open it. Any tap or key ends it. Off with reduced motion and with safe pictures." />
         <Toggle field="shake" title="Screen shake" settings={settings}
           help="Lets the view jolt when a battle or a disaster hits." />
         <Toggle field="flashes" title="Flashes" settings={settings}

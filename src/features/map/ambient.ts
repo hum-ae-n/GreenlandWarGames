@@ -116,17 +116,17 @@ export class Ambient {
       .map(r => ({ path: smoothPath(r.pts.map(([x, y]) => ({ x, y })), 10), ships: !r.open ? TRAFFIC.coast : routePays(scene.state, r.route!) ? TRAFFIC.pays : TRAFFIC.open, route: r.route }));
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, now: number, still: boolean): void {
+  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number, now: number, still: boolean, snow = true): void {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     worldTransform(ctx, cam, dpr);
     const t = still ? 4 : now / 1000;
     this.drawWater(ctx, t);
     this.drawShips(ctx, t);
-    const { snow, towns } = this.look.water;
+    const { towns } = this.look.water;
     const winter = this.season === 'winter';
     if (towns === 'always' || (winter && towns === 'winter')) this.drawTowns(ctx, t);
-    if (winter && snow && !still) this.drawSnow(ctx, cam, dpr, t);
+    if (winter && snow && this.look.water.snow && !still) this.drawSnow(ctx, cam, dpr, t);
     this.paintSky(still ? 4000 : now);
   }
 
