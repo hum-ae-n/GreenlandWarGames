@@ -6,6 +6,7 @@
 import { lazy, useEffect } from 'react';
 import type { SceneProps } from '../features/scenes/Scene';
 import { preloadFinish } from '../features/finish';
+import { fetchLateEffects } from '../features/map/lateEffects';
 import { preloadUltimatum } from '../features/opportunities';
 
 export { LivingMap } from '../features/map';
@@ -28,6 +29,7 @@ const importCrisis = () => import('../components/CrisisModal');
 
 /** Fetches what the first End Turn will open, so that it does not have to wait. */
 export const preloadDialogs = (): void => {
+  void fetchLateEffects();
   // Only a head start: if this fails, the real request reports the problem.
   Promise.all([importBriefing(), importSlip()]).catch(() => undefined);
 };
@@ -40,6 +42,7 @@ export const preloadAnswers = (): void => {
 
 /** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
 export const preloadBattle = (): void => {
+  void fetchLateEffects();
   importBattle().catch(() => undefined);
 };
 
@@ -104,6 +107,7 @@ export const SavePanel = lazy(() =>
   import('../features/save/SavePanel').then(m => ({ default: m.SavePanel })));
 export const TechPanel = lazy(() =>
   import('../components/TechPanel').then(m => ({ default: m.TechPanel })));
+export const SpacePanel = lazy(() => import('../features/space/SpacePanel').then(m => ({ default: m.SpacePanel })));
 export const RivalDossier = lazy(() =>
   import('../features/leaders').then(m => ({ default: m.RivalDossier })));
 export const ReputationPanel = lazy(() =>

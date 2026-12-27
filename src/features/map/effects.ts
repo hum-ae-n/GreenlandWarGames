@@ -4,23 +4,19 @@ import type { OperationType, UnitType } from '../../game/military';
 import { factionColor } from '../../ui/factionVisuals';
 import { ring, sparks } from './fxKit';
 import type { FxEnv } from './fxKit';
-import { drawBattle } from './battleEffect';
 import { along, hexPath, smoothPath } from './geometry';
 import type { ZoneGeo } from './geometry';
 import { outlined } from './labels';
 import type { Scene } from './scene';
 import { frostFx, routeFx } from './iceEffects';
-import { flashpointFx, musterFx, projectFx } from './objectiveEffects';
-import { realmFx } from './realmEffects';
+import { lateEffects } from './lateEffects';
 import { landmarkArt } from './landmarkArt';
 import { drawSprite } from './sprites';
-import { supportFx, voteFx } from './supportEffects';
 import { drawBorder, drawOwned, outerEdges } from './staticLayer';
 import { effectMs } from './timing';
 import { buildFx, chanceFx, dim, incomeFx, linkFx, threatFx, workFx } from './turnEffects';
 import type { MapEffect } from './types';
 import { easeIn, easeInOut, easeOut, easeOutBack, hash, lerp, mix, rgba, span, TAU } from './util';
-import { iceFx, nuclearFx, stormFx } from './wideEffects';
 import type { Vec } from './util';
 
 export type WidePicture = 'ice' | 'storm' | 'nuclear';
@@ -325,9 +321,10 @@ const floatFx = (geo: ZoneGeo, text: string, tone: keyof typeof TONES): Shape =>
 });
 
 const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
+  const late = lateEffects();
   if (e.kind === 'move') return moveFx(scene, e.path, e.faction, e.unitType);
   if (e.kind === 'wide') {
-    return e.picture === 'ice' ? iceFx(scene, e.rising) : e.picture === 'storm' ? stormFx() : nuclearFx(e.rising);
+    return !late ? null : e.picture === 'ice' ? late.iceFx(scene, e.rising) : e.picture === 'storm' ? late.stormFx() : late.nuclearFx(e.rising);
   }
   if (e.kind === 'frost') {
     const zones = (ids: string[]): ZoneGeo[] => ids.map(id => scene.board.get(id)).filter(z => z !== undefined);
@@ -336,7 +333,7 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
   if (e.kind === 'route') return routeFx(scene, e.routeId);
   if (e.kind === 'realm') {
     const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
-    return zones.length > 0 ? realmFx(e.faction, zones, e.mood) : null;
+    return late && zones.length > 0 ? late.realmFx(e.faction, zones, e.mood) : null;
   }
   if (e.kind === 'income') {
     const zones = e.zoneIds.map(id => scene.board.get(id)).filter(z => z !== undefined);
@@ -353,22 +350,23 @@ const shapeOf = (e: RichEffect, scene: Scene): Shape | null => {
     case 'threat': return threatFx(geo, scene.board.get(e.fromZoneId), e.faction, scene.ownerOf(geo.id) === scene.state.playerFaction);
     case 'work': return workFx(geo, e.faction);
     case 'chance': return chanceFx(geo);
-    case 'project': return projectFx(geo, e.faction, e.paid, e.stages, e.status);
+    case 'project': return late?.projectFx(geo, e.faction, e.paid, e.stages, e.status) ?? null;
     case 'landmark': return landmarkArt()?.landmarkFx(scene, geo, e.faction) ?? null;
-    case 'support': return supportFx(geo, e.faction, e.from, e.to);
-    case 'vote': return voteFx(scene, geo, e.faction, e.previousOwner);
-    case 'flashpoint': return flashpointFx(geo, e.faction, e.status);
+    case 'support': return late?.supportFx(geo, e.faction, e.from, e.to) ?? null;
+    case 'vote': return late?.voteFx(scene, geo, e.faction, e.previousOwner) ?? null;
+    case 'flashpoint': return late?.flashpointFx(geo, e.faction, e.status) ?? null;
     case 'muster':
-      return musterFx(geo, e.faction, e.defender, e.operation, e.routes.map(r => ({ path: scene.board.route(r.path), units: r.units })));
+      return late?.musterFx(geo, e.faction, e.defender, e.operation, e.routes.map(r => ({ path: scene.board.route(r.path), units: r.units }))) ?? null;
     case 'link': {
       const from = scene.board.get(e.fromZoneId);
       return from ? linkFx(scene, from, geo, e.faction, e.tone === 'good') : null;
     }
     case 'battle': {
+      if (!late) return null;
       const near = geo.across.find(n => n !== null && scene.ownerOf(n) === e.attacker);
       const from = (scene.board.get(e.fromZoneId) ?? scene.board.get(near))?.c ?? null;
       const wet = scene.state.zones[geo.id]?.type !== 'territorial';
-      return { area: [geo.c], stillAt: 0.9, draw: (ctx, t, env) => drawBattle(ctx, t, env, { ...e, c: geo.c, from, wet }) };
+      return { area: [geo.c], stillAt: 0.9, draw: (ctx, t, env) => late.drawBattle(ctx, t, env, { ...e, c: geo.c, from, wet }) };
     }
   }
 };

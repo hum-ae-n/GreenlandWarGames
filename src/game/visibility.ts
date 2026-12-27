@@ -4,6 +4,7 @@ import type { FactionId, GameState, MilitaryUnitState } from '../types/game';
 import { neighborsOf } from './adjacency';
 import { garrisonOf, isAlive } from './military';
 import { seesAll } from './modifiers';
+import { covers } from './orbit';
 
 export interface KnownForces {
   /** False when the numbers are an estimate. */
@@ -24,12 +25,13 @@ const hasReport = (state: GameState, viewer: FactionId, zoneId: string): boolean
   return false;
 };
 
-/** Own zone, next to one, a unit there, or an intelligence report from this turn or the last. Everything under open skies. */
+/** Own zone, next to one, a unit there, satellites above, or an intelligence report from this turn or the last. Everything under open skies. */
 export const canSee = (state: GameState, viewer: FactionId, zoneId: string): boolean =>
   seesAll(state)
   || state.zones[zoneId]?.controller === viewer
   || neighborsOf(zoneId).some(id => state.zones[id]?.controller === viewer)
   || state.militaryUnits.some(u => u.owner === viewer && u.location === zoneId && isAlive(u))
+  || covers(state, viewer, zoneId)
   || hasReport(state, viewer, zoneId);
 
 // ---------------------------------------------------------------- estimates

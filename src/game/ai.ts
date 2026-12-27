@@ -28,6 +28,7 @@ import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
 import { RULES, apOf, isBlocked, needOf } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
+import { spaceIdeas } from './space';
 import { getTensionBetween, newTreaties } from './state';
 import {
   SUPPORT, answerCampaigns, answerCost, campaignOf, campaignOptions, campaignsAgainst, campaignsIn, checkAnswer, earliestVote, isRestless, mayStart, openCampaigns, runCampaign,
@@ -229,8 +230,8 @@ const habits = (state: GameState, me: FactionId): Map<string, number> => {
   const counts = new Map<string, number>();
   for (const evt of [...(state.log ?? []), ...(state.eventQueue ?? [])]) {
     if (evt.actor !== me || evt.turn < state.turn - 2) continue;
-    if (evt.kind !== 'zone_action' && evt.kind !== 'policy' && evt.kind !== 'build') continue;
-    const key = evt.kind === 'build' ? 'build' : evt.data.actionId;
+    if (evt.kind !== 'zone_action' && evt.kind !== 'policy' && evt.kind !== 'build' && evt.kind !== 'space') continue;
+    const key = evt.kind === 'build' ? 'build' : evt.kind === 'space' ? `space_${evt.data.act}` : evt.data.actionId;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
@@ -928,6 +929,15 @@ const projectIdeas = (state: GameState, mood: Mood): Idea[] => {
   }));
 };
 
+/** Launches, jammers and free internet. What each is worth stands in space.ts, next to the prices. */
+const orbitIdeas = (state: GameState, mood: Mood): Idea[] => spaceIdeas(state, mood.me, {
+  enemies: mood.enemies, attack: planOf(state, mood.me)?.zoneId, diplomatic: mood.profile.priorities.diplomatic, leader: leaderOf(state),
+}).map((idea): Idea => ({
+  ...idea,
+  focus: idea.key === 'space_launch' ? 'economic' : idea.key === 'space_jam' ? 'military' : 'diplomatic',
+  kind: idea.key === 'space_launch' ? 'invest' : idea.key === 'space_jam' ? 'pressure' : 'court',
+}));
+
 /** How it weighs winning a zone over by a vote, and holding on to one of its own. */
 const VOTES = {
   base: 26, value: 0.45, momentum: 0.22, lastStep: 14,
@@ -1002,7 +1012,7 @@ const ideasFor = (state: GameState, mood: Mood): Idea[] => {
   return [
     ...zoneIdeas(state, mood), ...policyIdeas(state, mood), ...buildIdeas(state, mood),
     ...warIdeas(state, mood), ...unitIdeas(state, mood), ...projectIdeas(state, mood),
-    ...campaignIdeas(state, mood),
+    ...campaignIdeas(state, mood), ...orbitIdeas(state, mood),
   ]
     .filter(idea => idea.score > 0 && !banned(state, mood.me, ruleOf(idea)))
     .map(idea => ({ ...idea, score: idea.score * agendaLean(state, mood.me, idea) * lean(idea) }));
@@ -1013,7 +1023,7 @@ const moveId = (idea: Idea): string => [idea.key, idea.zoneId ?? '', idea.target
 /** The player will hear of it: it is aimed at them, it happens before their eyes, or the whole Arctic talks about it. */
 const makesNews = (state: GameState, idea: Idea): boolean =>
   !!idea.words && (idea.target === state.playerFaction || idea.kind === 'project' || idea.key === 'claim' || idea.key === 'landmark'
-    || idea.key === 'campaign' || idea.key === 'answer_campaign' || idea.key === 'green_standard'
+    || idea.key === 'space_launch' || idea.key === 'campaign' || idea.key === 'answer_campaign' || idea.key === 'green_standard'
     || idea.key.startsWith('war_') || idea.key === 'propose_treaty'
     || (!!idea.zoneId && canSee(state, state.playerFaction, idea.zoneId)));
 

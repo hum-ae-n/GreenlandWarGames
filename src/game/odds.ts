@@ -118,7 +118,7 @@ const chancesOf = (forms: Form[], done: number): number[] => {
 
 // ---------------------------------------------------------------- reading the match
 
-const DEEDS: readonly EventKind[] = ['support', 'claim', 'policy', 'deal', 'project', 'zone_action', 'build'];
+const DEEDS: readonly EventKind[] = ['support', 'claim', 'policy', 'deal', 'project', 'zone_action', 'build', 'space'];
 
 /** Turns that are over. While a turn is being resolved it counts, because its points have been counted. */
 const turnsDone = (state: GameState): number => (state.phase === 'assessment' ? state.turn : state.turn - 1);

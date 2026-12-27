@@ -90,9 +90,10 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
   );
 };
 
-const PANEL_BUTTONS: { panel: 'economy' | 'tech' | 'reputation' | 'objectives'; icon: IconName; label: string }[] = [
+const PANEL_BUTTONS: { panel: 'economy' | 'tech' | 'space' | 'reputation' | 'objectives'; icon: IconName; label: string }[] = [
   { panel: 'economy', icon: 'economy', label: 'Economy' },
   { panel: 'tech', icon: 'tech', label: 'Technology' },
+  { panel: 'space', icon: 'space', label: 'Space' },
   { panel: 'reputation', icon: 'reputation', label: 'Reputation' },
   { panel: 'objectives', icon: 'objectives', label: 'Objectives' },
 ];

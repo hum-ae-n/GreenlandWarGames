@@ -13,6 +13,7 @@ import type { ActionCost } from '../rules';
 import type { CommandPreview } from '../session';
 import { addResources, getTensionBetween, setZoneController, updateTension } from '../state';
 import { unlockAchievement } from '../turns';
+import { groundRockets, launchReady } from '../space';
 import { settleMatch } from '../victory';
 import { affordable, deltaParts, refuse, shortName as nameOf, signed } from './effects';
 
@@ -281,6 +282,11 @@ const carryOut = (state: GameState, crisis: CrisisEventState, { choiceId, succes
   if (result.unitLoss) {
     const lost = loseUnit(state, result.unitLoss);
     if (lost) effects.push(`one ${lost} lost`);
+  }
+
+  if (result.launchDelay) {
+    groundRockets(state, player, result.launchDelay);
+    effects.push(`no launch before turn ${launchReady(state, player)}`);
   }
 
   noteCrisisAnswer(state, crisis, choiceId, success);

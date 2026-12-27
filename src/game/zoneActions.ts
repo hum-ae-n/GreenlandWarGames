@@ -8,6 +8,7 @@ import { landmarkCost, landmarkIn, landmarkProblem, landmarkWorth, nextLandmark,
 import type { LandmarkId } from './landmarks';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
+import { skyYield } from './orbit';
 import { canRepeat, isBlocked, keepBill, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed, zoneUpkeep } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import type { CommandPreview } from './session';
@@ -111,7 +112,7 @@ export const zoneYield = (
   const rested = last === undefined || ownsProject(state, actor, 'icebreaker_flagship')
     ? 3 : Math.min(3, Math.max(0, state.turn - last));
   const full = actionId === 'extract' ? oil + gas + minerals * 0.5 : shipping * 1.5 * shippingFactor(state, actor, zoneId);
-  return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor)), share: REST_SHARE[rested] };
+  return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor) * skyYield(state, actor, zoneId)), share: REST_SHARE[rested] };
 };
 
 /** Zones where this action makes sense for the actor. Used to decide which buttons a panel shows. */

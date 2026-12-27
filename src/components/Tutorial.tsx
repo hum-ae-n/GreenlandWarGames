@@ -7,6 +7,7 @@ import { DIFFICULTIES } from '../game/difficulty';
 import { TREATY } from '../game/treaties';
 import { VICTORY_GOALS } from '../game/victory';
 import { ACTS, ACT_STARTS, PACT } from '../game/acts';
+import { SPACE } from '../game/orbit';
 import { SUPPORT } from '../game/support';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
@@ -250,6 +251,24 @@ const PAGES: Page[] = [
         ['The price', `rises by ${landmarks.dearer} economy for each one you have built, up to ${landmarks.most}.`],
         ['The limit', 'is one a turn, and one in each zone. Rivals build them by the same rules.'],
         ['The order', 'is on the card of your zone, under More orders if it is not in front.'],
+      ],
+    }],
+  },
+  {
+    id: 'space', tile: 'Space', icon: 'space', title: 'Everything crosses at the Pole',
+    picture: (
+      <>
+        <Fact icon="clock" value={SPACE.fromTurn} label="first launch" />
+        <Fact icon="economy" value={SPACE.tiers[0].cost} label="economy" />
+        <Fact icon="trophy" value={`+${SPACE.tiers[0].points}`} label="points" />
+      </>
+    ),
+    text: 'Launch satellites under Space. Your view begins at the Pole and widens with each of four tiers, and so does the bill.',
+    more: [{
+      points: [
+        ['Under your satellites', `you see every force. Later tiers add ${SPACE.aim.power}% battle power and ${SPACE.route.yield}% to extraction and tolls there.`],
+        ['A jammer', `blinds one rival over a zone and its neighbours for ${SPACE.jam.turns} turns. A new launch ends it.`],
+        ['Free coverage', `for Norway, Greenland or Canada is worth ${SPACE.offer.points} points each, and makes treaties with them easier.`],
       ],
     }],
   },

@@ -5,6 +5,7 @@ import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
 import { finishLinesOf } from '../game/finishLine';
 import { withFreshLandmark } from '../game/landmarks';
+import { SPACE, jamsOn, tierOf } from '../game/orbit';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
 import { getResearchSummary } from '../game/technology';
@@ -207,7 +208,7 @@ export const endingNext = ({ game, economy }: GameSession): string | null => {
 };
 
 /** The one-line state shown under each panel button. */
-export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'reputation' | 'objectives', string> => {
+export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'space' | 'reputation' | 'objectives', string> => {
   const { game, economy, tech } = session;
   const deals = economy.tradeDeals.filter(d => d.isActive && d.factions.includes(game.playerFaction)).length;
   const research = getResearchSummary(tech);
@@ -219,6 +220,8 @@ export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | '
     tech: research.currentTech
       ? `${research.turnsRemaining} ${research.turnsRemaining === 1 ? 'turn' : 'turns'} left`
       : 'Nothing in progress',
+    space: jamsOn(game, game.playerFaction).length > 0 ? 'Jammed'
+      : tierOf(game, game.playerFaction) > 0 ? `Tier ${tierOf(game, game.playerFaction)} of ${SPACE.tiers.length}` : 'Nothing up there',
     reputation: game.playerReputation ? `Standing ${game.playerReputation.overallReputation} of 100` : 'Not rated',
     // About to lose matters more than how the winning goes.
     objectives: danger.danger >= ALARM ? `Danger: ${danger.name.toLowerCase()}` : aim,

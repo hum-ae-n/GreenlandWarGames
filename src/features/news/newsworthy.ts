@@ -38,6 +38,7 @@ export const isPublic = (evt: GameEvt): boolean => {
     case 'project':
     case 'flashpoint':
     case 'support':
+    case 'space':
       return true;
     case 'policy':
       return evt.data.actionId === 'propose_treaty' && evt.data.accepted;

@@ -2,7 +2,7 @@
 
 Status: all eleven rounds are built. Of 69 requirements 57 are verified, 9 done but not confirmed, 3 partial (REQ-006, REQ-061, REQ-069). The evidence for each is in [AUDIT.md](AUDIT.md). Facts about the real Arctic come from [GEOPOLITICS.md](GEOPOLITICS.md) and from nowhere else. Issues are tracked in [ISSUES.md](ISSUES.md), evidence in [RESEARCH.md](RESEARCH.md), results in [CHANGELOG.md](CHANGELOG.md), shared code interfaces in [CONTRACTS.md](CONTRACTS.md).
 
-**69 requirements: 34 P0, 28 P1, 7 P2, delivered in 11 rounds.**
+**70 requirements: 34 P0, 29 P1, 7 P2, 69 of them delivered in 11 rounds and REQ-070 after them.**
 
 ## 1. Vision
 
@@ -657,6 +657,22 @@ From about turn 3 on money and influence buy nothing that shows, and points hard
 - Rivals build them too, by the same rules.
 - It stands on the map and on the card of its place as a pixel picture, and the briefing, the news and the awards mention it. Each kind has its own joke.
 - In simulation on Diplomat a competent player is at a cap on fewer than 20% of turns with every power, and whoever only follows the line on fewer than 30%. No win rate leaves its band, and passive play does not get stronger by more than 2 points.
+
+### Asked for after round 11
+
+#### REQ-070: The race for orbit
+
+**P1** · size **M** · after round 11 · status: **built** (`tests/space`, simulation, whole matches in the browser; not audited by anybody else, never seen on a real phone)
+
+"Add a space element to it, i.e. Starlink vs Russian vs China vs EU equivalent." Money still runs out of uses late in a match, above all for whoever holds little land (ISS-338). Satellites are the second thing that money buys, and need no zone.
+
+- Every great power has a programme of its own with four tiers. Launches cost one action and a price that rises, with a turn in between. After the last tier there are three spare batches.
+- Coverage begins at the North Pole and each tier widens it by one zone. It works through rules that are there already: forces are seen, battles and covert orders go better, extraction and tolls pay more. Each tier brings points.
+- There is an answer to it: a jammer blinds one rival over a zone and its neighbours for some turns, and a launch of the victim ends it. Norway, Greenland and Canada can be won as customers, for points, legitimacy and better odds of a treaty, and can be taken over.
+- Rivals launch, jam and court customers by the same rules. Before an attack they try to blind the zone.
+- One door: Space, beside Technology on a desk and under More on a phone. No new strip or bar. One line a tier, the rest behind More.
+- No must-buy: no win rate of the competent player leaves 35-60%, and a player who puts satellites first or never launches does not leave it by more than chance either. The first turn of a match does not download more than before.
+- Old saves load. The first launch has a cut scene, and the panel a picture of the globe with every footprint.
 
 ### Cinematic
 

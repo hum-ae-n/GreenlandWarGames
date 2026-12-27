@@ -85,6 +85,7 @@ const partCauses = (game: GameState, before: Snapshot, now: Snapshot, events: Ga
     { id: 'projects', points: moved('projects'), text: moved('projects') > 0 ? 'You finished a grand project' : 'A grand project is gone' },
     { id: 'landmarks', points: moved('landmarks'), text: landmark.length > 0 ? (moved('landmarks') > 0 ? `You got the ${named} too` : `The ${named} went with it`) : built ? 'Your new landmark' : 'Landmarks' },
     { id: 'contests', points: moved('contests'), text: 'You won a contest' },
+    { id: 'space', points: moved('space'), text: moved('space') > 0 ? 'Your satellites' : 'A customer hung up' },
   ];
 };
 
@@ -99,7 +100,7 @@ const runner = (game: GameState, before: Snapshot, now: Snapshot): Cause | null 
   const [top] = was && is ? (Object.keys(is) as PointSource[]).sort((a, b) => (is[b] - was[b]) - (is[a] - was[a])) : (['zones'] as PointSource[]);
   const by: Record<PointSource, string> = {
     zones: zones.length === 0 ? 'richer zones' : zones.length === 1 ? game.zones[zones[0]].name : `${zones.length} new zones`, treaties: 'treaties', projects: 'a grand project',
-    landmarks: 'a landmark', contests: 'a contest', standing: 'saved influence',
+    landmarks: 'a landmark', contests: 'a contest', space: 'satellites', standing: 'saved influence',
   };
   return { id: 'rival', rival: best, points: Math.round(made(best)), text: `${game.factions[best].shortName} made ${Math.round(made(best))}, with ${by[top]}` };
 };

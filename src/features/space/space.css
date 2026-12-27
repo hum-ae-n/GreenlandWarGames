@@ -1,0 +1,97 @@
+/* The race for orbit (orbit__). The picture first, then one power at a time. */
+.orbit { display: grid; gap: 12px; font-size: var(--text-m); line-height: 1.4; }
+.orbit p { margin: 0; }
+
+.orbit__view {
+  height: clamp(170px, 32vh, 300px);
+  overflow: hidden;
+  background: #03060f;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.orbit__view canvas { display: block; image-rendering: pixelated; }
+
+.orbit__powers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.orbit__powers button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 6px 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.orbit__powers button:hover { border-color: var(--power); }
+.orbit__powers [aria-pressed='true'] { border-color: var(--power); box-shadow: inset 0 -3px var(--power); }
+.orbit__powers strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orbit__pips { grid-column: 1 / -1; display: grid; grid-auto-flow: column; gap: 3px; }
+.orbit__pips i { height: 4px; background: var(--bg-track); border-radius: 2px; }
+.orbit__pips .is-up { background: var(--power); }
+
+.orbit__head h2 { color: var(--power); font-size: var(--text-xl); line-height: 1.2; }
+.orbit__state { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--text-dim); font-size: var(--text-s); }
+.orbit__state .is-jammed { color: var(--bad); }
+
+.orbit__launch { width: 100%; min-height: 48px; }
+/* Dark on the bright button. */
+.orbit__launch .price, .orbit__launch .price .sign { color: inherit; }
+.orbit__jam { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.orbit__more .tell-more { min-height: var(--touch); }
+.orbit__jam > button:first-child, .orbit__jam .orbit__why { grid-column: 1 / -1; }
+.orbit__jam select {
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: 16px var(--font-ui);
+}
+.orbit__why { display: flex; gap: 6px; align-items: center; color: var(--text-dim); font-size: var(--text-s); }
+.orbit__said:empty { display: none; }
+.orbit__said { padding: 8px 10px; background: var(--bg-raised); border-left: 3px solid var(--power); border-radius: var(--radius-small); }
+
+.orbit__tiers { display: grid; margin: 0; padding: 0; list-style: none; }
+.orbit__tiers li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--text-dim);
+}
+.orbit__tiers .is-up, .orbit__tiers .is-next { color: var(--text); }
+.orbit__tiers .is-up > svg { color: var(--good); }
+.orbit__tiers .is-next > svg { color: var(--power); }
+.orbit small { color: var(--text-dim); font-size: var(--text-s); font-weight: 400; }
+.orbit__worth { display: inline-flex; gap: 4px; align-items: center; font: 600 var(--text-s) var(--font-mono); white-space: nowrap; }
+
+.orbit__clients { display: grid; gap: 6px; }
+.orbit__clients h3 { font-size: var(--text-m); }
+.orbit__client { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: var(--touch); }
+.orbit__client .ui-btn { padding: 0 10px; font-size: var(--text-m); }
+
+@media (min-width: 768px) {
+  .orbit__tiers small, .orbit__client small { margin-left: 6px; }
+}
+@media (max-width: 767px) {
+  .orbit__view { height: clamp(150px, 25vh, 230px); }
+  .orbit__jam { grid-template-columns: minmax(0, 1fr); }
+  .orbit__tiers small, .orbit__client small { display: block; }
+  .orbit__powers button { padding: 6px; gap: 4px 6px; }
+}
+@media (max-width: 400px) {
+  .orbit__powers button { grid-template-columns: 1fr; }
+}
+/* A phone on its side has room for the picture or for the button, so the picture gives way. */
+@media (max-height: 500px) {
+  .orbit__view { height: 104px; }
+}

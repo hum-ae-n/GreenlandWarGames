@@ -143,6 +143,21 @@ Links marked *(extract)* were read only as a search result, because the page did
 | L6 | 25 July 2026 | The Inuit Circumpolar Council meets in Iqaluit. Inuit from Chukotka take part for the first time in eight years | Medium | [CBC](https://www.cbc.ca/news/canada/north/inuit-circumpolar-council-general-assembly-iqaluit-9.7276480) *(extract)* |
 | L7 | 2026 | Sámi herders contest mining plans near Kiruna. A study finds significant risks to their rights | High | [SEI](https://www.sei.org/about-sei/press-room/new-method-can-reduce-risk-of-violating-sami-rights/) *(extract)* |
 
+### 1.8 Satellites over the Arctic
+
+Checked on 27 December 2026, from search results only: *(extract)* holds for every row.
+
+| # | Date | Fact | Confidence | Source |
+|---|---|---|---|---|
+| O1 | 2023-2026 | Starlink has satellites in polar orbit and serves the far north. The last count with a name behind it is 233 in polar orbit, from 2023. SpaceX runs Starshield as a separate network for the US military | High for both networks. Low for any count of today | [Fortune](https://fortune.com/2023/12/08/spacex-arctic-military-tests-pentagon-contracts/), [Space.com](https://space.com/space-exploration/satellites/what-is-starshield-a-look-at-spacexs-military-satellite-network) |
+| O2 | 23 Mar 2026 | Russia's Bureau 1440 launches the first 16 production satellites of its network Rassvet ("dawn") from Plesetsk, and more in July and December. About 30 are up. Service is planned from 2027, and the plan is behind | High for the launches. **Disputed**: the total | [RussianSpaceWeb](https://russianspaceweb.com/spacecraft-2026-0323.html), [Janes](https://www.janes.com/defence-intelligence-insights/defence-news/air/russia-launches-third-batch-of-rassvet-satellites-amid-concerns-of-nuclear-weapon-in-space) |
+| O3 | 2021-2023 | Two Arktika-M satellites watch the weather of the Arctic without a break, from an orbit made for high latitudes. Four are planned by 2029 | High | [Interfax](https://interfax.com/newsroom/top-stories/97815/) |
+| O4 | October 2026 | China builds two constellations at once: about 220 satellites of Guowang and 250 of Qianfan are in orbit, of some 13,000 and 14,000 planned | Medium: trackers differ | [KeepTrack](https://keeptrack.space/live-count/how-many-chinese-satellites-are-in-orbit) |
+| O5 | 7 Aug 2026 | The EU enlarges IRIS² to 348 satellites and brings the first launches forward to 2029. Galileo and Copernicus are in service | High | [European Commission](https://defence-industry-space.ec.europa.eu/european-union-accelerating-and-reinforcing-iris2-2026-08-07_en) |
+| O6 | always | Satellites on polar orbits all cross near the Pole, so that is where coverage from them is densest. Those over the equator hardly reach it | High (geometry) | [Aerospace Corporation](https://csps.aerospace.org/sites/default/files/2024-11/04c_Arctic_Jones-Cashin_20241104.pdf) |
+
+In the game all four begin with nothing over the Arctic, for balance. No logo or artwork of a real company is used, the owner of a network is never named, and jamming by the game's powers is invented.
+
 ---
 
 ## 2. What the game gets wrong today

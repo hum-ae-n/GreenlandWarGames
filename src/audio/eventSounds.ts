@@ -277,6 +277,7 @@ const soundFor = (evt: GameEvt, player: FactionId | undefined): SoundId | null =
       if (evt.data.status === 'faded') return evt.scope === 'you' ? 'refusal' : null;
       return evt.data.status === 'answered' && evt.scope !== 'you' ? 'refusal'
         : player && evt.data.against === player && evt.scope !== 'you' ? 'alert' : 'rally';
+    case 'space': return evt.data.act === 'launch' ? 'stage' : evt.data.act === 'jam' ? 'alert' : 'deal';
     case 'intent': return 'intel';
     case 'reaction': return evt.data.mood === 'pleased' ? 'deal' : 'alert';
     case 'milestone': return 'milestone';

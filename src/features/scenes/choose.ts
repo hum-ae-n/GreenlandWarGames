@@ -21,6 +21,7 @@ const isMyBattle = (evt: GameEvt, me: FactionId): evt is GameEvt<'battle'> =>
   evt.kind === 'battle' && (evt.data.attacker === me || evt.data.defender === me);
 const isMyZone = (evt: GameEvt, me: FactionId): boolean => (evt.kind === 'claim' || evt.kind === 'capture') && evt.actor === me;
 const isMyLandmark = (evt: GameEvt, me: FactionId): boolean => evt.kind === 'zone_action' && evt.data.actionId === 'landmark' && evt.actor === me;
+const isMyLaunch = (evt: GameEvt, me: FactionId): boolean => evt.kind === 'space' && evt.data.act === 'launch' && evt.actor === me;
 const isAlarm = (evt: GameEvt): evt is GameEvt<'nuclear'> =>
   evt.kind === 'nuclear' && ALERTS.indexOf(evt.data.to) >= DANGER && ALERTS.indexOf(evt.data.to) > ALERTS.indexOf(evt.data.from);
 
@@ -96,6 +97,10 @@ const NOTICES: { [K in SceneKind]: Notice<K> } = {
     const taken = events.find(evt => isMyZone(evt, me) && evt.zoneId);
     if (!taken || log.some(evt => isMyZone(evt, me))) return null;
     return { kind: 'zone', me, zone: nameOf(session, taken.zoneId), ground: groundOf(taken.zoneId!), voted: taken.kind === 'capture' && !!taken.data.peaceful };
+  },
+  launch: ({ game: { log = [] } }, { game }, events) => {
+    const me = game.playerFaction;
+    return events.some(evt => isMyLaunch(evt, me)) && !log.some(evt => isMyLaunch(evt, me)) ? { kind: 'launch', me } : null;
   },
   landmark: ({ game: { log = [] } }, { game }, events) => {
     const me = game.playerFaction;

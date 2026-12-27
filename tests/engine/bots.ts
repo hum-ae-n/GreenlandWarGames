@@ -23,6 +23,7 @@ import { eventsThisTurn } from '../../src/game/history';
 import { landmarkSites, landmarkStake } from '../../src/game/landmarks';
 import type { GameCommand, GameSession } from '../../src/game/session';
 import { createSession } from '../../src/game/session';
+import { CLIENTS } from '../../src/game/orbit';
 import { SUPPORT, campaignOptions, campaignsAgainst, voteOutlook } from '../../src/game/support';
 import { treatyOdds } from '../../src/game/reputation';
 import { RULES, needOf, ownGoalOf } from '../../src/game/rules';
@@ -420,6 +421,15 @@ const bestLandmark = (session: GameSession, kept: number): GameCommand | null =>
   return canSpare(session, order, Math.max(kept, savedForStage(session))) ? order : null;
 };
 
+/** Something for the sky while the money has nothing better to do: customers first, because they are cheap, then a launch. */
+const bestSky = (session: GameSession, kept: number): GameCommand | null => {
+  const { influencePoints } = session.game.factions[session.game.playerFaction].resources;
+  const orders: GameCommand[] = [
+    ...(influencePoints >= RENEW_FROM ? CLIENTS.map((partner): GameCommand => ({ type: 'space_offer', partner })) : []), { type: 'space_launch' },
+  ];
+  return orders.find(order => canSpare(session, order, Math.max(kept, savedForStage(session)))) ?? null;
+};
+
 const competentOrder = (session: GameSession): GameCommand | null => {
   const { game } = session;
   const me = game.playerFaction;
@@ -435,7 +445,7 @@ const competentOrder = (session: GameSession): GameCommand | null => {
   const free = stageIsFree(game, me) && res.economicOutput >= STAGE_FROM ? bestFunding(session) : null;
   if (free) return free;
   // What comes in on top of a full chest is lost, so before it runs over the architects get a call.
-  const spill = res.economicOutput >= VANITY.brimming ? bestLandmark(session, VANITY.kept) : null;
+  const spill = res.economicOutput >= VANITY.brimming ? bestSky(session, VANITY.kept) ?? bestLandmark(session, VANITY.kept) : null;
   if (spill) return spill;
   const campaign = bestCampaign(session, true);
   if (campaign) return campaign;
@@ -445,7 +455,7 @@ const competentOrder = (session: GameSession): GameCommand | null => {
 
   const funding = bestFunding(session);
   if (funding) return funding;
-  const landmark = bestLandmark(session, VANITY.kept);
+  const landmark = bestSky(session, VANITY.kept) ?? bestLandmark(session, VANITY.kept);
   if (landmark) return landmark;
   const bought = bestCampaign(session, false, true) ?? bestCampaign(session, true, true);
   if (bought) return bought;
@@ -463,7 +473,7 @@ const competentOrder = (session: GameSession): GameCommand | null => {
     }
   }
 
-  const vanity = bestLandmark(session, VANITY.idle);
+  const vanity = bestLandmark(session, VANITY.idle) ?? bestSky(session, VANITY.idle);
   if (vanity) return vanity;
 
   const partners = (Object.keys(game.factions) as FactionId[]).filter(f => f !== me);

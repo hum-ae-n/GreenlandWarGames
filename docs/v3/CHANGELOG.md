@@ -1260,3 +1260,35 @@ For developers: `game/crisisKit.ts` (what a crisis is made of), `game/moreCrises
 - **It never makes anybody wait:** any tap, key, wheel or drag ends it, and another zone can be chosen in the middle of it.
 - **Settings > Motion > Drone shot** switches it off. It is also off with reduced motion (here or on the device), with instant animations and with Pictures on Safe. A device that cannot keep up stops trying after two.
 - For developers: the sums are in `map/orbit.ts`, the pictures in `map/shotView.ts`, the rest in `map/engine.ts` under "the drone shot". `data-shot` on `.living-map` tells the phase. The sheet is painted once behind the cloud; a frame of the sweep only moves pictures.
+
+### After round 11: the race for orbit
+
+"Add a space element to it, i.e. Starlink vs Russian vs China vs EU equivalent." Every great power now has satellites of its own, and a sky to quarrel over (REQ-070).
+
+- **One new door:** Space, beside Technology on a desk and under More on a phone. A full treasury leads there too. Inside: the globe with the Pole in the middle, every footprint and the satellites on their way across, one line for each tier, and the rest behind More.
+- **Launch** from turn 3: one action, then a turn of rest. Test batch 60, Polar shell 110, Arctic network 170, Megaconstellation 240 economy, for 8, 10, 14 and 18 points. After that three spare batches from 260, for 8 points each.
+- **Coverage begins at the Pole and grows by one zone with each tier.** Under your satellites you see every force ("Forces unknown" is gone there). From the second tier +10% battle power, and covert orders are found out half as often. From the third +15% from extraction and tolls. On the fourth a jam lasts one turn instead of three.
+- **Jam** a rival over a zone and its neighbours: 20 influence and 20 economy, three turns, and tension. A launch of the victim ends it.
+- **Free coverage** for Norway, Greenland or Canada: 20 influence and 30 economy, 5 points while they stay, 1 legitimacy a turn while they have a signal, +15 on the odds of a treaty. A rival with a higher tier can take them over, and so can anybody while the signal is jammed.
+- **Each power is good at one thing:** American launches cost 15% less, Russian jammers half, China needs no turn of rest, and European free coverage costs half.
+- **Rivals** do all of it by the same rules, and blind a zone before they attack it. In 200 matches a row they launch about five times a match between the three of them.
+- **Three crises** for whoever has something up there: a satellite that is now four hundred, a rocket that came back early, and a billionaire with an opinion.
+- **A cut scene** for the first launch. How to play has a page on it, and the prompt of "Let your LLM play" names it.
+
+**Balance on Diplomat**, 200 matches a row, USA, Russia, China, EU:
+
+| | Before | After |
+|---|---|---|
+| Competent player wins (target 35-60%) | 55, 56, 50, 46% | 55, 53, 48, 47% |
+| Passive wins | 1, 0, 0, 0% | 1, 0, 0, 0% |
+| Turns at a cap, competent | 14, 4, 9, 8% | 11, 3, 10, 6% |
+| The same player who never launches | - | 63, 53, 50, 45% |
+| The same player who launches before anything else | - | 64, 50, 46, 46% |
+
+So satellites are neither a must nor a mistake: the differences are within what 200 matches can tell. The USA without them stands just over the band.
+
+**Weight:** the first turn is 469.9 KB (470.5 before, measured the same way; the limit is 450, ISS-401). The panel, the globe and the scene load when they are opened. The rules cannot, because rivals use them at every End turn: they and the words of the crises add about 5 KB. To make room, the map effects of battles, votes and projects are fetched after the first order.
+
+**How it was checked:** build, lint and all 1922 tests pass. Whole matches in the browser with the EU at 412x915 and Russia at 1440x900, launching, jamming and offering, and four saves from round 9 to their end: no page error. The panel also at 360, 430, 844x390, 1024 and 1280, by keyboard, with reduced motion and with Pictures on Safe. Two thresholds of older tests sat exactly on the edge and were set lower (walls against an ultimatum, turns on which the forecast is compared); the reason stands beside each.
+
+**Left:** building icebreakers beyond the number that helps is still allowed. The rest of the season's money has a better use now, but nothing says so on that button.

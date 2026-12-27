@@ -225,6 +225,7 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld, onO
                 <span className="stat-chip__about stat-full" role="status">
                   <b>{fullNote(game)}</b>
                   <button type="button" onClick={() => { ask(null); onOpenLandmarks(); }}>Landmarks<Icon name="chevronRight" size={16} /></button>
+                  <button type="button" onClick={() => { ask(null); openPanel('space'); }}>Space<Icon name="chevronRight" size={16} /></button>
                 </span>
               )}
             </Fragment>

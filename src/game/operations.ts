@@ -10,6 +10,7 @@ import {
   garrisonOf, isAlive, openResistance, setStrength, unitSpec,
 } from './military';
 import { extraReach, invadesSlowly, unitPriceFactor } from './signatures';
+import { skyPower } from './orbit';
 import { techBonuses } from './technology';
 import type { TechBonuses } from './technology';
 import { ICE, iceView, isLockedFor } from './ice';
@@ -278,7 +279,7 @@ export const battleSetup = (
   const defenders = unitsAt(state, zone.id, target);
   const holdsGround = zone.controller === target && (operation === 'invasion' || operation === 'strike');
   return {
-    attacker: { units, readiness: state.factions[actor].resources.militaryReadiness, tech: techBonuses(state, actor).attack },
+    attacker: { units, readiness: state.factions[actor].resources.militaryReadiness, tech: techBonuses(state, actor).attack, sky: skyPower(state, actor, zone.id) },
     defender: {
       // Only warships can contest a blockade at sea.
       units: operation === 'blockade' ? defenders.filter(u => unitSpec(u).naval) : defenders,
@@ -286,6 +287,7 @@ export const battleSetup = (
       garrison: holdsGround ? garrisonOf(zone, target) : 0,
       homeland: operation === 'invasion' ? homeDefence(state, zone.id, actor) ?? undefined : undefined,
       tech: techBonuses(state, target).defence,
+      sky: skyPower(state, target, zone.id),
     },
     zone: underIce(state, actor, zone),
     stance,

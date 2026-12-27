@@ -39,7 +39,7 @@ export type Screen = 'select' | 'playing' | 'over';
 
 export type PanelId =
   | 'economy' | 'tech' | 'reputation' | 'objectives' | 'save' | 'settings' | 'help' | 'leave' | 'endTurn' | 'news'
-  | 'dossier' | 'career' | 'rules' | 'shortcuts' | 'ambition';
+  | 'dossier' | 'career' | 'rules' | 'shortcuts' | 'ambition' | 'space';
 
 export interface Notice {
   id: number;
@@ -103,7 +103,7 @@ const NO_EVENTS: GameEvt[] = [];
 const IN_THE_FILM: EventKind[] = [
   'claim', 'capture', 'battle', 'build', 'move', 'threat', 'opportunity', 'income', 'world', 'environment', 'crisis',
   'discovery', 'nuclear', 'goal', 'policy', 'deal', 'sanction', 'tension', 'zone_action', 'intel',
-  'project', 'flashpoint', 'reaction', 'intent', 'support',
+  'project', 'flashpoint', 'reaction', 'intent', 'support', 'space',
 ];
 const FIRST_LINE_TURN = 1;
 /** Nobody turns more pages than this between End turn and the next order. What is left is told by the slip. */

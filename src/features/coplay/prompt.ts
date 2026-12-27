@@ -49,7 +49,7 @@ WHEN SOMETHING COMES UP
 
 ADVICE
 Claim early, near our own zones and ships. Keep tension low: favour treaties, and never provoke two powers in one turn. Do not hoard influence; it stops at ${influenceCap}.
-From turn ${landmarks.fromTurn}, put surplus money into ${label('landmark')} in one of our zones: points for whoever holds the zone.
+From turn ${landmarks.fromTurn}, put surplus money into ${label('landmark')} in one of our zones: points for whoever holds the zone. Launches under ${label('space')} take money too, and need no zone.
 
 HOUSE RULES
 - After each turn, tell me in one dry sentence what happened. I am your entire press corps.

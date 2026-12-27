@@ -5,13 +5,14 @@ import { grandProjectName } from './goals';
 import { checkFunding, grandProjectViews } from './grandProjects';
 import { landmarkSites } from './landmarks';
 import { RULES, apOf } from './rules';
+import { checkLaunch, nextLaunch } from './space';
 import { campaignOptions, campaignsAgainst, checkAnswer, voteOutlook } from './support';
 import { claimableZones } from './threats';
 import { zonePoints } from './victory';
 import { checkZoneAction } from './zoneActions';
 
 export interface Unspent {
-  kind: 'answer' | 'vote' | 'claim' | 'project' | 'landmark' | 'campaign';
+  kind: 'answer' | 'vote' | 'claim' | 'project' | 'landmark' | 'space' | 'campaign';
   /** One short sentence on what is there to be had: "Kara Sea votes tonight, and you can still answer." */
   text: string;
   /** The order with its price: "Claim Kara Sea (25 influence)". */
@@ -46,11 +47,13 @@ export const unspentOrders = (state: GameState): Unspent[] => {
   if (project) add('project', `One payment finishes the ${grandProjectName(project.info.id)}.`, `Finish the ${grandProjectName(project.info.id)}`, '');
   const site = landmarkSites(state, me).find(id => checkZoneAction(state, me, 'landmark', id).ok);
   if (site) add('landmark', 'You can pay for a landmark. It is worth points.', `Build a landmark in ${name(site)}`, priceOf(checkZoneAction(state, me, 'landmark', site).cost), site);
+  const launch = checkLaunch(state, me);
+  if (launch.ok) add('space', 'You can pay for a launch. It is worth points.', `Launch the ${nextLaunch(state, me)!.name.toLowerCase()}`, priceOf(launch.cost));
   const [soonest] = options.filter(o => o !== last).sort((a, b) => a.orders - b.orders);
   if (soonest) add('campaign', `${name(soonest.zoneId)} could be won over.`, `Win support in ${name(soonest.zoneId)}`, priceOf(soonest.check.cost), soonest.zoneId);
   return found;
 };
 
-/** The one thing worth asking about before the turn ends, or null. A landmark can wait, unless the treasury is full and the money runs over. */
+/** The one thing worth asking about before the turn ends, or null. A landmark and a rocket can wait, unless the treasury is full and the money runs over. */
 export const regretOf = (state: GameState): Unspent | null => unspentOrders(state).find(({ kind }) => kind !== 'campaign'
-  && (kind !== 'landmark' || state.factions[state.playerFaction].resources.economicOutput >= RULES.economyCap)) ?? null;
+  && ((kind !== 'landmark' && kind !== 'space') || state.factions[state.playerFaction].resources.economicOutput >= RULES.economyCap)) ?? null;

@@ -52,6 +52,7 @@ const consequenceChips = (effects: Consequences | undefined): Chip[] => {
     ...chip(effects.influenceChange, 'influence'),
     ...chip(effects.militaryReadinessChange, 'readiness'),
   ];
+  if (effects.launchDelay) chips.push({ text: `no launch for ${effects.launchDelay} turns`, tone: 'bad', value: `${effects.launchDelay}`, what: 'launch' });
   if (effects.unitLoss) chips.push({ text: 'a unit is lost', tone: 'bad', value: '-1', what: 'unit' });
   if (effects.triggerCombat)
     chips.push({ text: `fighting in ${ZONES[effects.triggerCombat.zone]?.name ?? 'the area'}`, tone: 'bad', value: '', what: 'fighting', with: effects.triggerCombat.attacker });

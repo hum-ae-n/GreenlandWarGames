@@ -255,6 +255,8 @@ export interface BattleSide {
   homeland?: HomeDefence;
   /** % more power from finished technologies. */
   tech?: number;
+  /** % more power from satellites above the zone. */
+  sky?: number;
 }
 
 /** What stands behind a zone a power has held from the start. The reserves and the pledges count like garrison points. */
@@ -279,7 +281,7 @@ export interface BattleSetup {
 }
 
 /** Switches a single influence off, to measure what it is worth. */
-type Without = 'reserves' | 'partners' | 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders' | 'tech';
+type Without = 'reserves' | 'partners' | 'garrison' | 'terrain' | 'condition' | 'readiness' | 'mix' | 'dugIn' | 'stealth' | 'ice' | 'defenders' | 'tech' | 'sky';
 
 const condition = (unit: MilitaryUnitState, without?: Without): number =>
   without === 'condition'
@@ -289,7 +291,8 @@ const condition = (unit: MilitaryUnitState, without?: Without): number =>
 const readinessFactor = (side: BattleSide, without?: Without): number =>
   without === 'readiness' ? 1 : 0.9 + clampPercent(side.readiness) / 500;
 
-const techFactor = (side: BattleSide, without?: Without): number => (without === 'tech' ? 1 : 1 + (side.tech ?? 0) / 100);
+const techFactor = (side: BattleSide, without?: Without): number => (without === 'tech' ? 1 : 1 + (side.tech ?? 0) / 100)
+  * (without === 'sky' ? 1 : 1 + (side.sky ?? 0) / 100);
 
 /** At how much of their strength a power's units fight at this readiness, in percent. */
 export const readinessPercent = (readiness: number): number => Math.round(readinessFactor({ units: [], readiness }) * 100);
@@ -449,6 +452,8 @@ export interface Odds {
 
 export const ATTACK_TECH = 'Your technology';
 export const DEFENCE_TECH = 'Technology of the defenders';
+const ATTACK_SKY = 'Your satellites';
+const DEFENCE_SKY = 'Satellites of the defenders';
 
 /** Keeps the three reasons that weigh most. Technology always stays: the player paid for it and wants to see it work. */
 const weigh = (found: { name: string; change: number }[]): BattleReason[] =>
@@ -485,6 +490,8 @@ export const estimateBattle = (setup: BattleSetup): Odds => {
   // Two entries for one switch: each side is measured alone.
   const technology = [
     { name: ATTACK_TECH, change: attacker.tech ? exact - chanceToWin({ ...setup, attacker: { ...attacker, tech: 0 } }) : 0 },
+    { name: ATTACK_SKY, change: attacker.sky ? exact - chanceToWin({ ...setup, attacker: { ...attacker, sky: 0 } }) : 0 },
+    { name: DEFENCE_SKY, change: defender.sky ? exact - chanceToWin({ ...setup, defender: { ...defender, sky: 0 } }) : 0 },
     { name: DEFENCE_TECH, change: defender.tech ? exact - chanceToWin({ ...setup, defender: { ...defender, tech: 0 } }) : 0 },
   ];
   const reasons = weigh([...technology, ...candidates
@@ -512,6 +519,7 @@ export const attackerReasons = (setup: BattleSetup, resistance: number): BattleR
     ['Your national readiness', 'readiness', units.length > 0],
     ['Combined arms', 'mix', isCombined(units)],
     [ATTACK_TECH, 'tech', !!setup.attacker.tech],
+    [ATTACK_SKY, 'sky', !!setup.attacker.sky],
     ['Undetected submarine', 'stealth', units.some(u => u.stealthed)],
     ['Fleet slowed by heavy ice', 'ice', inHeavyIce(setup.zone) && units.some(u => u.type === 'surface_fleet')],
   ];

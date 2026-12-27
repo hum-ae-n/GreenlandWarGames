@@ -2281,3 +2281,14 @@ Everything above holds, with these changes and additions.
 - **Windows.** `loudReasons` decides on the page; `isNoteNews` and `isColdNews` are the lines of the note. `needsPage` is only for shots, a lost unit or a new owner.
 - **End turn.** `regretOf(game)` in `game/unspent.ts` is the one reason to ask.
 - **Guide.** `GuideProps.section` names the open panel; a tip leaves when it or the match changes. `GuideView.sheet` silences the guide while a sheet is up.
+
+## 15. The race for orbit (REQ-070)
+
+- **`game/orbit.ts`** only reads: `SPACE` (every number), `tierOf`, `programmeOf`, `isUnder` (reach, jammed or not), `covers` (works now), `jamsOn`, `providerOf`, `clientsOf`, `serves`, `spacePoints`, and what other rules ask: `skyPower` (`BattleSide.sky`), `skyYield` (`zoneYield`), `exposureOf` (influence campaign), `signalPoints` (`treatyOdds`), `signalStanding` (`collectIncome`). `canSee` asks `covers`, so nothing that shows forces needs to know about satellites. Import from here and not from `space.ts` in files that `state.ts` or `events.ts` need.
+- **`game/space.ts`** acts: `checkLaunch` / `performLaunch`, `checkJam` / `performJam`, `checkOffer` / `performOffer`, `stepSpace` (end of turn, after income), `groundRockets` (accidents), `spaceIdeas` (rivals, scored on the scale of `ai.ts`), `jamTargets`, `skyReport`.
+- **State.** `GameState.space?: { programmes, jams, clients }`. Missing before the first launch, and in older saves. A jam counts while `untilTurn >= turn`.
+- **Commands.** `space_launch`, `space_jam { target, zoneId }`, `space_offer { partner }`. A match modifier can ban them by the same names.
+- **Event.** `space { act: 'launch' | 'jam' | 'offer' | 'clear', tier, by }`. `PointSource` has `space`, `Unspent.kind` too, `StepOrder.panel` can be `'space'`.
+- **Crises.** `consequences.launchDelay` is the number of turns without a launch. `debris`, `rocket` and `billionaire` in `moreCrises.ts` need a programme.
+- **Screen.** `features/space/SpacePanel.tsx` (panel id `space`, lazy), `view.ts` (the globe, a `Painter` for `PixelStage`), `words.ts` (names and jokes). The scene is `scenes/kinds/launch.ts`.
+- **`features/map/lateEffects.ts`** fetches the effects of battles, votes, projects, contests and the whole map after the first order or when Military opens. `createFx` gives null until then. Tests that need one call `await fetchLateEffects()`.

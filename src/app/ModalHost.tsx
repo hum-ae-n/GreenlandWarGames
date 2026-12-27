@@ -13,7 +13,7 @@ import { isCard, isDecision, isPage, pendingDecisions } from './moments';
 import type { CardKind, Moment } from './moments';
 import {
   AchievementPopup, AmbitionPanel, CountdownCard, AfterScene, BattleReportModal, CareerPanel, CrisisModal, DiscoveryPopup, EconomicsPanel, EnvironmentalEventPopup, FrontPage,
-  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, TechPanel,
+  NuclearModal, ObjectivesPanel, PactCard, ProjectDone, ReputationPanel, ResultPage, RivalDossier, SavePanel, SettingsPanel, ShortcutList, SpacePanel, TechPanel,
   Scene, TurnBriefing, Tutorial, preloadScenes, replayGuide,
 } from './slots';
 import {
@@ -94,6 +94,7 @@ const PANELS: Record<PanelId, PanelSpec> = {
     width: 1080,
     render: inMatch(session => <TechPanel session={session} dispatch={dispatch} />),
   },
+  space: { label: 'Space', width: 760, render: inMatch(session => <SpacePanel session={session} dispatch={dispatch} />) },
   reputation: {
     label: 'Reputation',
     width: 640,

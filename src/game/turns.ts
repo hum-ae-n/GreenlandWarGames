@@ -26,6 +26,7 @@ import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rival
 import { RULES, realmUpkeep, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
+import { stepSpace } from './space';
 import { stepStories } from './stories';
 import { stepCampaigns } from './support';
 import { processResearch } from './technology';
@@ -244,6 +245,7 @@ export const resolveTurn = (session: GameSession): void => {
   stepNuclear(state);
   stepGrandProjects(state);
   runIncome(session);
+  stepSpace(state);
   runResearch(session);
   noteHolders(state);
   checkAchievements(state);

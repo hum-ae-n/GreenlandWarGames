@@ -13,6 +13,7 @@ import {
 import { campaignsAgainst, easeCampaigns, openCampaigns, SUPPORT } from './support';
 import { updateTension } from './state';
 import { ridesAlong } from './operations';
+import { exposureOf } from './orbit';
 import { signTreaty, signingText, TREATY } from './treaties';
 import { neighborsOf } from './adjacency';
 import {
@@ -66,7 +67,7 @@ const usual: Step = change => signed(tensionStep(change));
 const { carrier, convoy, loan, standard } = SIGNATURE_NUMBERS;
 
 /** An order as it is written down here. `text` gets the tension from outside, because it depends on who gives the order. */
-type PolicyDraft = Omit<PolicyAction, 'description'> & { text: (step: Step) => string };
+type PolicyDraft = Omit<PolicyAction, 'description'> & { text: (step: Step, exposure: number) => string };
 
 const DRAFTS: PolicyDraft[] = [
   {
@@ -127,7 +128,7 @@ const DRAFTS: PolicyDraft[] = [
   {
     id: 'influence_campaign', name: 'Influence campaign', category: 'covert',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 30,
-    text: step => `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
+    text: (step, exposure) => `They lose 10 legitimacy and 10 influence. ${exposure}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
   },
   // One order that only one power has. Names and numbers are in signatures.ts.
   {
@@ -150,11 +151,11 @@ const DRAFTS: PolicyDraft[] = [
 
 const textOf = new Map(DRAFTS.map(({ id, text }) => [id, text]));
 
-export const GAME_ACTIONS: PolicyAction[] = DRAFTS.map(({ text, ...action }) => ({ ...action, description: text(usual) }));
+export const GAME_ACTIONS: PolicyAction[] = DRAFTS.map(({ text, ...action }) => ({ ...action, description: text(usual, EXPOSURE_CHANCE) }));
 
 /** The same line as `description`, with the tension this power would really cause. */
 export const describePolicy = (state: GameState, actor: FactionId, action: PolicyAction): string =>
-  textOf.get(action.id)?.(change => signed(tensionStep(orderTension(state, actor, change, action.military)))) ?? action.description;
+  textOf.get(action.id)?.(change => signed(tensionStep(orderTension(state, actor, change, action.military))), exposureOf(state, actor, EXPOSURE_CHANCE)) ?? action.description;
 
 /** What this power can order, its own special order first in its category. */
 export const policiesOf = (faction: FactionId): PolicyAction[] => {
@@ -370,7 +371,7 @@ export const performPolicy = (
     case 'influence_campaign': {
       const lost = adjust(state, target!, { legitimacy: -10, influencePoints: -10 });
       const damage = `${rival}: ${describeDelta(lost) || 'unmoved'}`;
-      if (chance(state, EXPOSURE_CHANCE)) {
+      if (chance(state, exposureOf(state, actor, EXPOSURE_CHANCE))) {
         const gained = adjust(state, actor, { legitimacy: -8 });
         const effect = shift(15);
         report(`${name}'s influence campaign is exposed`, sentence(damage, describeDelta(gained), effect), gained, false);

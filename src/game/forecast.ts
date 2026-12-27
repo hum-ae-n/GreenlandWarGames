@@ -11,6 +11,7 @@ import { breakersNeeded, icebreakersOf, stepIce } from './ice';
 import { coolingOf, leakOf, silencePrice, upkeepOf } from './modifiers';
 import { OPERATION_SPECS, UNIT_SPECS, evenOdds, garrisonOf } from './military';
 import { INTELLIGENCE_MOST, buildPrice, garrisonGoal, tickMilitary } from './operations';
+import { signalStanding } from './orbit';
 import { orderTension, treatyOdds } from './reputation';
 import { RULES } from './rules';
 import type { GameSession } from './session';
@@ -76,6 +77,7 @@ export const collectIncome = ({ game: state, economy, tech }: GameSession): Inco
     // No treaty raises a government that has already fallen.
     if (state.factions[id].resources.legitimacy <= 0) delete paper.legitimacy;
     adjust(state, id, paper);
+    if (state.factions[id].resources.legitimacy > 0) state.factions[id].resources.legitimacy += signalStanding(state, id);
   });
 
   player.economicOutput = Math.max(0, player.economicOutput - costs.due.economy);

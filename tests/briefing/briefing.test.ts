@@ -158,7 +158,7 @@ describe('rivals', () => {
       active: false,
       onTurn: (_, after, events) => rivalMoves(after, events).forEach(({ main }) => {
         if (!main) return;
-        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint', 'support'].includes(main.kind)
+        const open = ['claim', 'capture', 'battle', 'sanction', 'deal', 'nuclear', 'project', 'flashpoint', 'support', 'space'].includes(main.kind)
           || (main.kind === 'zone_action' && main.data.actionId === 'landmark')
           || (main.kind === 'policy' && main.data.actionId === 'propose_treaty');
         const mine = main.target === faction || (!!main.zoneId && after.game.zones[main.zoneId].controller === faction);

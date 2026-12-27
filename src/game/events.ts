@@ -93,6 +93,8 @@ export interface EventData {
   support: { status: 'started' | 'grew' | 'answered' | 'faded' | 'won'; by: FactionId; against: FactionId; support: number;
     /** Support before the change, when it is not one plain order or answer. */
     before?: number };
+  /** Satellites. `by` is whoever acted, `tier` that of the power whose satellites it is about, after the event. */
+  space: { act: 'launch' | 'jam' | 'offer' | 'clear'; tier: number; by: FactionId };
   milestone: { goalId: string; span: 'turn' | 'soon' | 'match'; delta?: Partial<Resources> };
   goal: { endType: EndType; held: number; needed: number };
   end: MatchOutcome;
