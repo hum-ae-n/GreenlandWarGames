@@ -7,6 +7,7 @@ import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { useFocusTrap } from '../../ui/useFocusTrap';
+import { FlowBar } from '../../app/FlowBar';
 import { ActPicture } from './ActPicture';
 import { Emblem } from './Emblem';
 import { useDismiss } from './useDismiss';
@@ -74,9 +75,9 @@ export const PactCard: React.FC<PactCardProps> = ({ session, onDone }) => {
         )}
         <div className="act-buttons">
           {!more && <button type="button" className="act-go" data-keeps onClick={press(() => setMore(true))}>More</button>}
-          <button type="button" className="act-go" onClick={press(finish)}>Continue</button>
         </div>
       </div>
+      <FlowBar className="flow--over" onGo={finish} />
     </div>
   );
 };

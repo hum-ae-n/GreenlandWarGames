@@ -29,7 +29,7 @@ Address: ${url}
 START
 1. Press ${label('newGame')}.
 2. Choose ${quoted(level)}. Untick ${label('guide')}. Press ${quoted(startLabel(faction))}.
-3. ${label('skip')} ends films and scenes. ${label('continue')} leaves windows and the note over the map.
+3. ${label('continue')} goes on, through films, windows and notes. ${label('skip')} jumps to the end.
 
 GOAL
 Meet one goal early, or have the most points after turn ${maxTurns}. Our signature goal is ${goal.name}: ${goal.howToWin}
@@ -49,7 +49,7 @@ WHEN SOMETHING COMES UP
 
 ADVICE
 Claim early, near our own zones and ships. Keep tension low: favour treaties, and never provoke two powers in one turn. Do not hoard influence; it stops at ${influenceCap}.
-From turn ${landmarks.fromTurn}, put surplus money into ${label('landmark')} in one of our zones: points for whoever holds the zone.
+From turn ${landmarks.fromTurn}, put surplus money into ${label('landmark')} in one of our zones: points for whoever holds the zone. Launches under ${label('space')} take money too, and need no zone.
 
 HOUSE RULES
 - After each turn, tell me in one dry sentence what happened. I am your entire press corps.

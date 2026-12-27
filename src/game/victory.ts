@@ -14,6 +14,7 @@ import { trackOf } from './history';
 import { landmarkPoints } from './landmarks';
 import { actionsPerTurn, treatyWorth } from './modifiers';
 import { buildPrice } from './operations';
+import { spacePoints } from './orbit';
 import { treatyOdds } from './reputation';
 import { AMBITIONS, RULES, ambitionOf, needOf, ownGoalOf, peaceTalksOf } from './rules';
 import type { AmbitionId, EndNeeds, EndNumbers, NeedView, OwnGoal } from './rules';
@@ -506,7 +507,7 @@ export const finalTable = (state: GameState): FinalRow[] => {
     .sort((a, b) => Number(b.winner) - Number(a.winner));
 };
 
-export type PointSource = 'zones' | 'treaties' | 'projects' | 'landmarks' | 'contests' | 'standing';
+export type PointSource = 'zones' | 'treaties' | 'projects' | 'landmarks' | 'contests' | 'space' | 'standing';
 
 /** What a zone counts for this power. A landmark in it comes on top. */
 export const zonePoints = ({ id, type, resources: r }: MapZone, faction: FactionId): number =>
@@ -522,6 +523,7 @@ export const pointParts = (state: GameState, faction: FactionId): Record<PointSo
     projects: projectPoints(state, faction),
     landmarks: landmarkPoints(state, faction),
     contests: flashpointPoints(state, faction),
+    space: spacePoints(state, faction),
     standing: influencePoints * 0.5 + legitimacy * 0.3,
   };
 };

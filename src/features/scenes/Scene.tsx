@@ -1,4 +1,6 @@
 import type { CSSProperties } from 'react';
+import { FlowBar } from '../../app/FlowBar';
+import { skipToEnd } from '../../app/store';
 import { sceneSound } from '../../app/music';
 import { factionColor } from '../../ui/factionVisuals';
 import { Icon } from '../../ui/Icon';
@@ -32,6 +34,8 @@ export const Scene: React.FC<SceneProps> = ({ spec, onDone }) => {
         return sceneSound(def.sound(spec), length);
       }}
       onDone={onDone}
+      bar={finish => <FlowBar className="flow--over" onGo={finish} />}
+      onEscape={skipToEnd}
     >
       {() => (
         <div className="cutscene__low">

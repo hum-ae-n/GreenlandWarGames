@@ -10,6 +10,7 @@ import { projectPoints } from './grandProjects';
 import { trackOf } from './history';
 import { landmarkPoints } from './landmarks';
 import { treatyWorth } from './modifiers';
+import { spacePoints } from './orbit';
 import { newSeed, seedRng } from './rng';
 import { MAJOR_FACTIONS, RULES, ambitionOf, peaceTalksOf, refreshActionPoints } from './rules';
 
@@ -315,7 +316,7 @@ export const calculateVictoryPoints = (state: GameState, faction: FactionId): nu
   points += factionData.resources.legitimacy * 0.3;
 
   points += newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints);
-  points += projectPoints(state, faction) + landmarkPoints(state, faction) + flashpointPoints(state, faction);
+  points += projectPoints(state, faction) + landmarkPoints(state, faction) + flashpointPoints(state, faction) + spacePoints(state, faction);
 
   return Math.round(points);
 };

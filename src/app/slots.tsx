@@ -6,6 +6,7 @@
 import { lazy, useEffect } from 'react';
 import type { SceneProps } from '../features/scenes/Scene';
 import { preloadFinish } from '../features/finish';
+import { fetchLateEffects } from '../features/map/lateEffects';
 import { preloadUltimatum } from '../features/opportunities';
 
 export { LivingMap } from '../features/map';
@@ -23,23 +24,27 @@ export { replayGuide } from '../features/guide/progress';
 const importBriefing = () => import('../features/briefing/TurnBriefing');
 const importSlip = () => import('../features/briefing/TurnSlip');
 const importFrontPage = () => import('../features/news/FrontPage');
+const importPlayback = () => import('./Playback');
+const importLeader = () => import('../components/LeaderDialog');
 const importBattle = () => import('../components/BattleReportModal');
 const importCrisis = () => import('../components/CrisisModal');
 
 /** Fetches what the first End Turn will open, so that it does not have to wait. */
 export const preloadDialogs = (): void => {
+  void fetchLateEffects();
   // Only a head start: if this fails, the real request reports the problem.
-  Promise.all([importBriefing(), importSlip()]).catch(() => undefined);
+  Promise.all([importBriefing(), importSlip(), importPlayback()]).catch(() => undefined);
 };
 
 /** A crisis, a discovery, an ultimatum and the front page all need an order or a finished turn, so they set out with the first of either. */
 export const preloadAnswers = (): void => {
-  Promise.all([importFrontPage(), importCrisis()]).catch(() => undefined);
+  Promise.all([importFrontPage(), importCrisis(), importLeader()]).catch(() => undefined);
   preloadUltimatum();
 };
 
 /** The battle scene is the largest of them, and nobody can fight before opening the military section or ending a turn. */
 export const preloadBattle = (): void => {
+  void fetchLateEffects();
   importBattle().catch(() => undefined);
 };
 
@@ -76,6 +81,9 @@ export const preloadMatchEnd = (): void => {
 };
 
 export const MatchEnd = lazy(() => importMatchEnd().then(m => ({ default: m.MatchEnd })));
+/** The frame of the film. It sets out with the first order, long before the first End turn as a rule. */
+export const Playback = lazy(() => importPlayback().then(m => ({ default: m.Playback })));
+export const LeaderDialog = lazy(() => importLeader().then(m => ({ default: m.LeaderDialog })));
 export const CareerPanel = lazy(() => import('../features/career').then(m => ({ default: m.CareerPanel })));
 export const TurnBriefing = lazy(() => importBriefing().then(m => ({ default: m.TurnBriefing })));
 export const FrontPage = lazy(() => importFrontPage().then(m => ({ default: m.FrontPage })));
@@ -104,6 +112,7 @@ export const SavePanel = lazy(() =>
   import('../features/save/SavePanel').then(m => ({ default: m.SavePanel })));
 export const TechPanel = lazy(() =>
   import('../components/TechPanel').then(m => ({ default: m.TechPanel })));
+export const SpacePanel = lazy(() => import('../features/space/SpacePanel').then(m => ({ default: m.SpacePanel })));
 export const RivalDossier = lazy(() =>
   import('../features/leaders').then(m => ({ default: m.RivalDossier })));
 export const ReputationPanel = lazy(() =>

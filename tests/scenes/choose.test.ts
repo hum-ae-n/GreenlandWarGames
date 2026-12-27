@@ -34,6 +34,7 @@ const CASES: Record<SceneKind, { events: GameEvt[]; after?: (session: GameSessio
   },
   signed: { events: [], after: s => { relation(s, 'china').treaties = [...relation(s, 'china').treaties, 'Fresh Treaty']; } },
   zone: { events: [evt('claim', { previousOwner: null }, { zoneId: 'fram_strait' })] },
+  launch: { events: [evt('space', { act: 'launch', tier: 1, by: 'usa' })] },
   landmark: {
     events: [evt('zone_action', { actionId: 'landmark' }, { zoneId: 'alaska' })],
     after: ({ game }) => { game.landmarks = [{ id: 'sauna', zoneId: 'alaska', by: 'usa', turn: 5 }]; },
@@ -57,7 +58,7 @@ describe('which scene a moment gets', () => {
   });
 
   it('shows the rarest when several are due, in the order that is written down', () => {
-    expect(SCENE_KINDS).toEqual(['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone', 'landmark']);
+    expect(SCENE_KINDS).toEqual(['battle', 'tension', 'act', 'ambition', 'route', 'broken', 'signed', 'zone', 'launch', 'landmark']);
     SCENE_KINDS.forEach((kind, i) => {
       const { before, after, events } = play(...SCENE_KINDS.slice(i));
       expect(sceneAfter(before, after, events)?.kind).toBe(kind);
@@ -69,6 +70,7 @@ describe('which scene a moment gets', () => {
     const theirs = [
       evt('claim', { previousOwner: null }, { actor: 'russia', zoneId: 'kara' }), evt('battle', { attacker: 'russia', defender: 'norway', zoneId: 'kara' }),
       evt('world', { eventId: 'ambition_declared' }), evt('nuclear', { from: 'defcon2', to: 'defcon3', cause: '' }), evt('nuclear', { from: 'peacetime', to: 'elevated', cause: '' }),
+      evt('space', { act: 'launch', tier: 1, by: 'russia' }, { actor: 'russia' }), evt('space', { act: 'jam', tier: 1, by: 'usa' }),
     ];
     expect(sceneAfter(base, base, theirs)).toBeNull();
     const { before, after, events } = play('battle');
@@ -76,7 +78,7 @@ describe('which scene a moment gets', () => {
     expect(sceneAfter(before, after, events)).toBeNull();
   });
 
-  it.each(['battle', 'tension', 'ambition', 'route', 'zone', 'landmark'] as const)('is only for the first %s, also in a save that never heard of scenes', kind => {
+  it.each(['battle', 'tension', 'ambition', 'route', 'zone', 'launch', 'landmark'] as const)('is only for the first %s, also in a save that never heard of scenes', kind => {
     const { before, after, events } = play(kind);
     before.game.log = [...(before.game.log ?? []), ...events];
     expect(sceneAfter(before, after, events)).toBeNull();

@@ -5,10 +5,12 @@ import type { ReactNode } from 'react';
 import type {
   CrisisChoiceState, CrisisEventState, EnvironmentalEventState, FactionId, NuclearReadinessLevel, ResourceDiscoveryState,
 } from '../types/game';
+import { FlowBar } from '../app/FlowBar';
 import type { Aftermath, Result } from '../app/moments';
 import { FACTIONS } from '../data/factions';
 import { LeaderSays } from './LeaderDialog';
 import { Emblem } from '../features/acts/Emblem';
+import { Digest } from '../features/briefing/Digest';
 import { More, MoreButton } from '../features/feedback/More';
 import { punch } from '../features/feedback/punch';
 import { Sign } from '../features/feedback/Signs';
@@ -19,7 +21,7 @@ import { standoffView } from '../game/commands/nuclear';
 import type { StandoffView } from '../game/commands/nuclear';
 import { ACHIEVEMENTS, tensionStep } from '../game/drama';
 import type { Achievement, CrisisChoice } from '../game/drama';
-import type { BattleReport } from '../game/events';
+import type { BattleReport, GameEvt } from '../game/events';
 import type { Dispatch, GameSession } from '../game/session';
 import { previewCommand } from '../game/commands';
 import { factionColor } from '../ui/factionVisuals';
@@ -52,6 +54,7 @@ const consequenceChips = (effects: Consequences | undefined): Chip[] => {
     ...chip(effects.influenceChange, 'influence'),
     ...chip(effects.militaryReadinessChange, 'readiness'),
   ];
+  if (effects.launchDelay) chips.push({ text: `no launch for ${effects.launchDelay} turns`, tone: 'bad', value: `${effects.launchDelay}`, what: 'launch' });
   if (effects.unitLoss) chips.push({ text: 'a unit is lost', tone: 'bad', value: '-1', what: 'unit' });
   if (effects.triggerCombat)
     chips.push({ text: `fighting in ${ZONES[effects.triggerCombat.zone]?.name ?? 'the area'}`, tone: 'bad', value: '', what: 'fighting', with: effects.triggerCombat.attacker });
@@ -127,12 +130,13 @@ export const ResultPage: React.FC<{ result: Result; read?: boolean; onShowBattle
         <More about={subject}><p>{subject}. {rest}</p></More>
       </div>
       <After after={result} />
-      <footer className="crisis-answer-foot">
-        <button ref={button} type="button" className="crisis-primary" onClick={onClose}>Continue</button>
-      </footer>
+      <FlowBar ref={button} onGo={onClose} mark="crisis-confirm" />
     </article>
   );
 };
+
+/** The question is the last step of the turn, so the turn itself is told in its first lines. */
+const Account: React.FC<{ session?: GameSession; events?: GameEvt[] }> = ({ session, events }) => (session && events ? <Digest session={session} events={events} /> : null);
 
 /** The last answer, told at the top of the next question. */
 const Told: React.FC<{ result: Result; whole: boolean }> = ({ result, whole }) => (
@@ -186,6 +190,8 @@ export interface CrisisModalProps {
   onClose: () => void;
   /** What the answer before this one brought. */
   told?: Result;
+  /** What the turn brought that has just ended, when no page has told it. */
+  turn?: GameEvt[];
 }
 
 const RING = 2 * Math.PI * 26;
@@ -260,14 +266,13 @@ interface FootProps {
 }
 
 const Foot: React.FC<FootProps> = ({ chosen, onConfirm, later }) => (
-  <div className="crisis-foot">
-    <button type="button" className="crisis-primary" disabled={!chosen} aria-description={chosen ? undefined : 'Choose an answer first.'} onClick={onConfirm}>Confirm answer</button>
+  <FlowBar label="Confirm answer" onGo={onConfirm} waits={chosen ? undefined : 'Choose an answer first.'} className="crisis-bar" mark="crisis-confirm">
     {later && (
       <button type="button" className="crisis-later" disabled={!!later.problem} aria-label="Decide later" aria-description={later.problem ?? undefined} onClick={later.onPress}>
         <strong>Decide later</strong>{later.cost}
       </button>
     )}
-  </div>
+  </FlowBar>
 );
 
 /** Brings a chosen answer into view and takes the keyboard there. */
@@ -277,7 +282,7 @@ const focusAnswer = (choices: HTMLElement | null, index: number): void => {
   radio?.closest('label')?.scrollIntoView({ block: 'nearest' });
 };
 
-export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, dispatch, onClose, told }) => {
+export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, dispatch, onClose, told, turn }) => {
   // What was on the table when the card opened. The answer clears the crisis before the page has turned.
   const [crisis] = useState(now);
   const [selected, setSelected] = useState<CrisisChoiceState | null>(null);
@@ -319,6 +324,7 @@ export const CrisisModal: React.FC<CrisisModalProps> = ({ crisis: now, session, 
 
   return (
     <article className={`crisis-card crisis-${crisis.urgency}`}>
+      {!told && !reading && <Account session={session} events={turn} />}
       <header className="crisis-head crisis-head-clock">
         <div>
           <h2>{crisis.instigator && <Emblem faction={crisis.instigator} size={26} />}{crisis.title}</h2>
@@ -389,6 +395,8 @@ export interface NuclearModalProps {
   onClose: () => void;
   /** What the answer before this one brought. */
   told?: Result;
+  /** What the turn brought that has just ended, when no page has told it. */
+  turn?: GameEvt[];
 }
 
 const LEVEL_TITLES: Record<NuclearReadinessLevel, string> = {
@@ -430,7 +438,7 @@ const holdWords = (view: StandoffView | null): string =>
 type Stance = 'deescalate' | 'maintain' | 'escalate';
 const STANCES: readonly Stance[] = ['deescalate', 'maintain', 'escalate'];
 
-export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dispatch, onClose, told }) => {
+export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dispatch, onClose, told, turn }) => {
   // As it was when the card opened. The answer ends the standoff before the page has turned.
   const [view] = useState(() => (session ? standoffView(session.game) : null));
   const { ref, shake } = useShake();
@@ -464,6 +472,7 @@ export const NuclearModal: React.FC<NuclearModalProps> = ({ prompt, session, dis
 
   return (
     <article ref={ref} className={`crisis-card crisis-nuclear ${prompt.level === 'defcon1' ? 'crisis-brink' : ''}`}>
+      {!told && !arming && <Account session={session} events={turn} />}
       <header className="crisis-head crisis-nuclear-head">
         <svg className="crisis-trefoil" viewBox="-50 -50 100 100" width="72" height="72" aria-hidden="true">
           <circle r="8" />

@@ -153,7 +153,7 @@ const stepCard = (step: StepId, session: GameSession, progress: GuideProgress, v
       return game.turn > fromTurn ? null
         : { text: 'Press End turn. Your rivals have been patient, which is worrying.', targets: ['end-turn'] };
     case 'film':
-      return { text: 'Your rivals move now. Tap for the next. Skip leaves the rest.', targets: ['film'] };
+      return { text: 'Your rivals move now. Continue goes on. Skip goes to the end.', targets: ['film'] };
     case 'briefing':
       if (game.turn <= fromTurn) return null;
       if (view.scene === 'briefing')
@@ -267,7 +267,8 @@ export const nextCard = (
   for (const [i, step] of STEPS.entries()) {
     const card = expired(step, progress, turn) ? null : stepCard(step, session, progress, view);
     // Whatever waits behind the list of orders waits until it is closed.
-    if (card && sheet && step !== 'policy') return null;
+    // End turn stands under the sheet and stays in reach, so the next step can be said while the list is still open.
+    if (card && sheet && step !== 'policy' && step !== 'end') return null;
     if (card) return { read: false, ...card, id: step, ...(step === 'done' ? {} : { step: i + 1 }) };
   }
   if (view.scene !== 'map' || sheet || progress.tipTurn >= turn) return null;

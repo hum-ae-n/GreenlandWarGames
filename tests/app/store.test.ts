@@ -23,7 +23,7 @@ const { oneScene } = await import('../../src/features/briefing/results');
 const { isQuietTurn } = await import('../../src/features/briefing/quiet');
 const store = await import('../../src/app/store');
 const {
-  getAppState, dispatch, closeMoment, closePanel, openDossier, openFrontPage, openPanel, loadSession, reopenCrisis, reviewBattle, setPresenter, startMatch, openBriefing, dismissSlip, quit,
+  getAppState, dispatch, closeMoment, closePanel, openDossier, openFrontPage, openPanel, loadSession, reopenCrisis, reviewBattle, setPresenter, skipToEnd, startMatch, openBriefing, dismissSlip, quit,
 } = store;
 
 const queued = (): string[] => {
@@ -239,6 +239,40 @@ describe('a quiet turn (ISS-262)', () => {
     begin(session => { session.game.guided = true; }, seed);
     dispatch({ type: 'end_turn' });
     expect(queued()[0]).toBe('briefing');
+  });
+});
+
+describe('one sequence after End turn', () => {
+  beforeEach(() => updateSettings({ briefing: 'auto', scenes: 'on' }));
+  const asked = (session: GameSession): void => {
+    session.game.activeCrisis = { ...structuredClone(CRISIS), urgency: 'developing', turnsToRespond: 3, dueTurn: session.game.turn + 3, timeout: { text: '', consequences: {} } } as never;
+  };
+
+  it('has the account of the turn at the head of the question it ends with, and no page before it', () => {
+    begin(asked);
+    dispatch({ type: 'defer_crisis' });
+    dispatch({ type: 'end_turn' });
+    expect(getAppState().flow).toBe(true);
+    expect(queued().filter(kind => kind !== 'scene')).toEqual(['crisis']);
+    while (getAppState().moment?.kind === 'scene') closeMoment();
+    const { moment } = getAppState();
+    expect(moment?.kind === 'crisis' && moment.turn?.length).toBeGreaterThan(0);
+    // Skip never passes a question.
+    expect(skipToEnd()).toBe(false);
+    expect(queued()).toEqual(['crisis']);
+  });
+
+  it('is skipped in one go to the map, and the note has the rest', () => {
+    updateSettings({ briefing: 'full' });
+    begin(({ game }) => { game.turn = 6; });
+    while (getAppState().moment) closeMoment();
+    dispatch({ type: 'end_turn' });
+    expect(queued().length).toBeGreaterThan(1);
+    if (queued().some(kind => kind === 'crisis' || kind === 'nuclear')) return;
+    expect(skipToEnd()).toBe(true);
+    expect(getAppState()).toMatchObject({ moment: null, queue: [], flow: false });
+    expect(getAppState().slip?.turn?.events.length).toBeGreaterThan(0);
+    expect(skipToEnd()).toBe(false);
   });
 });
 

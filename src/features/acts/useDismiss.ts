@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { skipToEnd } from '../../app/store';
 
 const KEYS = [' ', 'Enter', 'Escape'];
 
-/** Space, Enter and Escape close the card, wherever the focus is, and nothing behind it hears them. A control marked data-keeps answers for itself. */
+/** Escape goes on to the end of the turn as well, where there is more to pass. Space, Enter and Escape close the card, wherever the focus is, and nothing behind it hears them. A control marked data-keeps answers for itself. */
 export const useDismiss = (close: () => void): void => {
   const latest = useRef(close);
   latest.current = close;
@@ -13,7 +14,9 @@ export const useDismiss = (close: () => void): void => {
       event.preventDefault();
       event.stopPropagation();
       // The key that ended the turn may still be held down.
-      if (!event.repeat) latest.current();
+      if (event.repeat) return;
+      if (event.key === 'Escape' && skipToEnd()) return;
+      latest.current();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);

@@ -62,6 +62,8 @@ export interface CrisisChoice {
     economicChange?: number;
     influenceChange?: number;
     militaryReadinessChange?: number;
+    /** Turns without a launch, this one included. */
+    launchDelay?: number;
     unitLoss?: string;       // Unit ID to lose
     zoneControlChange?: { zone: string; newController: FactionId };
     triggerCombat?: { zone: string; attacker: FactionId };

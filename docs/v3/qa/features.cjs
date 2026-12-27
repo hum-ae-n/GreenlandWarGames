@@ -259,7 +259,7 @@ const phone = width < 768 || height < 500;
           await page.locator('label.crisis-choice').first().click();
           await page.waitForTimeout(300);
           const confirm = page.locator('.crisis-choice input').first();
-          if (await confirm.count()) await page.locator('button.crisis-primary').click();
+          if (await confirm.count()) await page.locator('button:is(.crisis-primary, .crisis-confirm)').click();
           // A plain answer is told by the slip over the map, anything bigger by a page.
           await page.locator('.crisis-answer, .slip__result').first().waitFor();
           await page.waitForTimeout(300);

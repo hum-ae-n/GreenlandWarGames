@@ -149,6 +149,16 @@ export const isLeaving = (session: GameSession): boolean => leaving !== null && 
 export const isGuideOn = (session: GameSession): boolean =>
   !session.game.outcome && (!progressFor(session, guideStore()).left || isLeaving(session));
 
+/** Turns in which the walkthrough has its say. What comes later are tips. */
+const LESSONS = 4;
+
+/** The walkthrough itself is running: it says when to end the turn, so nobody else asks whether the player is sure. */
+export const isWalking = (session: GameSession): boolean => {
+  if (!isGuideOn(session)) return false;
+  const { fromTurn, looked, left } = progressFor(session, guideStore());
+  return !left && !looked.includes('done') && session.game.turn < fromTurn + LESSONS;
+};
+
 export const useGuideOn = (session: GameSession): boolean => useSyncExternalStore(subscribeGuide, () => isGuideOn(session));
 
 /** The player has finished the walkthrough or left it, in this browser. */

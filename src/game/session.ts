@@ -88,6 +88,12 @@ export type GameCommand =
   | { type: 'call_session'; target: FactionId }
   | { type: 'renew_treaty'; partner: FactionId; name: string; forever?: boolean }
   | { type: 'give_notice'; partner: FactionId; name: string }
+  /** The next batch of satellites. */
+  | { type: 'space_launch' }
+  /** Blinds the satellites of a rival over a zone and its neighbours for some turns. */
+  | { type: 'space_jam'; target: FactionId; zoneId: string }
+  /** Free internet for a country without satellites, and its goodwill in return. */
+  | { type: 'space_offer'; partner: FactionId }
   | { type: 'end_turn' };
 
 export interface CommandResult {

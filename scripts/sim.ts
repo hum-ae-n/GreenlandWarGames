@@ -188,6 +188,7 @@ const isMove = (e: GameEvt, by: FactionId, intent: Intent): boolean => {
   const [key] = intent.move.split('|');
   if (key.startsWith('war_')) return e.kind === 'battle' || (e.kind === 'zone_action' && e.data.actionId === 'blockade');
   if (key === 'grand_project') return e.kind === 'project';
+  if (e.kind === 'space') return key === `space_${e.data.act}` && (!intent.target || e.target === intent.target);
   if (key === 'campaign') return e.kind === 'support' && (e.data.status === 'started' || e.data.status === 'grew');
   if (key === 'answer_campaign') return e.kind === 'support' && e.data.status === 'answered';
   if (e.kind === 'zone_action' || e.kind === 'policy') return e.data.actionId === key && (!intent.target || e.target === intent.target);

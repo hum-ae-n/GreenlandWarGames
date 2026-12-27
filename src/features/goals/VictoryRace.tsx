@@ -27,6 +27,7 @@ const SOURCES: Record<PointSource, { name: string; said: string; strength: strin
   projects: { name: 'Projects', said: 'grand projects', strength: '40%' },
   landmarks: { name: 'Landmarks', said: 'landmarks', strength: '85%' },
   contests: { name: 'Contests', said: 'contested zones', strength: '65%' },
+  space: { name: 'Space', said: 'satellites', strength: '30%' },
 };
 
 const isCalm = (): boolean =>

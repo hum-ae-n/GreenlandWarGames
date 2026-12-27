@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { MessageSlot } from '../features/feedback/MessageSlot';
+import { isWalking } from '../features/guide/progress';
 import { getSettings } from '../features/settings/settingsStore';
 import { apAllowance, apOf } from '../game/rules';
 import type { GameSession } from '../game/session';
@@ -7,7 +8,8 @@ import { regretOf } from '../game/unspent';
 import type { Unspent } from '../game/unspent';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
-import { endingNext, panelStatus, winsWithEndTurn } from './hud';
+import { useStep } from '../features/goals/step';
+import { endingNext, panelStatus, spillOf, winsWithEndTurn } from './hud';
 import { dispatch, getAppState, openPanel, undoOrder, useApp } from './store';
 import type { PanelId } from './store';
 import './CommandBar.css';
@@ -18,10 +20,11 @@ const ASK_AGAIN = 6;
 let asked: { match: number; turns: Partial<Record<Unspent['kind'], number>> } = { match: -1, turns: {} };
 
 /** Ends the turn. Asks first only when something that can be paid for would be lost or missed, and the player wants to be asked. */
-export const requestEndTurn = ({ game }: GameSession): void => {
+export const requestEndTurn = (session: GameSession): void => {
+  const { game } = session;
   const { matchId } = getAppState();
   if (asked.match !== matchId) asked = { match: matchId, turns: {} };
-  const regret = getSettings().confirmEndTurn ? regretOf(game) : null;
+  const regret = getSettings().confirmEndTurn && !isWalking(session) ? regretOf(game) : null;
   const before = regret && asked.turns[regret.kind];
   if (!regret || (regret.kind !== 'answer' && before !== undefined && before !== null && before < game.turn && game.turn - before < ASK_AGAIN)) {
     dispatch({ type: 'end_turn' });
@@ -66,7 +69,9 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
   const presenting = useApp(app => app.presenting);
   const left = apOf(session.game, session.game.playerFaction);
   const warning = useMemo(() => winsWithEndTurn(session), [session]);
-  const unused = left > 0 ? `${left} ${left === 1 ? 'action' : 'actions'} unused` : undefined;
+  const { step } = useStep(session);
+  const spill = useMemo(() => (warning || left === 0 ? null : spillOf(session, step)), [session, step, warning, left]);
+  const unused = spill ? `${spill.text}. ${spill.use ? `Best use: ${spill.use}.` : ''}` : left > 0 ? `${left} ${left === 1 ? 'action' : 'actions'} unused` : undefined;
   return (
     <div className="endturn">
       <ActionPips left={left} total={apAllowance(session.game, session.game.playerFaction)} />
@@ -75,14 +80,14 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
       <button
         className={`endturn__btn${left === 0 ? ' is-ready' : ''}${warning ? ' is-warning' : ''}`}
         data-guide="end-turn" aria-label="End turn" aria-description={warning ?? unused}
-        onClick={() => requestEndTurn(session)}
+        onClick={() => requestEndTurn(session)} title={spill ? unused : undefined}
         disabled={presenting !== null}
       >
         <span>
           End turn
           {warning
             ? <small className="endturn__warning">{warning}</small>
-            : unused && <small>{unused}</small>}
+            : spill ? <small className="endturn__spill">{spill.short}</small> : unused && <small>{unused}</small>}
         </span>
         <Icon name="chevronRight" size={20} />
       </button>
@@ -90,9 +95,10 @@ const EndTurn: React.FC<{ session: GameSession; children?: React.ReactNode }> = 
   );
 };
 
-const PANEL_BUTTONS: { panel: 'economy' | 'tech' | 'reputation' | 'objectives'; icon: IconName; label: string }[] = [
+const PANEL_BUTTONS: { panel: 'economy' | 'tech' | 'space' | 'reputation' | 'objectives'; icon: IconName; label: string }[] = [
   { panel: 'economy', icon: 'economy', label: 'Economy' },
   { panel: 'tech', icon: 'tech', label: 'Technology' },
+  { panel: 'space', icon: 'space', label: 'Space' },
   { panel: 'reputation', icon: 'reputation', label: 'Reputation' },
   { panel: 'objectives', icon: 'objectives', label: 'Objectives' },
 ];

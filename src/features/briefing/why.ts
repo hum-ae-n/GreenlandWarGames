@@ -23,9 +23,9 @@ const OWN_LINES = 2;
 const WORTH_SAYING = 3;
 /** A rival is named when it made this many points more than the player in the same turn. */
 const RUNS_AWAY = 15;
-/** Points of influence and of legitimacy in the table, as pointParts counts them. */
 /** The first turns say how influence counts, and after that nobody has to read it again. */
 const LESSON_TURNS = 4;
+/** Points of influence and of legitimacy in the table, as pointParts counts them. */
 const WORTH = { influence: 0.5, legitimacy: 0.3 } as const;
 
 const list = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
@@ -60,12 +60,16 @@ const zoneCauses = (game: GameState, before: Snapshot, now: Snapshot, events: Ga
 };
 
 /** What influence and legitimacy did. Few players know that a spent point of influence is half a point in the table. */
-const purse = (before: Snapshot, now: Snapshot): Cause[] => {
+const purse = (me: FactionId, before: Snapshot, now: Snapshot): Cause[] => {
   const lesson = now.turn <= LESSON_TURNS ? '. Each is half a point' : '';
   const influence = now.player.influencePoints - before.player.influencePoints;
   const legitimacy = now.player.legitimacy - before.player.legitimacy;
+  // Rewards of the evening are in the purse and count tomorrow, so the record of the points knows better than the purse.
+  const [was, is] = [before.parts?.[me]?.standing, now.parts?.[me]?.standing];
+  const standing = was === undefined || is === undefined ? null : is - was - legitimacy * WORTH.legitimacy;
+  if (standing !== null && Math.abs(standing) >= 0.5 && Math.sign(standing) !== Math.sign(influence)) return [{ id: 'influence', points: is! - was!, text: 'Influence and legitimacy' }];
   return [
-    { id: 'influence', points: influence * WORTH.influence, text: `Influence ${influence < 0 ? 'down' : 'up'} ${Math.abs(influence)}${lesson}` },
+    { id: 'influence', points: standing ?? influence * WORTH.influence, text: `Influence ${influence < 0 ? 'down' : 'up'} ${Math.abs(influence)}${lesson}` },
     { id: 'legitimacy', points: legitimacy * WORTH.legitimacy, text: `Legitimacy ${legitimacy < 0 ? 'down' : 'up'} ${Math.abs(legitimacy)}` },
   ];
 };
@@ -85,6 +89,7 @@ const partCauses = (game: GameState, before: Snapshot, now: Snapshot, events: Ga
     { id: 'projects', points: moved('projects'), text: moved('projects') > 0 ? 'You finished a grand project' : 'A grand project is gone' },
     { id: 'landmarks', points: moved('landmarks'), text: landmark.length > 0 ? (moved('landmarks') > 0 ? `You got the ${named} too` : `The ${named} went with it`) : built ? 'Your new landmark' : 'Landmarks' },
     { id: 'contests', points: moved('contests'), text: 'You won a contest' },
+    { id: 'space', points: moved('space'), text: moved('space') > 0 ? 'Your satellites' : 'A customer hung up' },
   ];
 };
 
@@ -99,12 +104,35 @@ const runner = (game: GameState, before: Snapshot, now: Snapshot): Cause | null 
   const [top] = was && is ? (Object.keys(is) as PointSource[]).sort((a, b) => (is[b] - was[b]) - (is[a] - was[a])) : (['zones'] as PointSource[]);
   const by: Record<PointSource, string> = {
     zones: zones.length === 0 ? 'richer zones' : zones.length === 1 ? game.zones[zones[0]].name : `${zones.length} new zones`, treaties: 'treaties', projects: 'a grand project',
-    landmarks: 'a landmark', contests: 'a contest', standing: 'saved influence',
+    landmarks: 'a landmark', contests: 'a contest', space: 'satellites', standing: 'saved influence',
   };
   return { id: 'rival', rival: best, points: Math.round(made(best)), text: `${game.factions[best].shortName} made ${Math.round(made(best))}, with ${by[top]}` };
 };
 
-/** The biggest reasons first, a lost zone before everything. Empty when there is nothing honest to compare with. */
+/** Rows under the score, whoever they are about. */
+const ROWS = 3;
+
+/** What the score has changed by, as the page shows it. The rows about the player add up to exactly this. */
+const changeOf = (game: GameState, before: Snapshot, now: Snapshot): number =>
+  Math.round(now.points[game.playerFaction]) - Math.round(before.points[game.playerFaction]);
+
+/** What the named reasons leave over, in one row. Small sums are said to be small, and large ones to be several things. */
+const restOf = (change: number, named: Cause[], left: Cause[]): Cause[] => {
+  const points = change - named.reduce((sum, c) => sum + c.points, 0);
+  if (points === 0) return [];
+  // One thing alone can be called by its name.
+  const [only, ...others] = left.filter(c => c.points !== 0);
+  if (only && others.length === 0 && only.points === points) return [only];
+  if (Math.abs(points) < WORTH_SAYING) return [{ id: 'rest', points, text: named.length > 0 ? 'Small change' : 'Small change. Nobody has claimed it' }];
+  // The largest of them lends its name, as long as it pulls the same way.
+  const [main] = left.filter(c => Math.abs(c.points) >= WORTH_SAYING && Math.sign(c.points) === Math.sign(points)).sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+  return [{ id: 'rest', points, text: main ? `${main.text.split('. ')[0]}, and the rest` : named.length > 0 ? 'Everything else together' : 'Several small things' }];
+};
+
+/**
+ * The biggest reasons first, a lost zone before everything, and what is left over in a row of its own: the rows about the
+ * player always add up to the change above them. Empty when nothing moved, or when there is nothing honest to compare with.
+ */
 export const causesOf = (session: GameSession): Cause[] => {
   const { game } = session;
   const { now, before } = lastTwo(game);
@@ -112,10 +140,18 @@ export const causesOf = (session: GameSession): Cause[] => {
   if (!before || (game.scenario && now === game.turnHistory?.[0])) return [];
   const events = lastTurnEvents(session);
   const zones = zoneCauses(game, before, now, events);
-  const own = [...zones, ...partCauses(game, before, now, events, zones), ...purse(before, now)]
-    .map(c => ({ ...c, points: Math.round(c.points) })).filter(c => Math.abs(c.points) >= WORTH_SAYING)
-    .sort((a, b) => Number(b.id === 'lost') - Number(a.id === 'lost') || Math.abs(b.points) - Math.abs(a.points)).slice(0, OWN_LINES);
+  const all = [...zones, ...partCauses(game, before, now, events, zones), ...purse(game.playerFaction, before, now)].map(c => ({ ...c, points: Math.round(c.points) }));
+  const worth = all.filter(c => Math.abs(c.points) >= WORTH_SAYING)
+    .sort((a, b) => Number(b.id === 'lost') - Number(a.id === 'lost') || Math.abs(b.points) - Math.abs(a.points));
+  const change = changeOf(game, before, now);
   const rival = runner(game, before, now);
+  const rows = (n: number): Cause[] => {
+    const named = worth.slice(0, n);
+    return [...named, ...restOf(change, named, all.filter(c => !named.includes(c)))];
+  };
+  // The rival keeps its row: then only one reason is named, and the rest stands together.
+  const room = ROWS - Number(rival !== null);
+  const own = rows(OWN_LINES).length <= room ? rows(OWN_LINES) : rows(OWN_LINES - 1);
   return [...own, ...(rival ? [rival] : [])];
 };
 
@@ -156,11 +192,10 @@ export const stallOf = ({ game }: GameSession): Stall | null => {
   return (run - 1) % SAID_EVERY === 0 ? stall : null;
 };
 
-/** What stands in front: the causes, and a stall that something more urgent has kept from the last line. */
+/** What stands in front: the causes, and a stall that something more urgent has kept from the last line. It takes the place of the rival. */
 export const reasonsFor = (session: GameSession, told: string): Cause[] => {
   const causes = causesOf(session);
   const stall = told === 'stall' ? null : stallOf(session);
   if (!stall) return causes;
-  const [first] = causes.filter(c => !c.rival);
-  return [...(first ? [first] : []), { id: 'stall', points: stall.made, text: `in five turns. You are ${sinking(stall) ? 'losing ground' : 'standing still'}` }, ...causes.filter(c => c.rival)];
+  return [...causes.filter(c => !c.rival), { id: 'stall', points: stall.made, text: `in five turns. You are ${sinking(stall) ? 'losing ground' : 'standing still'}` }];
 };

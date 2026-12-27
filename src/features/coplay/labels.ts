@@ -18,6 +18,7 @@ export const LABELS = {
   world: { name: 'World', where: 'match' },
   actions: { name: 'Actions', where: 'match' },
   military: { name: 'Military', where: 'match' },
+  space: { name: 'Space', where: 'match' },
   endTurn: { name: 'End turn', where: 'match' },
   endTurnSure: { name: 'End turn', where: 'question' },
   claim: { name: ZONE_ACTION_NAMES.claim, where: 'zone card' },

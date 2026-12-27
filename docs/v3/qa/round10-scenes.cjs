@@ -86,7 +86,7 @@ const clear = async (page, where) => {
     if (!await box.count()) { calm += 1; await page.waitForTimeout(150); continue; }
     calm = 0;
     const picks = [
-      box.getByRole('button', { name: /^Continue/ }), box.locator('.crisis-choice-calm'), box.locator('button.crisis-primary:enabled'), box.locator('label.crisis-choice'),
+      box.getByRole('button', { name: /^Continue/ }), box.locator('.crisis-choice-calm'), box.locator('button:is(.crisis-primary, .crisis-confirm):enabled'), box.locator('label.crisis-choice'),
       box.locator('.briefing__continue'), box.locator('.battle-continue'), box.locator('.gp-finale .ui-btn'), box.getByRole('button', { name: /^(Skip|End turn)$/ }), box.locator('.dlg__close'),
     ];
     for (const pick of picks) if (await pick.count()) { await pick.first().click({ timeout: 2500 }).catch(() => undefined); break; }

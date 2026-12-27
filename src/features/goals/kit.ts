@@ -4,4 +4,5 @@ export { counterOf } from '../../game/countermoves';
 export { nextStepOf } from '../../game/nextStep';
 export { StepButton, StepCard, StepGo, StepHead } from './StepCard';
 export { stripOf } from './stepWords';
+export { lastNightOf } from './tonight';
 export { LastNight } from './LastNight';

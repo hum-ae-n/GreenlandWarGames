@@ -88,7 +88,7 @@ const clearDialogs = async (page, problems) => {
     const picks = [
       dialog.locator('.briefing__continue'),
       dialog.locator('.crisis-choice-calm'),
-      dialog.locator('button.crisis-primary:enabled'),
+      dialog.locator('button:is(.crisis-primary, .crisis-confirm):enabled'),
       dialog.locator('label.crisis-choice'),
       dialog.locator('.battle-continue'),
       dialog.locator('.gp-finale .ui-btn'),

@@ -3,11 +3,12 @@ import { neighborsOf } from './adjacency';
 import { tensionStep } from './drama';
 import { emit } from './events';
 import { ownsProject } from './grandProjects';
-import { ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
+import { FLEET_PAYS, ICE, closedSeasonLine, iceView, isLockedFor, shippingFactor } from './ice';
 import { landmarkCost, landmarkIn, landmarkProblem, landmarkWorth, nextLandmark, raiseLandmark } from './landmarks';
 import type { LandmarkId } from './landmarks';
 import { banned } from './modifiers';
 import { chance, random, randomInt } from './rng';
+import { skyYield } from './orbit';
 import { canRepeat, isBlocked, keepBill, markUsed, onceKey, pay, repeatPrice, RULES, wasUsed, zoneUpkeep } from './rules';
 import type { ActionCost, ZoneActionId } from './rules';
 import type { CommandPreview } from './session';
@@ -100,7 +101,7 @@ const OUT_OF_REACH = 'You need a neighbouring zone or a unit there first. Treaty
 
 /** Icebreakers raise what a frozen sea yields: 2% each, at most 20%. */
 const iceBonus = (state: GameState, faction: FactionId): number =>
-  1 + Math.min(0.2, state.factions[faction].resources.icebreakerCapacity * 0.02);
+  1 + Math.min(FLEET_PAYS, state.factions[faction].resources.icebreakerCapacity) * 0.02;
 
 /** What extracting or collecting tolls would pay right now, and whether the zone is still recovering. */
 export const zoneYield = (
@@ -111,7 +112,7 @@ export const zoneYield = (
   const rested = last === undefined || ownsProject(state, actor, 'icebreaker_flagship')
     ? 3 : Math.min(3, Math.max(0, state.turn - last));
   const full = actionId === 'extract' ? oil + gas + minerals * 0.5 : shipping * 1.5 * shippingFactor(state, actor, zoneId);
-  return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor)), share: REST_SHARE[rested] };
+  return { amount: Math.round(full * REST_SHARE[rested] * iceBonus(state, actor) * skyYield(state, actor, zoneId)), share: REST_SHARE[rested] };
 };
 
 /** Zones where this action makes sense for the actor. Used to decide which buttons a panel shows. */

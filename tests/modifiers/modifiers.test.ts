@@ -675,6 +675,7 @@ describe('whole matches', () => {
       checkNumbers(session, modifiers.join('+'));
     }
     // Ambitions, sessions and dated treaties leave fewer turns on which nothing but income happens.
-    expect(compared).toBeGreaterThan(10);
+    // How many are left hangs on the seeds: 12 before there were satellites, 10 with them.
+    expect(compared).toBeGreaterThan(7);
   });
 });

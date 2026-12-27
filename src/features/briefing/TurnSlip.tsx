@@ -20,9 +20,9 @@ import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
 import { cardsFor } from './cards';
 import { NOTE_WORDS, noteLine } from './front';
 import { forwardHook } from './hook';
-import { isColdNews, isNoteNews } from './quiet';
+import { hasWarning, isColdNews, isNoteNews, isShots } from './quiet';
 import { rivalMoves } from './rivals';
-import { ORDINALS, changesFor, placesOf } from './summary';
+import { ORDINALS, changesFor, lostLine, placesOf } from './summary';
 import { reasonsFor } from './why';
 import { speakersOf } from './voices';
 import './TurnSlip.css';
@@ -60,11 +60,13 @@ const useAccount = (session: GameSession, turn: Turn | undefined) => {
     const hook = forwardHook(session, true);
     const edition = editionFor(session, finished);
     const gag = gagFor(session, events);
+    const lost = lostLine(session, events);
     return {
       why: reasonsFor(session, hook.kind),
       news: [
+        ...(lost ? [{ id: 'lost', title: lost, icon: 'economy' as IconName }] : []),
         // Bad news first, since no window has told it.
-        ...events.filter(evt => isColdNews(evt, session.game.playerFaction)).map(({ id, title }) => ({ id, title, icon: 'warning' as IconName })),
+        ...events.filter(evt => isShots(evt, session.game.playerFaction) || isColdNews(evt, session.game.playerFaction)).map(({ id, title }) => ({ id, title, icon: 'warning' as IconName })),
         // A contest of the player's own stands among the reasons already.
         ...cardsFor(session, events.filter(evt => isNoteNews(evt, session.game.playerFaction)
           && !(evt.kind === 'flashpoint' && evt.data.winner === session.game.playerFaction))),
@@ -124,8 +126,9 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
 
-  // Whoever has opened it is reading.
-  const running = visible && !held && !open;
+  // Whoever has opened it is reading, and a warning waits to be read.
+  const stays = useMemo(() => !!turn && hasWarning(session, turn.events), [session, turn]);
+  const running = visible && !held && !open && !stays;
   useEffect(() => {
     if (!running) return;
     const started = performance.now();
@@ -149,6 +152,8 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
   const awards = result?.achievements.flatMap(id => ACHIEVEMENTS[id] ?? []) ?? [];
   const hasRest = !!turn || (!!result && (result.details.length > 0 || awards.length > 0 || !!result.leaderLine));
   const line = account?.line;
+  // The rows about the player add up to the change above them, so where there is little room it is the rival that waits.
+  const why = account?.why.filter(({ rival }) => !rival || !told) ?? [];
   return (
     <aside
       className={`slip${result ? ` slip--${result.tone}` : ''}${open ? ' is-open' : ''}`} data-guide="briefing"
@@ -170,9 +175,9 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
           <span>{told.front}{result.details[0] && <small>{punch(result.details[0], NOTE_WORDS).front}</small>}</span>
         </p>
       )}
-      {account && account.why.length > 0 && (
+      {account && why.length > 0 && (
         <ul className="slip__why" aria-label="Why the points moved">
-          {account.why.slice(0, told ? 2 : 3).map(({ id, points, text, rival }) => (
+          {why.map(({ id, points, text, rival }) => (
             <li key={id} className={rival ? 'is-rival' : points > 0 ? 'is-up' : 'is-down'}>{rival ? <i style={{ background: factionColor(rival) }} aria-hidden="true" /> : <b>{signed(points)}</b>} {text}</li>
           ))}
         </ul>

@@ -70,9 +70,12 @@ export type MomentBody =
     /** The player has seen it and is coming back from something it pointed at. */
     read?: boolean;
   }
-  /** `told`: the answer to the question before this one is told at the top of the page. */
-  | { kind: 'nuclear'; prompt: { level: NuclearReadinessLevel; cause: string }; told?: Result }
-  | { kind: 'crisis'; crisis: CrisisEventState; told?: Result }
+  /**
+   * `told`: the answer to the question before this one is told at the top of the page.
+   * `turn`: what the finished turn brought is told there, because no page of its own came before the question.
+   */
+  | { kind: 'nuclear'; prompt: { level: NuclearReadinessLevel; cause: string }; told?: Result; turn?: GameEvt[] }
+  | { kind: 'crisis'; crisis: CrisisEventState; told?: Result; turn?: GameEvt[] }
   /** What an answer brought. `read` when the player comes back from the scene it points at. */
   | { kind: 'result'; result: Result; read?: boolean }
   | { kind: 'battle'; battle: BattleReport; playerFaction: FactionId }

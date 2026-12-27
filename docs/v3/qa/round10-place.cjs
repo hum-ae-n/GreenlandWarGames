@@ -263,7 +263,7 @@ const words = text => text.split(/\s+/).filter(w => /\p{L}/u.test(w)).length;
     await page.locator('.shell.is-presenting').waitFor({ timeout: 4000 }).catch(() => undefined);
     await page.waitForFunction(() => !document.querySelector('.shell.is-presenting'), null, { timeout: 45000 });
     for (let i = 0; i < 12 && await page.locator('.dlg').count(); i++) {
-      const pick = page.locator('.dlg').locator('.crisis-choice-calm:visible, button.crisis-primary:enabled:visible, label.crisis-choice:visible, .briefing__continue:visible, .dlg__close:visible').first();
+      const pick = page.locator('.dlg').locator('.crisis-choice-calm:visible, button:is(.crisis-primary, .crisis-confirm):enabled:visible, label.crisis-choice:visible, .briefing__continue:visible, .dlg__close:visible').first();
       await pick.click({ timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
       await page.waitForTimeout(500);
     }

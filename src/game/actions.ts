@@ -13,8 +13,10 @@ import {
 import { campaignsAgainst, easeCampaigns, openCampaigns, SUPPORT } from './support';
 import { updateTension } from './state';
 import { ridesAlong } from './operations';
+import { exposureOf } from './orbit';
 import { signTreaty, signingText, TREATY } from './treaties';
 import { neighborsOf } from './adjacency';
+import { fleetNeeded, icebreakersOf } from './ice';
 import {
   addGarrison, adjust, costDelta, describeDelta, describeTension, garrisonOf, isHostile, joinList, mergeDelta,
   refuse, relationOf, sentence, shortName, signed, verdict,
@@ -66,7 +68,7 @@ const usual: Step = change => signed(tensionStep(change));
 const { carrier, convoy, loan, standard } = SIGNATURE_NUMBERS;
 
 /** An order as it is written down here. `text` gets the tension from outside, because it depends on who gives the order. */
-type PolicyDraft = Omit<PolicyAction, 'description'> & { text: (step: Step) => string };
+type PolicyDraft = Omit<PolicyAction, 'description'> & { text: (step: Step, exposure: number) => string };
 
 const DRAFTS: PolicyDraft[] = [
   {
@@ -127,7 +129,7 @@ const DRAFTS: PolicyDraft[] = [
   {
     id: 'influence_campaign', name: 'Influence campaign', category: 'covert',
     cost: { ip: 30 }, needsTarget: true, minLegitimacy: 30,
-    text: step => `They lose 10 legitimacy and 10 influence. ${EXPOSURE_CHANCE}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
+    text: (step, exposure) => `They lose 10 legitimacy and 10 influence. ${exposure}% risk of exposure: -8 legitimacy and ${step(15)} tension.`,
   },
   // One order that only one power has. Names and numbers are in signatures.ts.
   {
@@ -150,11 +152,11 @@ const DRAFTS: PolicyDraft[] = [
 
 const textOf = new Map(DRAFTS.map(({ id, text }) => [id, text]));
 
-export const GAME_ACTIONS: PolicyAction[] = DRAFTS.map(({ text, ...action }) => ({ ...action, description: text(usual) }));
+export const GAME_ACTIONS: PolicyAction[] = DRAFTS.map(({ text, ...action }) => ({ ...action, description: text(usual, EXPOSURE_CHANCE) }));
 
 /** The same line as `description`, with the tension this power would really cause. */
 export const describePolicy = (state: GameState, actor: FactionId, action: PolicyAction): string =>
-  textOf.get(action.id)?.(change => signed(tensionStep(orderTension(state, actor, change, action.military)))) ?? action.description;
+  textOf.get(action.id)?.(change => signed(tensionStep(orderTension(state, actor, change, action.military))), exposureOf(state, actor, EXPOSURE_CHANCE)) ?? action.description;
 
 /** What this power can order, its own special order first in its category. */
 export const policiesOf = (faction: FactionId): PolicyAction[] => {
@@ -207,6 +209,23 @@ const policyKey = (actor: FactionId, action: PolicyAction, target?: FactionId, z
 export const policyBill = (state: GameState, actor: FactionId, action: PolicyAction, target?: FactionId, zoneId?: string): ActionCost | undefined =>
   billOf(state, policyKey(actor, action, target, zoneId));
 
+/** How the reason begins when an order would only burn money. The list of orders says it on the button. */
+export const NO_BENEFIT = 'No further benefit';
+
+/** Why this order would bring this power nothing at all any more, or null. The same for everybody, so no rival wastes its money on it either. */
+const noBenefit = (state: GameState, actor: FactionId, actionId: string): string | null => {
+  if (actionId === 'icebreaker_construction') {
+    const enough = fleetNeeded(state);
+    const have = icebreakersOf(state, actor);
+    const coming = projectsOf(state, actor).filter(p => p.kind === 'icebreaker').length * ICEBREAKER.capacity;
+    if (have + coming >= enough) return `${enough} icebreakers do all there is to do. ${coming > 0 ? `You have ${have}, and ${coming} are coming` : `You have ${have}`}.`;
+    if (state.turn + ICEBREAKER.turns > RULES.maxTurns) return `They would be launched after turn ${RULES.maxTurns}.`;
+  }
+  // A patrol is only good for readiness. The tension comes free.
+  if (actionId === 'naval_patrol' && state.factions[actor].resources.militaryReadiness >= 100) return 'Your readiness is full.';
+  return null;
+};
+
 export const checkPolicy = (
   state: GameState, actor: FactionId, actionId: string, target?: FactionId, zoneId?: string,
 ): CommandPreview => {
@@ -241,6 +260,8 @@ export const checkPolicy = (
     return refuse(cost, `You already have ${PORT.limit} ports paying out.`);
 
   if (wasUsed(state, policyKey(actor, action, target, zoneId))) return refuse(cost, 'Already done this turn.');
+  const idle = noBenefit(state, actor, actionId);
+  if (idle) return refuse(cost, `${NO_BENEFIT}. ${idle}`);
   return verdict(cost, canRepeat(state, actor, action.id, cost));
 };
 
@@ -370,7 +391,7 @@ export const performPolicy = (
     case 'influence_campaign': {
       const lost = adjust(state, target!, { legitimacy: -10, influencePoints: -10 });
       const damage = `${rival}: ${describeDelta(lost) || 'unmoved'}`;
-      if (chance(state, EXPOSURE_CHANCE)) {
+      if (chance(state, exposureOf(state, actor, EXPOSURE_CHANCE))) {
         const gained = adjust(state, actor, { legitimacy: -8 });
         const effect = shift(15);
         report(`${name}'s influence campaign is exposed`, sentence(damage, describeDelta(gained), effect), gained, false);

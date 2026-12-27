@@ -9,7 +9,7 @@ import './More.css';
 const ICONS: Record<string, IconName> = {
   influence: 'influence', economy: 'economy', legitimacy: 'legitimacy', readiness: 'military', icebreakers: 'icebreaker', garrison: 'shield',
   support: 'flag', points: 'trophy', tension: 'threat', treaty: 'handshake', treaties: 'handshake', oil: 'oil', gas: 'gas', minerals: 'minerals', shipping: 'anchor',
-  zone: 'flag', achievement: 'trophy', unit: 'military', fighting: 'swords', ice: 'ice', closed: 'lock',
+  zone: 'flag', achievement: 'trophy', unit: 'military', fighting: 'swords', ice: 'ice', closed: 'lock', launch: 'space',
 };
 
 export interface SignProps {

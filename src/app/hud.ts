@@ -5,8 +5,11 @@ import { tensionPercent } from '../game/drama';
 import type { GameEvt } from '../game/events';
 import { finishLinesOf } from '../game/finishLine';
 import { withFreshLandmark } from '../game/landmarks';
+import { SPACE, jamsOn, tierOf } from '../game/orbit';
 import { RULES } from '../game/rules';
 import type { GameSession } from '../game/session';
+import type { NextStep } from '../game/nextStep';
+import { bestUse, moneyLost } from '../game/unspent';
 import { getResearchSummary } from '../game/technology';
 import { treatiesOf } from '../game/treaties';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../game/victory';
@@ -176,7 +179,7 @@ export const endIsNear = (session: GameSession): boolean => {
 export const treasuryFull = (game: GameState, economy: number): boolean =>
   game.turn >= RULES.landmarks.fromTurn && !game.outcome && Math.round(economy) >= RULES.economyCap;
 
-/** What a full treasury lets run over the edge, by what the last turn brought in. */
+/** What a full treasury lets run over the edge every turn, by what the last one brought in. */
 export const treasuryWaste = (game: GameState): number => Math.max(0, Math.round(game.track?.income[game.playerFaction] ?? 0));
 
 type ZoneListener = (zoneId: string) => void;
@@ -206,8 +209,26 @@ export const endingNext = ({ game, economy }: GameSession): string | null => {
   return soon.length === 1 ? `Ends ${when}: ${soon[0].name}` : `${soon.length} papers end by ${when}`;
 };
 
+export interface Spill {
+  /** "39 economy is lost tonight". */
+  text: string;
+  /** "Loses 39 economy", for the button. */
+  short: string;
+  /** What to buy instead, with its price. */
+  use: string | null;
+}
+
+/** What runs over the edge when this turn ends, and the best thing to buy with it. The line to win by knows better than the general rule, once it is here. */
+export const spillOf = ({ game }: GameSession, step: NextStep | null): Spill | null => {
+  if (game.outcome || game.turn >= RULES.maxTurns) return null;
+  const brim = step?.brim;
+  if (brim) return { short: `Loses ${brim.spill} ${brim.what}`, text: `${brim.spill} ${brim.what} is lost tonight`, use: brim.order.price ? `${brim.order.label} (${brim.order.price})` : brim.order.label };
+  const lost = moneyLost(game);
+  return lost > 0 ? { short: `Loses ${lost} economy`, text: `${lost} economy is lost tonight`, use: bestUse(game) } : null;
+};
+
 /** The one-line state shown under each panel button. */
-export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'reputation' | 'objectives', string> => {
+export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | 'space' | 'reputation' | 'objectives', string> => {
   const { game, economy, tech } = session;
   const deals = economy.tradeDeals.filter(d => d.isActive && d.factions.includes(game.playerFaction)).length;
   const research = getResearchSummary(tech);
@@ -219,6 +240,8 @@ export const panelStatus = (session: GameSession): Record<'economy' | 'tech' | '
     tech: research.currentTech
       ? `${research.turnsRemaining} ${research.turnsRemaining === 1 ? 'turn' : 'turns'} left`
       : 'Nothing in progress',
+    space: jamsOn(game, game.playerFaction).length > 0 ? 'Jammed'
+      : tierOf(game, game.playerFaction) > 0 ? `Tier ${tierOf(game, game.playerFaction)} of ${SPACE.tiers.length}` : 'Nothing up there',
     reputation: game.playerReputation ? `Standing ${game.playerReputation.overallReputation} of 100` : 'Not rated',
     // About to lose matters more than how the winning goes.
     objectives: danger.danger >= ALARM ? `Danger: ${danger.name.toLowerCase()}` : aim,

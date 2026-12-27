@@ -26,6 +26,7 @@ import { chooseIntents, ensureMinds, rememberTurn, rememberVotes } from './rival
 import { RULES, realmUpkeep, refreshActionPoints } from './rules';
 import type { GameSession } from './session';
 import { addResources, calculateVictoryPoints, meltIce } from './state';
+import { stepSpace } from './space';
 import { stepStories } from './stories';
 import { stepCampaigns } from './support';
 import { processResearch } from './technology';
@@ -132,7 +133,7 @@ const runIncome = (session: GameSession): void => {
       upkeep > 0 ? ` Zones beyond your ${ORDINALS[RULES.realm.freeZones]} cost ${upkeep} to run.` : ''}${
       wasted >= 1 ? ` ${Math.round(wasted)} economy was wasted because you can store only ${RULES.economyCap}.` : ''
     }`,
-    data: { delta },
+    data: { delta, ...(wasted >= 1 ? { wasted: Math.round(wasted) } : {}) },
   });
 };
 
@@ -244,12 +245,15 @@ export const resolveTurn = (session: GameSession): void => {
   stepNuclear(state);
   stepGrandProjects(state);
   runIncome(session);
+  stepSpace(state);
   runResearch(session);
   noteHolders(state);
   checkAchievements(state);
   factionIds(state).forEach(id => {
     state.factions[id].victoryPoints = calculateVictoryPoints(state, id);
   });
+  // Noted with the points and not later: the rewards that follow count tomorrow, and the parts have to add up to the whole.
+  const parts = Object.fromEntries(MAJOR_POWERS.map(id => [id, pointParts(state, id)]));
   updateStreaks(session);
   stepAmbitions(session);
   updateGoals(session);
@@ -266,7 +270,7 @@ export const resolveTurn = (session: GameSession): void => {
     announceCountdown(session);
   }
   stepOdds(session);
-  recordTurn(state, Object.fromEntries(MAJOR_POWERS.map(id => [id, pointParts(state, id)])));
+  recordTurn(state, parts);
   state.phase = 'planning';
   if (over) return;
 

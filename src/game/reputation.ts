@@ -2,6 +2,7 @@
 // Three things follow from it, all here: the odds of treaties, the price of diplomatic orders and the tension of own orders.
 import type { FactionId, GameState, PlayerReputation } from '../types/game';
 import { signingShift } from './modifiers';
+import { signalPoints } from './orbit';
 import { alarmOf, treatyDistrust } from './signatures';
 import { getTensionBetween } from './state';
 import { techBonuses } from './technology';
@@ -215,6 +216,7 @@ export const treatyOdds = (
     { label: 'Broken agreements', points: rep ? -rep.treatiesBroken * BROKEN_WORD.treaty : 0 },
     { label: 'Your word counts for little', points: rep && rep.reliability < BROKEN_WORD.unreliableBelow ? -BROKEN_WORD.unreliable : 0 },
     { label: 'Technology', points: techBonuses(state, proposer).treaties },
+    { label: 'They use your satellites', points: signalPoints(state, proposer, target) },
     { label: `Distrust of ${state.factions[proposer].shortName}`, points: treatyDistrust(proposer) },
     { label: 'Rules of this match', points: signingShift(state, proposer, 'treaty') },
   ].filter(part => part.points !== 0);

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Icon } from '../ui/Icon';
 import { useFocusTrap } from '../ui/useFocusTrap';
+import { FlowSlot } from './FlowBar';
 import './Dialog.css';
 
 interface DialogProps {
@@ -50,6 +51,8 @@ export const Dialog: React.FC<DialogProps> = ({
   const frame = useRef<HTMLDivElement>(null);
   const ref = useFocusTrap();
   const [nudge, setNudge] = useState(0);
+  /** Where the page puts the bar with Continue. */
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const pressedOutside = useRef(false);
 
   // The listeners below live as long as the dialog; this keeps them calling the latest callback.
@@ -149,9 +152,13 @@ export const Dialog: React.FC<DialogProps> = ({
           </button>
         )}
         <div className="dlg__content" data-backdrop={look === 'panel' ? undefined : true}>
-          {page === undefined ? children
-            : <div key={page} className={`dlg__page${turned ? ' is-turned' : ''}`} data-backdrop>{children}</div>}
+          <FlowSlot.Provider value={look === 'panel' ? null : slot ?? undefined}>
+            {page === undefined ? children
+              : <div key={page} className={`dlg__page${turned ? ' is-turned' : ''}`} data-backdrop>{children}</div>}
+          </FlowSlot.Provider>
         </div>
+        {/* Part of the window for the keyboard and a screen reader, and fixed to the edge of the screen for the eye. */}
+        {look !== 'panel' && <div ref={setSlot} className="flow-slot" />}
       </div>
       {!dismissible && (
         <p className={`dlg__note${nudge ? ' dlg__note--loud' : ''}`} role="status">

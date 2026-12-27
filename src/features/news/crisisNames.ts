@@ -2,6 +2,9 @@
 import { lower } from '../../app/leaderLines';
 
 const SPOKEN_CRISES: Record<string, string> = {
+  'One satellite is now four hundred': 'the four hundred pieces',
+  'The rocket came back early': 'the rocket in the lake',
+  'A billionaire has an opinion': 'the billionaire with the opinion',
   'Fishing boats caught in the ice': 'the fishing boats in the ice',
   'Aircraft approaching': 'the approaching aircraft',
   'Spy captured': 'the captured spy',

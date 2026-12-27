@@ -20,7 +20,7 @@ export const LINE = 1.12;
 
 const HALF = Math.sqrt(3) / 2;
 
-export const nameSize = (r: number): number => (r < LOW ? clamp(r * 0.29, LEAST_TYPE, 11) : clamp(r * 0.158, 9.5, 19));
+export const nameSize = (r: number): number => (r < LOW ? clamp(r * 0.29 + Math.max(0, r - 33) * 0.45, LEAST_TYPE, 13) : clamp(r * 0.158, 9.5, 19));
 export const nameMiddle = (r: number): number => -r * (r < LOW ? 0.38 : 0.44);
 /** Longer names are set smaller. */
 export const nameRoom = (r: number): number => r * (r < LOW ? 1.7 : 1.46);
@@ -119,7 +119,7 @@ export const rowBox = (r: number, lines: number, nth: number, beside: { sign: bo
 
 /** Units side by side in their box: the width of one, and the middle of each. Null when they would be too small to tell apart. */
 export const unitRow = (r: number, box: Box, shown: number, beside: 'nothing' | 'count' | 'more'): { w: number; y: number; at: number[] } | null => {
-  const wanted = r < LOW ? 23 : clamp(r * (shown === 3 ? 0.46 : 0.52), 24, 84);
+  const wanted = r < LOW ? clamp(r * 0.9, 23, 34) : clamp(r * (shown === 3 ? 0.46 : 0.52), 24, 84);
   // The numbers beside the last one need a little room as well.
   const w = Math.min(wanted, box.w / (shown * 1.1 + { nothing: 0.04, count: 0.24, more: 0.5 }[beside]), box.h / 0.92);
   if (w < 13) return null;

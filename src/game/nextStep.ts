@@ -25,6 +25,7 @@ import { UNIT_SPECS } from './military';
 import type { UnitType } from './military';
 import { treatyWorth } from './modifiers';
 import { openOffers } from './opportunities';
+import { checkLaunch, nextLaunch } from './space';
 import { orderTension, treatyOdds } from './reputation';
 import { SIGNATURE_NUMBERS, SIGNATURES } from './signatures';
 import { RULES, apOf, canPay, needOf, realmUpkeep, zoneUpkeep } from './rules';
@@ -52,7 +53,7 @@ export interface StepOrder {
   /** The order itself. Given at once when the line is pressed, unless dice decide it: see givesAtOnce. Then, and without it, the zone or the panel opens. */
   command?: GameCommand;
   zoneId?: string;
-  panel?: 'economy' | 'tech' | 'reputation' | 'objectives' | 'actions';
+  panel?: 'economy' | 'tech' | 'reputation' | 'objectives' | 'actions' | 'space';
 }
 
 export interface NextStep {
@@ -345,6 +346,16 @@ const building = (state: GameState): Idea[] => landmarkSites(state, state.player
   };
 });
 
+/** The other thing that money alone buys. It needs no zone, so it is there for whoever has none left to build in. */
+const launching = (state: GameState): Idea[] => {
+  const next = nextLaunch(state, state.playerFaction);
+  const { ok, cost } = checkLaunch(state, state.playerFaction);
+  return next && ok ? [{
+    label: `Launch the ${next.name.toLowerCase()}`, gain: `${plus(next.points)} points${next.spare ? '' : ', and more zones in view'}`, panel: 'space', command: { type: 'space_launch' },
+    worth: next.points / inPoints(state, 0, cost.eo),
+  }] : [];
+};
+
 const scoring = (session: GameSession): Idea[] => {
   const { game } = session;
   const me = game.playerFaction;
@@ -355,6 +366,7 @@ const scoring = (session: GameSession): Idea[] => {
     // Ground taken from whoever leads counts nearly twice.
     ...campaigning(game, (id, orders) => (pointsIn(game, id) * (game.zones[id].controller === leader ? 1.6 : 1)) / Math.max(1, orders) / inPoints(game, 15)),
     ...building(game),
+    ...launching(game),
     ...views.filter(({ p }) => !p.owner).map(({ info, p }): Idea => {
       const paid = p.paid[me] ?? 0;
       const ahead = Math.max(0, ...MAJOR_POWERS.filter(f => f !== me).map(f => (p.paid[f] ?? 0) - paid));
@@ -579,6 +591,7 @@ const kindOfDeed = (e: GameEvt): string | null => {
     case 'project': return e.data.status === 'lost' ? null : 'fund_project';
     case 'research': return e.data.status === 'started' ? 'start_research' : null;
     case 'build': return 'build_unit';
+    case 'space': return `space_${e.data.act}`;
     default: return null;
   }
 };
@@ -587,7 +600,7 @@ const GROUND = ['claim', 'campaign', 'invasion'];
 const TALKS = ['negotiate', 'arctic_council_motion'];
 const PAPER = ['propose_treaty', 'renew_treaty'];
 /** Good for points, whatever the goal. */
-const SHOW = ['patrol', 'fortify', 'landmark', 'fund_project'];
+const SHOW = ['patrol', 'fortify', 'landmark', 'fund_project', 'space_launch'];
 
 /** The kinds of order that a goal lives on. */
 const SERVES: Record<NextStep['goal'], readonly string[]> = {
@@ -800,7 +813,7 @@ const brimOf = (session: GameSession, goal: NextStep['goal'], order: StepOrder |
     const spill = Math.round(over - (spent[key] ?? 0));
     if (spill < SPILL[what]) continue;
     // Nobody counts money after the last evening: then only what is worth points at once is worth buying.
-    const lasts = (idea: Idea): boolean => game.turn < RULES.maxTurns || ['landmark', 'fund_project'].includes(kindOf(idea.command));
+    const lasts = (idea: Idea): boolean => game.turn < RULES.maxTurns || ['landmark', 'fund_project', 'space_launch'].includes(kindOf(idea.command));
     // The points first, and a monument before a wall: it swallows more. The goal has had its order.
     // An army is made of money, so money that would be lost is another unit, whatever the day's order was.
     const own = goal !== 'military' && (order?.command ? SERVES[goal].includes(kindOf(order.command)) : order === null);

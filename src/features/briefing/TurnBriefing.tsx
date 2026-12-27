@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { playSound } from '../../audio/eventSounds';
+import { FlowBar } from '../../app/FlowBar';
 import type { LeaderLine as Line } from '../../app/moments';
 import type { BattleReport, GameEvt } from '../../game/events';
 import { RULES } from '../../game/rules';
@@ -21,7 +22,7 @@ import { frontOf, roomOn } from './front';
 import { forwardHook } from './hook';
 import { Also, LeaderLine, Powers, Score, Stores, Why } from './parts';
 import { Stamp } from './Stamp';
-import { changesFor, lastTwo, placesOf } from './summary';
+import { changesFor, lastTwo, lostLine, placesOf } from './summary';
 import { tellTurn } from './told';
 import { useEntrance } from './useEntrance';
 import { VoiceStage } from './Voice';
@@ -85,7 +86,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
     const why = lastTwo(game).before ? reasonsFor(session, hook.kind) : null;
     const told = [...(why ?? []).map(cause => cause.text), hook.tone !== 'good' ? hook.act ?? '' : ''].join(' ');
     return {
-      why,
+      why, lost: lostLine(session, events),
       edition, hook, gag,
       changes: changesFor(session),
       places: placesOf(session),
@@ -141,6 +142,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
           <Score changes={view.changes} me={view.places.find(row => row.faction === game.playerFaction)} counting={counting} instant={skipped} />
           {view.why && <Why causes={view.why} />}
           <Stores changes={view.changes} />
+          {view.lost && <p className="why__lost"><Icon name="economy" size={16} />{view.lost}</p>}
         </section>
         <section className="briefing__part briefing__powers" style={at(3)} aria-label="The great powers">
           <Powers session={session} places={view.places} moves={view.moves} all={more} />
@@ -191,11 +193,9 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
         {question && <p className="briefing__next briefing__part" style={at(7)}><Icon name="clock" size={18} /><span>Next: <strong>{question}</strong></span></p>}
         <div className="briefing__end">
           <MoreButton about="this turn" open={more} onToggle={() => setMore(!more)} controls={restId} className="briefing__more" />
-          <button type="button" ref={main} className="ui-btn ui-btn--primary briefing__continue" data-guide="continue" onClick={onContinue} aria-description={question ? `Next: ${question}` : undefined}>
-            <span>Continue</span><Icon name="chevronRight" size={18} />
-          </button>
         </div>
       </footer>
+      <FlowBar ref={main} onGo={onContinue} about={question ? `Next: ${question}` : undefined} mark="briefing__continue" />
     </article>
   );
 };

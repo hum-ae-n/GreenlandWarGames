@@ -234,6 +234,9 @@ const usePaid = ({ game }: GameSession, hold: boolean): Milestone[] => {
   return shown;
 };
 
+/** By now the player has seen every kind of goal, and only the first keeps its place. The others are a number. */
+const FOLD_FROM = 4;
+
 /** The closed strip says this much and no more. */
 const STRIP_WORDS = 8;
 
@@ -263,6 +266,8 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
     if (ahead) importBanner().catch(() => undefined);
   }, [ahead]);
   const [open, setOpen] = useState(false);
+  /** The turn on which the other goals were unfolded. The next one begins with one again. */
+  const [allOn, setAllOn] = useState(0);
   // `kit` as well: the line decides which offers still need an alert, and a match that is opened late starts without it.
   const alerts = useMemo(() => alertsFor(session, goals[0], goals[1], kit?.nextStepOf(session)?.order), [session, goals, kit]);
   const root = useRef<HTMLElement>(null);
@@ -349,12 +354,18 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
       {button}
     </li>
   );
+  // One goal at a time. Danger is never folded away, and neither is a goal that has just paid.
+  const fold = !compact && game.turn >= FOLD_FROM && paid.length === 0;
+  const front = (goal: TrayGoal, i: number): boolean => goal.task.kind === 'survive' || (i === 0 && !lead && !near);
+  const waiting = fold ? rest.filter((goal, i) => !front(goal, i)).length : 0;
+  const unfolded = !fold || allOn === game.turn;
   const list = (
     <ul className="gt-list">
       {night && kit && <li><kit.LastNight session={session} onShowZone={openers.onShowZone} /></li>}
       {lead}
       {!lineWaits && byAlert?.reward && <li>{also(byAlert, "The vote above is today's goal:")}</li>}
       {rest.map((goal, i) => {
+        if (!unfolded && !front(goal, i)) return null;
         const target = targetOf(goal, !!onOpenPlace);
         return (
           <Goal
@@ -363,6 +374,13 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
           />
         );
       })}
+      {waiting > 0 && (
+        <li>
+          <button type="button" className="gt-others" aria-expanded={unfolded} onClick={() => setAllOn(unfolded ? 0 : game.turn)}>
+            {unfolded ? 'Fewer goals' : `${waiting} more ${waiting === 1 ? 'goal' : 'goals'}`}<Icon name={unfolded ? 'chevronUp' : 'chevronDown'} size={16} />
+          </button>
+        </li>
+      )}
     </ul>
   );
   const banner = (small: boolean): JSX.Element | false => near && (
@@ -396,6 +414,10 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   const rival = by && FACTIONS[by].shortName;
   // Nothing is left to order, so there is no button, and the strip says how it stands.
   const settled = line && !line.step.order ? line.kit.stripOf(line.step) : null;
+  // What tonight is worth stands in the strip, over the order that is best tonight.
+  const tonight = !open && !alarm && !danger && kit ? kit.lastNightOf(session)?.line : undefined;
+  // Everything that is not the first thing is a number.
+  const count = alerts.length + Number(near) + Number(choosing && !choice);
   const words = open ? { small: 'Your goals', strong: '' }
     : choice ? strip('', CHOICE_TITLE)
     : lost && line ? strip('', lost.title)
@@ -406,21 +428,21 @@ export const GoalTray: React.FC<GoalTrayProps> = ({ session, compact = false, ho
   return (
     <section ref={root} className={`gt gt--compact${open ? ' is-open' : ''}${danger && !near ? ' is-danger' : ''}${choice ? ' is-new' : ''}${settled ? (lost ? ' is-lost' : ' is-settled') : ''}`} aria-label="Your goals" data-guide="goals" style={style}>
       {/* A countdown comes before everything else, and nothing beside it raises its voice. */}
+      <div className={near && !open ? 'gt-one' : undefined}>
       {!open && banner(true)}
       <div className={follow || choice ? `gt-row${follow?.step.state === 'answer' ? ' is-answer' : ''}` : undefined}>
         <button type="button" className="gt-strip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="More about your goals" aria-description={[words.small, words.strong].filter(Boolean).join(': ')}>
           <Icon name={danger ? 'warning' : alarm ? 'clock' : choice ? 'crown' : lost && line ? 'close' : settled ? settled.icon : ICONS[next.span]} size={18} />
-          <span>{words.small && <small>{words.small}</small>}{words.strong && <strong>{words.strong}</strong>}</span>
-          {alerts.length > 0
-            ? <span className={`gt-alerts${alerts[0].last ? ' is-last' : ''}`}><Icon name="warning" size={14} />{alerts.length}<span className="gt-sr"> {alerts.length === 1 ? 'alert' : 'alerts'}</span></span>
+          <span>{(tonight ?? words.small) && <small className={tonight ? 'gt-tonight' : undefined}>{tonight ?? words.small}</small>}{words.strong && <strong>{words.strong}</strong>}</span>
+          {count > 0
+            ? <span className={`gt-alerts${alerts[0]?.last ? ' is-last' : ''}`}><Icon name="warning" size={14} />{count}<span className="gt-sr"> {count === 1 ? 'alert' : 'alerts'}</span></span>
             : <span className="gt-ticks" aria-hidden="true">{goals.slice(0, 2).map(g => <i key={g.id} className={g.status === 'done' ? 'on' : ''} />)}</span>}
           <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
         </button>
         {choice && <button type="button" className="gt-choose" onClick={choose} aria-description="Three goals, one speech, no action point.">Choose</button>}
         {follow && <follow.kit.StepGo session={session} step={follow.step} {...openers} onWhy={() => setOpen(true)} />}
       </div>
-      {choosing && !choice && !open && <ChoiceRow onChoose={choose} />}
-      {!open && kit && <kit.LastNight session={session} bare />}
+      </div>
       {told}
       {paid.length > 0 && <Paid paid={paid} />}
       {open && (

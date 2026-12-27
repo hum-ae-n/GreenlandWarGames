@@ -62,6 +62,9 @@ export const commandSource = (seed: number) => {
       () => ({ type: 'end_turn' }),
       () => ({ type: 'fund_project', projectId: of(GRAND_PROJECTS).id }),
       () => ({ type: 'defer_crisis' }),
+      () => ({ type: 'space_launch' }),
+      () => ({ type: 'space_jam', target, zoneId }),
+      () => ({ type: 'space_offer', partner: target }),
       () => {
         const offer = s.game.opportunities?.[0];
         return { type: 'take_opportunity', opportunityId: offer?.id ?? 'none', optionId: offer ? of(offer.options).id : 'none' };

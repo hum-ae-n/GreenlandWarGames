@@ -83,7 +83,6 @@
 .briefing__next { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.3; }
 .briefing__next svg { flex: none; color: var(--warn); }
 .briefing__end { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
-.briefing__continue { min-width: 170px; min-height: 48px; font-size: 17px; font-weight: 800; }
 .briefing .briefing__more { min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 15px; }
 .briefing button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -117,12 +116,12 @@
 
 @media (max-width: 767px), (max-height: 500px) {
   /* The whole screen, whatever the dialog around it keeps as a margin. */
-  .briefing { position: fixed; inset: 0; max-width: none; max-height: none; border: 0; border-radius: 0; }
+  .briefing { position: fixed; inset: 0 0 calc(var(--flow) + env(safe-area-inset-bottom)); max-width: none; max-height: none; border: 0; border-radius: 0; }
   .briefing__head { padding: calc(8px + env(safe-area-inset-top)) 16px 17px; }
   .briefing__head h2 { font-size: 22px; }
   .briefing__head p { font-size: 14px; }
   .briefing__stamp { width: 60px; height: 60px; }
-  .briefing__foot { gap: 6px 10px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+  .briefing__foot { gap: 6px 10px; padding: 8px 16px; }
 }
 /* Upright: one column, and room to breathe between its parts. */
 @media (max-width: 767px) {
@@ -132,7 +131,6 @@
   .briefing__rest { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
   .briefing__hook, .briefing__next { flex: 1 0 100%; }
   .briefing__end { flex: 1 0 100%; margin: 0; }
-  .briefing__continue { flex: 1; }
 }
 /* A phone on its side has width to spare and no height. */
 @media (max-height: 500px) {
@@ -144,7 +142,7 @@
   .score__place b { font-size: 34px; }
   .score__item--points .score__value { font-size: 24px; }
   .score__value { font-size: 19px; }
-  .briefing__foot { flex-wrap: nowrap; padding-block: 5px calc(5px + env(safe-area-inset-bottom)); }
+  .briefing__foot { flex-wrap: nowrap; padding-block: 5px; }
 }
 
 .calm .score__place svg { animation: none; }

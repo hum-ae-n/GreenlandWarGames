@@ -291,3 +291,11 @@ button.world__power:hover,
   .shell__left:has(.world[data-fit~='6']) .advisor:not(.is-by-hand) .advisor__short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
   .shell__left:has(.world[data-fit~='8']) .advisor:not(.is-by-hand) .advisor__short { visibility: hidden; }
 }
+
+/* The alert, the ice and the smaller powers, once they are no longer new. */
+.world__others { margin-top: 6px; }
+.world__others > summary > svg { transition: transform var(--dur-fast); }
+.world__others[open] > summary > svg { transform: rotate(90deg); }
+.world__others > summary span { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); }
+.world__others > summary span:first-of-type { margin-left: auto; }
+.world__others > summary:hover { color: var(--text); }

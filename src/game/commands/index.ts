@@ -16,6 +16,7 @@ import { resolveTurn } from '../turns';
 import { fundProject, grandProjectCost, checkFunding } from '../grandProjects';
 import { applyCrisisChoice, checkDeferral, crisisPending, deferCrisis } from './crisis';
 import { resolveNuclear } from './nuclear';
+import { checkJam, checkLaunch, checkOffer, performJam, performLaunch, performOffer } from '../space';
 import { answerCampaigns, checkAnswer, checkCampaign, runCampaign } from '../support';
 import { settleMatch } from '../victory';
 import { checkZoneAction, performZoneAction } from '../zoneActions';
@@ -182,6 +183,18 @@ const HANDLERS: { [T in GameCommand['type']]: Handler<CommandOf<T>> } = {
   give_notice: {
     check: ({ game }, c) => checkNotice(game, game.playerFaction, c.partner, c.name),
     perform: ({ game }, c) => giveNotice(game, game.playerFaction, c.partner, c.name),
+  },
+  space_launch: {
+    check: ({ game }) => checkLaunch(game, game.playerFaction),
+    perform: ({ game }) => performLaunch(game, game.playerFaction),
+  },
+  space_jam: {
+    check: ({ game }, c) => checkJam(game, game.playerFaction, c.target, c.zoneId),
+    perform: ({ game }, c) => performJam(game, game.playerFaction, c.target, c.zoneId),
+  },
+  space_offer: {
+    check: ({ game }, c) => checkOffer(game, game.playerFaction, c.partner),
+    perform: ({ game }, c) => performOffer(game, game.playerFaction, c.partner),
   },
   end_turn: {
     check: ({ game }) => {

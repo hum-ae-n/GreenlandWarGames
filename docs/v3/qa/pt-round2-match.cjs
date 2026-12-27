@@ -19,11 +19,11 @@ const once = new Set();
     for (let i = 0; i < 8 && (await page.locator('.dlg').count()); i++) {
       const t = await text('.dlg');
       if (/is over|left off/.test(t)) { console.log('BRIEF', t.slice(0, 900)); if (/battle|attack|threat|warn|mass/i.test(t)) await first('brief-threat'); }
-      else if (await page.locator('.crisis-choice').count()) { console.log('CRISIS', t.slice(0, 700)); await first('crisis'); if (await page.locator('label.crisis-choice').count()) { await page.locator('label.crisis-choice').first().click(); await page.locator('button.crisis-primary:enabled').click(); } else { await first('defcon', 'defcon', 200); await page.locator('.dlg button', { hasText: /back channel|Hold this level/ }).first().click(); } await page.waitForTimeout(1500); await first('crisis-result', 'crisis-result', 200); console.log('CRISIS RESULT', (await text('.dlg')).slice(0, 500)); }
+      else if (await page.locator('.crisis-choice').count()) { console.log('CRISIS', t.slice(0, 700)); await first('crisis'); if (await page.locator('label.crisis-choice').count()) { await page.locator('label.crisis-choice').first().click(); await page.locator('button:is(.crisis-primary, .crisis-confirm):enabled').click(); } else { await first('defcon', 'defcon', 200); await page.locator('.dlg button', { hasText: /back channel|Hold this level/ }).first().click(); } await page.waitForTimeout(1500); await first('crisis-result', 'crisis-result', 200); console.log('CRISIS RESULT', (await text('.dlg')).slice(0, 500)); }
       else if (await page.locator('.battle-continue').count()) { console.log('BATTLE', t.slice(0, 700)); await first('battle-report', 'battle-report', 2500); }
       else { console.log('DIALOG', t.slice(0, 400)); await first('dlg-' + (await page.locator('.dlg__body').first().getAttribute('aria-label').catch(() => 'x') || 'x').replace(/\W+/g, '-').slice(0, 30)); }
       const before = await page.locator('.dlg').count();
-      for (const s of ['.briefing__continue', 'button.crisis-primary:enabled', '.battle-continue', '.leader .ui-btn', '.dlg__close']) {
+      for (const s of ['.briefing__continue', 'button:is(.crisis-primary, .crisis-confirm):enabled', '.battle-continue', '.leader .ui-btn', '.dlg__close']) {
         const l = page.locator(s); if (await l.count()) { await l.first().click().catch(() => {}); break; }
       }
       const c = page.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }); if (await c.count()) await c.first().click().catch(() => {});

@@ -2,6 +2,7 @@
 // alone, once left at each step, once asked for in a match that began without it. At every step: at most 12 words, the light on
 // the screen and on a control that a press reaches, the card beside it and clear of End turn and the card of the zone.
 // The zone that was claimed must still be held on turn 5. Fails with the findings and exit code 1.
+// The question before End turn must never come while the walkthrough runs.
 // Round 11: no card on the chosen hexagon or on the controls that are needed next, at six sizes.
 // Run: URL=http://localhost:4215 node docs/v3/qa/round11-guide.cjs [only: touch|keys|skip|replay|undo|bar] [folder for pictures]
 const { chromium } = require('playwright');
@@ -65,7 +66,7 @@ const look = () => {
     const at = document.elementFromPoint((lit.left + lit.right) / 2, (lit.top + lit.bottom) / 2);
     if (!at || at.closest('.guide')) found.push('the light is covered by the guide');
   }
-  for (const s of ['.endturn__btn', '.stage__zone', '.briefing__continue', '.playback__skip']) {
+  for (const s of ['.endturn__btn', '.stage__zone', '.briefing__continue', '.playback__skip', '.flow']) {
     const e = [...document.querySelectorAll(s)].find(x => x.offsetWidth && getComputedStyle(x).visibility !== 'hidden');
     if (e && !card.closest('.dlg__body') !== !!e.closest('.dlg') && over(own, box(e))) found.push(`the card covers ${s}`);
   }
@@ -125,7 +126,7 @@ const answer = async ({ page, phone }) => {
     if (await page.locator('.guide__card').count()) return false;
   }
   const picks = [
-    page.locator('.dlg .ui-btn--primary:not(:disabled):visible'), page.locator('.dlg button.crisis-primary:not(:disabled):visible'),
+    page.locator('.dlg .ui-btn--primary:not(:disabled):visible'), page.locator('.dlg button:is(.crisis-primary, .crisis-confirm):not(:disabled):visible'),
     page.locator('.dlg label.crisis-choice:visible, .dlg .crisis-choice-calm:visible'),
     page.locator('.dlg button:visible', { hasText: /^(Continue|End turn|Skip)/ }), page.locator('.cd button:visible, .act-pact button:visible, [data-scene] button:visible'),
   ];
@@ -148,6 +149,7 @@ const walk = async (visitor, { until = () => false, keys = false, onCard } = {})
   const cards = [];
   let same = 0;
   for (let i = 0; i < 90; i++) {
+    if (await page.locator('.prompt').count()) wrong(where, 'the walkthrough is asked whether the turn may end');
     const card = await settled(page);
     if (!card) {
       if (!await answer(visitor)) await page.waitForTimeout(400);

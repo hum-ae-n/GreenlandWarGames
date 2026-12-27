@@ -73,6 +73,19 @@ describe('from End turn to the next order (ISS-247, ISS-262)', () => {
     expect(share, turns.filter(t => t.screens.length > 2).map(story).join('\n')).toBeGreaterThanOrEqual(0.85);
   });
 
+  it('waits for the player once at most, and a question is always the last step (one sequence)', () => {
+    // A cut scene ends by itself. What an answer brought comes after it, and a second question can stand beside the first.
+    const waiting = ({ screens }: TurnWalk): string[] => screens.filter(s => !isScene(s) && s !== 'result');
+    turns.forEach(t => {
+      const steps = waiting(t);
+      if (steps.length > 1) expect(steps.every(s => s === 'crisis' || s === 'nuclear'), story(t)).toBe(true);
+      const first = t.screens.findIndex(s => s === 'crisis' || s === 'nuclear');
+      if (first >= 0) expect(t.screens.slice(first).every(s => ['crisis', 'nuclear', 'result'].includes(s)), story(t)).toBe(true);
+    });
+    // After the film: one more screen at most on nine turns of ten.
+    expect(turns.filter(t => t.screens.length <= 1).length / turns.length).toBeGreaterThanOrEqual(0.9);
+  });
+
   it('is none at all after a quiet turn', () => {
     expect(turns.some(t => t.screens.length === 0)).toBe(true);
   });

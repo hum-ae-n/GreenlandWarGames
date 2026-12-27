@@ -1,0 +1,10 @@
+.digest { display: grid; gap: 2px; margin: 0 0 10px; padding: 7px 10px; background: var(--bg-deep); border-left: 3px solid var(--you); border-radius: var(--radius-small); font-size: var(--text-s); line-height: 1.35; text-align: left; }
+.digest p { display: flex; align-items: baseline; gap: 10px; margin: 0; min-width: 0; }
+.digest strong { font-size: var(--text-m); }
+.digest span { display: inline-flex; flex: none; align-items: center; gap: 5px; }
+.digest em { font: 700 var(--text-s)/1 var(--font-mono); font-style: normal; color: var(--text-dim); }
+.digest .is-up { color: var(--good); }
+.digest .is-down { color: var(--bad); }
+.digest .digest__why { flex: 1 1 0; min-width: 0; color: var(--text-dim); text-wrap: pretty; }
+.digest .digest__danger { align-items: center; gap: 6px; color: var(--bad); font-weight: 600; }
+.digest svg { flex: none; }

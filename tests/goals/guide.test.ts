@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrowOf, covers, dimPath, overlap, placeCard, placeInTurn } from '../../src/features/guide/place';
 import type { Box } from '../../src/features/guide/place';
 import { RULES } from '../../src/game/rules';
-import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, progressFor, replayGuide, tipLeft, withShown } from '../../src/features/guide/progress';
+import { guideStore, isGuideOn, isLeaving, isWalking, leaveGuide, looked, progressFor, replayGuide, tipLeft, withShown } from '../../src/features/guide/progress';
 import type { GuideProgress, StepId } from '../../src/features/guide/progress';
 import { MAX_WORDS, PLAIN_VIEW, SKIPPED, STEPS, nextCard } from '../../src/features/guide/steps';
 import type { GuideCard, GuideView } from '../../src/features/guide/steps';
@@ -458,6 +458,24 @@ describe('a panel that is open is there to be read', () => {
     expect(nextCard(session, fresh(session), [], view({ sheet: 'Actions' }))).toBeNull();
     const ready: GuideProgress = { ...fresh(session), looked: ['goal', 'claim', 'purse', 'alert'] };
     expect(nextCard(session, ready, [], view({ sheet: 'Actions', orders: 'ready' }))).toMatchObject({ id: 'policy' });
+  });
+
+  it('End turn is said over the open Actions of a phone, where the policy was just ordered', () => {
+    const given: GuideProgress = { ...fresh(session), looked: ['goal', 'claim', 'purse', 'alert', 'policy'] };
+    expect(nextCard(session, given, [], view({ sheet: 'Actions', orders: 'ready' }))).toMatchObject({ id: 'end', targets: ['end-turn'] });
+    expect(nextCard(session, given, [], view({ sheet: 'World' }))).toBeNull();
+  });
+
+  it('nobody asks "End turn anyway?" while the walkthrough runs', () => {
+    replayGuide(session);
+    expect(isWalking(session)).toBe(true);
+    const later = structuredClone(session);
+    later.game.turn = 9;
+    expect(isWalking(later)).toBe(false);
+    expect(isWalking(createSession('usa', 99))).toBe(false);
+    leaveGuide(progressFor(session, guideStore()));
+    expect(isWalking(session)).toBe(false);
+    replayGuide(session);
   });
 
   it('no tip stands beside an open sheet', () => {

@@ -3,6 +3,7 @@
 import type { FactionId, GameState } from '../types/game';
 import { ADJECTIVES, allyOf, article, culpritOf, leaderOf, matchRival, named, townsOf, upper, whereOf, zonesOf } from './crisisKit';
 import type { CrisisChoice, CrisisEvent, CrisisType, Culprit, Result } from './crisisKit';
+import { SATELLITES, tierOf } from './orbit';
 import { nextId, pick } from './rng';
 
 export interface CrisisKind {
@@ -18,10 +19,10 @@ export interface GivenAnswer { turn: number; choice: string; worked: boolean; wh
 /** Turns before an earlier answer comes back. */
 const COMES_BACK_AFTER = 3;
 
-/** Points in short: legitimacy, economy, influence, readiness. */
-const pts = (change: { l?: number; e?: number; i?: number; r?: number }, rest: Result = {}): Result => ({
+/** Points in short: legitimacy, economy, influence, readiness, and turns without a launch. */
+const pts = (change: { l?: number; e?: number; i?: number; r?: number; wait?: number }, rest: Result = {}): Result => ({
   ...(change.l ? { legitimacyChange: change.l } : {}), ...(change.e ? { economicChange: change.e } : {}),
-  ...(change.i ? { influenceChange: change.i } : {}), ...(change.r ? { militaryReadinessChange: change.r } : {}), ...rest,
+  ...(change.i ? { influenceChange: change.i } : {}), ...(change.r ? { militaryReadinessChange: change.r } : {}), ...(change.wait ? { launchDelay: change.wait } : {}), ...rest,
 });
 
 /** What it does to how the player gets on with these powers. */
@@ -464,6 +465,51 @@ const ALLY_CALLS: readonly CrisisKind[] = [
   })),
 ];
 
+// ---------------------------------------------------------------- in orbit
+
+const inOrbit = (state: GameState): boolean => tierOf(state, state.playerFaction) > 0;
+
+/** Only for a power that has something up there. */
+const ORBIT: readonly CrisisKind[] = [
+  home('debris', () => ({
+    title: 'One satellite is now four hundred',
+    short: 'None of the pieces is answering.',
+    description: 'An old weather satellite has come apart over the Pole. The four hundred pieces travel at seven kilometres a second, towards yours. Nobody admits to owning it, although it has a flag on it. There are now also four hundred flags.',
+    choices: [
+      sure('move_all', 'Move out of the way', 'It costs fuel. The manual calls this a manoeuvre and the crew calls it ducking.', pts({ e: -26, l: 4 })),
+      dice('hold_course', 'Hold the course', 60, 'Space is very large. So was the harbour, says the navy.', pts({ i: 24 }), pts({ e: -20, wait: 3 })),
+      dice('send_net', 'Catch it with a net', 40, 'It has worked in a film. The film had a sequel, and the net was not in it.', pts({ l: 18, i: 26 }), pts({ l: -10, wait: 2 })),
+    ],
+  }), inOrbit),
+  home('rocket', () => ({
+    title: 'The rocket came back early',
+    short: 'It is not one of those that are meant to.',
+    description: 'Your rocket rose for forty seconds, thought about it and lay down in a lake. Nobody is hurt. The press office has called it a rapid unplanned swim, and the lake would like to know who pays for the fish.',
+    wait: { turns: 2, text: 'The video has a soundtrack now. The rocket keeps the beat rather well.', costs: pts({ l: -12, wait: 2 }) },
+    choices: [
+      sure('inquiry', 'Hold a proper inquiry', 'It finds a loose bolt and a tight deadline. No launch until both are fixed.', pts({ l: 10, wait: 3 })),
+      dice('launch_anyway', 'Blame the lake', 50, 'It was not on the map. It is now, and rather wider than before.', pts({ i: 26 }), pts({ l: -16, wait: 2 })),
+      sure('pay_overtime', 'Pay for overtime', 'A new rocket in a week. The engineers are given pizza, money and no windows.', pts({ e: -30 })),
+    ],
+  }), inOrbit),
+  home('billionaire', state => {
+    const mine = state.playerFaction === 'usa';
+    return {
+      title: 'A billionaire has an opinion',
+      short: 'It came at three in the morning, and it has a poll.',
+      description: `A billionaire who owns a great many satellites has read half an article about the Arctic. He has ${mine
+        ? `switched ${SATELLITES.usa} off over the Pole, to help everybody calm down`
+        : 'offered to run your satellites for you, and has told ninety million people that you said yes'}. The poll on it closes tonight. Option two is a picture of a dog.`,
+      wait: { turns: 2, text: 'The dog wins.', costs: pts({ l: -10, i: -12 }) },
+      choices: [
+        sure('flatter', 'Tell him he is right', 'He is delighted, and has a second opinion before you have hung up.', pts({ i: 14, l: -8 })),
+        dice('vote_dog', 'Vote for the dog', 55, 'So does your whole ministry, from home. It may carry the day, or be traced.', pts({ i: 30, l: 6 }), pts({ l: -14 })),
+        dice('read_contract', 'Read him his contract', 65, 'All four hundred pages, on speaker. He signed page one.', pts({ l: 14, i: 10 }), pts({ i: -14, wait: 2 })),
+      ],
+    };
+  }, inOrbit),
+];
+
 // ---------------------------------------------------------------- earlier answers
 
 /** What the player answered to this crisis, once it is long enough ago to come back. */
@@ -564,4 +610,4 @@ export const FOLLOW_UPS: readonly CrisisKind[] = [
 ];
 
 /** Drawn like those in drama.ts. */
-export const MORE_CRISES: readonly CrisisKind[] = [...HOME, ...RIVAL, ...ALLY_CALLS];
+export const MORE_CRISES: readonly CrisisKind[] = [...HOME, ...RIVAL, ...ALLY_CALLS, ...ORBIT];

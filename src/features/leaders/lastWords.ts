@@ -2,7 +2,7 @@
 import type { LeaderId } from '../../components/PixelArt';
 import type { AmbitionId } from '../../game/rules';
 
-/** The last word of a match. {X} is the way it ended: "Arctic Hegemony". {t} is the turn. */
+/** The last word of a match. {X} is the way it ended: "Arctic Hegemony". {t} is the turn. On points also {g}, by how many, and {z}, the zones of whoever won. {Z} begins a sentence. */
 export type LastWord =
   /** They won by one of the goals, or on points. */
   | 'goal' | 'points'
@@ -23,6 +23,9 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       '{X}, after {t} turns. They counted twice, because I asked them to enjoy it.',
       'I won {x}. The numbers love me. You should see how they stand up when I come in.',
       '{t} turns, and it comes down to a number, and mine is bigger. {X}. Sorry. Not sorry.',
+      'I won {x} by {g}. I would have settled for one. I would have called it {g}.',
+      '{X}: {z} zones and all the points. My map is so big that it needs a second frame.',
+      '{X}, with {g} points more than you. I am sending you a calculator, signed.',
     ],
     collapse: [
       'Your {x}, on turn {t}? I saw it on television. Good ratings. Better than your last speech.',
@@ -43,6 +46,8 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       '{X}, by points, in {t} turns. Whoever invented points was not a friend of mine.',
       'You won {x}. Fine. I am starting my own Arctic, with better points.',
       'I had {x} right until they started adding. Terrible thing, adding.',
+      'You beat me to {x} by {g}. I have asked for a smaller number.',
+      '{G} points! I lost that much in a sofa once. Still, {x}. Not bad.',
     ],
   },
   putin: {
@@ -56,6 +61,9 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       '{X}, after {t} turns. We won by arithmetic. It is the only opponent I respect.',
       'They counted, and it is {x} for us. I had an envelope with the number in it. Open it.',
       'You played {t} turns very well. {X} is mine. Both things can be true. One is truer.',
+      '{X}, by {g}. I asked for a modest margin. They said that it would look suspicious.',
+      '{X}. There are {g} points between us. I would wave, but you could not see it from there.',
+      'You counted every evening. I counted once, at the end. {X}, {g} in my favour.',
     ],
     collapse: [
       'Your {x}, on turn {t}. We did nothing. I would like that in writing, that we did nothing.',
@@ -76,6 +84,8 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       '{X}, after {t} turns of counting. I will ask to see the abacus.',
       'You lead, and I am behind you. Think about {x} at night. Think about who is behind you.',
       'Second at {x}. It is a cold place, second. Fortunately I have a coat.',
+      '{X}, by {g} points. I have read longer apologies than that number.',
+      'I missed {x} by {g} points. I have waited longer for smaller things.',
     ],
   },
   xi: {
@@ -89,6 +99,9 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       'After {t} turns the count says {x}. We thank the count. It has been very cooperative.',
       '{X}: a thousand small steps, then one adding machine.',
       'We lead at the end of turn {t}. {X} was never a race. We only ran it like one.',
+      '{X} by {g}. The forecast said {g}. The forecaster has been given a window.',
+      '{Z} zones, {t} turns, one stamp. The file on {x} may now be closed.',
+      '{X}, {g} points apart. We thank you for being so easy to compare with.',
     ],
     collapse: [
       'We learned of the {x} on turn {t}. Our condolences are in three languages, one of them sincere.',
@@ -109,6 +122,8 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       '{X} is yours after {t} turns. We have checked the sum. It is correct, and we have written to it.',
       'You finished first at {x}. We finished our tea. Both were worth doing.',
       'The count favours you. {X} suits you. Please return it in good condition.',
+      'You have {x} by {g}. The plan has a footnote for this. It is a long footnote.',
+      '{X} went to you by {g}. We shall call it a rounding error and build a bridge over it.',
     ],
   },
   eu_president: {
@@ -122,6 +137,9 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       'After {t} turns {x} goes to Europe. The votes were counted, then harmonised, then counted.',
       'We lead, on points. {X} proves that patience, paper and more paper win in the end.',
       'You were very close to {x}. We have a consolation programme. The deadline is noon.',
+      '{X}, by {g} points! It would have been more, but Malta wanted a recount.',
+      '{Z} zones and {x}. Every one of them has already received a questionnaire.',
+      '{X}, {g} points ahead of you. I have been asked to look less pleased. The request is being processed.',
     ],
     collapse: [
       'We regret your {x} on turn {t}. We have adopted a resolution. It resolves to regret it.',
@@ -142,6 +160,8 @@ export const LAST_WORDS: Partial<Record<LeaderId, Record<LastWord, readonly stri
       'You won {x} after {t} turns. We demand to see the method, and to be proud of our own.',
       '{X} is yours. In Brussels the second place gets a building.',
       'We accept the count. {X} goes to you. The minutes will describe it as a draw with features.',
+      '{X} is yours by {g}. We have verified it in twenty-four languages, and it hurts in all of them.',
+      'We were {g} points short of {x}. There will be an inquiry, and sandwiches.',
     ],
   },
 };

@@ -45,9 +45,9 @@ const SHAPES = ['', 'is-low', 'is-slim'] as const;
 const KEEP_FREE = '.topbar, .living-map__zoom, [data-guide="goals"], .briefing__changes';
 /** What the player may need at any moment, or has just caused: orders and their results, and what a briefing is for. */
 const NEVER_COVER = [
-  '.stage__zone, .tabbar, .cmdbar, .endturn, .playback__bar, [data-guide="continue"]',
+  '.stage__zone, .tabbar, .cmdbar, .endturn, .playback__bar, .flow',
   '.act-tabs, .act-block, .zone-note, .zone-report-slot',
-  '.briefing__head, .briefing__score, .briefing__hook, .briefing__next, .briefing__continue, .slip',
+  '.briefing__head, .briefing__score, .briefing__hook, .briefing__next, .flow, .slip',
 ].join(', ');
 /** Panels are there to be read. A card stays out of them even when what it points at is inside. */
 const PANELS = '.shell__left, .shell__dock, .shell__sheet';
@@ -242,14 +242,17 @@ const Walkthrough: React.FC<GuideProps> = ({ session, scene, section, onShowZone
     if (!guideStore().tips.includes(up.tip)) tipLeft(latest.current, up.tip, up.turn, performance.now() - up.since > READ_MS);
   }, [where, game]);
 
-  // The film and the briefing have been seen once they are over.
+  // The film and the briefing have been seen once they are over. A card that only makes way for a moment, as when a phone puts
+  // its sheet away at the start of the film, has not been read.
+  const now = useRef(scene);
+  now.current = scene;
   useEffect(() => {
     if (!ready || (id !== 'film' && id !== 'briefing') || scene === 'map') return;
     const done = (): void => looked(latest.current, id);
     const timer = id === 'film' ? window.setTimeout(done, FILM_MS) : 0;
     return () => {
       window.clearTimeout(timer);
-      done();
+      if (now.current !== scene) done();
     };
   }, [ready, id, scene]);
 

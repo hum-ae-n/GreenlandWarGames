@@ -1,17 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSession } from '../game/session';
-import type { GameState, Resources } from '../types/game';
+import type { Resources } from '../types/game';
 import { LEADER_NAMES, PixelPortrait } from '../components/PixelArt';
 import { FACTIONS } from '../data/factions';
+import { useStep } from '../features/goals/step';
 import { CountUp, FloatingDelta } from '../features/juice';
 import { incomeForecast } from '../game/forecast';
 import { readinessNote } from '../game/military';
 import { RULES } from '../game/rules';
+import type { NextStep } from '../game/nextStep';
 import { MAJOR_POWERS } from '../game/victory';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { FACTION_VISUALS } from '../ui/factionVisuals';
-import { LEVEL_COUNT, actName, nuclearStatus, rivalsOf, treasuryFull, treasuryWaste, victoryStatus } from './hud';
+import { LEVEL_COUNT, actName, nuclearStatus, rivalsOf, spillOf, treasuryFull, treasuryWaste, victoryStatus } from './hud';
 import { MatchRulesChip } from './MatchRules';
 import { AudioControls } from './slots';
 import { openPanel, useApp } from './store';
@@ -142,9 +144,11 @@ const WorldGlance: React.FC<{ session: GameSession; onOpen: () => void }> = ({ s
   );
 };
 
-/** At most ten words with the button under it. */
-const fullNote = (game: GameState): string => {
-  const waste = treasuryWaste(game);
+/** What is lost, and the best thing to buy with it, in the same numbers as on End turn. The buttons beside it lead to the two that take most. */
+const fullNote = (session: GameSession, step: NextStep | null): string => {
+  const spill = spillOf(session, step);
+  if (spill) return `Full. ${spill.text}.${spill.use ? ` Best use: ${spill.use}.` : ''}`;
+  const waste = treasuryWaste(session.game);
   return waste > 0 ? `Full. ${waste} economy a turn runs down the drain.` : 'Full. Whatever comes in runs down the drain.';
 };
 
@@ -166,6 +170,7 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld, onO
     app.presenting !== null || app.moment?.kind === 'briefing' || app.queue[0]?.kind === 'briefing');
   const res = useHeld(game.factions[me].resources, covered);
   const income = useMemo(() => incomeForecast(session), [session]);
+  const { step } = useStep(session);
   const full = treasuryFull(game, res.economicOutput);
   const nuclear = nuclearStatus(game);
   const season = game.season === 'summer' ? 'Summer' : 'Winter';
@@ -217,14 +222,15 @@ export const TopBar: React.FC<TopBarProps> = ({ session, small, onOpenWorld, onO
             <Fragment key={spec.key}>
               <Stat
                 spec={spec} value={res[spec.key]} income={income[spec.key] ?? 0} full={brim}
-                note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : brim ? fullNote(game) : undefined}
+                note={spec.key === 'militaryReadiness' ? readinessNote(game, me) : brim ? fullNote(session, step) : undefined}
                 open={open} onOpen={() => ask(open ? null : spec.key)}
               />
               {/* Beside the chip and not in it, because it has a button of its own. */}
               {brim && open && (
                 <span className="stat-chip__about stat-full" role="status">
-                  <b>{fullNote(game)}</b>
+                  <b>{fullNote(session, step)}</b>
                   <button type="button" onClick={() => { ask(null); onOpenLandmarks(); }}>Landmarks<Icon name="chevronRight" size={16} /></button>
+                  <button type="button" onClick={() => { ask(null); openPanel('space'); }}>Space<Icon name="chevronRight" size={16} /></button>
                 </span>
               )}
             </Fragment>

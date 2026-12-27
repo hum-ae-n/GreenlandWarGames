@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createFx } from '../../src/features/map/effects';
 import { Board } from '../../src/features/map/geometry';
 import { beatMs, planBeats } from '../../src/features/map/playback';
+import { fetchLateEffects } from '../../src/features/map/lateEffects';
 import { realmBorders } from '../../src/features/map/realmEffects';
 import { Scene } from '../../src/features/map/scene';
 import type { FactionId } from '../../src/types/game';
@@ -11,6 +12,8 @@ const board = new Board(game.zones);
 const realmOf = (by: FactionId): string[] => Object.values(game.zones).filter(z => z.controller === by).map(z => z.id);
 const speech = news('Russia declares its ambition: Arctic hegemony', { actor: 'russia', scope: 'rival', data: { eventId: 'ambition_declared' } } as never);
 const clock = news('Russia is two turns from winning', { actor: 'russia', scope: 'rival', importance: 3, data: { eventId: 'final_countdown' } } as never);
+
+beforeAll(fetchLateEffects);
 
 describe('the border of a realm', () => {
   it('is closed, and one line for each part of it', () => {

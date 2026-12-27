@@ -127,7 +127,7 @@ const play = async (faction, width, height, briefing) => {
       if (await page.locator('.briefing').count()) await page.locator('.briefing.is-done').waitFor({ timeout: 4000 }).catch(() => undefined);
       const seen = await page.evaluate(lookAtBriefing);
       if (seen) { briefings++; hidden.push(seen.hidden); await note(where, seen.out); if (briefings % 6 === 2) await shot('briefing'); }
-      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button.crisis-primary:enabled'),
+      for (const pick of [dialog.locator('.briefing__continue'), dialog.locator('.crisis-choice-calm'), dialog.locator('button:is(.crisis-primary, .crisis-confirm):enabled'),
         dialog.locator('label.crisis-choice'), dialog.locator('.battle-continue'), dialog.locator('.gp-finale .ui-btn'), dialog.locator('.leader .ui-btn'),
         dialog.getByRole('button', { name: /^(Continue|Skip|Keep playing)$/ }), dialog.locator('.dlg__close')])
         if (await pick.count()) { await pick.first().click({ timeout: 3000 }).catch(() => undefined); break; }
@@ -200,7 +200,7 @@ const repro = async (width, height) => {
       if (await passCard(page)) continue;
       if (!await page.locator('.dlg').count()) break;
       await page.waitForTimeout(TURN_MS);
-      await page.locator('.briefing__continue, .leader .ui-btn, .crisis-choice-calm, button.crisis-primary:enabled, .dlg__close').first().click().catch(() => undefined);
+      await page.locator('.briefing__continue, .leader .ui-btn, .crisis-choice-calm, button:is(.crisis-primary, .crisis-confirm):enabled, .dlg__close').first().click().catch(() => undefined);
       await page.waitForTimeout(250);
     }
   };
@@ -301,7 +301,7 @@ const slips = async (width, height) => {
     await page.waitForTimeout(TURN_MS + 200);
     if (await passCard(page)) continue;
     // The answer first, then the button that confirms it.
-    const confirm = page.locator('button.crisis-primary:enabled');
+    const confirm = page.locator('button:is(.crisis-primary, .crisis-confirm):enabled');
     await (await confirm.count() ? confirm : page.locator('label.crisis-choice, .briefing__continue, .leader .ui-btn')).first().click({ timeout: 1500 }).catch(() => undefined);
   }
   await selectZone(page, 'Alaska Coast');

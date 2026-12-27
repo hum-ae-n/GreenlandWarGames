@@ -12,6 +12,7 @@ import { AlertSlot, GoalTray, alertsFor, useStep } from '../features/goals';
 import type { GoalPlace } from '../features/goals';
 import { openPanel, useApp } from '../app/store';
 import { factionColor } from '../ui/factionVisuals';
+import { useCompact } from '../ui/useMediaQuery';
 import { Icon } from '../ui/Icon';
 import '../app/Dashboard.css';
 
@@ -22,6 +23,9 @@ interface DashboardProps {
   onShowZone: (zoneId: string) => void;
   onOpenOffers: () => void;
 }
+
+/** From here on the alert, the ice and the smaller powers share one line. */
+const FOLD_FROM = 4;
 
 const openRace = (): void => openPanel('objectives');
 
@@ -139,6 +143,58 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
   const nuclearGoal = now.task.kind === 'survive' && now.task.threat === 'nuclear_apocalypse';
   const pact = pactLine(game);
 
+  // On the first evenings all of this is new. Later it is one line, and a phone has a page of its own for it.
+  const folded = useCompact() ? false : game.turn >= FOLD_FROM;
+  const others = (
+    <>
+      {nuclear.step > 0 && !nuclearGoal && (
+        <details className={`world__fold world__nuclear level-${Math.min(4, nuclear.step + 1)}`} key={game.nuclearReadiness}>
+          <summary>
+            <Icon name="nuclear" size={16} />
+            <strong>{nuclear.label}</strong>
+            <span>{nuclear.short}</span>
+          </summary>
+          <p>{nuclear.cause}</p>
+        </details>
+      )}
+
+      <section className="world__climate">
+        <h2><Icon name="ice" size={16} />Sea ice</h2>
+        <div className="world__ice-bar">
+          <i style={{ transform: `scaleX(${game.globalIceExtent / 100})` }} />
+        </div>
+        <span>{Math.round(game.globalIceExtent)}%</span>
+        <More about="the sea ice" small><p>Less ice opens more water, and too little ends the match for everyone.</p></More>
+      </section>
+
+      {worst && (
+        <details className="world__fold world__smaller">
+          <summary>
+            <Icon name="chevronRight" size={16} />
+            Smaller powers
+            <span className={`level-${worst.step}`} title={`Worst: ${worst.name}`}>{worst.step === 0 ? 'All calm' : worst.level}</span>
+          </summary>
+          <ul>
+            {smaller.map(relation => (
+              <li key={relation.faction}>
+                <button
+                  className="world__relation"
+                  onClick={() => onRival(relation.faction)}
+                  title={rivalTitle(relation.name)}
+                  aria-label={spoken(relation)}
+                >
+                  <strong style={{ color: factionColor(relation.faction) }}>{relation.name}</strong>
+                  <TensionMeter relation={relation} />
+                  <span className={`world__level level-${relation.step}`}>{relation.level}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+
   return (
     <div className="world" ref={root}>
       <section className="world__table" aria-label="Great powers">
@@ -164,51 +220,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ session, onRival, onShowZo
       <div className="world__rest" ref={rest}>
         <GoalTray session={session} hold={covered} onShowZone={onShowZone} onOpenRace={openRace} onOpenPlace={openPlace} />
 
-        {nuclear.step > 0 && !nuclearGoal && (
-          <details className={`world__fold world__nuclear level-${Math.min(4, nuclear.step + 1)}`} key={game.nuclearReadiness}>
-            <summary>
-              <Icon name="nuclear" size={16} />
-              <strong>{nuclear.label}</strong>
-              <span>{nuclear.short}</span>
-            </summary>
-            <p>{nuclear.cause}</p>
-          </details>
-        )}
-
-        <section className="world__climate">
-          <h2><Icon name="ice" size={16} />Sea ice</h2>
-          <div className="world__ice-bar">
-            <i style={{ transform: `scaleX(${game.globalIceExtent / 100})` }} />
-          </div>
-          <span>{Math.round(game.globalIceExtent)}%</span>
-          <More about="the sea ice" small><p>Less ice opens more water, and too little ends the match for everyone.</p></More>
-        </section>
-
-        {worst && (
-          <details className="world__fold world__smaller">
+        {folded ? (
+          <details className="world__fold world__others">
             <summary>
               <Icon name="chevronRight" size={16} />
-              Smaller powers
-              <span className={`level-${worst.step}`} title={`Worst: ${worst.name}`}>{worst.step === 0 ? 'All calm' : worst.level}</span>
+              World
+              {nuclear.step > 0 && <span className={`level-${Math.min(4, nuclear.step + 1)}`}>{nuclear.label}</span>}
+              <span><Icon name="ice" size={14} />{Math.round(game.globalIceExtent)}%</span>
             </summary>
-            <ul>
-              {smaller.map(relation => (
-                <li key={relation.faction}>
-                  <button
-                    className="world__relation"
-                    onClick={() => onRival(relation.faction)}
-                    title={rivalTitle(relation.name)}
-                    aria-label={spoken(relation)}
-                  >
-                    <strong style={{ color: factionColor(relation.faction) }}>{relation.name}</strong>
-                    <TensionMeter relation={relation} />
-                    <span className={`world__level level-${relation.step}`}>{relation.level}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {others}
           </details>
-        )}
+        ) : others}
       </div>
     </div>
   );

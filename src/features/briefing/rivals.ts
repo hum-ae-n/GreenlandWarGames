@@ -35,6 +35,7 @@ const consequence = (evt: GameEvt): number | null => {
     case 'policy': return evt.data.actionId === 'propose_treaty' ? (evt.data.accepted ? 5 : null) : 6;
     case 'nuclear': return 4;
     case 'zone_action': return evt.data.actionId === 'landmark' ? 3.5 : 6;
+    case 'space': return evt.data.act === 'jam' ? 3 : 5;
     case 'build': return 7;
     case 'intent': return 8;
     default: return null;
@@ -111,7 +112,7 @@ export const rivalMoves = (session: GameSession, events: GameEvt[], told?: Reado
 
 const SIGNS: Partial<Record<GameEvt['kind'], IconName>> = {
   capture: 'flag', battle: 'swords', project: 'project', flashpoint: 'contest', claim: 'flag', support: 'influence', threat: 'threat', sanction: 'coins',
-  deal: 'handshake', reaction: 'warning', policy: 'influence', nuclear: 'nuclear', zone_action: 'actions', build: 'military', intent: 'eye',
+  deal: 'handshake', reaction: 'warning', policy: 'influence', nuclear: 'nuclear', zone_action: 'actions', build: 'military', intent: 'eye', space: 'space',
 };
 
 /** The move as a picture: what kind it was, and whether it was done to the player. A quiet power is only being watched. */
