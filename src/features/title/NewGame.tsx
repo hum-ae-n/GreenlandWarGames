@@ -11,9 +11,11 @@ import type { FactionId } from '../../types/game';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { FACTION_VISUALS } from '../../ui/factionVisuals';
+import { AllyPicker } from './AllyPicker';
 import { LevelPoints, More } from './LevelPoints';
 import { ModifierPicker } from './ModifierPicker';
 import { PixelStage } from './PixelStage';
+import { WorldLeaders } from './WorldLeaders';
 import { moveByArrow } from './arrowKeys';
 import { startingResources } from './starting';
 import type { NewMatch } from './types';
@@ -47,11 +49,13 @@ interface PowerCardProps {
   difficulty: DifficultyId;
   /** Shows the small print too. */
   open: boolean;
+  ally: FactionId | null;
+  onAlly(ally: FactionId | null): void;
   onMore(): void;
   onStart(): void;
 }
 
-const PowerCard: React.FC<PowerCardProps> = ({ id, difficulty, open, onMore, onStart }) => {
+const PowerCard: React.FC<PowerCardProps> = ({ id, difficulty, open, ally, onAlly, onMore, onStart }) => {
   const faction = FACTIONS[id];
   const { color, leader } = FACTION_VISUALS[id];
   const rating = CHALLENGE[id];
@@ -100,6 +104,7 @@ const PowerCard: React.FC<PowerCardProps> = ({ id, difficulty, open, onMore, onS
           </div>
         )}
         <More open={open} onToggle={onMore} about={faction.shortName} controls={`pick-${id}-more`} />
+        <AllyPicker power={id} ally={ally} onChange={onAlly} />
       </div>
       <button type="button" className="pick-start" onClick={onStart} aria-label={`Start as ${faction.shortName}`}>
         <span>Start<i> as {faction.shortName}</i></span><Icon name="chevronRight" size={22} />
@@ -122,6 +127,7 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStar
   const [seedText, setSeedText] = useState('');
   const [seedOpen, setSeedOpen] = useState(false);
   const [modifiers, setModifiers] = useState<ModifierId[]>([]);
+  const [allies, setAllies] = useState<Partial<Record<FactionId, FactionId | null>>>({});
   const [rulesOpen, setRulesOpen] = useState(false);
   const [twists, setTwists] = useState(false);
   const [shown, setShown] = useState(0);
@@ -134,11 +140,13 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStar
   }, []);
 
   const start = (faction: FactionId): void => {
+    const ally = allies[faction];
     const seed = seedText.trim() ? parseSeed(seedText) : undefined;
     onStart({
       faction, difficulty, guided,
       ...(seed === undefined ? {} : { seed }),
       ...(modifiers.length > 0 ? { modifiers } : {}),
+      ...(ally ? { ally } : {}),
     });
   };
 
@@ -169,6 +177,8 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStar
         <h2>Your power</h2>
       </header>
 
+      <WorldLeaders />
+
       <div className="pick-faces" role="group" aria-label="Powers">
         {PLAYABLE_FACTIONS.map((id, i) => {
           const { color, leader } = FACTION_VISUALS[id];
@@ -193,6 +203,7 @@ export const NewGame: React.FC<NewGameProps> = ({ firstVisit, offerGuide, onStar
         {PLAYABLE_FACTIONS.map(id => (
           <PowerCard
             key={id} id={id} difficulty={difficulty} open={told === id}
+            ally={allies[id] ?? null} onAlly={ally => setAllies({ ...allies, [id]: ally })}
             onMore={() => setTold(told === id ? null : id)} onStart={() => start(id)}
           />
         ))}

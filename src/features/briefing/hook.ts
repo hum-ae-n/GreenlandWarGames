@@ -1,8 +1,8 @@
 // The one line that points ahead. Every source reads the match as it stands, so it is always true.
 import type { GameState } from '../../types/game';
 import type {} from '../../game/opportunities';
-import { flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
-import { finishLinesOf } from '../../game/finishLine';
+import { canContest, flashpointLeader, flashpointTurnsLeft, openFlashpoints } from '../../game/flashpoints';
+import { finishLinesOf, priceOf } from '../../game/finishLine';
 import type { FinishLine } from '../../game/finishLine';
 import { grandProjectName, trayGoals } from '../../game/goals';
 import { grandProjectViews } from '../../game/grandProjects';
@@ -13,13 +13,16 @@ import { newTreaties } from '../../game/state';
 import { SUPPORT, campaignsAgainst, checkAnswer, checkCampaign, earliestVote, openCampaigns } from '../../game/support';
 import { getResearchSummary } from '../../game/technology';
 import { claimableZones, threatsTo } from '../../game/threats';
+import { unspentOrders } from '../../game/unspent';
 import { MAJOR_POWERS, dangerLevels, goalProgress, leadingGoal, placeOf, standings } from '../../game/victory';
 import type { DangerLevel } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
+import { outOfReach } from '../goals/reach';
+import { sinking, stallOf } from './why';
 
 export type HookKind =
   | 'over' | 'finish' | 'attack' | 'vote' | 'danger' | 'goal' | 'final' | 'contest' | 'project' | 'opportunity' | 'research' | 'intent'
-  | 'deal' | 'tray' | 'claim' | 'gap' | 'aim';
+  | 'deal' | 'tray' | 'claim' | 'gap' | 'aim' | 'stall';
 
 export interface Hook {
   kind: HookKind;
@@ -29,6 +32,8 @@ export interface Hook {
   /** The same in at most eight words or so, for the front of the page. Missing when the title is short already. */
   short?: string;
   text: string;
+  /** What the player can do about it, a dozen words at most. Missing where there is nothing to be done, or no hurry. */
+  act?: string;
   /** Where to look, when there is a place. */
   zoneId?: string;
 }
@@ -67,7 +72,14 @@ const attacks = ({ game }: GameSession): Candidate[] =>
     title: plain(threat.reason), short: `${game.factions[threat.by].shortName} may attack ${game.zones[threat.zoneId].name}`,
     again: `${game.zones[threat.zoneId].name} is in danger: ${game.factions[threat.by].shortName} may attack`,
     text: 'An attack may come when you end this turn. You have this turn to answer.',
+    act: `Fortify or reinforce it, or calm ${game.factions[threat.by].shortName} down.`,
   }));
+
+const voteAct = (game: GameState, zoneId: string, support: number, now: boolean): string => {
+  if (support >= SUPPORT.needed) return 'Too late to stop. Spend your actions elsewhere.';
+  const { ok, cost } = checkAnswer(game, game.playerFaction, zoneId);
+  return ok ? `Open the zone and answer: ${priceOf(cost)}.` : now ? 'You cannot pay for an answer today.' : 'Save up for an answer.';
+};
 
 /** Votes that could come when this turn or the next one ends: against the player first, then the player's own. */
 const votes = ({ game }: GameSession): Candidate[] => {
@@ -83,6 +95,7 @@ const votes = ({ game }: GameSession): Candidate[] => {
       again: now ? `${rival} may win ${zone} over this turn` : undefined, short: `${rival} may win ${zone}${now ? ' tonight' : ''}`,
       text: checkAnswer(game, me, c.zoneId).ok ? `Support is ${Math.round(c.support)} of ${SUPPORT.needed}. An answer from the zone takes ${SUPPORT.answer} off.`
         : `Support is ${Math.round(c.support)} of ${SUPPORT.needed}.`,
+      act: voteAct(game, c.zoneId, c.support, now),
     };
   });
   const own = openCampaigns(game).filter(c => c.by === me && earliestVote(game, c) === game.turn).map((c, i): Candidate => {
@@ -107,6 +120,13 @@ const DANGER_TITLES: Record<DangerLevel['type'], [string, string]> = {
   climate_catastrophe: ['The ice is close to gone', 'Very little ice is left'],
 };
 
+const DANGER_ACTS: Record<DangerLevel['type'], string> = {
+  nuclear_apocalypse: 'Talk to somebody: a treaty, a Council motion, no more threats.',
+  regime_collapse: 'Raise legitimacy: listen to locals, keep treaties, start no wars.',
+  total_defeat: 'Claim a free zone, or fortify the last one.',
+  climate_catastrophe: 'Stop digging and drilling, all of you.',
+};
+
 const danger = ({ game }: GameSession): Candidate[] => {
   const worst = dangerLevels(game).reduce((a, b) => (b.danger > a.danger ? b : a));
   if (worst.danger < LOSING) return [];
@@ -114,6 +134,7 @@ const danger = ({ game }: GameSession): Candidate[] => {
   return [{
     key: `danger:${worst.type}`, weight: 95, once: true, kind: 'danger', tone: 'bad', icon: 'warning', title, again,
     text: `${worst.detail}. You lose the match this way: ${lower(worst.description)}`,
+    act: DANGER_ACTS[worst.type],
   }];
 };
 
@@ -121,9 +142,15 @@ const heldZones = (game: GameState, faction: string): number =>
   Object.values(game.zones).filter(z => z.controller === faction).length;
 
 /** Somebody is within three turns of winning early. A clock that runs comes before everything, and a rival's before the player's own. */
+const stopAct = ({ help, mine }: FinishLine): string | undefined => {
+  const order = help.find(h => h.ok && !h.takes) ?? help.find(h => h.ok);
+  if (order) return `${mine ? '' : 'Stop it: '}${mine ? order.label : lower(order.label)}${order.price ? ` (${order.price})` : ''}.`;
+  return mine ? undefined : 'No order of yours stops it today.';
+};
+
 const finishes = (_: GameSession, lines: FinishLine[]): Candidate[] => lines.map((line, i): Candidate => ({
   key: `finish:${line.faction}:${line.type}`, weight: (line.running ? 120 : line.mine ? 94 : 110) - i - (line.mine ? 5 : 0), once: true,
-  kind: 'finish', tone: line.mine ? 'good' : 'bad', icon: 'crown', title: line.title, short: line.title.split(':')[0], text: line.text,
+  kind: 'finish', tone: line.mine ? 'good' : 'bad', icon: 'crown', title: line.title, short: line.title.split(':')[0], text: line.text, act: stopAct(line),
   ...(line.help.find(help => help.zoneId) ? { zoneId: line.help.find(help => help.zoneId)!.zoneId } : {}),
 }));
 
@@ -146,15 +173,25 @@ const nearWins = (session: GameSession, lines: FinishLine[]): Candidate[] => {
       short: mine ? 'One more turn and you win' : `${name} is one turn from winning`,
       text: mine ? `${last.detail}. Hold it.` : `${last.detail}. ${last.counter}`,
     }];
-    const { hegemonicZones, diplomaticTreaties } = needOf(game, faction);
+    const need = needOf(game, faction);
+    const { hegemonicZones, diplomaticTreaties } = need;
     const short = goals.find(g =>
       (g.type === 'hegemonic' && heldZones(game, faction) === hegemonicZones - 1)
       || (g.type === 'diplomatic' && newTreaties(game, faction) === diplomaticTreaties - 1));
-    return short ? [{
-      ...base, key: `short:${faction}:${short.type}`, weight: 82 - order / 10,
-      title: `${name} ${mine ? 'need' : 'needs'} one more ${short.type === 'hegemonic' ? 'zone' : 'treaty'} for ${short.name}`,
+    if (!short) return [];
+    // Said in full, name and rule, because the first time it is the first the player hears of an early win.
+    const zones = short.type === 'hegemonic';
+    const wanted = zones ? hegemonicZones : diplomaticTreaties;
+    const early = game.turn < RULES.end.fromTurn;
+    const rule = `${wanted} ${zones ? 'zones' : 'treaties'} held for ${need.turns[short.type as 'hegemonic' | 'diplomatic']} turns win${early ? ` from turn ${RULES.end.fromTurn}` : ' the match'}.`;
+    return [{
+      ...base, key: `short:${faction}:${short.type}`,
+      // Nothing counts yet, so whatever else presses goes first.
+      weight: (early ? 53 : 82) - order / 10, tone: mine ? 'good' : early ? 'warn' : 'bad',
+      title: `${name} could win early: ${wanted - 1} of ${wanted} ${zones ? 'zones' : 'treaties'}`,
+      act: `${rule} ${mine ? (zones ? 'Get one more.' : 'Sign one more.') : zones ? (claimableZones(game, me).length > 0 ? 'Claim what is free first.' : 'Take or win over one of its own.') : 'Court its friends first.'}`,
       text: mine ? `${short.detail}. ${short.howToWin}` : `${short.detail}. ${short.counter}`,
-    }] : [];
+    }];
   });
 };
 
@@ -173,12 +210,36 @@ const gapTo = (game: GameState): { gap: number; ahead: boolean; name: string } =
 const gapTitle = ({ gap, ahead, name }: ReturnType<typeof gapTo>): string =>
   gap === 0 ? `Level on points with ${name}` : `${count(gap, 'point')} ${ahead ? 'ahead of' : 'behind'} ${name}`;
 
-const final = ({ game }: GameSession): Candidate[] =>
-  game.turn === RULES.maxTurns ? [{
+const final = ({ game }: GameSession): Candidate[] => {
+  if (game.turn !== RULES.maxTurns) return [];
+  const gone = outOfReach(game);
+  const table = standings(game);
+  const [first] = table;
+  // The neighbour in the table is not who has to be caught.
+  const far = table.findIndex(row => row.faction === game.playerFaction) > 1;
+  const lead = Math.round(first.points - game.factions[game.playerFaction].victoryPoints);
+  return [{
     key: 'final', weight: 90, once: true, kind: 'final', tone: 'warn', icon: 'trophy',
-    title: `The last turn. ${gapTitle(gapTo(game))}`,
+    title: gone ? `The last turn. First is gone: ${game.factions[gone.leader].shortName} ${gone.gap} ahead` : `The last turn. ${far ? `${game.factions[first.faction].shortName} leads you by ${lead}` : gapTitle(gapTo(game))}`,
     text: `You are ${placeOf(game, game.playerFaction)} of ${MAJOR_POWERS.length}. The most points when this turn ends wins the match.`,
-  }] : [];
+    ...(gone ? { act: gone.act } : {}),
+  }];
+};
+
+/** Nothing has moved for five turns. The one order that would change that comes with it. */
+const stall = (session: GameSession): Candidate[] => {
+  const { game } = session;
+  const still = stallOf(session);
+  if (!still || game.turn >= RULES.maxTurns) return [];
+  const [order] = unspentOrders(game).filter(o => o.kind !== 'answer');
+  const made = `${still.made > 0 ? '+' : ''}${still.made}`;
+  return [{
+    key: 'stall', weight: 87, once: true, kind: 'stall', tone: 'warn', icon: 'clock',
+    title: `You are ${sinking(still) ? 'losing ground' : 'standing still'}: ${made} points in 5 turns`, ...(order?.zoneId ? { zoneId: order.zoneId } : {}),
+    text: `${game.factions[still.rival].shortName} made ${still.rivalMade} in the same time. New zones, treaties and landmarks move the table. Waiting does not.`,
+    act: order ? `This would move it: ${lower(order.order)}.` : 'Save for a landmark or a claim, then spend it all.',
+  }];
+};
 
 const contests = ({ game }: GameSession): Candidate[] => openFlashpoints(game).map(contest => {
   const zone = game.zones[contest.zoneId].name;
@@ -192,6 +253,7 @@ const contests = ({ game }: GameSession): Candidate[] => openFlashpoints(game).m
     title: left === 1 ? `The contest for ${zone} is settled this turn` : `${count(left, 'turn')} left in the contest for ${zone}`,
     ...(left === 1 ? { short: `Last call in ${zone}` } : {}),
     text: `${stand}. The prize: ${contest.prize}.`,
+    ...(left === 1 && !mine ? { act: canContest(game, game.playerFaction, contest.zoneId) ? 'Patrol there today, or send a unit.' : 'Too far away for you to matter today.' } : {}),
   };
 });
 
@@ -225,6 +287,7 @@ const offers = ({ game }: GameSession): Candidate[] => (game.opportunities ?? []
     kind: 'opportunity', tone: last ? 'warn' : 'good', icon: 'opportunity', zoneId: offer.zoneId,
     title: last ? `Last chance: ${offer.title}` : `On your desk: ${offer.title}`, short: offer.title,
     text: last ? 'The offer is gone when you end this turn.' : 'The offer waits under Actions, but not for long.',
+    ...(last ? { act: 'It is under Actions, until you end the turn.' } : {}),
   }];
 });
 
@@ -250,6 +313,7 @@ const intents = ({ game }: GameSession): Candidate[] => MAJOR_POWERS.filter(f =>
     title: plain(intent.text), short: `${game.factions[faction].shortName} ${intent.zoneId ? `is eyeing ${game.zones[intent.zoneId].name}` : 'is up to something'}`,
     text: intent.detail === 'exact' ? 'It will happen when this turn ends, unless something changes its mind.'
       : `Intelligence on ${game.factions[faction].shortName} would tell you more.`,
+    ...(atMe && intent.zoneId ? { act: `Fortify ${game.zones[intent.zoneId].name}, or talk to its people first.` } : {}),
   }];
 });
 
@@ -325,7 +389,7 @@ const parityOf = (key: string): number =>
   PARITY[key] ?? [...key].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 2;
 
 const SOURCES: ((session: GameSession, lines: FinishLine[]) => Candidate[])[] = [
-  over, finishes, attacks, votes, danger, nearWins, final, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
+  over, finishes, attacks, votes, danger, nearWins, final, stall, contests, projects, offers, research, intents, endingDeals, nearGoal, openGround, table, aim,
 ];
 
 /**
@@ -340,6 +404,6 @@ export const forwardHook = (session: GameSession, beside = false): Hook => {
     .filter(c => !(beside && c.kind === 'finish'))
     .filter(c => c.once || parityOf(c.key) === beat)
     .sort((a, b) => b.weight - a.weight);
-  const { kind, tone, icon, title, short, again, text, zoneId } = best;
-  return { kind, tone, icon, title: again && beat ? again : title, ...(short ? { short } : {}), text, ...(zoneId ? { zoneId } : {}) };
+  const { kind, tone, icon, title, short, again, text, act, zoneId } = best;
+  return { kind, tone, icon, title: again && beat ? again : title, ...(short ? { short } : {}), text, ...(act ? { act } : {}), ...(zoneId ? { zoneId } : {}) };
 };

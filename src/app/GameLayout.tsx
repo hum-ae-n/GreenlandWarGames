@@ -327,7 +327,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
   };
 
   useShortcuts({
-    endTurn: () => requestEndTurn(apOf(game, game.playerFaction)),
+    endTurn: () => requestEndTurn(session),
     undo: undoOrder,
     zone: step => {
       const zoneId = stepZone(zonesOfInterest(game, threats, claimable), selectedZone, step);
@@ -498,7 +498,7 @@ export const GameLayout: React.FC<{ session: GameSession }> = ({ session }) => {
       </div>
       {guided && (
         <Suspense fallback={null}>
-          <Guide session={session} scene={guideScene} onShowZone={goToZone} onFindZone={findZone} />
+          <Guide session={session} scene={guideScene} section={compact ? sheet ?? 'map' : tab} onShowZone={goToZone} onFindZone={findZone} />
         </Suspense>
       )}
     </div>

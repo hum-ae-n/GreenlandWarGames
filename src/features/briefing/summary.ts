@@ -1,9 +1,10 @@
 // What the finished turn changed, read from the match itself. Nothing here is estimated.
 import type { FactionId, GameState } from '../../types/game';
 import type { GameEvt } from '../../game/events';
+import { applyAlly } from '../../game/ally';
 import type { TurnSummary } from '../../game/history';
 import type { GameSession } from '../../game/session';
-import { MAJOR_POWERS, placeOf, standings } from '../../game/victory';
+import { MAJOR_POWERS, placeOf, pointParts, standings } from '../../game/victory';
 import type { IconName } from '../../ui/Icon';
 import { lastFinishedTurn, openingState } from '../news/calendar';
 
@@ -23,14 +24,16 @@ export interface Change {
   to: number;
 }
 
-type Snapshot = Pick<TurnSummary, 'owners' | 'points' | 'player'>;
+export type Snapshot = Pick<TurnSummary, 'turn' | 'owners' | 'points' | 'player' | 'parts'>;
 
 const snapshot = (game: GameState): Snapshot => {
   const { resources } = game.factions[game.playerFaction];
   const points = Object.fromEntries(Object.values(game.factions).map(f => [f.id, f.victoryPoints])) as Record<FactionId, number>;
   return {
+    turn: game.turn - 1,
     owners: Object.fromEntries(Object.values(game.zones).map(z => [z.id, z.controller])),
     points,
+    parts: Object.fromEntries(MAJOR_POWERS.map(id => [id, pointParts(game, id)])),
     player: {
       influencePoints: Math.round(resources.influencePoints),
       economicOutput: Math.round(resources.economicOutput),
@@ -44,13 +47,20 @@ const snapshot = (game: GameState): Snapshot => {
 const zonesOf = (at: Snapshot, faction: FactionId): number =>
   Object.values(at.owners).filter(owner => owner === faction).length;
 
+/** The first morning of the match, with the treaty of an ally that was chosen before it. */
+const startOf = (game: GameState): GameState => {
+  const start = openingState(game);
+  if (game.ally) applyAlly(start, game.ally);
+  return start;
+};
+
 /** The end of the last turn, and the moment to compare it with: the turn before, or the start of the match. */
-const lastTwo = (game: GameState): { now: Snapshot; before: Snapshot | null } => {
+export const lastTwo = (game: GameState): { now: Snapshot; before: Snapshot | null } => {
   const records = game.turnHistory ?? [];
   const last = records[records.length - 1];
   if (!last) return { now: snapshot(game), before: null };
   const previous = records.find(r => r.turn === last.turn - 1);
-  return { now: last, before: previous ?? (last.turn === 1 ? snapshot(openingState(game)) : null) };
+  return { now: last, before: previous ?? (last.turn === 1 ? snapshot(startOf(game)) : null) };
 };
 
 export const changesFor = ({ game }: GameSession): Change[] => {

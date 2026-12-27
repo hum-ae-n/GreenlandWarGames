@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrowOf, covers, dimPath, overlap, placeCard, placeInTurn } from '../../src/features/guide/place';
 import type { Box } from '../../src/features/guide/place';
 import { RULES } from '../../src/game/rules';
-import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, progressFor, replayGuide, withShown } from '../../src/features/guide/progress';
+import { guideStore, isGuideOn, isLeaving, leaveGuide, looked, progressFor, replayGuide, tipLeft, withShown } from '../../src/features/guide/progress';
 import type { GuideProgress, StepId } from '../../src/features/guide/progress';
 import { MAX_WORDS, PLAIN_VIEW, SKIPPED, STEPS, nextCard } from '../../src/features/guide/steps';
 import type { GuideCard, GuideView } from '../../src/features/guide/steps';
@@ -446,5 +446,34 @@ describe('the tip about landmarks', () => {
     expect(card).toMatchObject({ id: 'tip:landmark', targets: ['actions'], read: true });
     expect(wordsIn(card.text)).toBeLessThanOrEqual(MAX_WORDS.tip);
     expect(nextCard(at(RULES.landmarks.fromTurn, 500), done, [...others, 'landmark'])?.id).not.toBe('tip:landmark');
+  });
+});
+
+describe('a panel that is open is there to be read', () => {
+  const session = createSession('usa', 4, { guided: true });
+  const late = (): GuideProgress => ({ ...fresh(session), looked: [...STEPS] });
+
+  it('no step speaks over World, Military or Log, and over Actions only the one about it', () => {
+    for (const sheet of ['World', 'Military', 'Log', 'More']) expect(nextCard(session, fresh(session), [], view({ sheet }))).toBeNull();
+    expect(nextCard(session, fresh(session), [], view({ sheet: 'Actions' }))).toBeNull();
+    const ready: GuideProgress = { ...fresh(session), looked: ['goal', 'claim', 'purse', 'alert'] };
+    expect(nextCard(session, ready, [], view({ sheet: 'Actions', orders: 'ready' }))).toMatchObject({ id: 'policy' });
+  });
+
+  it('no tip stands beside an open sheet', () => {
+    const { session: later } = playMatch('usa', 4, 'passive', { untilTurn: 9 });
+    const tip = nextCard(later, late(), [], view());
+    expect(tip?.id).toMatch(/^tip:/);
+    for (const sheet of ['World', 'Actions', 'Military', 'Log']) expect(nextCard(later, late(), [], view({ sheet }))).toBeNull();
+  });
+
+  it('a tip that was left is over for this turn, and for good once it was up long enough to read', () => {
+    replayGuide(session);
+    const known = progressFor(session, guideStore());
+    tipLeft(known, 'project', 14, false);
+    expect(guideStore().progress!.tipTurn).toBe(14);
+    expect(guideStore().tips).not.toContain('project');
+    tipLeft(known, 'project', 15, true);
+    expect(guideStore().tips).toContain('project');
   });
 });

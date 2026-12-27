@@ -7,7 +7,7 @@ import type { Settings } from './settingsStore';
 import { playSound } from '../../audio/eventSounds';
 import './SettingsPanel.css';
 
-type ToggleKey = 'reducedMotion' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn' | 'shortcuts';
+type ToggleKey = 'reducedMotion' | 'droneShot' | 'shake' | 'flashes' | 'muted' | 'confirmEndTurn' | 'shortcuts';
 type VolumeKey = 'musicVolume' | 'sfxVolume';
 
 function Toggle({ field, title, help, settings }: { field: ToggleKey; title: string; help: string; settings: Settings }) {
@@ -88,6 +88,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <legend>Motion</legend>
         <Toggle field="reducedMotion" title="Reduced motion" settings={settings}
           help="Calms camera moves, sliding panels and other animation." />
+        <Toggle field="droneShot" title="Drone shot" settings={settings}
+          help="Circles a zone once when you open it. Any tap or key ends it. Off with reduced motion and with safe pictures." />
         <Toggle field="shake" title="Screen shake" settings={settings}
           help="Lets the view jolt when a battle or a disaster hits." />
         <Toggle field="flashes" title="Flashes" settings={settings}
@@ -118,8 +120,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
       <fieldset className="set-group">
         <legend>Turns</legend>
-        <Toggle field="confirmEndTurn" title="Ask before ending a turn with unspent points" settings={settings}
-          help="Warns you if you still have action points when you press End Turn." />
+        <Toggle field="confirmEndTurn" title="Ask before a turn that would miss something" settings={settings}
+          help="Asks once when a zone, a vote or a landmark is still to be had today." />
         <Segments name="set-briefing" title="Briefing after each turn" options={BRIEFINGS} value={settings.briefing}
           onPick={briefing => updateSettings({ briefing })}
           help="Automatic keeps the window for turns that need you. After a quiet one a slip over the map tells the news." />

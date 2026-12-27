@@ -20,7 +20,7 @@ describe('settings', () => {
   it('starts from the defaults', async () => {
     const { getSettings } = await load();
     expect(getSettings()).toEqual({
-      reducedMotion: false, shake: true, flashes: true, speed: 'normal',
+      reducedMotion: false, droneShot: true, shake: true, flashes: true, speed: 'normal',
       musicVolume: 30, sfxVolume: 60, muted: false, confirmEndTurn: true, briefing: 'auto', scenes: 'on', intro: 'auto', shortcuts: true, mapStyle: 'usual', pictures: 'auto',
     });
   });

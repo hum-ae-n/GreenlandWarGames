@@ -275,7 +275,9 @@ describe('whole matches', () => {
       if (!['hegemonic', 'economic', 'diplomatic', 'military', 'scientific', 'nobel_peace'].includes(type)) continue;
       expect(turn, where).toBeGreaterThan(RULES.end.fromTurn);
       const said = claims.filter(c => c.faction === winner && c.type === type);
-      expect(said.find(c => c.turn === turn), where).toMatchObject({ turnsLeft: 1 });
+      // One line for each power: with two clocks due on the same evening it names one of them, and the other may be the one that counts.
+      const tonight = claims.filter(c => c.faction === winner && c.turn === turn);
+      expect(said.find(c => c.turn === turn) ?? tonight[0], where).toMatchObject({ turnsLeft: 1 });
       // A session or a declaration can move the clock, but it never wins earlier than it said with the same number of turns to hold.
       const { needed } = said[said.length - 1];
       said.filter(c => c.needed === needed).forEach(c => expect(turn, where).toBeGreaterThanOrEqual(c.turn + c.turnsLeft - 1));

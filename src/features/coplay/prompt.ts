@@ -1,4 +1,4 @@
-// The prompt a player pastes into the Claude browser extension. Every name comes from labels.ts, every number from the rules.
+// The prompt a player pastes into an LLM that can use a browser. Every name comes from labels.ts, every number from the rules.
 import { DIFFICULTIES } from '../../game/difficulty';
 import type { DifficultyId } from '../../game/difficulty';
 import { AMBITIONS, RULES, ownGoalOf } from '../../game/rules';
@@ -22,7 +22,7 @@ export const promptFor = ({ faction, difficulty, url }: PromptOptions): string =
   const goal = goalInfo(ownGoalOf(faction) ?? 'points', faction, { difficulty, playerFaction: faction });
   const { actionPoints, maxTurns, influenceCap, zoneActionCosts, landmarks } = RULES;
 
-  return `Play a match of Arctic Dominion for me while I watch. It is a turn-based game about great powers, melting ice and poor impulse control.
+  return `Play a match of Arctic Dominion for me in the browser while I watch. It is a turn-based game about great powers, melting ice and poor impulse control.
 
 Address: ${url}
 

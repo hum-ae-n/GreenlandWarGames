@@ -35,7 +35,7 @@ export interface Result extends Aftermath {
   details: string[];
   /** Shots were fired. The scene is there for those who want to see it. */
   battle?: BattleReport;
-  /** More happened than the card had promised. */
+  /** Shots were fired, or something changed hands. */
   big: boolean;
 }
 

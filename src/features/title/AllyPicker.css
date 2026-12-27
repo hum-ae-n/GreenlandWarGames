@@ -1,0 +1,74 @@
+.ally {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ally legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.ally-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ally label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  overflow: hidden;
+  background: #0a1526;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+
+.ally svg { shape-rendering: crispEdges; }
+.ally label:hover { border-color: var(--power); }
+
+.ally label.is-on {
+  background: color-mix(in srgb, var(--power) 34%, #0a1526);
+  border-color: var(--power);
+  box-shadow: 0 0 0 1px var(--power);
+}
+
+.ally label:has(:focus-visible) {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* The whole tile is the control. */
+.ally input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ally p {
+  margin-top: 6px;
+  color: #c3d3e5;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Side by side, the short line keeps the room of the long one, so that the start buttons stand in a row. */
+@media (min-width: 601px) {
+  .ally p { min-height: 2.7em; }
+}

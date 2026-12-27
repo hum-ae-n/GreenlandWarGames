@@ -21,7 +21,7 @@ const gameUrl = (): string => (typeof window === 'undefined' ? '' : window.locat
 
 const canShare = (): boolean => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-/** A prompt for the Claude browser extension, which then plays the match while the player watches. */
+/** A prompt for any LLM that can use a browser, which then plays the match while the player watches. */
 export const ClaudePlays: React.FC<ClaudePlaysProps> = ({ onBack, look = 'page' }) => {
   const [faction, setFaction] = useState<FactionId>('usa');
   const [difficulty, setDifficulty] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
@@ -74,10 +74,10 @@ export const ClaudePlays: React.FC<ClaudePlaysProps> = ({ onBack, look = 'page' 
     >
       <header className="coplay__head">
         <button ref={back} type="button" className="coplay__back" onClick={onBack}><Icon name="chevronLeft" size={20} />Back</button>
-        <h2>Let Claude play</h2>
+        <h2>Let your LLM play</h2>
       </header>
 
-      <p className="coplay__what">Claude plays the match. You watch, and take the credit.</p>
+      <p className="coplay__what">Your LLM plays the match. You watch, and take the credit.</p>
 
       <fieldset className="coplay__powers">
         <legend className="coplay__sr">Power</legend>
@@ -104,7 +104,7 @@ export const ClaudePlays: React.FC<ClaudePlaysProps> = ({ onBack, look = 'page' 
       </fieldset>
 
       <ol className="coplay__steps">
-        <li>Open the Claude extension in Chrome.</li>
+        <li>Open an LLM that can use a browser.</li>
         <li>Paste the prompt.</li>
         <li>Watch. Snacks are your department.</li>
       </ol>
@@ -119,7 +119,7 @@ export const ClaudePlays: React.FC<ClaudePlaysProps> = ({ onBack, look = 'page' 
       <p className="coplay__said" role="status">
         {said === 'copied' ? <span className="coplay__sr">Copied</span> : said === 'selected' && 'Copying is blocked here. The text is selected: copy it yourself.'}
       </p>
-      <p className="coplay__phone">The extension needs Chrome on a computer. Send the prompt there.</p>
+      <p className="coplay__phone">Most of them need a computer. Send the prompt there.</p>
 
       <textarea ref={box} className="coplay__prompt" readOnly value={text} aria-label="The prompt" spellCheck={false} />
     </div>

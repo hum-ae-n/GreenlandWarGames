@@ -34,7 +34,7 @@ const afterCrisis = ({ game }: GameSession, choiceId: string, events: GameEvt[])
     title: choice?.label ?? outcome?.title ?? 'Your order has gone out',
     details: [outcome?.text ?? '', ...headlines(events, outcome), battle?.text ?? ''].filter(Boolean),
     ...(battle ? { battle: battle.data } : {}),
-    big: rolled || !!battle || !!applied?.unitLoss || events.some(evt => evt.kind === 'capture'),
+    big: !!battle || !!applied?.unitLoss || events.some(evt => evt.kind === 'capture'),
   };
 };
 
@@ -69,8 +69,8 @@ export const resultOf = (before: GameSession, command: AnswerCommand, events: Ga
   ...(leaderLine ? { leaderLine } : {}),
 });
 
-/** An answer that did just what its card said is told by a slip over the map. Luck, a loss, a new owner or a reward has a page. */
-export const needsPage = (result: Result): boolean => result.big || result.achievements.length > 0;
+/** An answer is told by a slip over the map, dice and rewards included. Shots fired, a lost unit or a new owner has a page. */
+export const needsPage = (result: Result): boolean => result.big;
 
 /**
  * What an order brought, in as few windows as there are scenes: achievements and the leader's line join the first of them.

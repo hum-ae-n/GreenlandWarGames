@@ -17,10 +17,13 @@ import { editionFor, press } from '../news/edition';
 import { useLate } from '../news/late';
 import { OddsLine, slate } from '../odds';
 import { dateOf, dateText, lastFinishedTurn } from '../news/calendar';
+import { cardsFor } from './cards';
 import { NOTE_WORDS, noteLine } from './front';
 import { forwardHook } from './hook';
+import { isColdNews, isNoteNews } from './quiet';
 import { rivalMoves } from './rivals';
 import { ORDINALS, changesFor, placesOf } from './summary';
+import { reasonsFor } from './why';
 import { speakersOf } from './voices';
 import './TurnSlip.css';
 
@@ -35,8 +38,11 @@ export interface TurnSlipProps {
 }
 
 /** Long enough to read it twice. */
-const TURN_MS = 9_000;
+const TURN_MS = 14_000;
 const RESULT_MS = 14_000;
+
+/** Research that is ready, a contest between others. More of them wait in the briefing. */
+const NEWS_ROWS = 2;
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `${n}` : '±0');
 
@@ -55,6 +61,14 @@ const useAccount = (session: GameSession, turn: Turn | undefined) => {
     const edition = editionFor(session, finished);
     const gag = gagFor(session, events);
     return {
+      why: reasonsFor(session, hook.kind),
+      news: [
+        // Bad news first, since no window has told it.
+        ...events.filter(evt => isColdNews(evt, session.game.playerFaction)).map(({ id, title }) => ({ id, title, icon: 'warning' as IconName })),
+        // A contest of the player's own stands among the reasons already.
+        ...cardsFor(session, events.filter(evt => isNoteNews(evt, session.game.playerFaction)
+          && !(evt.kind === 'flashpoint' && evt.data.winner === session.game.playerFaction))),
+      ],
       hook, gag, line: noteLine(finished, hook, speakersOf(session, edition, gag, leaderLine)),
       points: changesFor(session).find(change => change.key === 'points')!,
       me: placesOf(session).find(row => row.faction === session.game.playerFaction),
@@ -150,14 +164,27 @@ export const TurnSlip: React.FC<TurnSlipProps> = ({ slip, session, visible, onDi
         {hasRest && <MoreButton about="this turn" open={open} onToggle={() => setOpen(!open)} controls="slip-body" />}
         <button type="button" className="slip__close" data-guide="continue" onClick={onDismiss} aria-label="Continue" title="Continue (Esc)"><Icon name="close" size={16} /></button>
       </header>
-      {told ? (
-        <p className="slip__line slip__told" role="status">{awards.length > 0 && <Icon name="trophy" size={16} />}<span>{told.front}</span></p>
-      ) : line && (
+      {told && (
+        <p className="slip__line slip__told" role="status">
+          {awards.length > 0 && <Icon name="trophy" size={16} />}
+          <span>{told.front}{result.details[0] && <small>{punch(result.details[0], NOTE_WORDS).front}</small>}</span>
+        </p>
+      )}
+      {account && account.why.length > 0 && (
+        <ul className="slip__why" aria-label="Why the points moved">
+          {account.why.slice(0, told ? 2 : 3).map(({ id, points, text, rival }) => (
+            <li key={id} className={rival ? 'is-rival' : points > 0 ? 'is-up' : 'is-down'}>{rival ? <i style={{ background: factionColor(rival) }} aria-hidden="true" /> : <b>{signed(points)}</b>} {text}</li>
+          ))}
+        </ul>
+      )}
+      {account?.news.slice(0, line?.kind === 'ahead' && line.tone !== 'good' ? 1 : NEWS_ROWS).map(({ id, icon, title }) => <p key={id} className="slip__news"><Icon name={icon} size={16} /><span>{title}</span></p>)}
+      {/* A danger is always said. A joke only where nothing else wants the line. */}
+      {line && (line.kind === 'ahead' ? !told || line.tone !== 'good' : !told && account.news.length === 0) && (
         <p className={`slip__line is-${line.tone}`}>
           {line.kind === 'leader' && turn?.leaderLine
             ? <PixelPortrait leader={turn.leaderLine.leaderId} size={32} mood={TONE_MOODS[turn.leaderLine.tone]} />
             : <Icon name={line.icon ?? SIGNS[line.kind]} size={16} />}
-          <span>{line.caption && <span className="slip__sr">{line.caption}: </span>}{line.text}</span>
+          <span>{line.caption && <span className="slip__sr">{line.caption}: </span>}{line.text}{line.kind === 'ahead' && line.tone !== 'good' && account.hook.act && <small>{account.hook.act}</small>}</span>
         </p>
       )}
       {open && (

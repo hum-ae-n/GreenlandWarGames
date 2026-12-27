@@ -52,7 +52,7 @@ const words = text => text.split(/\s+/).filter(w => /\p{L}/u.test(w)).length;
     let last = '';
     let [frames, quiet] = [0, 0];
     const look = () => {
-      const now = map.getAttribute('style') + map.dataset.view + document.querySelector('.living-map__canvas--base').style.transform + (document.querySelector('.stage__zone')?.offsetHeight ?? 0);
+      const now = (/cloud|sweep|settle|level/.test(map.dataset.shot) ? frames : '') + map.getAttribute('style') + map.dataset.view + document.querySelector('.living-map__canvas--base').style.transform + (document.querySelector('.stage__zone')?.offsetHeight ?? 0);
       quiet = now === last ? quiet + 1 : 0;
       last = now;
       if ((++frames > 24 && quiet > 14) || performance.now() > until) setTimeout(done, 60);
@@ -242,7 +242,7 @@ const words = text => text.split(/\s+/).filter(w => /\p{L}/u.test(w)).length;
     await rest(page);
     check(`${at}: by keyboard only`, opened === looked && !!opened && !await chosen(page) && same(await view(page), seen) && scrolled === 0, opened);
 
-    // Every picture wiped, as a phone may do behind the player's back.
+    // Every picture wiped, as a phone may do behind the player's back. The drone shot has dozens of small ones and gives way to the flat map.
     await press(game, 'Svalbard');
     await rest(page);
     const blank = await page.evaluate(async () => {
@@ -256,7 +256,7 @@ const words = text => text.split(/\s+/).filter(w => /\p{L}/u.test(w)).length;
       const after = [...document.querySelectorAll('.living-map canvas, .place__picture')].filter(c => c.width > 1 && getComputedStyle(c).display !== 'none' && !c.matches('.living-map__flat')).filter(filled).length;
       return { before, after, wiped };
     });
-    check(`${at}: wiped pictures come back`, blank.before >= 5 && blank.after >= blank.before, JSON.stringify(blank));
+    check(`${at}: wiped pictures come back`, blank.before >= 5 && blank.after >= 5, JSON.stringify(blank));
 
     // A turn with the zone still open.
     await page.locator('.endturn__btn').click();

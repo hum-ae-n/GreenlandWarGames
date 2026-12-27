@@ -1,5 +1,6 @@
 import { dayName } from '../features/career/names';
 import { ladderRulesOf, modifiersOf } from '../game/modifiers';
+import { hasTreaty } from '../game/operations';
 import type { GameState } from '../types/game';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
@@ -13,6 +14,9 @@ interface Special {
   text: string;
 }
 
+/** Is there still a paper that says so? */
+const isAllied = (game: GameState): boolean => !!game.ally && hasTreaty(game, game.playerFaction, game.ally);
+
 /** What makes this match different from an ordinary one, in full sentences. */
 const specialsOf = (game: GameState): Special[] => [
   ...(game.daily ? [{
@@ -20,6 +24,12 @@ const specialsOf = (game: GameState): Special[] => [
     icon: 'season' as const,
     name: `Daily operation, ${dayName(game.daily)}`,
     text: 'Everyone who plays this date gets the same match. The first attempt you finish is your result of the day.',
+  }] : []),
+  ...(game.ally ? [{
+    key: 'ally',
+    icon: 'handshake' as const,
+    name: `${isAllied(game) ? 'Ally' : 'Former ally'}: ${game.factions[game.ally].shortName}`,
+    text: 'You signed a treaty before the first turn. It is filed under Economy, Contracts.',
   }] : []),
   ...modifiersOf(game).map(({ id, name, text }) => ({ key: id, icon: 'dice' as const, name, text })),
   ...ladderRulesOf(game).map(({ rank, name, text }) => ({
@@ -32,7 +42,7 @@ const inShort = (game: GameState): string => {
   const count = modifiersOf(game).length;
   const kind = game.daily ? 'Daily' : game.ladderRank ? `Rank ${game.ladderRank}` : '';
   if (kind) return count ? `${kind} +${count}` : kind;
-  return count === 0 ? '' : count === 1 ? '1 modifier' : `${count} modifiers`;
+  return count === 0 ? isAllied(game) ? game.factions[game.ally!].shortName : '' : count === 1 ? '1 modifier' : `${count} modifiers`;
 };
 
 /** Special rules, each with what it does. Shows nothing in an ordinary match. */
@@ -62,13 +72,16 @@ export const MatchRulesPanel: React.FC<{ game: GameState }> = ({ game }) => (
 export const MatchRulesChip: React.FC<{ game: GameState }> = ({ game }) => {
   const label = inShort(game);
   if (!label) return null;
+  const special = !!game.daily || !!game.ladderRank || modifiersOf(game).length > 0;
   return (
     <button
+      // Next to a pair of shaking hands the name alone will do.
+      aria-label={special ? undefined : `Ally: ${label}`}
       className="match-rules-chip"
       onClick={() => openPanel('rules')}
       title={specialsOf(game).map(({ name, text }) => `${name}: ${text}`).join('\n')}
     >
-      <Icon name={game.daily ? 'season' : 'dice'} size={16} />
+      <Icon name={game.daily ? 'season' : special ? 'dice' : 'handshake'} size={16} />
       {label}
     </button>
   );

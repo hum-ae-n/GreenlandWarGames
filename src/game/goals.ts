@@ -923,10 +923,10 @@ let opening: ({ key: string } & Picked) | null = null;
 
 const openingGoals = ({ game }: GameSession): Picked => {
   const seed = game.rng?.seed ?? 1;
-  const { difficulty, guided, modifiers, ladderRank } = game;
-  const key = [game.playerFaction, seed, difficulty, guided, modifiers, ladderRank].join(':');
+  const { difficulty, guided, modifiers, ladderRank, ally } = game;
+  const key = [game.playerFaction, seed, difficulty, guided, modifiers, ladderRank, ally].join(':');
   if (opening?.key !== key)
-    opening = { key, ...pick(createSession(game.playerFaction, seed, { difficulty, guided, modifiers, ladderRank })) };
+    opening = { key, ...pick(createSession(game.playerFaction, seed, { difficulty, guided, modifiers, ladderRank, ally })) };
   return opening;
 };
 

@@ -18,15 +18,19 @@ import { loadLook } from './looks';
 import { NO_MARKS, drawMarks } from './marks';
 import type { MarkState } from './marks';
 import { Director } from './director';
+import { Shot, eyeFor, poseCss, project, shotAllowed, unproject } from './orbit';
+import type { Pose } from './orbit';
 import { setFilm } from './film';
 import { Scene } from './scene';
+import { ShotView } from './shotView';
 import { drawStatic, worldTransform } from './staticLayer';
 import { GLIDE_MS } from './timing';
 import type { MapStyleId } from './styles';
 import type { PlayTurnOptions } from './types';
 import { SHOW_ALL } from './types';
 import type { Shown } from './types';
-import { clamp, makeCanvas, onPicturesLost, sizeCanvas, watchSize } from './util';
+import { clamp, makeCanvas, onPicturesLost, picturesNow, sizeCanvas, watchSize } from './util';
+import type { Vec } from './util';
 
 interface Running {
   fx: Fx;
@@ -84,6 +88,11 @@ const PEEK_MS = 240;
 const VISIT_MS: [number, number] = [350, 450];
 /** No frame takes a flight further than this. */
 const FLIGHT_STEP_MS = 48;
+/** A device that needs this long for a frame of the drone shot, on average, does without it. Twice, and it is not tried again. */
+const SHOT_LIMIT_MS = 70;
+const SHOT_FRAMES = 12;
+/** The sheet of the drone shot is painted anew at rest when the map has grown by this much since. */
+const SHEET_GROWN = 1.25;
 /** A card that grows or shrinks by less than this, in pixels, does not move the picture. */
 const SETTLED = 24;
 /** From this size on the whole board can still be read in what a sheet leaves. */
@@ -109,6 +118,18 @@ export class MapEngine {
   private live: CanvasRenderingContext2D;
   private names: CanvasRenderingContext2D;
   private fx: CanvasRenderingContext2D;
+  /** Everything that lies flat, the names and effects not included. The drone shot tilts it. */
+  private plane = document.createElement('div');
+  private shot = new Shot();
+  private shotView: ShotView;
+  /** The zone that was opened last and has yet to be circled. */
+  private shotFor: string | null = null;
+  /** The middle of the zone that the shot turns around, on the board. */
+  private pivot: Vec = { x: 0, y: 0 };
+  /** Frames of the running sweep and the time they took, and how many sweeps were too much for this device. */
+  private strain = { frames: 0, ms: 0, given: 0 };
+  /** The zones, or their names and marks, have changed since the sheet of the shot was painted. */
+  private sheetStale = false;
   private ambient = new Ambient();
   private backdrop: Backdrop;
   /** View at which the zone and name canvases were last drawn. */
@@ -177,13 +198,16 @@ export class MapEngine {
     this.scene = new Scene(state, new Board(state.zones));
     this.scene.busy = isBusy(this.scene);
     this.ambient.quiet = this.scene.unopened;
-    this.backdrop = new Backdrop(stage, this.ambient);
+    this.plane.className = 'living-map__plane';
+    stage.appendChild(this.plane);
+    this.backdrop = new Backdrop(this.plane, this.ambient);
     [this.base, this.live, this.names, this.fx] = ['base', 'live', 'names', 'fx'].map(name => {
-      if (name === 'live') stage.appendChild(this.ambient.sky);
+      const parent = name === 'base' || name === 'live' ? this.plane : stage;
+      if (name === 'live') parent.appendChild(this.ambient.sky);
       const c = makeCanvas(1, 1, 'screen');
       c.className = `living-map__canvas living-map__canvas--${name}`;
       c.setAttribute('aria-hidden', 'true');
-      stage.appendChild(c);
+      parent.appendChild(c);
       const ctx = c.getContext('2d')!;
       this.layers.push(ctx);
       return ctx;
@@ -192,7 +216,8 @@ export class MapEngine {
     const flat = makeCanvas(1, 1, 'screen', false);
     flat.className = 'living-map__flat';
     flat.setAttribute('aria-hidden', 'true');
-    stage.insertBefore(flat, this.fx.canvas);
+    this.plane.appendChild(flat);
+    this.shotView = new ShotView(stage, this.plane, this.fx.canvas);
     this.flat = flat.getContext('2d')!;
     this.director = new Director(this, {
       onFilm: setFilm,
@@ -204,13 +229,24 @@ export class MapEngine {
 
     const visibility = (): void => (document.hidden ? this.sleep() : this.wake());
     document.addEventListener('visibilitychange', visibility);
+    // A press anywhere ends the shot. One on the map itself is told by the map, see `touched`.
+    const pressed = (e: Event): void => {
+      if (!this.shot.playing || (e instanceof KeyboardEvent && e.repeat)) return;
+      const { target } = e;
+      if (e.type === 'pointerdown' && target instanceof Element && this.root.contains(target) && !target.closest('[data-map-ui]')) return;
+      this.endShot();
+    };
+    const presses = ['pointerdown', 'keydown', 'wheel'] as const;
+    presses.forEach(name => document.addEventListener(name, pressed, { capture: true, passive: true }));
     this.cleanups.push(
+      () => presses.forEach(name => document.removeEventListener(name, pressed, true)),
       // Another size, or another number of device pixels to each of the page.
       watchSize(root, () => this.resize()),
       onPicturesLost([...this.layers, this.flat].map(l => l.canvas), () => this.repaint()),
       () => document.removeEventListener('visibilitychange', visibility),
       subscribeSettings(() => {
         this.dress();
+        if (!this.shotWanted) this.dropShot();
         this.liveDirty = true;
         this.wake();
       }),
@@ -220,6 +256,13 @@ export class MapEngine {
         touched: () => {
           this.camera.stop();
           this.halted = true;
+          this.shotFor = null;
+          // The picture stands still under the finger, so that a tap meets what the player saw.
+          this.shot.hold(this.time);
+        },
+        released: () => {
+          this.shot.release(this.time);
+          this.wake();
         },
         moved: () => {
           // What photo mode does to the camera is undone when it closes.
@@ -291,6 +334,8 @@ export class MapEngine {
     this.flat.canvas.width = this.flat.canvas.height = 0;
     this.flat.canvas.remove();
     this.backdrop.destroy();
+    this.shotView.close();
+    this.plane.remove();
     this.board.clear();
   }
 
@@ -318,12 +363,13 @@ export class MapEngine {
   /** The browser may have thrown pictures away: everything is painted again, from the ground up. */
   private repaint(): void {
     if (this.dead) return;
+    this.dropShot();
     const old = this.backdrop;
-    this.backdrop = new Backdrop(this.stage, this.ambient);
+    this.backdrop = new Backdrop(this.plane, this.ambient);
     this.backdrop.refresh(this.scene, false);
     old.destroy();
     // The sky belongs to both of them, and the old one has taken it along.
-    this.stage.insertBefore(this.ambient.sky, this.live.canvas);
+    this.plane.insertBefore(this.ambient.sky, this.live.canvas);
     this.board.forget();
     this.unflatten();
     this.fxBox = '';
@@ -340,7 +386,7 @@ export class MapEngine {
   }
 
   private zoneAt(x: number, y: number): string | null {
-    return this.scene.board.zoneAt(this.camera.toWorld({ x, y }));
+    return this.scene.board.zoneAt(this.camera.toWorld(this.shot.posed ? unproject({ x, y }, this.pose) : { x, y }));
   }
 
   private touch(): void {
@@ -457,6 +503,161 @@ export class MapEngine {
     this.resize();
   }
 
+  // ---- the drone shot ----
+
+  private get shotWanted(): boolean {
+    return this.strain.given < 2 && !this.dead
+      && shotAllowed(getSettings(), window.matchMedia('(prefers-reduced-motion: reduce)').matches, picturesNow().mode === 'memory');
+  }
+
+  /** How the board lies now. The chosen hexagon stays where the flat map has it, so everything about framing holds as it is. */
+  private get pose(): Pose {
+    const { camera: cam, shot } = this;
+    return { yaw: shot.yaw, tilt: shot.tilt, ...cam.toScreen(this.pivot), eye: eyeFor(cam.w, cam.h) };
+  }
+
+  /** Where a point of the board is on the screen, at any angle. */
+  private onScreen(p: Vec): Vec {
+    const at = this.camera.toScreen(p);
+    return this.shot.posed ? project(at, this.pose) : at;
+  }
+
+  /** The flight to a zone is over and nothing else is going on: now it is circled. */
+  private maybeShoot(): void {
+    const { visit, camera: cam } = this;
+    if (!this.shotFor || this.shot.phase !== 'off' || cam.busy) return;
+    const geo = this.scene.board.get(this.shotFor);
+    if (!geo || visit.zoneId !== this.shotFor || !visit.held || this.halted || this.peeking || this.photo || this.director.busy || !this.shotWanted) {
+      this.shotFor = null;
+      return;
+    }
+    if (this.running.size > 0 || this.scene.veiled || this.backdrop.changing) return;
+    this.shotFor = null;
+    this.pivot = geo.c;
+    this.shotView.open(this.ambient.sky);
+    this.strain = { ...this.strain, frames: 0, ms: 0 };
+    this.shot.begin(this.time);
+    this.root.dataset.shot = this.shot.phase;
+  }
+
+  /** The rest of the shot in a blink. */
+  private endShot(): void {
+    this.shotFor = null;
+    this.shot.settle(this.time);
+    this.wake();
+  }
+
+  /** Back to the plain map. */
+  private levelShot(): void {
+    this.shotFor = null;
+    this.shot.level(this.time);
+    this.wake();
+  }
+
+  /** Back to the plain map in this very frame. */
+  private dropShot(): void {
+    this.shotFor = null;
+    if (!('shot' in this.root.dataset)) return;
+    this.shot.drop();
+    this.closeShot();
+  }
+
+  /** The shot is over: the usual layers take their place again. */
+  private closeShot(): void {
+    delete this.root.dataset.shot;
+    this.shotView.close();
+    if (this.stage.classList.contains('is-posed')) {
+      this.stage.classList.remove('is-posed');
+      Object.assign(this.fx.canvas.style, { transform: '', transformOrigin: '' });
+      this.buttonsAt = '';
+      this.liveDirty = true;
+      // They were hidden and may show an older board, or be in the middle of a redraw.
+      if (this.drawnAt === 0 || this.staged || this.namesDirty || this.staticDirty || this.isStale) {
+        this.staticDirty = false;
+        this.staged = { step: 0, rough: true, view: this.camera };
+        while (!this.paintStep(performance.now(), SHOW_ALL));
+        // Long ago, so that a flight that goes on may redraw them when it needs to.
+        this.drawnAt = 1;
+      }
+      this.place();
+    }
+    this.wake();
+  }
+
+  /** Moves the shot on. True while the board is seen at an angle: the usual layers are hidden then. */
+  private runShot(now: number, moved: boolean): boolean {
+    const { shot, shotView: view, camera: cam, scene } = this;
+    if (!('shot' in this.root.dataset)) return false;
+    shot.update(this.time);
+    const live = !shot.moving && !moved && now - this.lastLive >= (this.pace > 22 ? AMBIENT_MS * 3 : AMBIENT_MS * 2);
+    // On a flight the sheet stays as long as it reaches: it shows more of the board than the layers, which end at the old view.
+    if (shot.flat && !(cam.gliding && view.covers(cam))) shot.drop();
+    if (shot.phase === 'off' && shot.cloud <= 0) {
+      this.closeShot();
+      return false;
+    }
+    this.root.dataset.shot = shot.phase;
+    if (shot.phase === 'cloud' && shot.cloud >= 1
+      && view.prepare(scene, cam, cam.toScreen(this.pivot), eyeFor(cam.w, cam.h), this.dpr, this.backdrop, this.ambient, this.shotMarks, now)) {
+      this.unflatten();
+      this.stage.classList.add('is-posed');
+      this.sheetStale = false;
+      shot.uncover(this.time);
+    }
+    if (!shot.posed) {
+      if (this.staticDirty) view.reset();
+      view.paintAir(shot, scene.look);
+      return false;
+    }
+    if (shot.phase === 'sweep') {
+      // The first frames pay for the pictures.
+      if (++this.strain.frames > 3) this.strain.ms += now - this.last;
+      if (this.strain.frames > SHOT_FRAMES && this.strain.ms / (this.strain.frames - 3) > SHOT_LIMIT_MS) {
+        this.strain.given++;
+        shot.settle(this.time);
+      }
+    }
+    if (this.staticDirty || this.sheetStale || (shot.phase === 'rest' && !cam.busy && view.grown(cam) > SHEET_GROWN)) this.repaintSheet(now);
+    else if (this.namesDirty) {
+      this.namesDirty = false;
+      this.drawnAt = 0;
+      view.paintUprights(scene, this.dpr, this.shotMarks);
+      view.paintLive(scene, this.ambient, this.shotMarks, now);
+    } else if (this.liveDirty || live) {
+      this.liveDirty = false;
+      this.lastLive = now;
+      view.paintLive(scene, this.ambient, this.shotMarks, now);
+    } else if (shot.phase === 'rest' && !moved && (this.drawnAt === 0 || this.staged || this.isStale)) {
+      // Nothing to do for a moment: the hidden layers get ready for when they are needed, one in each frame.
+      this.staged ??= { step: 0, rough: false, view: cam };
+      this.paintStep(now, SHOW_ALL);
+      this.liveDirty = false;
+    }
+    view.place(this.pose, shot, cam, this.visit.zoneId, scene.look);
+    this.backdrop.place(cam);
+    return true;
+  }
+
+  private get isStale(): boolean {
+    const { drawn, camera: cam } = this;
+    return drawn.z !== cam.z || drawn.x !== cam.x || drawn.y !== cam.y;
+  }
+
+  private repaintSheet(now: number): void {
+    const { shotView: view, camera: cam, scene } = this;
+    this.staticDirty = this.sheetStale = this.namesDirty = this.liveDirty = false;
+    this.drawnAt = 0;
+    this.staged = null;
+    this.board.forget();
+    view.reset();
+    while (!view.prepare(scene, cam, cam.toScreen(this.pivot), eyeFor(cam.w, cam.h), this.dpr, this.backdrop, this.ambient, this.shotMarks, now));
+  }
+
+  /** On its way round the arrow of the next step would point anywhere but down. */
+  private get shotMarks(): MarkState {
+    return this.shot.playing ? { ...this.shownMarks, next: [] } : this.shownMarks;
+  }
+
   // ---- a zone from close by ----
 
   /** What the card of the open zone covers. It lies on the map, and the map keeps its size. */
@@ -484,11 +685,14 @@ export class MapEngine {
       if (this.lead?.zoneId !== id) this.camera.stop();
       this.lead = null;
       this.halted = false;
+      this.levelShot();
+      this.shotFor = id;
       visit.open(id, lead);
       this.aimVisit();
       return;
     }
     const back = visit.close();
+    this.levelShot();
     if (!back) return;
     if (this.peeking) this.peeking.back = back;
     // After a film the camera goes home by itself.
@@ -510,6 +714,7 @@ export class MapEngine {
     this.visit.took();
     this.lead = null;
     this.homing = null;
+    this.levelShot();
   }
 
   private fly(to: View, ms: number): Promise<void> {
@@ -539,6 +744,7 @@ export class MapEngine {
    * in the page. What is left shows the zone that matters. Null gives the whole map back, and the view it had.
    */
   peek(on: { zoneId: string | null } | null, ms = PEEK_MS): void {
+    if (on || this.peeking) this.dropShot();
     if (on) {
       this.peeking = this.peeking
         ? { ...this.peeking, zoneId: on.zoneId, then: null }
@@ -681,7 +887,7 @@ export class MapEngine {
   screenOf(id: string): { x: number; y: number } | null {
     const geo = this.scene.board.get(id);
     if (!geo) return null;
-    const p = this.camera.toScreen(geo.c);
+    const p = this.onScreen(geo.c);
     if (p.x < 0 || p.y < 0 || p.x > this.camera.w || p.y > this.camera.h) return null;
     const box = this.root.getBoundingClientRect();
     return { x: box.left + p.x, y: box.top + p.y };
@@ -699,7 +905,7 @@ export class MapEngine {
     const geo = this.scene.board.get(id);
     if (!geo || this.director.busy) return;
     const { camera: cam } = this;
-    const p = cam.toScreen(geo.c);
+    const p = this.onScreen(geo.c);
     const m = Math.min(70 * cam.z, 60);
     const { top, right, bottom, left } = this.covered;
     if (p.x > left + m && p.y > top + m && p.x < cam.w - right - m && p.y < cam.h - bottom - m) return;
@@ -714,6 +920,7 @@ export class MapEngine {
 
   /** Starts photo mode or changes what it shows. Null ends it and puts the camera back. */
   setPhoto(show: Shown | null): void {
+    this.dropShot();
     const { camera: cam } = this;
     if (show && !this.photo) {
       this.hover(null);
@@ -806,6 +1013,7 @@ export class MapEngine {
   // ---- turn playback ----
 
   playTurn(events: GameEvt[], signal: AbortSignal, { what, state }: PlayTurnOptions = {}): Promise<void> {
+    this.dropShot();
     // The new state may come here before it comes through the props. The old one is what the film begins with.
     if (state) this.setState(state);
     // The film of an attack stops short of the result, and so must the map around it.
@@ -852,6 +1060,7 @@ export class MapEngine {
   private sleep(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.dropShot();
     this.director.stop();
     this.settle();
   }
@@ -868,7 +1077,7 @@ export class MapEngine {
     const now = performance.now();
     const dt = now - this.last;
     // Opening the card can hold up the first frame of a flight. It starts later then, instead of beginning half way.
-    this.time += (this.flight ? Math.min(dt, FLIGHT_STEP_MS) : dt) * this.hurry * (getSettings().speed === 'fast' ? 2 : 1);
+    this.time += (this.flight || this.shot.moving ? Math.min(dt, FLIGHT_STEP_MS) : dt) * this.hurry * (getSettings().speed === 'fast' ? 2 : 1);
     [...this.timers].filter(t => t.at <= this.time).forEach(t => t.done());
     if (dt > 0) this.pace += (Math.min(dt, 200) - this.pace) * 0.12;
     this.render(now, Math.min(60, dt));
@@ -880,7 +1089,7 @@ export class MapEngine {
 
   private get viewKey(): string {
     const { x, y, z, w, h } = this.camera;
-    return `${x},${y},${z},${w},${h}`;
+    return `${x},${y},${z},${w},${h}${this.shot.posed ? `,${this.shot.yaw},${this.shot.tilt}` : ''}`;
   }
 
   /** The buttons of the zones follow once the map has come to rest: see LivingMap.css for the sum. */
@@ -893,7 +1102,22 @@ export class MapEngine {
     style.setProperty('--view-x', x.toFixed(2));
     style.setProperty('--view-y', y.toFixed(2));
     style.setProperty('--view-z', z.toFixed(4));
+    if (!this.shot.posed && !this.leaning) return;
+    // At an angle each button gets the place on the flat board that the sum turns into the right one on the screen.
+    this.leaning = this.shot.posed;
+    this.root.querySelectorAll<HTMLElement>('.living-map__zones [data-zone]').forEach(b => {
+      const geo = this.scene.board.get(b.dataset.zone);
+      const li = b.parentElement;
+      if (!geo || !li) return;
+      const p = this.leaning ? this.camera.toWorld(this.onScreen(geo.c)) : geo.c;
+      li.style.setProperty('--x', p.x.toFixed(1));
+      li.style.setProperty('--y', p.y.toFixed(1));
+    });
+    if (this.leaning) this.root.dataset.view = `${Math.round(x)},${Math.round(y)},${z.toFixed(4)}`;
   }
+
+  /** The buttons were placed for a board at an angle. */
+  private leaning = false;
 
   /** `whole`: the pictures are gone or have a new size, so all of them are painted in this frame. */
   private render(now: number, dt: number, whole = false): void {
@@ -908,6 +1132,14 @@ export class MapEngine {
     // While the camera moves on a slow machine, the last picture is shifted and scaled instead of redrawn.
     this.flight = this.flight && cam.gliding;
     if (!cam.gliding && !this.halted) this.homing = null;
+    this.maybeShoot();
+    if (this.runShot(now, moved)) {
+      this.rested = moved ? 0 : this.rested + Math.min(dt, 45);
+      // Whoever clicks on a button by its place, as a script does, must not meet the zone that was there a moment ago.
+      this.placeButtons();
+      this.renderEffects(now);
+      return;
+    }
     const slow = this.pace > 22 || (this.flight && this.phone);
     this.rested = moved ? 0 : this.rested + Math.min(dt, 45);
     // A drag pauses between two pointer events; that is not its end.
@@ -1056,6 +1288,8 @@ export class MapEngine {
     }
     ctx.canvas.style.display = '';
     const box = this.fitEffects();
+    // What happens on the ground lies on it.
+    if (this.shot.posed) Object.assign(ctx.canvas.style, { transformOrigin: '0 0', transform: poseCss(this.pose, box) });
     const still = getSettings().reducedMotion;
     let shake = 0;
     [...this.running].forEach(r => {

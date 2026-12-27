@@ -79,6 +79,24 @@ export class Backdrop {
     this.copy(ctx, cam, this.terrain, { x: -WORLD_X, y: -WORLD_Y }, this.terrain.width * CELL, corner);
   }
 
+  /** The ground of a part of the world, however far it reaches: beyond the edge of the picture lies its mirror image. */
+  drawEndless(ctx: CanvasRenderingContext2D, area: Camera): void {
+    const { terrain } = this;
+    if (!terrain) return;
+    ctx.imageSmoothingEnabled = this.smooth;
+    const [w, h] = [WORLD_X * 2 * area.z, WORLD_Y * 2 * area.z];
+    const mid = area.toScreen({ x: 0, y: 0 });
+    for (let i = Math.floor(-mid.x / w + 0.5); i <= Math.floor((area.w - mid.x) / w + 0.5); i++) {
+      for (let j = Math.floor(-mid.y / h + 0.5); j <= Math.floor((area.h - mid.y) / h + 0.5); j++) {
+        ctx.save();
+        ctx.translate(mid.x + i * w, mid.y + j * h);
+        ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1);
+        ctx.drawImage(terrain, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+    }
+  }
+
   drawSky(ctx: CanvasRenderingContext2D, cam: Camera, corner: Vec = { x: 0, y: 0 }): void {
     ctx.imageSmoothingEnabled = true;
     const { w, ...at } = this.ambient.skyBox;

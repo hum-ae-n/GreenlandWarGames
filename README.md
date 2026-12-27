@@ -16,7 +16,7 @@
 - **More to play for:** three acts, grand projects, contested zones, stories in chapters, pacts, and zones won or lost by a vote.
 - **Endings worth watching.** Animated endings, a film of your match, and a picture or video to share.
 - **New: something to spend it on.** From turn 4 every power can build landmarks: large, useless and dear, worth points to whoever holds the zone. A Strategic Sauna, for example.
-- **New: easier to get into.** A walkthrough on the real screen, half the reading, cut scenes, a map that flies to the zone you tap, and a prompt with which Claude plays the match for you while you watch.
+- **New: easier to get into.** A walkthrough on the real screen, half the reading, cut scenes, a map that flies to the zone you tap, and a prompt with which your LLM plays the match for you while you watch.
 - **Reasons to come back:** four short scenarios, a daily operation, 20 modifiers, 38 career achievements, three looks for the map and a ladder.
 - **Easier to play:** a guided start, autosave, phone layouts, keyboard shortcuts, comfort settings and photo mode.
 - **Gone:** the 3D view and the street map view.
@@ -90,9 +90,11 @@ military brinkmanship.
 
 ### Before the match
 - **Animated title and intro**, drawn in code and different for each power
+- **World leaders**: all eighteen in a row. Tap one for an introduction nobody approved
+- **An ally, if you like**: start with an ordinary 8-turn treaty with another great power
 - **Three difficulty levels**, with everything they change written on the screen
 - **Show me**: a walkthrough in ten steps on the real screen. Skip it or replay it at any time
-- **Let Claude play**: a prompt for the Claude browser extension, made from the real names of the buttons
+- **Let your LLM play**: a prompt for any LLM that can use a browser, made from the real names of the buttons
 
 ### Rivals with faces
 - **A cast in office**: the leaders of December 2026, as pixels, as satire. Greenland speaks for itself, and it has notes

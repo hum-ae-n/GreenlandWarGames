@@ -752,12 +752,13 @@ describe('a foothold (ISS-248)', () => {
   it('gives a power that missed every flag a zone of its own by turn 9', () => {
     for (const faction of ['china', 'eu'] as const) {
       let held = 0;
-      for (let seed = 1; seed <= 10; seed++) {
+      // Twenty of them: over eighty matches it is nine in ten, and ten alone swing by two.
+      for (let seed = 1; seed <= 20; seed++) {
         const late = playMatch(faction, seed, 'passive', { untilTurn: 4 }).session;
         const { session } = playMatch(faction, seed, 'competent', { from: late, untilTurn: 9 });
         if (Object.values(session.game.zones).some(z => z.controller === faction)) held++;
       }
-      expect(held, faction).toBeGreaterThanOrEqual(8);
+      expect(held, faction).toBeGreaterThanOrEqual(16);
     }
   }, 120_000);
 

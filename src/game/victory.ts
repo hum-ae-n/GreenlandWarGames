@@ -1,6 +1,6 @@
 // Goals, defeats and the one function that decides how a match ends.
 
-import type { FactionId, GameState } from '../types/game';
+import type { FactionId, GameState, MapZone } from '../types/game';
 import type { EndType, MatchOutcome } from './events';
 import { emit } from './events';
 import { FACTIONS } from '../data/factions';
@@ -508,12 +508,14 @@ export const finalTable = (state: GameState): FinalRow[] => {
 
 export type PointSource = 'zones' | 'treaties' | 'projects' | 'landmarks' | 'contests' | 'standing';
 
+/** What a zone counts for this power. A landmark in it comes on top. */
+export const zonePoints = ({ id, type, resources: r }: MapZone, faction: FactionId): number =>
+  10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0) + (ZONES[id]?.controller !== faction ? RULES.expansionPoints : 0);
+
 /** Where a power's points come from as things stand. Together they are what calculateVictoryPoints counts. */
 export const pointParts = (state: GameState, faction: FactionId): Record<PointSource, number> => {
   const { influencePoints, legitimacy } = state.factions[faction].resources;
-  const zones = Object.values(state.zones).filter(z => z.controller === faction).reduce((sum, { id, type, resources: r }) =>
-    sum + 10 + r.shipping * 2 + (r.oil + r.gas) * 1.5 + (type === 'chokepoint' ? 20 : 0)
-      + (ZONES[id]?.controller !== faction ? RULES.expansionPoints : 0), 0);
+  const zones = Object.values(state.zones).filter(z => z.controller === faction).reduce((sum, zone) => sum + zonePoints(zone, faction), 0);
   return {
     zones,
     treaties: newTreaties(state, faction) * treatyWorth(state, RULES.treatyPoints),

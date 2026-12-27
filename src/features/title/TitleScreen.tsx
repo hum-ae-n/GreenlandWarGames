@@ -141,7 +141,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ saved, onContinue, onS
               onPointerEnter={() => void importClaude().catch(() => undefined)}
               onClick={() => setView('claude')}
             >
-              <Icon name="eye" />Let Claude play
+              <Icon name="eye" />Let your LLM play
             </button>
             <button
               ref={daily}

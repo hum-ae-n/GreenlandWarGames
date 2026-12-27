@@ -40,8 +40,9 @@
 .living-map__canvas { pointer-events: none; transform-origin: 0 0; }
 /* One picture stands in for all the others while the camera moves on a slow machine. */
 .living-map__flat { position: absolute; top: 0; left: 0; display: none; pointer-events: none; transform-origin: 0 0; will-change: transform; }
-.living-map__stage.is-flat > .living-map__flat { display: block; }
-.living-map__stage.is-flat > :not(.living-map__flat, .living-map__canvas--fx) { display: none; }
+.is-flat > .living-map__plane > .living-map__flat { display: block; }
+.is-flat > .living-map__plane > :not(.living-map__flat),
+.is-flat > .living-map__canvas--names { display: none; }
 .living-map__stage.is-flat + .living-map__vignette { display: none; }
 
 .living-map__world {
@@ -62,6 +63,36 @@
   inset: 0;
   pointer-events: none;
   background: var(--map-glass, radial-gradient(ellipse at center, transparent 58%, rgba(3, 8, 16, 0.5) 100%));
+}
+
+/*
+ * The drone shot, see orbit.ts and shotView.ts. The plane holds everything that lies flat. While it is tilted its own sheets
+ * stand in for the usual layers, and names and units stand upright in front of it.
+ */
+.living-map__plane { position: absolute; inset: 0; transform-origin: 0 0; }
+.is-posed > .living-map__plane { will-change: transform; }
+.is-posed > .living-map__plane > .living-map__canvas,
+.is-posed > .living-map__plane > .living-map__flat,
+.is-posed > .living-map__canvas--names,
+.living-map__stage:not(.is-posed) > .living-map__plane > .living-map__sheet,
+.living-map__stage:not(.is-posed) > .living-map__cards { display: none; }
+/* The sheet covers all that the sweep sees, so the ground under it need not be drawn. */
+.living-map[data-shot='sweep'] .is-posed > .living-map__plane > .living-map__world:not(.living-map__world--sky) { visibility: hidden; }
+.living-map__sheet, .living-map__card { position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+.living-map__sheet--live { image-rendering: pixelated; }
+.living-map__cards, .living-map__haze, .living-map__cloud, .living-map__puffs { position: absolute; inset: 0; pointer-events: none; }
+/* The cards sort themselves by distance, but never above anything else of the map. */
+.living-map__cards { z-index: 0; }
+.living-map__haze, .living-map__cloud { will-change: opacity; }
+.living-map__haze { background: linear-gradient(var(--map-air) 0%, transparent 34%); }
+.living-map__cloud { overflow: hidden; background: var(--map-air); }
+.living-map__puffs {
+  will-change: transform;
+  background:
+    radial-gradient(ellipse 46% 26% at 24% 30%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(ellipse 52% 30% at 80% 62%, rgba(255, 255, 255, 0.32), transparent),
+    radial-gradient(ellipse 44% 24% at 38% 84%, rgba(20, 44, 66, 0.3), transparent),
+    radial-gradient(ellipse 40% 22% at 74% 18%, rgba(20, 44, 66, 0.26), transparent);
 }
 
 /* Hover card */

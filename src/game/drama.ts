@@ -1,148 +1,22 @@
 // Drama & Excitement System
 // Crises, surprises, achievements, and narrative moments
 
-import type { FactionId, GameState, MapZone, NuclearReadinessLevel, TensionLevel } from '../types/game';
-import type { LeaderId } from '../components/PixelArt';
+import type { FactionId, GameState, NuclearReadinessLevel, TensionLevel } from '../types/game';
 import type { IconName } from '../ui/Icon';
 import { eventSeverity } from './difficulty';
 import { chance, nextId, pick } from './rng';
 import { RULES } from './rules';
+import {
+  ADJECTIVES, allyOf, article, culpritOf, leaderOf, matchRival, named, tensionHeat, townsOf, upper, whereOf, zonesOf,
+} from './crisisKit';
+import type { CrisisChoice, CrisisEvent } from './crisisKit';
 import { offCooldown, startCooldown } from './history';
-import { getLeaderForFaction } from './leaders';
 import { crisisOdds } from './modifiers';
+import { FOLLOW_UPS, MORE_CRISES } from './moreCrises';
+import type { CrisisKind, GivenAnswer } from './moreCrises';
 
-// =====================
-// CRISIS EVENTS
-// =====================
-
-export type CrisisType =
-  | 'submarine_detected'      // Enemy sub near your waters
-  | 'aircraft_intercept'      // Hostile aircraft approaching
-  | 'diplomatic_incident'     // Embassy crisis, captured spy
-  | 'resource_sabotage'       // Pipeline attack, mining incident
-  | 'indigenous_blockade'     // Protesters blocking operations
-  | 'allied_request'          // Ally needs urgent help
-  | 'defector_intel'          // Enemy defector with secrets
-  | 'nuclear_accident'        // Reactor leak, missile test
-  | 'territorial_incursion'   // Enemy forces in your zone
-  | 'cyber_attack'            // Infrastructure under attack
-  | 'hostage_situation'       // Civilians detained
-  | 'greenland_unrest'        // Nuuk asks who decides
-  | 'ship_arrested'           // A rival's ship chained to a quay
-  | 'base_no_date'            // A base announced without a date
-  | 'boats_in_ice';           // A small rescue, for a first match
-
-export interface CrisisEvent {
-  id: string;
-  type: CrisisType;
-  title: string;
-  /** One sentence or two of at most 15 words, for the front of the card. The story is behind "More". */
-  short?: string;
-  description: string;
-  instigator?: FactionId;
-  targetZone?: string;
-  urgency: 'immediate' | 'urgent' | 'developing';
-  choices: CrisisChoice[];
-  /** Turns in which it can be answered, the first one included. */
-  turnsToRespond: number;
-  /** What happens when nobody answers in time. A crisis without it must be answered at once. */
-  timeout?: { text: string; consequences: CrisisChoice['consequences'] };
-}
-
-export interface CrisisChoice {
-  id: string;
-  label: string;
-  description: string;
-  consequences: {
-    tensionChange?: { faction: FactionId; amount: number }[];
-    legitimacyChange?: number;
-    economicChange?: number;
-    influenceChange?: number;
-    militaryReadinessChange?: number;
-    unitLoss?: string;       // Unit ID to lose
-    zoneControlChange?: { zone: string; newController: FactionId };
-    triggerCombat?: { zone: string; attacker: FactionId };
-    achievementUnlock?: string;
-    leaderReaction?: { leader: LeaderId; context: string };
-  };
-  successChance?: number;    // If < 100, can fail
-  failureConsequences?: CrisisChoice['consequences'];
-}
-
-const zonesOf = (state: GameState): MapZone[] =>
-  Object.values(state.zones).filter(z => z.controller === state.playerFaction);
-
-// ---------------------------------------------------------------- who and how they are called
-
-const GREAT_POWERS: readonly FactionId[] = ['usa', 'russia', 'china', 'eu'];
-
-const ADJECTIVES: Record<FactionId, string> = {
-  usa: 'American', russia: 'Russian', china: 'Chinese', eu: 'European', canada: 'Canadian',
-  denmark: 'Danish', norway: 'Norwegian', nato: 'NATO', indigenous: 'Inuit',
-};
-
-const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-const article = (faction: FactionId): string => (faction === 'usa' ? 'an' : 'a');
-
-/** The name as it stands inside a sentence. */
-const named = (state: GameState, faction: FactionId): string =>
-  `${faction === 'usa' || faction === 'eu' ? 'the ' : ''}${state.factions[faction].shortName}`;
-
-const leaderOf = (faction: FactionId): LeaderId => getLeaderForFaction(faction) ?? 'nato_chief';
-
-/** Zone names stand in the middle of sentences here: "in the Kara Sea", "in Svalbard", "on the Alaska Coast". */
-const whereOf = (state: GameState, zoneId: string): string => {
-  const name = (state.zones[zoneId]?.name ?? 'the High Arctic').replace(/ \([A-Z]+\)$/, '');
-  const word = name.endsWith('Pole') ? 'at' : /(Coast|Ridge|Route \w+)$/.test(name) ? 'on' : 'in';
-  return `${word} ${/(Sea|Pole|Ridge|Coast|Strait|Gap|Archipelago)$|Route|Passage/.test(name) ? 'the ' : ''}${name}`;
-};
-
-/**
- * The great power this match is really about: the one the player gets on with worst.
- * Null while the player cooperates with all of them, so that nobody is a villain by default.
- */
-export const matchRival = (state: GameState): FactionId | null => {
-  const heatOf = (other: FactionId): number => {
-    const rel = state.relations.find(r => r.factions.includes(state.playerFaction) && r.factions.includes(other));
-    return rel && rel.tensionLevel !== 'cooperation' ? tensionHeat(rel.tensionLevel, rel.tensionValue) : -Infinity;
-  };
-  const [first] = GREAT_POWERS
-    .filter(f => f !== state.playerFaction && Number.isFinite(heatOf(f)))
-    .sort((a, b) => heatOf(b) - heatOf(a) || state.factions[b].victoryPoints - state.factions[a].victoryPoints);
-  return first ?? null;
-};
-
-type Result = CrisisChoice['consequences'];
-
-/** Whoever is behind a crisis: the rival of the match, or nobody that anybody can name. */
-interface Culprit {
-  id: FactionId | undefined;
-  /** One text when there is a name to put in it, another when there is none. */
-  say: (named: (name: string, adjective: string) => string, nameless: string) => string;
-  /**
-   * The same result with tension towards the culprit added, and what its leader says to it.
-   * Without a culprit there is nobody to be angry with. What would have cost peace then costs a little reputation.
-   */
-  heat: (amount: number, result?: Result, context?: string) => Result;
-}
-
-const culpritOf = (state: GameState): Culprit => {
-  const id = matchRival(state);
-  if (!id) return {
-    id: undefined,
-    say: (_, nameless) => nameless,
-    heat: (amount, result = {}) =>
-      (amount > 0 ? { ...result, legitimacyChange: (result.legitimacyChange ?? 0) - Math.max(2, Math.round(amount / 8)) } : result),
-  };
-  return {
-    id,
-    say: words => words(named(state, id), ADJECTIVES[id]),
-    heat: (amount, result = {}, context) => ({
-      ...result, tensionChange: [{ faction: id, amount }],
-      ...(context ? { leaderReaction: { leader: leaderOf(id), context } } : {}),
-    }),
-  };
-};
+export { matchRival, tensionHeat } from './crisisKit';
+export type { CrisisChoice, CrisisEvent, CrisisType } from './crisisKit';
 
 // ---------------------------------------------------------------- what a match remembers
 
@@ -154,6 +28,8 @@ export interface CrisisMarks {
   cafe?: { turn: number; owner: FactionId };
   /** The arrested ship and what the player answered, the café included. */
   ship?: { turn: number; owner: FactionId; answer: string };
+  /** What the player answered to those crises that come back later, by the id in CRISES. */
+  answers?: Record<string, GivenAnswer>;
   /** What the career counts, up to and including this turn. */
   counted?: { votesLost: number; dug: number; upTo: number };
 }
@@ -185,10 +61,24 @@ const NO_DATE: readonly string[] = ['no_date', 'announce_again', 'timeout'];
 /** Turns before the mayor asks again. */
 const MAYOR_WAITS = 2;
 
+/** Crises whose answer comes back, by the first part of their name. */
+const REMEMBERED: readonly [prefix: string, id: string][] = [
+  ['crisis_diplo', 'spy'], ['crisis_defector', 'defector'], ['crisis_indigenous', 'blockade'], [SHIP_CRISIS, 'ship'], ['crisis_ally', 'ally'],
+];
+
 /** Writes down an answer that will matter later. `choiceId` is "timeout" when nobody answered. */
 export const noteCrisisAnswer = (
-  state: GameState, crisis: { id: string; targetZone?: string; instigator?: FactionId }, choiceId: string,
+  state: GameState, crisis: { id: string; type?: string; targetZone?: string; instigator?: FactionId }, choiceId: string, worked = true,
 ): void => {
+  const [, id] = REMEMBERED.find(([prefix]) => crisis.id.startsWith(prefix)) ?? [];
+  // Of the friends' calls only the first kind comes back.
+  const comesBack = id && (id !== 'ally' || crisis.type === 'allied_request');
+  if (comesBack && !state.crisisMarks?.answers?.[id]) {
+    const who = id === 'ally' ? callerOf(crisis.id) : crisis.instigator;
+    state.crisisMarks = {
+      ...state.crisisMarks, answers: { ...state.crisisMarks?.answers, [id]: { turn: state.turn, choice: choiceId, worked, ...(who ? { who } : {}) } },
+    };
+  }
   if (crisis.id.startsWith(BASE_CRISIS) && crisis.targetZone) {
     const before = state.crisisMarks?.base;
     state.crisisMarks = {
@@ -231,23 +121,14 @@ const mayorAsksAgain = (state: GameState): boolean => {
     && state.zones[base.zoneId]?.controller === state.playerFaction;
 };
 
-/** Places with a mayor. Open sea has none, and the treaty keeps bases out of Svalbard. */
-const townsOf = (state: GameState): MapZone[] => {
-  const own = zonesOf(state).filter(z => z.id !== 'svalbard' && !['international', 'continental_shelf'].includes(z.type));
-  const land = own.filter(z => z.type === 'territorial');
-  return land.length > 0 ? land : own;
-};
-
 /** The court in Svalbard is Norwegian, or the player's. It never sits in judgement on whoever owns the building. */
 const canArrest = (state: GameState): boolean => {
   const holder = state.zones.svalbard?.controller;
   return !!matchRival(state) && (holder === 'norway' || holder === state.playerFaction);
 };
 
-type CrisisMaker = (state: GameState) => CrisisEvent;
-
 /** Every crisis, with the condition that makes it make sense for this player. */
-export const CRISES: { id: string; make: CrisisMaker; when?: (state: GameState) => boolean }[] = [
+export const CRISES: CrisisKind[] = [
   { id: 'submarine', make: s => createSubmarineCrisis(s), when: s => zonesOf(s).length > 0 },
   { id: 'aircraft', make: s => createAircraftInterceptCrisis(s) },
   { id: 'spy', make: s => createDiplomaticIncidentCrisis(s) },
@@ -261,6 +142,8 @@ export const CRISES: { id: string; make: CrisisMaker; when?: (state: GameState) 
   { id: 'ally', make: s => createAlliedRequestCrisis(s), when: s => allyOf(s) !== null },
   { id: 'arrest', make: s => createArrestedShipCrisis(s), when: canArrest },
   { id: 'base', make: s => createBaseCrisis(s), when: s => !s.crisisMarks?.base && townsOf(s).length > 0 },
+  ...MORE_CRISES,
+  ...FOLLOW_UPS,
 ];
 
 /** The one crisis of a guided start: small stakes, three fair answers, and time to think. */
@@ -298,18 +181,47 @@ export const createBoatsInIceCrisis = (state: GameState): CrisisEvent => ({
   ],
 });
 
-/** From turn 3, a set chance each turn. The same crisis does not come back within the cooldown. */
+/** A crisis that remembers an earlier answer goes before most others once it fits. */
+const FOLLOW_UP_RANK = 0.3;
+
+/**
+ * Where a crisis lies in the pile of this match, 0 for the top. It follows from the seed alone, so that a seed always
+ * brings the same crises and a fresh one can be chosen that brings others, see crisesAhead.
+ */
+const placeInPile = (seed: number, id: string): number => {
+  let h = seed ^ 0x9e3779b9;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+};
+
+/** The crises on top of the pile of this seed, by id. A match has about five. */
+export const crisesAhead = (seed: number, count = 9): string[] =>
+  CRISES.filter(c => !FOLLOW_UPS.includes(c)).map(({ id }) => ({ id, place: placeInPile(seed, id) }))
+    .sort((a, b) => a.place - b.place).slice(0, count).map(({ id }) => id);
+
+const PILE = 'crisis:';
+
+/** The crises this match has had, by id. */
+export const crisesHad = (state: GameState): string[] =>
+  Object.keys(state.track?.lastSeen ?? {}).filter(key => key.startsWith(PILE)).map(key => key.slice(PILE.length));
+
+/** From turn 3, a set chance each turn. No crisis comes twice in a match: a second one of the same kind is another crisis, with the first answer in it. */
 export const generateCrisis = (state: GameState): CrisisEvent | null => {
   // A guided match has its first, mild crisis at the end of turn 2. The real ones begin on turn 4.
   if (state.guided && state.turn === 2) return createBoatsInIceCrisis(state);
   if (state.turn < RULES.events.crisisFromTurn || !chance(state, crisisOdds(state, RULES.events.crisisChance))) return null;
   // The second visit of the mayor takes the place of a draw, so there are no more crises than before.
   if (mayorAsksAgain(state)) return createBaseAgainCrisis(state);
-  const pool = CRISES.filter(c => (!c.when || c.when(state)) && offCooldown(state, `crisis:${c.id}`));
-  if (pool.length === 0) return null;
-  const chosen = pick(state, pool);
-  startCooldown(state, `crisis:${chosen.id}`);
-  return chosen.make(state);
+  const had = crisesHad(state);
+  const seed = state.rng?.seed ?? 0;
+  const [chosen] = CRISES.filter(c => !had.includes(c.id) && (!c.when || c.when(state)))
+    .map(kind => ({ kind, place: placeInPile(seed, kind.id) * (FOLLOW_UPS.includes(kind) ? FOLLOW_UP_RANK : 1) }))
+    .sort((a, b) => a.place - b.place);
+  if (!chosen) return null;
+  startCooldown(state, `${PILE}${chosen.kind.id}`);
+  return chosen.kind.make(state);
 };
 
 /** Cables run through these zones. A submarine here is not lost. */
@@ -894,21 +806,6 @@ const createClimateEmergencyCrisis = (state: GameState): CrisisEvent => {
   };
 };
 
-/** Whose spare key the player has, best friend first. */
-const ALLIES: Partial<Record<FactionId, readonly FactionId[]>> = {
-  usa: ['canada', 'norway'], russia: ['china'], china: ['russia'], eu: ['norway', 'canada'],
-};
-
-/**
- * Who calls for help: an old friend, unless it is the very power this match is a quarrel with, or not on speaking terms
- * any more. Null when no friend is left to call.
- */
-const allyOf = (state: GameState): FactionId | null => {
-  const rival = matchRival(state);
-  return (ALLIES[state.playerFaction] ?? ['canada']).find(f => f !== rival && !['crisis', 'conflict'].includes(
-    state.relations.find(r => r.factions.includes(state.playerFaction) && r.factions.includes(f))?.tensionLevel ?? 'cooperation')) ?? null;
-};
-
 const ALLY_CRISIS = 'crisis_ally';
 
 /** The friend that called, read from the name of the crisis. Null for any other crisis, and for one from an older match. */
@@ -1453,16 +1350,6 @@ export const READINESS_NAMES: Record<NuclearReadinessLevel, string> = {
   defcon2: 'DEFCON 2',
   defcon1: 'DEFCON 1',
 };
-
-const LEVEL_INDEX: Record<TensionLevel, number> = {
-  cooperation: 0, competition: 1, confrontation: 2, crisis: 3, conflict: 4,
-};
-
-/**
- * Tension as one continuous number from -50 (calm cooperation) to 250 (open conflict at its peak).
- * A level change moves the value to 50 of the next level, so the number never jumps.
- */
-export const tensionHeat = (level: TensionLevel, value: number): number => LEVEL_INDEX[level] * 50 + value - 50;
 
 const HEAT_MIN = -50;
 const HEAT_RANGE = 300;

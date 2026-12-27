@@ -339,10 +339,10 @@ describe('an answer and what it brings (ISS-247)', () => {
     expect(queued()).toEqual([]);
   });
 
-  it('gives luck a page and leaves a plain answer to the slip', () => {
+  it('leaves luck and a plain answer to the slip', () => {
     begin(withCrisis(choice({ legitimacyChange: 5 }, { successChance: 50, failureConsequences: { legitimacyChange: -5 } })));
     answer();
-    expect(queued()).toEqual(['result']);
+    expect(getAppState()).toMatchObject({ moment: null, slip: { result: { stamp: expect.stringMatching(/^It (worked|backfired)$/) } } });
     begin(withCrisis(choice({ legitimacyChange: 5, leaderReaction: { leader: 'putin', context: 'threat' } })));
     answer();
     expect(getAppState()).toMatchObject({ moment: null, slip: { result: { stamp: 'Decided', leaderLine: { leaderId: 'putin' } } } });

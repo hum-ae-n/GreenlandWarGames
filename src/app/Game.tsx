@@ -27,12 +27,15 @@ export const resume = (): string | null => {
 const rematch = (seed: number): void => {
   const game = getAppState().session?.game;
   if (!game) return;
-  startMatch(game.playerFaction, seed, {
+  const same = seed === game.rng?.seed;
+  // A new seed is chosen in the store, away from the crises of the last matches.
+  startMatch(game.playerFaction, same ? seed : undefined, {
     difficulty: difficultyOf(game),
     modifiers: game.modifiers,
     ladderRank: game.ladderRank,
     scenario: game.scenario,
-    daily: seed === game.rng?.seed ? game.daily : undefined,
+    ally: game.ally,
+    daily: same ? game.daily : undefined,
   });
 };
 

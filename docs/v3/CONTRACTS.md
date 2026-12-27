@@ -2137,8 +2137,8 @@ The accessible name of a control is one of these, letter for letter, and does no
 
 | Where | Names |
 |---|---|
-| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let Claude play, Settings, Credits |
-| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander |
+| Title | New Game, Continue, Daily operation, Scenarios, Career, Saved games, How to play, Let your LLM play, Settings, Credits |
+| New game | "Start as " and the full name of the power; Observer, Diplomat, Commander; "Russia as ally of USA", "No ally for USA"; each world leader by name |
 | Match | End turn, Undo, World, Actions, Military, Log, More |
 | The question before a turn ends | End turn, Keep playing |
 | Map | each zone: its name, a comma, its holder, then anything else. Zoom in, Zoom out, Show the whole map |
@@ -2174,7 +2174,7 @@ Everything above holds, with these changes and additions.
 
 **Words.** Shared from `features/feedback`: `More` and `MoreButton` (class `.tell-more`), `Price`, `Sign` and `effectOf` in `Signs.tsx`, `punch(text, words)`. The budget of a page is `WORDS` in `features/briefing/front.ts`. New optional fields: `GameState.lostGoal`, `NextStep.instead`, `NextStep.lost`, `CrisisEvent.short`.
 
-**Let Claude play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
+**Let your LLM play.** `promptFor({ faction, difficulty, url })` builds the text and `LABELS` holds every control it names. `tests/coplay` renders the real components and fails until label and control agree.
 
 **Browser scripts.** `round10-words` (reading), `round10-door` (plays by the names in the prompt alone), `round10-walkthrough`, `round10-scenes`, `round10-place`, `round10-pictures` and `round10-goal`. In `helpers.cjs`, `open({ scenes: 'on' })` plays scenes and endings, and `allOrders(page)` opens the whole list of a zone.
 
@@ -2272,3 +2272,12 @@ Everything above holds, with these changes and additions.
 **Late parts.** `features/projects` hands out `FlashpointCard` and `ProjectDone` as late parts and `preloadProjects()`, called from turn 3 on with `preloadLandmarks()`.
 
 **Browser scripts.** `round11-guide` takes the place of `round10-walkthrough`. `round11-match` plays a whole match with landmarks, all three picture modes and a reload after a quiet turn.
+
+## 14. After the outside review
+
+- **Crises.** `CRISES` in `game/drama.ts` holds all of them, `game/moreCrises.ts` the newer ones. `generateCrisis` takes the first of a pile that has not been used in this match (`track.lastSeen['crisis:<id>']`) and whose `when` holds. The pile follows from `rng.seed` alone, so a new crisis needs nothing but an entry with an id of its own, a title of its own, and its name in `features/news/crisisNames.ts`. Ids decide the place in the pile: do not rename them. `FOLLOW_UPS` read `crisisMarks.answers`.
+- **Seeds.** `freshSeed()` in `app/freshSeed.ts` picks the seed when `startMatch` gets none. The rules never read what the browser remembers.
+- **`Hook.act`** is what the player can do about the warning. `causesOf` and `reasonsFor` in `briefing/why.ts` read `TurnSummary.parts`, which older saves lack.
+- **Windows.** `loudReasons` decides on the page; `isNoteNews` and `isColdNews` are the lines of the note. `needsPage` is only for shots, a lost unit or a new owner.
+- **End turn.** `regretOf(game)` in `game/unspent.ts` is the one reason to ask.
+- **Guide.** `GuideProps.section` names the open panel; a tip leaves when it or the match changes. `GuideView.sheet` silences the guide while a sheet is up.

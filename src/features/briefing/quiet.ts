@@ -3,15 +3,14 @@ import type { GameEvt } from '../../game/events';
 import { rivalView } from '../../game/rivalMind';
 import { RULES } from '../../game/rules';
 import type { GameSession } from '../../game/session';
-import { SUPPORT, campaignsAgainst } from '../../game/support';
 import { threatsTo } from '../../game/threats';
 import { MAJOR_POWERS, dangerLevels } from '../../game/victory';
 import type { FactionId, GameState } from '../../types/game';
 
 /** Why a turn needs the player's eye. The two questions come with a screen of their own. */
 export type LoudReason =
-  | 'crisis' | 'nuclear' | 'card' | 'battle' | 'zone' | 'vote' | 'attack' | 'sanction' | 'project' | 'contest'
-  | 'research' | 'achievement' | 'standoff' | 'route' | 'goal' | 'relations' | 'timeout' | 'trouble' | 'last';
+  | 'crisis' | 'nuclear' | 'battle' | 'zone' | 'attack' | 'sanction' | 'project'
+  | 'standoff' | 'goal' | 'relations' | 'timeout' | 'trouble' | 'last';
 
 /** Below this a resource is in trouble. Nothing can be ordered with it any more, or the government is about to fall. */
 export const TROUBLE = { influencePoints: 15, economicOutput: 15, legitimacy: 25 } as const;
@@ -21,24 +20,37 @@ const DANGER = 75;
 /** World events that open a card of their own in the briefing: a sea route that stays open. */
 export const isRouteNews = (evt: GameEvt): evt is GameEvt<'world'> => evt.kind === 'world' && evt.data.eventId.startsWith('route_');
 
+/** Told by the note over the map, in a line of its own each. Good to know, and nothing that has to be read before the next order. */
+export const isNoteNews = (evt: GameEvt, me: string): boolean => {
+  switch (evt.kind) {
+    case 'research': return evt.actor === me && evt.data.status === 'completed';
+    case 'achievement': return evt.scope !== 'rival';
+    case 'project': return evt.data.status === 'finished' && evt.actor !== me && evt.target !== me;
+    case 'flashpoint': return evt.data.status === 'settled';
+    case 'world': return isRouteNews(evt);
+    default: return false;
+  }
+};
+
+/** Sanctions on the player, and a relation of the player's that has sunk to crisis or worse. */
+export const isColdNews = (evt: GameEvt, me: string): boolean =>
+  (evt.kind === 'sanction' && evt.target === me && evt.data.status === 'imposed')
+  || (evt.kind === 'tension' && (evt.actor === me || evt.target === me) && (evt.data.to === 'crisis' || evt.data.to === 'conflict') && evt.data.from !== 'conflict');
+
 const inEvent = (evt: GameEvt, me: string): LoudReason | null => {
   const mine = evt.actor === me || evt.target === me;
+  if (isNoteNews(evt, me)) return null;
   switch (evt.kind) {
     case 'battle': return evt.data.attacker === me || evt.data.defender === me ? 'battle' : null;
     case 'capture': return mine || evt.data.previousOwner === me ? 'zone' : null;
-    case 'support': return evt.data.against === me && evt.data.status === 'started' ? 'vote' : null;
-    case 'sanction': return evt.target === me && evt.data.status === 'imposed' ? 'sanction' : null;
+    case 'sanction': return isColdNews(evt, me) ? 'sanction' : null;
     case 'project': return evt.data.status === 'finished' || (evt.data.status === 'lost' && mine) ? 'project' : null;
-    case 'flashpoint': return evt.data.status === 'settled' ? 'contest' : null;
-    case 'research': return evt.actor === me && evt.data.status === 'completed' ? 'research' : null;
-    case 'achievement': return evt.scope !== 'rival' ? 'achievement' : null;
     case 'goal': return 'goal';
-    case 'tension': return mine && (evt.data.to === 'crisis' || evt.data.to === 'conflict') && evt.data.from !== 'conflict' ? 'relations' : null;
+    case 'tension': return isColdNews(evt, me) ? 'relations' : null;
     // A standoff that has just ended. One that goes on asks a question of its own.
     case 'nuclear': return evt.importance > 2 ? 'standoff' : null;
     // Only when nobody answered. An answer had its page.
     case 'crisis_resolved': return 'timeout';
-    case 'world': return isRouteNews(evt) ? 'route' : null;
     default: return null;
   }
 };
@@ -53,19 +65,17 @@ const strikesAt = (game: GameState, rival: FactionId, me: FactionId): boolean =>
  * Everything about this finished turn that needs the player's eye, each reason once.
  * `events` are those of End Turn itself: what the player's own orders did was told when they were given.
  */
-export const loudReasons = ({ game }: GameSession, events: GameEvt[], hasCard = false): LoudReason[] => {
+export const loudReasons = ({ game }: GameSession, events: GameEvt[]): LoudReason[] => {
   const me = game.playerFaction;
   const { resources } = game.factions[me];
   const reasons = new Set<LoudReason>();
   if (game.activeCrisis) reasons.add('crisis');
   if (game.nuclearPrompt) reasons.add('nuclear');
-  if (hasCard) reasons.add('card');
   for (const evt of events) {
     const reason = inEvent(evt, me);
     if (reason && !(reason === 'standoff' && game.nuclearPrompt)) reasons.add(reason);
   }
-  // The first turn on which the count can come. While it drags on, the warning beside the map is enough.
-  if (campaignsAgainst(game, me).some(c => c.startedTurn + SUPPORT.warning === game.turn)) reasons.add('vote');
+  // A campaign against the player has the last line of the note, with the way to answer it, and a warning beside the map.
   if (threatsTo(game, me).some(t => t.level === 'danger') || MAJOR_POWERS.some(rival => rival !== me && strikesAt(game, rival, me))) reasons.add('attack');
   if ((Object.keys(TROUBLE) as (keyof typeof TROUBLE)[]).some(key => resources[key] < TROUBLE[key])
     || dangerLevels(game).some(d => d.danger >= DANGER)) reasons.add('trouble');
@@ -74,11 +84,16 @@ export const loudReasons = ({ game }: GameSession, events: GameEvt[], hasCard = 
 };
 
 const QUESTIONS: readonly LoudReason[] = ['crisis', 'nuclear'];
+/** Warnings. The note says them with the way out, so they never put a second window in front of a question. */
+const WARNINGS: readonly LoudReason[] = ['attack', 'sanction', 'goal', 'relations', 'trouble'];
 
 /** Nothing in this turn needs the player's eye: a slip over the map tells it, and no window opens. */
-export const isQuietTurn = (session: GameSession, events: GameEvt[], hasCard = false): boolean =>
-  loudReasons(session, events, hasCard).length === 0;
+export const isQuietTurn = (session: GameSession, events: GameEvt[]): boolean =>
+  loudReasons(session, events).length === 0;
 
-/** The only thing that stops the player is a question, which has a window of its own. The slip follows the answer. */
-export const isQuietButForQuestions = (session: GameSession, events: GameEvt[], hasCard = false): boolean =>
-  loudReasons(session, events, hasCard).every(reason => QUESTIONS.includes(reason));
+/** The only thing that stops the player is a question, which has a window of its own. The slip follows the answer, with any warning on it. */
+export const isQuietButForQuestions = (session: GameSession, events: GameEvt[]): boolean => {
+  const reasons = loudReasons(session, events);
+  const asked = reasons.some(reason => QUESTIONS.includes(reason));
+  return reasons.every(reason => QUESTIONS.includes(reason) || (asked && WARNINGS.includes(reason)));
+};

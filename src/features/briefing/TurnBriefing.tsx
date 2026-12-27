@@ -19,14 +19,14 @@ import { OUTLETS } from '../news/outlets';
 import { autosaveInfo } from '../save/saveStore';
 import { frontOf, roomOn } from './front';
 import { forwardHook } from './hook';
-import { movedLandmarks } from './moved';
-import { Also, LeaderLine, Moved, Powers, Score, Stores } from './parts';
+import { Also, LeaderLine, Powers, Score, Stores, Why } from './parts';
 import { Stamp } from './Stamp';
-import { changesFor, placesOf } from './summary';
+import { changesFor, lastTwo, placesOf } from './summary';
 import { tellTurn } from './told';
 import { useEntrance } from './useEntrance';
 import { VoiceStage } from './Voice';
 import { printed, speakersOf } from './voices';
+import { reasonsFor } from './why';
 import './TurnBriefing.css';
 import './parts.css';
 
@@ -81,16 +81,17 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
     const hook = forwardHook(session);
     const edition = editionFor(session, turn);
     const gag = gagFor(session, events);
-    // Two are enough for the front. A third would be in the news.
-    const moved = movedLandmarks(game, events).slice(0, 2);
+    // Without the evening before there is nothing to compare with, and no reasons are made up.
+    const why = lastTwo(game).before ? reasonsFor(session, hook.kind) : null;
+    const told = [...(why ?? []).map(cause => cause.text), hook.tone !== 'good' ? hook.act ?? '' : ''].join(' ');
     return {
-      moved,
+      why,
       edition, hook, gag,
       changes: changesFor(session),
       places: placesOf(session),
       ...tellTurn(session, events, hook, leaderLine),
       saved: saveLine(session),
-      front: frontOf(turn, hook, question, speakersOf(session, edition, gag, leaderLine), roomOn(turn) - moved.reduce((sum, m) => sum + wordsIn(m.name), 0)),
+      front: frontOf(turn, hook, question, speakersOf(session, edition, gag, leaderLine), roomOn(turn) - wordsIn(told)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, events, turn, leaderLine, question, book, chalk, paper]);
@@ -138,7 +139,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
       <div className={`briefing__body${voice ? '' : ' is-silent'}`} tabIndex={-1}>
         <section className="briefing__part briefing__score" style={at(1)} aria-label="Where you stand">
           <Score changes={view.changes} me={view.places.find(row => row.faction === game.playerFaction)} counting={counting} instant={skipped} />
-          {view.moved.length > 0 && <Moved landmarks={view.moved} />}
+          {view.why && <Why causes={view.why} />}
           <Stores changes={view.changes} />
         </section>
         <section className="briefing__part briefing__powers" style={at(3)} aria-label="The great powers">
@@ -179,7 +180,7 @@ export const TurnBriefing: React.FC<TurnBriefingProps> = ({
         {warning && (
           <div className={`briefing__hook briefing__part is-${hook.tone}`} style={at(6)}>
             <Icon name={hook.icon} size={24} />
-            <strong>{warning}</strong>
+            <p><strong>{warning}</strong>{hook.act && hook.tone !== 'good' && <span>{hook.act}</span>}</p>
             {hook.zoneId && (
               <button type="button" className="briefing__locate" onClick={() => onShowZone(hook.zoneId!)} aria-label={`Show ${game.zones[hook.zoneId].name} on the map`}>
                 <Icon name="locate" size={20} />

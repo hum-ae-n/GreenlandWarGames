@@ -122,7 +122,7 @@ describe('the names in the prompt', () => {
 
   it('keep the fixed names of the title and the match', () => {
     const title = namesOf('title');
-    ['New Game', 'Continue', 'Daily operation', 'Scenarios', 'Career', 'Saved games', 'How to play', 'Let Claude play', 'Settings', 'Credits']
+    ['New Game', 'Continue', 'Daily operation', 'Scenarios', 'Career', 'Saved games', 'How to play', 'Let your LLM play', 'Settings', 'Credits']
       .forEach(name => expect(title).toContain(name));
     ['End turn', 'Undo', 'World', 'Actions', 'Military', 'Log', 'More'].forEach(name => expect(namesOf('match')).toContain(name));
     ['End turn', 'Keep playing'].forEach(name => expect(namesOf('question')).toContain(name));
@@ -167,7 +167,7 @@ describe('the pages before a match', () => {
     ['daily', () => renderToStaticMarkup(<Daily onStart={nothing} onBack={nothing} />)],
     ['scenarios', () => renderToStaticMarkup(<Scenarios onStart={nothing} onBack={nothing} />)],
     ['credits', () => renderToStaticMarkup(<Credits onBack={nothing} />)],
-    ['Claude', () => renderToStaticMarkup(<ClaudePlays onBack={nothing} />)],
+    ['LLM', () => renderToStaticMarkup(<ClaudePlays onBack={nothing} />)],
     ['how to play', () => renderToStaticMarkup(<Tutorial onComplete={nothing} onPractice={nothing} />)],
   ];
 
@@ -184,7 +184,7 @@ describe('the pages before a match', () => {
     expect(starts(names({}))).toBe(false);
     expect(starts(names({ onPractice: nothing }))).toBe(true);
     expect(starts(names({ onReplayGuide: nothing }))).toBe(true);
-    ['Let Claude play', 'Continue'].forEach(name => expect(names({})).toContain(name));
+    ['Let your LLM play', 'Continue'].forEach(name => expect(names({})).toContain(name));
   });
 });
 
